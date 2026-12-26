@@ -1,17 +1,16 @@
 // Port of WCPOS v2 (monorepo next) packages/core/src/components/product/tax-based-on/ (index.tsx and
 // display-current-tax-rates.tsx) and packages/components/src/derivation/; MIT, WCPOS. The copy is v2's core.json English.
 import { useState, type ReactNode } from 'react';
-import { ScrollView, StyleSheet, View } from 'react-native';
+import { ScrollView, View } from 'react-native';
 import type { TFunction } from 'i18next';
 import type { woocommerceTax } from '@tallyui/core';
 import type { TaxDerivation, TaxRateWhy } from '@tallyui/pos';
-import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
-import { useShortcutBlock } from '../shell/shortcuts';
 import { Button } from '../ui/button';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
 import { XIcon } from '../ui/icon/x-icon';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { Text } from '../ui/text';
 
 type TaxBasedOn = woocommerceTax.TaxBasedOn;
@@ -43,9 +42,6 @@ const BEAD: Record<StepState, string> = {
 /** v2's TABLE_HEAD_TEXT, as cart-columns' heads draw it. */
 const CAPTION = 'text-xs font-medium uppercase tracking-wide text-muted-foreground';
 const FIELDS = [['country', 'common.country'], ['state', 'common.state'], ['city', 'common.city'], ['postcode', 'common.postcode']] as const;
-// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer, as the menus' overlay (dropdown-menu): without it the
-// overlay stacks under an open Dialog, which then takes the press.
-const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 function intlCountryName(code: string): string {
   try {
@@ -110,8 +106,6 @@ function RateLine({ testID, name, why, percent, strong }: { testID: string; name
 export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countryName = intlCountryName, className }: TaxBasedOnProps) {
   const [open, setOpen] = useState(false);
   const t = useT();
-  // #1545 ruling (a): a picker silences chords while open
-  useShortcutBlock(open);
   const { taxBasedOn, failure, classes, location } = derivation;
   const setting = t(SETTING_KEY[taxBasedOn]);
   const none = classes.length === 0;
@@ -121,8 +115,8 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
     : t('tax_based_on.no_rate');
 
   return (
-    <Popover.Root open={open} onOpenChange={setOpen}>
-      <Popover.Trigger testID="tax-based-on-trigger" dataSet={{ tone: none ? 'bad' : 'normal' }} accessibilityLabel={t('tax_based_on.trigger_label', { setting })}
+    <Popover open={open} onOpenChange={setOpen}>
+      <PopoverTrigger testID="tax-based-on-trigger" dataSet={{ tone: none ? 'bad' : 'normal' }} accessibilityLabel={t('tax_based_on.trigger_label', { setting })}
         className={cn('min-h-11 min-w-0 shrink flex-row items-center gap-1 rounded-md px-1', className)}>
         {none
           ? <Text testID="tax-based-on-warning" className="text-sm font-bold text-destructive">!</Text>
@@ -131,14 +125,11 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
           {t(VALUE_KEY[taxBasedOn])}
         </Text>
         <ChevronDownIcon size={16} className="text-muted-foreground" />
-      </Popover.Trigger>
-      <Popover.Portal>
-        {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
-        <Popover.Overlay testID="tax-based-on-overlay" style={overlayStyle}
-          tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
-        <Popover.Content testID="tax-based-on-content" side="top" align="start" sideOffset={4}
-          aria-label={t('tax_based_on.title')} aria-labelledby={undefined} aria-describedby={undefined}
-          className="z-50 max-h-full w-96 max-w-full rounded-lg border border-border bg-popover p-2">
+      </PopoverTrigger>
+      <PopoverContent overlay overlayTestID="tax-based-on-overlay" sheetScroll={false}
+        testID="tax-based-on-content" side="top" align="start" sideOffset={4}
+        aria-label={t('tax_based_on.title')} aria-labelledby={undefined} aria-describedby={undefined}
+        className="max-h-full w-96 max-w-full p-2">
           <ScrollView className="min-h-0 shrink" contentContainerClassName="p-2">
             <Step n={1} state="fact" label={t('tax_based_on.calculated_from')} title={setting}>
               {onChangeSetting ? (
@@ -188,9 +179,8 @@ export function TaxBasedOn({ derivation, onChangeSetting, onViewAllRates, countr
               </Button>
             </View>
           ) : null}
-        </Popover.Content>
-      </Popover.Portal>
-    </Popover.Root>
+      </PopoverContent>
+    </Popover>
   );
 }
 

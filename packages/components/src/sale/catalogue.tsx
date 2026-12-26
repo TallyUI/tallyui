@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useMemo, useRef, useState, type KeyboardEvent, type MouseEvent, type ReactElement, type ReactNode } from 'react';
-import { AccessibilityInfo, Platform, Pressable, StyleSheet, Text, View, type AccessibilityActionEvent } from 'react-native';
+import { AccessibilityInfo, Platform, Pressable, Text, View, type AccessibilityActionEvent } from 'react-native';
 import { cn } from '@tallyui/theme';
 import { resolvePrice, useProductStock, useStockOverlaid, useStockOverlayAsOf, type ProductTraits, type ProductCategory, type VariantSummary } from '@tallyui/core';
 import { catalogueEntries, findEntryByCode, searchProducts, variantPriceLabel, sortProducts, productSortValue, PRODUCT_SORT_FIELDS,
@@ -14,7 +14,7 @@ import { InCartBadge } from '../product/in-cart-badge';
 import { POSTER_BAND, PosterWords } from '../product/poster-words';
 import { PressVeil } from '../product/press-veil';
 import { VariantParentTile, VariantTile } from '../product/variant-tile';
-import { Popover } from '@tallyui/primitives';
+import { Popover, PopoverContent, PopoverTrigger } from '../ui/popover';
 import { CameraScanButton } from '../product/camera-scan-button';
 import { CameraScannerPanel, type CameraScannerPanelProps } from '../product/camera-scanner-panel';
 import { ProductFilterBar, DEFAULT_PRODUCT_FILTERS, type FilterChipMenuItem, type ProductFilterBarProps, type ProductFilterChip, type ProductFilters } from './product-filter-bar';
@@ -26,7 +26,7 @@ import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { useIsPhone } from '../lib/use-is-phone';
 import { SearchInput } from '../input';
-import { useShortcut, useShortcutBlock } from '../shell/shortcuts';
+import { useShortcut } from '../shell/shortcuts';
 import { VStack, EmptyState, IconButton, PlusIcon, ChevronDownIcon, Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui';
 import { DropdownMenu, DropdownMenuContent, DropdownMenuItem, DropdownMenuSeparator, DropdownMenuTrigger } from '../ui/dropdown-menu';
 import { RefreshIcon } from '../ui/icon/refresh-icon';
@@ -39,9 +39,6 @@ import { usePointer } from '../scale/use-pointer';
 
 // ProductTable's add column (product-table.tsx ACTION_WIDTH), so a variant row's + sits under its parent row's +.
 const VARIANT_ADD_WIDTH = 56;
-// zIndex 50 matches the Content's z-50 and a Dialog's fixed z-50 layer, as the menus' overlay (dropdown-menu): without it the
-// overlay stacks under an open Dialog, which then takes the press.
-const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 // Reports kept for the query prop's echo check; a host that never echoes cannot grow the list past this.
 const MAX_UNECHOED_QUERIES = 32;
@@ -101,13 +98,6 @@ function stripCodeAffixes(text: string, prefix?: string, suffix?: string): strin
   if (prefix && code.startsWith(prefix)) code = code.slice(prefix.length);
   if (suffix && code.endsWith(suffix)) code = code.slice(0, -suffix.length);
   return code.trim();
-}
-
-// #1545 ruling (a): the block lives inside the popover's root, so it ends when the root unmounts or closes.
-function VariationPopoverBlock() {
-  const { open } = Popover.useRootContext();
-  useShortcutBlock(open);
-  return null;
 }
 
 export function Catalogue<Doc>({ products, noResults, traits, currency, onSelect, statusText, statusAccessory, searchAccessory, lastSyncedAt, loading, pullError, lastStockCheckAt, hour12, minCodeLength, codePrefix, codeSuffix, onCodeMiss,
@@ -1008,24 +998,16 @@ export function Catalogue<Doc>({ products, noResults, traits, currency, onSelect
             </Pressable>
           );
           if (groups.length === 0) return tile;
-          // ui's PopoverContent class, built on the primitive as LinePopover is so an Overlay in the same portal closes
-          // it on a press outside (v2's outsidePress). Content takes only side 'top' | 'bottom', so v2's side="right" is left out.
           return (
-            <Popover.Root open={popoverId === id} onOpenChange={(open) => setPopoverId((current) => open ? id : current === id ? null : current)}>
-              <VariationPopoverBlock />
-              <Popover.Trigger asChild>{tile}</Popover.Trigger>
-              <Popover.Portal>
-                {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
-                <Popover.Overlay testID="variation-popover-overlay" style={overlayStyle}
-                  tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
-                <Popover.Content align="center" sideOffset={4}
-                  className="z-50 w-auto max-w-80 rounded-lg border border-border bg-popover p-2 outline-none">
-                  <VariationPicker key={id} title={traits.getName(product)} groups={groups} currency={currency}
-                    variants={(entriesById.get(id) ?? []).map(({ variant }) => variant)}
-                    onAdd={(variant, anyPicks) => addFromPopover(id, variant, anyPicks)} />
-                </Popover.Content>
-              </Popover.Portal>
-            </Popover.Root>
+            <Popover open={popoverId === id} onOpenChange={(open) => setPopoverId((current) => open ? id : current === id ? null : current)}>
+              <PopoverTrigger asChild>{tile}</PopoverTrigger>
+              <PopoverContent overlay overlayTestID="variation-popover-overlay" sheetScroll={false}
+                align="center" sideOffset={4} className="w-auto max-w-80 p-2">
+                <VariationPicker key={id} title={traits.getName(product)} groups={groups} currency={currency}
+                  variants={(entriesById.get(id) ?? []).map(({ variant }) => variant)}
+                  onAdd={(variant, anyPicks) => addFromPopover(id, variant, anyPicks)} />
+              </PopoverContent>
+            </Popover>
           );
         })}
         emptyState={emptyState} />}

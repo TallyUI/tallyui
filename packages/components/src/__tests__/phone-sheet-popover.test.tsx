@@ -61,12 +61,34 @@ function open(node: React.ReactNode = <Control />, id = 'trigger') {
   return { ...view, trigger };
 }
 
-it('Q1: a wide window keeps the anchored panel and focus', () => {
+it('V1: a wide overlay sits below the anchored panel and closes it once', () => {
+  setWindow(1280, 800);
+  const onOpenChange = vi.fn();
+  open(<Control overlay onOpenChange={onOpenChange} />);
+  const overlay = byId('scrim');
+  expect(overlay.nextElementSibling).toBe(byId('panel'));
+  expect(getComputedStyle(overlay).zIndex).toBe('50');
+  expect(classes(overlay)).not.toContain('bg-scrim');
+  onOpenChange.mockClear();
+  fireEvent.click(overlay);
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  expect(screen.queryByTestId('panel')).toBeNull();
+});
+
+it('Q1 / V2: a wide window keeps the anchored panel and focus without an overlay by default', () => {
   setWindow(1280, 800);
   const { trigger } = open();
   expect(classes(byId('panel'))).toContain('w-72');
   expect(screen.queryByTestId('scrim')).toBeNull();
   expect(document.activeElement).toBe(trigger);
+});
+
+it('V3: overlay on a phone draws only the dimmed sheet scrim', () => {
+  open(<Control overlay />);
+  const scrim = byId('scrim');
+  expect(classes(scrim)).toContain('bg-scrim');
+  expect(document.querySelectorAll('[aria-hidden="true"]')).toHaveLength(1);
+  expect(scrim.getAttribute('aria-hidden')).toBe('true');
 });
 
 it('Q2: a phone opens a full-width bottom sheet over a scrim', () => {
