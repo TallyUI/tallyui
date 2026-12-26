@@ -8,6 +8,8 @@ import { ProductTable } from '../product/product-table';
 import { useProductsScreenColumns } from '../product/products-screen-columns';
 import { productEditNoticeText } from '../product/products-screen-edit-cells';
 
+vi.mock('../product/keypad-cells', () => ({ KEYPAD_CELLS: false }));
+
 const fr = { fr: {
   'product_edit.notice_conflict_gone': "Le magasin ne propose plus ce champ. Rien n'a été enregistré.",
   'product_edit.notice_conflict': "Le magasin l'a changé en {value}. Rien n'a été enregistré.",

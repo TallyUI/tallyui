@@ -24,6 +24,17 @@ const keys = (...names: string[]) => names.forEach((name) =>
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name })));
 const physical = (...names: string[]) => names.forEach((key) => act(() => { fireEvent.keyDown(document, { key }); }));
 
+it('R22 quantity ignores Cmd, Ctrl and Alt digits but takes plain digits', () => {
+  open({ kind: 'quantity', value: 2 });
+  const draft = () => screen.getByTestId('quantity-popover-value').textContent;
+  for (const event of [{ key: '0', metaKey: true }, { key: '5', ctrlKey: true }, { key: '1', altKey: true }]) {
+    fireEvent.keyDown(document, event);
+    expect(draft()).toBe('2');
+  }
+  physical('5');
+  expect(draft()).toBe('5');
+});
+
 it.each([
   { commit: 'apply', typed: '', refusal: null, writes: [] },
   { commit: 'apply', typed: '5', refusal: null, writes: [] },

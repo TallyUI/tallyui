@@ -36,6 +36,12 @@ describe('productsScreenColumns', () => {
     expect(columns.find((column) => column.id === 'price')?.align).toBe('right');
   });
 
+  it('W1 gives Barcode a flex of 2.7 and keeps Categories at 2', () => {
+    const columns = productsScreenColumns(medusaProductTraits, undefined, { barcode: {} });
+    expect(columns.find((column) => column.id === 'barcode')?.flex).toBe(2.7);
+    expect(columns.find((column) => column.id === 'category')?.flex).toBe(2);
+  });
+
   it('Stock shows the quantity and a Manage switch that is on only when stock is tracked', () => {
     renderTable([tracked, untracked]);
     expect(row('tracked').getByTestId('product-stock-quantity').textContent).toBe('52');

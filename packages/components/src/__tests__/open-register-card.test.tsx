@@ -73,17 +73,28 @@ describe('cash taken before opening', () => {
   const field = () => screen.getByTestId('open-register-amount') as HTMLInputElement;
   const button = () => screen.getByTestId('open-register-button') as HTMLButtonElement;
   const type = (value: string) => fireEvent.change(field(), { target: { value } });
+  let settle = () => {};
   const mount = (blind = false, shown?: number, configuredFloatMinor: number | null = 10000) => {
     const onOpened = vi.fn();
-    render(
+    const ui = (
       <RegisterHarness db={db} overrides={{ blind }}>
         {(register) => (
           <OpenRegisterCard register={shown === undefined ? register : { ...register, heldCashMinor: shown }}
             currency="EUR" configuredFloatMinor={configuredFloatMinor} keypad onOpened={onOpened} />
         )}
-      </RegisterHarness>,
+      </RegisterHarness>
     );
+    const { rerender } = render(ui);
+    settle = () => rerender(ui);
     return onOpened;
+  };
+  // The refusal is drawn when the database answers, outside act, so the press handlers of that
+  // render can still be waiting for their passive effect when findByText returns, and a press would
+  // run the ones from before the refusal (#3310). React flushes pending effects before it renders
+  // again, so the rerender puts the new handlers in.
+  const refused = async (text = recount) => {
+    await screen.findByText(text);
+    settle();
   };
   const expectFullCount = async () => {
     const line = await screen.findByTestId('open-register-held-cash');
@@ -197,14 +208,14 @@ describe('cash taken before opening', () => {
     type('5');
     expect(screen.queryByText(recount)).toBeNull();
     fireEvent.click(button());
-    await screen.findByText(recount);
+    await refused();
     expect(await db.register_sessions.count().exec()).toBe(0);
     expect(onOpened).not.toHaveBeenCalled();
     fireEvent.click(screen.getByTestId('open-register-keypad-key-0'));
     expect(screen.queryByText(recount)).toBeNull();
     type('5');
     fireEvent.click(button());
-    await screen.findByText(recount);
+    await refused();
     type('106');
     expect(screen.queryByText(recount)).toBeNull();
     fireEvent.click(button());
@@ -218,7 +229,7 @@ describe('cash taken before opening', () => {
     type('5.00');
     expect(button().textContent).toBe('Open register');
     fireEvent.click(button());
-    await screen.findByText(recount);
+    await refused();
     expect(button().textContent).toBe('Open €1.00 short');
     expect(await db.register_sessions.count().exec()).toBe(0);
     expect(onOpened).not.toHaveBeenCalled();
@@ -230,7 +241,7 @@ describe('cash taken before opening', () => {
     await screen.findByText(held);
     type('5.00');
     fireEvent.click(button());
-    await screen.findByText(recount);
+    await refused();
     now = 500;
     fireEvent.click(button());
     await waitFor(() => expect(onOpened).toHaveBeenCalledWith(0));
@@ -246,7 +257,7 @@ describe('cash taken before opening', () => {
     type('5.00');
     now = 1000;
     fireEvent.click(button());
-    await screen.findByText(recount);
+    await refused();
     now = 1499;
     await act(async () => { fireEvent.click(button()); });
     expect(button().textContent).toBe('Open €1.00 short');
@@ -261,13 +272,13 @@ describe('cash taken before opening', () => {
     await screen.findByText(held);
     type('5.00');
     fireEvent.click(button());
-    await screen.findByText(recount);
+    await refused();
     now = 500;
     type('4.00');
     expect(screen.queryByText(recount)).toBeNull();
     expect(button().textContent).toBe('Open register');
     fireEvent.click(button());
-    await screen.findByText(recount.replace('€5.00', '€4.00').replaceAll('€1.00', '€2.00'));
+    await refused(recount.replace('€5.00', '€4.00').replaceAll('€1.00', '€2.00'));
     expect(button().textContent).toBe('Open €2.00 short');
     expect(await db.register_sessions.count().exec()).toBe(0);
   });
@@ -278,14 +289,14 @@ describe('cash taken before opening', () => {
     await screen.findByText(held);
     type('5.00');
     fireEvent.click(button());
-    await screen.findByText(recount);
+    await refused();
     now = 500;
     if (action === 'edit') type('5');
     else fireEvent.click(screen.getByTestId('open-register-keypad-key-0'));
     expect(screen.queryByText(recount)).toBeNull();
     expect(button().textContent).toBe('Open register');
     fireEvent.click(button());
-    await screen.findByText(recount);
+    await refused();
     expect(await db.register_sessions.count().exec()).toBe(0);
   });
 
@@ -329,7 +340,7 @@ describe('cash taken before opening', () => {
     await screen.findByText(held);
     type('5.00');
     fireEvent.click(button());
-    await screen.findByText(recount);
+    await refused();
     now = 500;
     await act(() => seedHeldCash(db, 'second', 300));
     await screen.findByText(changed);
@@ -338,7 +349,7 @@ describe('cash taken before opening', () => {
     expect(button().textContent).toBe('Open register');
     type('5.00');
     fireEvent.click(button());
-    await screen.findByText(recount.replace('€6.00', '€9.00').replaceAll('€1.00', '€4.00'));
+    await refused(recount.replace('€6.00', '€9.00').replaceAll('€1.00', '€4.00'));
     expect(button().textContent).toBe('Open €4.00 short');
     expect(await db.register_sessions.count().exec()).toBe(0);
   });
