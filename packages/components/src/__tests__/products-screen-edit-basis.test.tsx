@@ -6,6 +6,8 @@ import type { ProductEditCell, ProductEditController } from '@tallyui/pos';
 import { ProductTable } from '../product/product-table';
 import { useProductsScreenColumns } from '../product/products-screen-columns';
 
+vi.mock('../product/keypad-cells', () => ({ KEYPAD_CELLS: false }));
+
 const baseOnly = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY',
   prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
 const priced = { ...baseOnly, variants: [{ id: 'grey', title: 'Grey', sku: 'GREY', calculated_price: {

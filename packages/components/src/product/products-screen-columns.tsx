@@ -108,7 +108,9 @@ export function productsScreenColumns(
   ];
   if (options?.barcode) {
     const readOnly = options.barcode.readOnly === true;
-    columns.splice(2, 0, { id: 'barcode', header: t('common.barcode'), flex: 2,
+    // 13 digits at 16 px with the field's px-3 need 147 px in the Mac's font and 156 px in a wide one (Verdana);
+    // inside its border the field gets 163 px in a 1280 px window and 160 px in a 1265 px one.
+    columns.splice(2, 0, { id: 'barcode', header: t('common.barcode'), flex: 2.7,
       render: (doc) => <EditableBarcodeCell doc={doc} edit={readOnly ? undefined : edit} traits={traits} /> });
   }
   if (edit) {

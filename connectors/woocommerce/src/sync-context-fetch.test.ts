@@ -40,6 +40,7 @@ async function store(input: RequestInfo | URL): Promise<Response> {
     case '/products':
       if (params.get('orderby') === 'modified') return Response.json([{ id: 10, date_modified_gmt: MODIFIED }]);
       if (params.get('orderby') === 'id' && params.has('offset')) return Response.json([variable], { headers: { 'X-WP-Total': '1' } });
+      if (params.get('include') === '10') return Response.json([variable]);
       return Response.json([]);
     default: throw new Error(`Unexpected request: ${url}`);
   }
@@ -59,7 +60,7 @@ const cases: Array<{ name: string; run: (context: SyncContext) => Promise<unknow
   { name: 'customerRequest', run: (context) => customerRequest(context, 'customers?search=gee', { method: 'GET' }), routes: ['/customers'] },
   { name: 'wooHasIdFastPath (catalogue reconcile)', run: wooHasIdFastPath, routes: ['/status'] },
   { name: 'wooFetchCouponsByIds (coupons reconcile)', run: (context) => wooFetchCouponsByIds([{ key: '1', remote: 1 }], context), routes: ['/coupons'] },
-  { name: 'wooFetchByIds (reconcile feed)', run: (context) => wooFetchByIds([{ key: '1', remote: 1 }], context), routes: ['/products'] },
+  { name: 'wooFetchByIds (reconcile feed)', run: (context) => wooFetchByIds([{ key: '10', remote: 10 }], context), routes: ['/products', '/variations'] },
   { name: 'wooProductReplication pull', run: (context) => wooProductReplication.pull.handler(undefined, 10, context), routes: ['/products', '/products', '/variations'] },
   { name: 'wooProductSync.fetchAllIds', run: (context) => wooProductSync.fetchAllIds(context), routes: ['/products'] },
   { name: 'wooProductSync.fetchByIds', run: (context) => wooProductSync.fetchByIds(['1'], context), routes: ['/products'] },

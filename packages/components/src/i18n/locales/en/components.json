@@ -1510,6 +1510,7 @@
 	"pos_sale.coupons_need_connection": "Coupons need a connection to the store",
 	"pos_sale.coupon_code_empty": "Enter a coupon code",
 	"pos_sale.coupon_sale_changed": "The sale changed while the coupon was being checked; apply it again",
+	"product_edit.keypad_trigger": "{field}: {value}",
 	"product_edit.add_field": "Add field",
 	"product_edit.notice_conflict_gone": "The store no longer offers this field. Nothing was saved.",
 	"product_edit.notice_conflict": "The store has changed this to {value}. Nothing was saved.",

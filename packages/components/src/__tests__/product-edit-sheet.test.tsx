@@ -10,6 +10,8 @@ import { Button } from '../ui/button';
 import { Text } from '../ui/text';
 import { findFiber, ownClassName, renderedClasses, renderedProp } from './fiber';
 
+vi.mock('../product/keypad-cells', () => ({ KEYPAD_CELLS: false }));
+
 const dimensions = vi.hoisted(() => ({ width: 0, height: 0, scale: 1, fontScale: 1 }));
 vi.mock('react-native', async (importOriginal) => ({
   ...await importOriginal<typeof import('react-native')>(),
