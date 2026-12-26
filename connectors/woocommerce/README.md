@@ -76,6 +76,11 @@ On WCPOS 1.10.x, `searchCustomers` uses `GET wcpos/v2/customers` with `role=cust
 `getCustomer` uses the same route with `include=<id>&per_page=1&role=all`; there is no per-id route.
 `createCustomer` uses `POST wcpos/v2/push/customers`. Create is idempotent per call through the WCPOS mutation id;
 a repeat call after a lost answer uses new ids and gives `invalid` (email exists). There is no automatic retry.
+It sends the billing and shipping address and the tax ids too, only the ones that are filled in. WooCommerce has no email on a
+shipping address, so a create or edit with one is refused as `invalid` before any request.
+A customer read from the store carries `username`, `role`, `createdAt`, `modifiedAt` and `taxIds` when the store sends them. Every tax id
+with a type and a value is read, however many there are, because an editor saves the whole list. A sale takes at most ten, each value at
+most 64 characters: a customer with more is refused on the sale until the list is corrected.
 `emailReceipt` uses `POST wcpos/v2/orders/<id>/email`, optionally saving the email to billing.
 It is not idempotent: each call sends a mail, so don't auto-retry. The cashier needs `access_woocommerce_pos`.
 
