@@ -192,6 +192,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   }
   /** Either full clock releases the closure even after a gap. Since both clocks start again with the app, an old report
    * can also go after the shorter wait on both together in one go. Check for a gap even before the first tick after waking.
+   * Nothing is counted for a report already let go, so after 30 minutes of failed sends an old one is held again.
    * A time ahead or unreadable (NaN) is never old. */
   function waitIsOver({ commandId, createdAt }: RegisterCommand): boolean {
     const time = now();
@@ -434,7 +435,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     timer = undefined;
     running = Promise.resolve().then(run).finally(async () => {
       finishing = { requested: false };
-      try { await updateState({ sending: false }); } catch {}
+      try { await updateState({ sending: false }); } catch { armTicker(); } // The run may have found a sale to wait for itself.
       running = undefined;
       const end = finishing;
       finishing = undefined;

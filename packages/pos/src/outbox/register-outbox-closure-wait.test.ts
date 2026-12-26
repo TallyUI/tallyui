@@ -1175,15 +1175,16 @@ it.each([false, true])('Q5 the wait starts again after sleep when the sale stays
     await tickThrough(1);
     expect(sent()).toEqual(ids(closure, next));
   }
-  await tickThrough(3);
+  await tickThrough(flush ? 3 : 1);
   expect(sent()).toEqual(ids(closure, next));
 });
 
-it('Q6 a ten-minute jump adds at most two ticks without restarting the wait of an old report', async () => {
+// The first look after the jump is a tick later, so 28 minutes is a gap of 29: the longest that does not start the wait again.
+it.each([['Q6 a ten-minute jump', 10], ['Q6b a 28-minute jump', 28]] as const)('%s adds at most two ticks without restarting the wait of an old report', async (_name, jump) => {
   const { closure, next } = await report(at(-72));
   const { sent } = await started();
   await hearing(network, 20);
-  vi.setSystemTime(Date.now() + 10 * 60_000);
+  vi.setSystemTime(Date.now() + jump * 60_000);
   await hearing(network, 8);
   expect(sent()).toEqual([]);
   await hearing(network, 1);
@@ -1249,4 +1250,88 @@ it('a failed read of the commands after a 403 starts a run even when the sales n
   vi.spyOn(collection.storageInstance, 'query').mockRejectedValueOnce(new Error('disk'));
   await tickThrough(1);
   expect(sent()).toEqual(ids(before, before));
+});
+
+/** Starts an outbox whose first run finds the sale of a waiting report itself, sends nothing, and fails its closing read after `before`. */
+async function saleFoundByRun(before: () => Promise<void> = async () => {}) {
+  const closure = closing('a', 1, 's1');
+  const next = opening('a', 2, 's2');
+  await collection.bulkInsert([closure, next]);
+  const { sent, send } = setup();
+  await idle();
+  const seen: string[] = [];
+  const query = collection.storageInstance.query.bind(collection.storageInstance);
+  vi.spyOn(collection.storageInstance, 'query').mockImplementation(async prepared => {
+    // Only a run reads one register's commands: after its first look at the sales, before its second.
+    if (!seen.length && JSON.stringify(prepared.query.selector).includes('"registerId"')) {
+      seen.push(`sale inserted, sending: ${state.sending}, waiting: ${state.closureWaitsForSales}`);
+      await orders.insert(sale('s1'));
+    } else if (seen.length === 1) {
+      seen.push('closing read');
+      await before();
+      seen.push('failed');
+      throw new Error('disk');
+    }
+    return query(prepared);
+  });
+  outbox.start();
+  await idle();
+  return { closure, next, sent, send, seen };
+}
+const foundThenFailed = ['sale inserted, sending: true, waiting: undefined', 'closing read', 'failed'];
+
+it('Y1 a sale found by the run itself is waited for, also when the closing read of that run fails', async () => {
+  const { closure, next, sent, seen } = await saleFoundByRun();
+  expect(seen).toEqual(foundThenFailed);
+  // The failed read never put `sending` back, and planned no retry.
+  expect(state).toMatchObject({ sending: true, nextAttemptAt: undefined });
+  expect(sent()).toEqual([]);
+  expect(vi.getTimerCount()).toBe(1);
+  await tickThrough(29);
+  expect(sent()).toEqual([]);
+  expect(state.closureWaitsForSales).toBe(1);
+  await tickThrough(1);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it('Y2 stopped before that closing read fails, the outbox leaves no timer and sends nothing', async () => {
+  const { opened, release } = gate();
+  const { send, seen } = await saleFoundByRun(() => opened);
+  expect(seen).toEqual(foundThenFailed.slice(0, 2));
+  outbox.stop();
+  release();
+  await idle();
+  expect(seen).toEqual(foundThenFailed);
+  expect(vi.getTimerCount()).toBe(0);
+  await tickThrough(40);
+  expect(send).not.toHaveBeenCalled();
+});
+
+it('Y3 asleep for 45 minutes, a report that turned a day old meanwhile starts its short wait again', async () => {
+  await report(at(-23));
+  const { send } = await started();
+  await hearing(network, 31);
+  vi.setSystemTime(Date.now() + 45 * 60_000);
+  await outbox.flush();
+  expect(send).not.toHaveBeenCalled();
+  await tickThrough(20);
+  expect(send).not.toHaveBeenCalled();
+  expect(state.closureWaitsForSales).toBe(1);
+});
+
+it('Y4 a report whose standstill was full before 26 hours of sleep is sent again, not held again', async () => {
+  const closure = closing('a', 1, 's1');
+  await collection.insert(closure);
+  await orders.insert(sale('s1'));
+  const { sent, send } = await started({ closureStandstillMs: 10 * 60_000 });
+  send.mockResolvedValueOnce(network);
+  await hearing(network, 10);
+  expect(sent()).toEqual(ids(closure));
+  const counts: Array<number | undefined> = [];
+  outbox.state$.subscribe(({ closureWaitsForSales }) => counts.push(closureWaitsForSales));
+  vi.setSystemTime(Date.now() + 26 * HOUR);
+  await minutes(1);
+  expect(sent()).toEqual(ids(closure, closure));
+  expect(new Set(counts)).toEqual(new Set([undefined]));
+  expect(state.pending).toBe(0);
 });
