@@ -87,7 +87,9 @@ export type TallyReplicationState<RxDocType, CheckpointType = any> = RxReplicati
   /** A notice while a till or store error stops the pull; `undefined` otherwise. */
   notice$: Observable<SyncNotice | undefined>;
   /**
-   * Clears the notice, the gates and the backoff, ends every retry wait, and pulls again from the stored checkpoint.
+   * Clears the notice, the gates and the backoff, ends the retry waits that have begun, and pulls again from the stored
+   * checkpoint. Call it after a sign-in or when someone presses retry, never from an `error$` or `notice$` subscriber:
+   * each call asks the store at once and nothing limits how often.
    * A pull already on its way that then fails was asked before this, so its failure counts for nothing here (the
    * connectivity tracker still hears of it) and the store is asked once more. An update-required latch stays.
    */

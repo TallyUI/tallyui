@@ -242,8 +242,8 @@ the error's class sets `fixedBy` to that value and a string `code`, and
   sign-in before you call `resume()`. Call it after a sign-in or when
   someone presses retry, and never from an `error$` or `notice$`
   subscriber: each call asks the store at once, with no minimum time
-  between two calls, so a subscriber that calls it on every failure asks
-  a failing store without a pause.
+  between two calls, so a subscriber that calls it on every failure can
+  ask a failing store without a pause.
 - **Store:** the pull sets `notice$` once to `{ code, since, fixedBy:
   'store' }` (a repeat keeps the first `since`), emits the error on
   `error$`, and waits 5 minutes (`maxRetryTimeMs`) before the next
@@ -259,7 +259,9 @@ the error's class sets `fixedBy` to that value and a string `code`, and
   (`maxRetryTimeMs`), and goes back to `retryTime` after a successful pull.
   `resume()` ends the wait. With a connectivity tracker, a change of the
   link ends it too, and so does another part of the till that reaches the
-  store again after the till was offline.
+  store again after the till was offline. With or without a tracker, the
+  browser's `online` event ends a wait that began while the browser was
+  offline.
 
 An error may carry `retryAfterMs`, the server's own wait. It counts only
 as a finite number of at least 0; the wait is then at least that long, up
@@ -274,15 +276,18 @@ which turns the code into words for the cashier and never shows the code
 itself.
 
 A push that fails waits as long as the pull would at that moment: `retryTime`
-when the pull is well, and up to 5 minutes, or longer with `retryAfterMs`,
-while the pull waits out an error. `resume()` ends that wait too, and so do
+when the pull is well, and up to 5 minutes, or longer with the pull's own
+`retryAfterMs`, while the pull waits out an error. A `retryAfterMs` on the
+push's error is not read. `resume()` ends that wait too, and so do
 the same changes of the link.
 
-Some pulls return an empty page without asking the store: while a sign-in is
-needed, while the till must be updated, and when a wait ends in a paused
-replication. RxDB counts such a page as a first sync, so
-`awaitInitialReplication()` can resolve before anything was pulled. Look at
-`notice$`, or at the collection itself, before you treat it as filled.
+A pull that meets a stop returns an empty page: when a sign-in is needed, when
+the till must be updated, and when the replication is paused while the pull is
+under way. RxDB counts such a page as a first sync, so
+`awaitInitialReplication()` can resolve before everything, or anything, was
+pulled. Before you treat the collection as filled, look at `notice$`, at the
+replication's `isPaused()` and at the tracker's `updateRequired`. Rows in the
+collection prove only that a first page came.
 
 ```tsx
 replicationState.notice$.subscribe((notice) => setPullNotice(notice));
