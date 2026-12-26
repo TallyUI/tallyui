@@ -586,6 +586,19 @@ describe('useOrderEdit', () => {
       expect(sent()[0]).not.toHaveProperty('shippingAddress');
     });
 
+    it('A3 billing that is not listed does not hold shipping back', async () => {
+      const { result, sent } = await open(['customer', 'shippingAddress']);
+      await save(result, 'customer', { from: BRENDA, to: PICK });
+      expect(sent()).toStrictEqual([{ ...base, shippingAddress: shipping }]);
+    });
+
+    it('A4 billing that cannot be written does not hold shipping back', async () => {
+      const { billingAddress: _billing, ...rest } = OPEN;
+      const { result, sent } = await open(ALL, rest);
+      await save(result, 'customer', { from: BRENDA, to: PICK });
+      expect(sent()).toStrictEqual([{ ...base, shippingAddress: shipping }]);
+    });
+
     it.each<[string, OrderEditSnapshot['readOnly']]>([
       ['read-only', { shippingAddress: { value: STORED_SHIPPING, reason: 'Shipped' } }], ['absent', undefined],
     ])('A4 an address that is %s in the snapshot is not sent', async (_name, readOnly) => {
@@ -619,6 +632,12 @@ describe('useOrderEdit', () => {
       await save(result, 'customer', { from: BRENDA, to: { ...HOMER, billingAddress: BILLING } });
       expect(sent()).toStrictEqual([{ ...base, billingAddress: billing }]);
       expect(sent()[0]).not.toHaveProperty('shippingAddress');
+    });
+
+    it('A7 only shipping given: only shipping is sent', async () => {
+      const { result, sent } = await open();
+      await save(result, 'customer', { from: BRENDA, to: { ...HOMER, shippingAddress: SHIPPING } });
+      expect(sent()).toStrictEqual([{ ...base, shippingAddress: shipping }]);
     });
 
     it("A8 a second save sends the bare customer and the first answer's addresses as from", async () => {
