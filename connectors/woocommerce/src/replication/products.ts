@@ -1,4 +1,4 @@
-import { ConnectorUnauthorizedError, noResponse, type ReplicationAdapter } from '@tallyui/core';
+import { ConnectorUnauthorizedError, noResponse, type ReplicationAdapter, type SyncContext } from '@tallyui/core';
 import { wooProductSchema } from '../schemas/products';
 
 export type WooProductCheckpoint = {
@@ -147,6 +147,41 @@ export class WooTokenRefusedError extends Error {
 }
 
 /**
+ * Puts `variation_docs` on every variable product that is not deleted, an empty list when the store sends none:
+ * the rule the pull and the reconcile feed share.
+ */
+export async function hydrateVariations(
+  documents: Array<{ id: number; type?: string; _deleted?: boolean; variations?: number[]; variation_docs?: unknown[] }>, context: SyncContext,
+): Promise<void> {
+  const variableProducts = documents.filter((doc) => doc.type === 'variable' && !doc._deleted);
+  const variationIds = variableProducts.flatMap((doc) => doc.variations ?? []);
+  const variations = new Map<number, ReturnType<typeof toVariationDocument>[]>();
+  // Hydration requests complete the page already fetched, outside MAX_REQUESTS_PER_CALL.
+  for (let i = 0; i < variationIds.length; i += 100) {
+    const chunk = variationIds.slice(i, i + 100);
+    const variationParams = new URLSearchParams({ include: chunk.join(','), per_page: String(chunk.length), orderby: 'id', order: 'asc' });
+    const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/variations?${variationParams}`, {
+      headers: { ...context.headers, 'Content-Type': 'application/json' }, signal: context.signal,
+    }).catch(noResponse);
+    await checkResponse(response);
+    const body = await response.json();
+    // WCPOS 2.0.x answers a bare array of variations; 1.10.x wraps each in a sync envelope under `documents`.
+    const docs = Array.isArray(body) ? body.map((payload: { parent_id?: number }) => ({ parent_id: payload.parent_id, payload }))
+      : Array.isArray(body?.documents) ? body.documents : undefined;
+    if (!docs) throw new Error(`Unexpected /variations response: ${JSON.stringify(body)?.slice(0, 100)}`);
+    for (const doc of docs) {
+      const parentId = doc.parent_id ?? doc.payload.parent_id;
+      const group = variations.get(parentId) ?? [];
+      group.push(toVariationDocument(doc.payload));
+      variations.set(parentId, group);
+    }
+  }
+  for (const doc of variableProducts) {
+    doc.variation_docs = (variations.get(doc.id) ?? []).sort((a, b) => a.id - b.id);
+  }
+}
+
+/**
  * Replication adapter for WooCommerce products.
  *
  * Pull-only (id-ordered offset pages within a date_modified_gmt window) for RxDB's
@@ -220,32 +255,7 @@ export const wooProductReplication: ReplicationAdapter<any, WooProductCheckpoint
         return document;
       });
 
-      const variableProducts = documents.filter((doc) => doc.type === 'variable' && !doc._deleted);
-      const variationIds = variableProducts.flatMap((doc) => doc.variations ?? []);
-      const variations = new Map<number, ReturnType<typeof toVariationDocument>[]>();
-      // Hydration requests complete the page already fetched, outside MAX_REQUESTS_PER_CALL.
-      for (let i = 0; i < variationIds.length; i += 100) {
-        const chunk = variationIds.slice(i, i + 100);
-        const variationParams = new URLSearchParams({ include: chunk.join(','), per_page: String(chunk.length), orderby: 'id', order: 'asc' });
-        const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/variations?${variationParams}`, {
-          headers: { ...context.headers, 'Content-Type': 'application/json' }, signal: context.signal,
-        }).catch(noResponse);
-        await checkResponse(response);
-        const body = await response.json();
-        // WCPOS 2.0.x answers a bare array of variations; 1.10.x wraps each in a sync envelope under `documents`.
-        const docs = Array.isArray(body) ? body.map((payload: { parent_id?: number }) => ({ parent_id: payload.parent_id, payload }))
-          : Array.isArray(body?.documents) ? body.documents : undefined;
-        if (!docs) throw new Error(`Unexpected /variations response: ${JSON.stringify(body)?.slice(0, 100)}`);
-        for (const doc of docs) {
-          const parentId = doc.parent_id ?? doc.payload.parent_id;
-          const group = variations.get(parentId) ?? [];
-          group.push(toVariationDocument(doc.payload));
-          variations.set(parentId, group);
-        }
-      }
-      for (const doc of variableProducts) {
-        doc.variation_docs = (variations.get(doc.id) ?? []).sort((a, b) => a.id - b.id);
-      }
+      await hydrateVariations(documents, context);
 
       // RxDB merges checkpoints, so clear pass state explicitly at completion.
       const complete = count === undefined ? products.length < batchSize : offset + products.length >= count;
