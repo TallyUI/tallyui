@@ -1,5 +1,5 @@
 import * as React from 'react';
-import { Platform, type View } from 'react-native';
+import { Platform, StyleSheet, type View } from 'react-native';
 import { composeRefs, Popover as PopoverPrimitive, TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useShortcutBlock } from '../../shell/shortcuts';
@@ -7,6 +7,8 @@ import { SHEET_OVERLAY_PROPS, SHEET_PANEL_CLASS, SheetPanel, SheetScrim, useShee
 
 const Popover = PopoverPrimitive.Root;
 const PopoverTrigger = PopoverPrimitive.Trigger;
+// zIndex 50 as the panel and a Dialog's layer: without it the overlay stacks under an open Dialog, which then takes the press.
+const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 const PopoverContent = React.forwardRef<
   React.ComponentRef<typeof PopoverPrimitive.Content>,
@@ -15,11 +17,13 @@ const PopoverContent = React.forwardRef<
     sheet?: boolean;
     /** Scroll the sheet content by default. Pass false for a custom ScrollView above a fixed footer. */
     sheetScroll?: boolean;
-    /** The testID of the sheet's dimmed area. */
+    /** Add an invisible overlay behind the anchored panel to catch outside presses. */
+    overlay?: boolean;
+    /** The testID of the anchored overlay or the sheet's dimmed area. */
     overlayTestID?: string;
   }
 >(function PopoverContent({
-  className, align = 'center', sideOffset = 4, sheet: sheetEnabled = true, sheetScroll = true, overlayTestID, ...props
+  className, align = 'center', sideOffset = 4, sheet: sheetEnabled = true, sheetScroll = true, overlay = false, overlayTestID, ...props
 }, ref) {
   const { open } = PopoverPrimitive.useRootContext();
   useShortcutBlock(open); // #1545 ruling (a): a picker silences chords while open
@@ -69,6 +73,10 @@ const PopoverContent = React.forwardRef<
   }
   return (
     <PopoverPrimitive.Portal>
+      {overlay ? (
+        <PopoverPrimitive.Overlay testID={overlayTestID} style={overlayStyle}
+          tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
+      ) : null}
       <TextClassContext.Provider value="text-popover-foreground">
         <PopoverPrimitive.Content
           ref={ref}
