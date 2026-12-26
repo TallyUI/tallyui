@@ -19,10 +19,11 @@
 //     concurrency check is kept below without the adopted floor.
 // Changed: 'caches the register identity ...' reads the document instead of WCPOS's module-level
 // `getRegisterId()`, which is not ported (global state; callers pass the host).
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import {
+  adoptStoreCounters,
   advancePerpetual,
   bindRegister,
   ensureRegister,
@@ -161,4 +162,107 @@ it('settleStoreRefunds sets the store\'s refunds at the same last number with an
   await settleStoreRefunds(db, 'site', 'a', { lastClosureNumber: 1, perpetualRefundsTotalMinor: 1000 });
   expect((await readRegister(db))?.stores.site.registers?.a)
     .toStrictEqual({ ...applied?.stores.site.registers?.a, perpetual_refunds_total_minor: 1000 });
+});
+
+describe("bindRegister with the store's counters", () => {
+  const counters = (lastClosureNumber: number, perpetualSalesTotalMinor: number, perpetualRefundsTotalMinor: number) =>
+    ({ lastClosureNumber, perpetualSalesTotalMinor, perpetualRefundsTotalMinor });
+  const local = (last: number, sales: number, refunds: number) =>
+    ({ last_closure_number: last, perpetual_sales_total_minor: sales, perpetual_refunds_total_minor: refunds });
+  const pick = (id: string | null, store?: unknown) => bindRegister(db, 'site', { id, name: 'Front',
+    ...(store === undefined ? {} : { counters: store as ReturnType<typeof counters> }) });
+  const site = async () => (await readRegister(db))?.stores.site;
+  const bucket = async (id = 'a') => (await site())?.registers?.[id];
+  const revision = async () => Number((await db.getLocal('register'))!.revision.split('-')[0]);
+  const draft = (id: string, sales: number, refunds: number) =>
+    ({ id, period_sales_total_minor: sales, period_refunds_total_minor: refunds }) as Closure;
+  beforeEach(async () => { await ensureRegister(db, 'web'); });
+
+  it('C1: binds the register and sets all three counters in one write', async () => {
+    const before = await revision();
+    await pick('a', counters(6, 123450, 1000));
+    expect(await site()).toStrictEqual({ sale_counter: 0, register_id: 'a', register_name: 'Front', registers: { a: local(6, 123450, 1000) } });
+    expect(await revision()).toBe(before + 1);
+  });
+
+  it('C2: a till ahead on every field keeps its own', async () => {
+    await pick('a', counters(6, 123450, 1000));
+    await pick('a', counters(5, 123449, 999));
+    expect(await bucket()).toStrictEqual(local(6, 123450, 1000));
+  });
+
+  it.each([
+    ['every field', counters(7, 200000, 3000), local(7, 200000, 3000)],
+    ['only the number', counters(7, 1, 1), local(7, 123450, 1000)],
+    ['only the sales', counters(1, 200000, 1), local(6, 200000, 1000)],
+    ['only the refunds', counters(1, 1, 3000), local(6, 123450, 3000)],
+  ])("C3: a till behind on %s takes the store's there and keeps the rest", async (_, store, expected) => {
+    await pick('a', counters(6, 123450, 1000));
+    await pick('a', store);
+    expect(await bucket()).toStrictEqual(expected);
+  });
+
+  it.each([['no counters', undefined], ['zeros', counters(0, 0, 0)]])('C4: %s only binds, with no register bucket', async (_, store) => {
+    await pick('a', store);
+    expect(await site()).toStrictEqual({ sale_counter: 0, register_id: 'a', register_name: 'Front' });
+  });
+
+  it('C5: negative, fractional, unsafe and string values are ignored, and the register is still bound', async () => {
+    for (const bad of [-1, 1.5, Number.MAX_SAFE_INTEGER + 1, '6']) {
+      await pick(null);
+      await pick('a', { lastClosureNumber: bad, perpetualSalesTotalMinor: bad, perpetualRefundsTotalMinor: bad });
+      expect(await site(), String(bad)).toStrictEqual({ sale_counter: 0, register_id: 'a', register_name: 'Front' });
+    }
+    await pick('a', { ...counters(6, 0, 1000), perpetualSalesTotalMinor: '1234.50' });
+    expect(await bucket()).toStrictEqual({ last_closure_number: 6, perpetual_refunds_total_minor: 1000 });
+  });
+
+  it("C6: the first closure after the pick is the store's last plus one, with chained totals", async () => {
+    await pick('a', counters(6, 123450, 1000));
+    expect(await mintClosureNumber(db, 'site', 'a', draft('c1', 500, 120))).toBe(7);
+    expect((await bucket())?.closure_reservation?.row).toMatchObject({ number: 7, perpetual_sales_total_minor: 123950, perpetual_refunds_total_minor: 1120 });
+    await advancePerpetual(db, 'site', 'a', { salesMinor: 500, refundsMinor: 120, closureId: 'c1' });
+    expect(await bucket()).toMatchObject(local(7, 123950, 1120));
+  });
+
+  it("C7: picking another register raises only that one's bucket, and going back keeps the first's", async () => {
+    await pick('a', counters(6, 123450, 1000));
+    await pick('b', counters(2, 700, 30));
+    expect(await site()).toMatchObject({ register_id: 'b', registers: { a: local(6, 123450, 1000), b: local(2, 700, 30) } });
+    await pick('a', counters(4, 100, 10));
+    expect(await site()).toStrictEqual({ sale_counter: 0, register_id: 'a', register_name: 'Front',
+      registers: { a: local(6, 123450, 1000), b: local(2, 700, 30) } });
+  });
+
+  it('C8: a null id with counters unbinds and writes no bucket', async () => {
+    await pick('a');
+    await pick(null, counters(6, 123450, 1000));
+    expect(await site()).toStrictEqual({ sale_counter: 0, register_id: null, register_name: 'Front' });
+  });
+
+  it('C9: a reserved closure keeps its number and totals over a higher pick, and the next one follows the store', async () => {
+    await mintClosureNumber(db, 'site', 'a', draft('c1', 500, 120));
+    const reserved = (await bucket())?.closure_reservation;
+    expect(reserved).toMatchObject({ applied: false, row: { number: 1, perpetual_sales_total_minor: 500, perpetual_refunds_total_minor: 120 } });
+    await pick('a', counters(6, 123450, 1000));
+    expect((await bucket())?.closure_reservation).toStrictEqual(reserved);
+    expect(await mintClosureNumber(db, 'site', 'a', draft('c1', 500, 120))).toBe(1);
+    await advancePerpetual(db, 'site', 'a', { salesMinor: 500, refundsMinor: 120, closureId: 'c1' });
+    expect(await mintClosureNumber(db, 'site', 'a', draft('c2', 40, 3))).toBe(7);
+    expect((await bucket())?.closure_reservation?.row).toMatchObject({ perpetual_sales_total_minor: 123490, perpetual_refunds_total_minor: 1003 });
+  });
+
+  it('C10: a too long id throws and writes nothing, counters included', async () => {
+    await pick('a', counters(6, 123450, 1000));
+    const before = await readRegister(db);
+    await expect(pick('x'.repeat(37), counters(9, 999999, 9999))).rejects.toBeInstanceOf(RegisterIdInvalidError);
+    expect(await readRegister(db)).toStrictEqual(before);
+  });
+
+  it('C11: adoptStoreCounters for a register picked before leaves the newer binding', async () => {
+    await pick('a');
+    await pick('b');
+    await adoptStoreCounters(db, 'site', 'a', [counters(6, 123450, 1000)]);
+    expect(await site()).toStrictEqual({ sale_counter: 0, register_id: 'b', register_name: 'Front', registers: { a: local(6, 123450, 1000) } });
+  });
 });

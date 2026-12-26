@@ -68,7 +68,7 @@ const READS = {
     { path: 'corrections[].figures.expected_delta{}', rule: 'half-away' }, { path: 'corrections[].figures.cash_delta', rule: 'half-away' },
     { path: 'corrections[].figures.sales_delta', rule: 'half-away' }, { path: 'corrections[].figures.refunds_delta', rule: 'half-away' },
     { path: 'corrections[].figures.counted{}', rule: 'half-away' }, { path: 'corrections[].figures.variance{}', rule: 'half-away' }],
-  register: [{ path: 'defaultFloatMinor', rule: 'half-away' }], refund: [{ path: 'amountMinor', rule: 'half-away' }],
+  register: [{ path: 'defaultFloatMinor', rule: 'half-away' }, ...counterPaths], refund: [{ path: 'amountMinor', rule: 'half-away' }],
   outcome: [{ path: 'capturedMinor', rule: 'half-away' }], capabilities: [{ path: 'registerApproval.thresholdMinor', rule: 'floor-bound' }],
 } as const satisfies { [K in keyof ReadTypes]: readonly { path: MoneyPaths<ReadTypes[K]>; rule: Rule }[] };
 const WRITES = {
@@ -141,7 +141,8 @@ it('rounds every listed read path by its rule', () => {
     closure: vendureStoreClosureToIso({ id: 'c', registerId: 'r', sessionId: 's', openedAt: 'open', closedAt: 'close', reason: 'reason', ...counters,
       expected: amounts, tillExpected: amounts, counted: amounts, variance: amounts, openingFloat: { counted: 250, expected: 250 }, corrections: [correction],
       periodSalesTotalMinor: 250, periodRefundsTotalMinor: 250, perpetualSalesTotalMinor: 250, perpetualRefundsTotalMinor: 250, unsyncedTotalMinor: 250 }, units),
-    register: vendureRegisterInfoToIso({ id: 'r', name: 'Till', defaultFloatMinor: 250 }, units),
+    register: vendureRegisterInfoToIso({ id: 'r', name: 'Till', defaultFloatMinor: 250,
+      counters: { lastClosureNumber: 250, perpetualSalesTotalMinor: 250, perpetualRefundsTotalMinor: 250 } }, units),
     refund: vendureStoreRefundToIso({ id: 'f', orderId: 'o', refundedAt: 'date', currency: 'JPY', amountMinor: 250 }, units),
     outcome: vendureSettleOutcomeToIso({ kind: 'changed', status: 'paid', capturedMinor: 250 }, units),
     capabilities: vendureCapabilitiesToIso({ ...units.capabilities, registerApproval: { thresholdMinor: 250 } }, units),

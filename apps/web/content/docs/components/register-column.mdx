@@ -16,7 +16,7 @@ import { RegisterColumn } from '@tallyui/components';
   register={register}
   registerId={registerId}
   registers={registers}
-  onPick={(id) => bindRegister(id)}
+  onPick={(id) => pickRegister(id)}
   currency="EUR"
   countSlot={countContent}
   cartEmpty={sale.order.lineItems.length === 0}

@@ -12,4 +12,9 @@ export interface RegisterInfo {
   defaultFloatMinor?: number;
   /** When the register is due to close: a local store time, `HH:MM` on a 24-hour clock; absent when the store sets none. */
   expectedCloseTime?: string;
+  /**
+   * The register's last closure number and running totals at the store, in minor units: a floor for the till's own
+   * (`bindRegister` in @tallyui/pos); absent when the store does not say.
+   */
+  counters?: { lastClosureNumber: number; perpetualSalesTotalMinor: number; perpetualRefundsTotalMinor: number };
 }

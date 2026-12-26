@@ -18,6 +18,15 @@ const ID_FAST_PATH = 'products_id_fast_path';
 export const wooReconcileFingerprint = (p: { date_modified_gmt?: string | null; stock_quantity?: number | null; stock_status?: string | null }) =>
   [p.date_modified_gmt ?? '', p.stock_quantity ?? '', p.stock_status ?? ''].join('|');
 
+/**
+ * A till's copy as the check compares it. A variable product without `variation_docs` was corrected by a released
+ * version whose by-id read left its variations out, so it has none to sell, and it answers something no listing row
+ * does (a listing fingerprint always has its two `|`): the check reads it again. The pull and the by-id read always
+ * set the field, if only to an empty list, so that happens once.
+ */
+const localFingerprint = (doc: Parameters<typeof wooReconcileFingerprint>[0] & { type?: string; variation_docs?: unknown }) =>
+  (doc.type === 'variable' && doc.variation_docs === undefined ? 'no variation_docs' : wooReconcileFingerprint(doc));
+
 async function get(path: string, context: SyncContext): Promise<any> {
   const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${path}`, {
     headers: { ...context.headers, 'Content-Type': 'application/json' },
@@ -101,7 +110,7 @@ export function wooCatalogueReconcile(feed: Pick<ReconcileFeed<any>, 'enqueue'>)
         if (rows.length < PAGE_SIZE) return;
       }
     },
-    fingerprint: wooReconcileFingerprint,
+    fingerprint: localFingerprint,
     // Both listings key on the numeric id, never the till-local uuid (#313).
     matchKey: (doc) => (Number.isInteger(doc.id) ? String(doc.id) : undefined),
     async confirmGone(locals, context) {
