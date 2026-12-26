@@ -32,7 +32,7 @@ import { EnteredPaymentAlert } from './entered-payment-alert';
 const EMPTY_ICON_SIZE = 32;
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
-export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = false, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
+export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = false, canDiscount = true, canEditChargeAmount = true, canEditTax = true, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
   lineCommit = 'apply', onRemoved, onOpenParked, columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false, skuMaxLength,
   emptyIcon = <ShoppingCartIcon size={EMPTY_ICON_SIZE} />, emptyText }:
   { sale: ReturnType<typeof useSale>;
@@ -47,6 +47,13 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     taxClasses?: ReadonlyArray<{ id: string; label: string }>;
     /** Shows a Price action on each line and the Regular Price field in a line's Edit form. Pass the till's own permission; neither is shown without it. */
     canEditPrice?: boolean;
+    /** `false`: no way to give a discount (actions, button, shortcut, quick keys); applied ones show and cannot be removed. Default `true`. */
+    canDiscount?: boolean;
+    /** `false`: Edit on a fee or shipping line shows its amount read-only; Add charge is unchanged. Pass the till's price-edit
+     * permission; `canEditPrice` does not do this. Default `true`. */
+    canEditChargeAmount?: boolean;
+    /** `false`: the tax controls of Add charge and of a charge's Edit are read-only. Default `true`. */
+    canEditTax?: boolean;
     /** Called after a price is applied, for the app's audit log. The reason is kept only here. */
     onPriceChange?: (change: { lineId: string; fromMinor: number; toMinor: number; reason?: string }) => void;
     /** v2's quick-discount keys on each line's Price form (e.g. the app's `cart.quickDiscounts` setting); needs `canEditPrice`. */
@@ -184,6 +191,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const [openForm, setForm] = useState<{ type: 'discount'; lineId: string | null; focus?: boolean } | { type: 'price'; lineId: string } | { type: 'charge' }
     | { type: 'edit-line'; lineId: string }
     | { type: 'edit-charge'; kind: 'fees' | 'shipping'; id: string } | null>(null);
+  // Closed, not only hidden, so a discount form does not come back with the permission.
+  if (!canDiscount && openForm?.type === 'discount') setForm(null);
   // The picker's bill and the stilled tender cart are read-only: no form shows, nor any control that opens one.
   const finished = sale.stage.kind === 'receipt';
   const checkoutLike = sale.stage.kind === 'tender' || finished;
@@ -196,8 +205,10 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const shippingNoTax = (sale.capabilities?.orderCreate ?? 0) >= 6;
   // ADR-099 d4: a custom line's virtual and downloadable rows, only for a fact the store lists at order.create 14.
   const facts = (sale.capabilities?.orderCreate ?? 1) >= 14 ? sale.capabilities?.customLineFacts : undefined;
-  const showOrderDiscount = !readOnly && order.lineItems.length > 0 && (orderActions || (orderDiscountChips && order.discounts.length > 0));
-  const showOrderDiscountControl = showOrderDiscount && orderActions;
+  const showOrderDiscount = !readOnly && order.lineItems.length > 0 && ((orderActions && canDiscount) || (orderDiscountChips && order.discounts.length > 0));
+  const showOrderDiscountControl = showOrderDiscount && orderActions && canDiscount;
+  const removeDiscount = canDiscount ? sale.removeDiscount : undefined;
+  const quickKeys = canDiscount ? quickDiscounts : undefined;
   useShortcut('cart.discount', () => setForm({ type: 'discount', lineId: null, focus: true }), { enabled: showOrderDiscountControl });
   const showCharge = !readOnly && orderActions && chargesOffered;
   const discountForm = (lineId: string | null, title: string) => form?.type === 'discount' && form.lineId === lineId
@@ -264,13 +275,13 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         }} commit={lineCommit}
         onCloseRefused={(message) => { if (message === NUMBER_TOO_LARGE) setPriceError({ lineId: line.id, message }); }}
         onRemove={lineCommit === 'close' ? () => removeLine(line.id) : undefined} actions={[
-          ...(!pricePopover ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
+          ...(canDiscount && !pricePopover ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
           ...(canEditPrice && !pricePopover ? [{ id: 'price', label: t('common.price'), onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
           ...(lineCommit === 'close' ? [] : [{ id: 'remove', label: t('pos_cart.remove_line'), destructive: true, onPress: () => removeLine(line.id) }]),
         ]} /> : undefined}
       priceSlot={pricePopover && !readOnly ? <LinePopover kind="price" lineName={line.name} currency={order.currency} value={line.unitPriceMinor}
-        regularValue={line.regularUnitPriceMinor} actions={[{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }]}
-        quickDiscounts={quickDiscounts} textClassName="text-right text-base text-muted-foreground" onApply={(amount) => applyPrice(line, amount)}
+        regularValue={line.regularUnitPriceMinor} actions={canDiscount ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []}
+        quickDiscounts={quickKeys} textClassName="text-right text-base text-muted-foreground" onApply={(amount) => applyPrice(line, amount)}
         commit={lineCommit} onCloseRefused={(message) => setPriceError({ lineId: line.id, message })} /> : undefined} wrapTotal={wrapTotal} />}
     </Strip>
     {line.unavailable && !sale.finishedElsewhere ? <Text testID={`cart-line-${line.id}-unavailable`} className="px-3 text-sm text-destructive">{t(unavailableKey)}</Text> : null}
@@ -278,9 +289,9 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       className="px-3 text-sm text-destructive">{saleErrorText(t, splitError.message)}</Text> : null}
     {priceError?.lineId === line.id ? <Text accessibilityRole="alert" testID="cart-line-price-error"
       className="px-3 text-sm text-destructive">{saleErrorText(t, priceError.message)}</Text> : null}
-    {readOnly ? null : <DiscountChips discounts={line.discounts} amounts={display(line.id).discounts} currency={order.currency} onRemove={sale.removeDiscount} />}
+    {readOnly ? null : <DiscountChips discounts={line.discounts} amounts={display(line.id).discounts} currency={order.currency} onRemove={removeDiscount} />}
     {lineEditor === 'inline' && !readOnly ? <CartLineActions actions={[
-      { id: 'discount', label: t('common.discount'), color: 'text-primary', onPress: () => setForm({ type: 'discount', lineId: line.id }) },
+      ...(canDiscount ? [{ id: 'discount', label: t('common.discount'), color: 'text-primary', onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
       ...(canEditPrice && !pricePopover ? [{ id: 'price', label: t('common.price'), color: 'text-primary', onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
     ]}>
       <View className="flex-row gap-4 px-3 py-2">
@@ -294,7 +305,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     </CartLineActions> : null}
     {discountForm(line.id, t('pos_cart.discount_on', { name: line.name }))}
     {canEditPrice && !pricePopover && form?.type === 'price' && form.lineId === line.id ? <PriceForm key={line.id} lineName={line.name}
-      currency={order.currency} currentMinor={line.unitPriceMinor} quickDiscounts={quickDiscounts} onClose={() => setForm(null)}
+      currency={order.currency} currentMinor={line.unitPriceMinor} quickDiscounts={quickKeys} onClose={() => setForm(null)}
       onApply={(amount, reason) => applyPrice(line, amount, reason)} /> : null}
     {form?.type === 'edit-line' && form.lineId === line.id ? <LineRecordEditor key={line.id} line={line} currency={order.currency} canEditPrice={canEditPrice}
       skuMaxLength={line.custom ? skuMaxLength?.custom ?? ORDER_CUSTOM_LINE_SKU_MAX : skuMaxLength?.product ?? ORDER_LINE_SKU_MAX}
@@ -355,6 +366,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
             allowPercent pricesIncludeTax={chargeTaxSwitch ? order.pricesIncludeTax : undefined}
             taxClasses={taxClasses} shippingTaxFromStore={sale.capabilities?.taxRounding?.granularity === 'woocommerce'}
             shippingNoTax={shippingNoTax} shippingMethods={shippingMethods} onClose={() => setForm(null)}
+            amountReadOnly={!canEditChargeAmount} taxReadOnly={!canEditTax}
             onApply={({ name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent, methodId }) => {
               const patch: Parameters<typeof sale.updateFee>[1] & Parameters<typeof sale.updateShipping>[1] = {};
               if (name !== charge.name) patch.name = name;
@@ -375,7 +387,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       {showOrderDiscount || showCharge ? <View className="gap-3 px-3 py-2">
       {showOrderDiscount ? <>
       {orderDiscountChips ? <DiscountChips discounts={order.discounts} amounts={orderAmounts} currency={order.currency}
-        onRemove={sale.removeDiscount} prefix={t('pos_cart.order_discount')} /> : null}
+        onRemove={removeDiscount} prefix={t('pos_cart.order_discount')} /> : null}
       {!showOrderDiscountControl ? null : form?.type === 'discount' && form.lineId === null ? discountForm(null, t('pos_cart.order_discount')) : <Pressable accessibilityRole="button"
         onPress={() => setForm({ type: 'discount', lineId: null })} className="self-start rounded-md border border-border bg-card px-4 py-2 min-h-11 justify-center">
         <Text className="text-foreground">{t('pos_cart.order_discount')}</Text></Pressable>}
@@ -384,7 +396,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         allowPercent pricesIncludeTax={chargeTaxSwitch ? order.pricesIncludeTax : undefined}
         taxClasses={taxClasses} shippingTaxFromStore={sale.capabilities?.taxRounding?.granularity === 'woocommerce'}
         shippingNoTax={shippingNoTax} shippingMethods={shippingMethods} onClose={() => setForm(null)}
-        virtual={facts?.virtual === true} downloadable={facts?.downloadable === true}
+        taxReadOnly={!canEditTax} virtual={facts?.virtual === true} downloadable={facts?.downloadable === true}
         onApply={({ kind, name, amountMinor, taxStatus, taxClass, amountIncludesTax, percent, methodId, virtual, downloadable }) => {
           const result = kind === 'custom' ? sale.addCustomLine({ name, priceMinor: amountMinor, taxStatus, taxClass,
             ...(virtual ? { virtual: true } : {}), ...(downloadable ? { downloadable: true } : {}) })
