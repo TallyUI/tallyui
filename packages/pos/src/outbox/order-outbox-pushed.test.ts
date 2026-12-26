@@ -8,6 +8,7 @@ import type { LogEntry } from '../logging';
 import { createOrderBuilder } from '../order/order-builder';
 import { addOrderPayJournalCollection, createOrderPayStore, OrderPayJournalNotReadyError } from '../order-pay';
 import { finalizeOrder, posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
+import { createBackendNotFound } from './backend-not-found';
 import { outboxLogger } from './logger';
 import { createOrderOutbox, isRequeueableOrder, type OrderOutbox, type OrderOutboxOptions } from './order-outbox';
 
@@ -598,4 +599,72 @@ it('Pushed clock P16 parks a refused ordinary batch when no pushed sale waits', 
   expect(await state()).toMatchObject({ refused, lastRetryReason: 'refused', nextAttemptAt: undefined });
   await vi.advanceTimersByTimeAsync(15 * minute);
   expect(send).toHaveBeenCalledTimes(1);
+});
+
+type Settled = Awaited<ReturnType<Route['settlePushed']>>;
+const signedOut: Settled = { status: 'retry', reason: 'unauthorized' };
+/** A pushed sale whose first answer the tracker already heard. */
+async function reached(first: Settled) {
+  await collection.insert(a);
+  const tracker = createBackendNotFound();
+  const made = setup([a.id], { backendNotFound: tracker });
+  made.settlePushed.mockResolvedValue(first);
+  await made.outbox.flush();
+  return { ...made, tracker, heard: () => [tracker.networkFailedAt(), tracker.signInNeeded()] };
+}
+const starts: Array<[string, Settled, [number | undefined, boolean]]> = [
+  ['network', offline, [epoch, false]], ['unauthorized', signedOut, [undefined, true]]];
+
+it.each([['network', offline, [epoch + 5000, false]], ['unauthorized', signedOut, [undefined, true]]] as const)(
+  'Z1 a pushed sale answered %s tells the tracker, at the time of the answer', async (_name, result, heard) => {
+    await collection.insert(a);
+    const tracker = createBackendNotFound();
+    const { outbox, settlePushed } = setup([a.id], { backendNotFound: tracker });
+    settlePushed.mockImplementation(async () => { vi.setSystemTime(epoch + 5000); return result; });
+    await outbox.flush();
+    expect([tracker.networkFailedAt(), tracker.signInNeeded()]).toEqual(heard);
+  });
+
+const answers: Array<[string, Settled]> = [['applied', applied], ['rejected', { status: 'rejected', error }],
+  ['status_503', { status: 'retry', reason: 'status_503' }], ['timeout', { status: 'retry', reason: 'timeout' }],
+  ['forbidden', { status: 'retry', reason: 'store_refused', forbidden: true }]];
+it.each(starts.flatMap(([start, first, before]) => answers.map(([name, next]) => ({ start, first, before, name, next }))))(
+  'Z2 after $start, a pushed sale answered $name clears both', async ({ first, before, next }) => {
+    const { outbox, settlePushed, heard } = await reached(first);
+    expect(heard()).toEqual(before);
+    settlePushed.mockResolvedValue(next);
+    await outbox.flush();
+    expect(settlePushed).toHaveBeenCalledTimes(2);
+    expect(heard()).toEqual([undefined, false]);
+  });
+
+it.each(starts)('Z3 after %s, a failure on the till itself changes neither', async (_start, first, before) => {
+  const { outbox, settlePushed, heard } = await reached(first);
+  vi.setSystemTime(epoch + 5000);
+  settlePushed.mockResolvedValue({ status: 'retry', reason: 'order_pay_links', local: true });
+  await outbox.flush();
+  expect(heard()).toEqual(before);
+  settlePushed.mockRejectedValue(new Error('disk'));
+  await outbox.flush();
+  expect(settlePushed).toHaveBeenCalledTimes(3);
+  expect(heard()).toEqual(before);
+});
+
+it('Z4 a pushed sale leaves the count of 404 answers alone', async () => {
+  await collection.bulkInsert([a, b]);
+  const { outbox, send, settlePushed, state } = setup();
+  send.mockResolvedValue({ kind: 'retry', reason: 'status_404' });
+  for (let i = 0; i < 2; i++) await outbox.flush();
+  expect((await state()).backendMissing).toBeUndefined();
+  settlePushed.mockResolvedValue(applied); // Settled first in the run, before the third 404.
+  await outbox.flush();
+  expect((await stored(a)).syncStatus).toBe('applied');
+  expect((await state()).backendMissing).toEqual({ since: epoch });
+});
+
+it('Z4 404 answers to a pushed sale do not count', async () => {
+  const { outbox, settlePushed, state } = await reached({ status: 'retry', reason: 'status_404' });
+  for (let i = 0; i < 3; i++) await outbox.flush();
+  expect(settlePushed).toHaveBeenCalledTimes(4);
+  expect((await state()).backendMissing).toBeUndefined();
 });

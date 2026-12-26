@@ -2004,6 +2004,8 @@
 	"sync_status.till_updates_missing_since_about": "Till updates haven't reached the online store since about {time}. Keep selling: they're saved on this till and will send by themselves.",
 	"sync_status.needs_admin_one": "{count} sale needs a manager in the store admin. Keep selling: new sales are saved on this till.",
 	"sync_status.needs_admin_other": "{count} sales need a manager in the store admin. Keep selling: new sales are saved on this till.",
+	"sync_status.closure_waits_one": "The closing report waits for {count} sale to be sent.",
+	"sync_status.closure_waits_other": "The closing report waits for {count} sales to be sent.",
 	"sync_status.backend_missing_detail": "This till couldn't find {pluginName} on the online store. Ask the store owner to check that it is installed and switched on, and that the store address in this till's settings is right.",
 	"sync_status.backend_missing_detail_last_checked": "This till couldn't find {pluginName} on the online store the last time it checked. Ask the store owner to check that it is installed and switched on, and that the store address in this till's settings is right.",
 	"sync_status.refused_one": "{count} sale needs attention · The online store refused it. Ask the store owner to look at the till's sync log.",

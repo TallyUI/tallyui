@@ -1,5 +1,5 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
-import { ActivityIndicator, Platform, type TextInput } from 'react-native';
+import { ActivityIndicator, Platform, View, type TextInput } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { minorUnitDigits, ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFormat,
   type Money, type ProductEditField, type ProductEditSnapshot, type ProductEditTarget, type ProductTraits, type TraitContext } from '@tallyui/core';
@@ -113,6 +113,8 @@ function useCellTyping(cell: ProductEditCell | null, commitQueued: boolean, setC
   };
 }
 
+// The barcode field and its hidden copy share every class that decides where a line ends and how high it is.
+const BARCODE_BOX = 'rounded-md border px-3 py-2 text-[14px] leading-[20px] web:text-[16px] web:leading-[24px] web:[font-family:inherit]';
 interface BarcodeCellProps { doc: unknown; edit?: ProductEditController; traits: ProductTraits }
 export function EditableBarcodeCell(props: BarcodeCellProps) {
   const target = !props.edit || props.traits.getVariantCount(props.doc) > 1 ? null : props.edit.targetOf(props.doc);
@@ -125,6 +127,7 @@ function BarcodeCell({ doc, edit, traits, target }: BarcodeCellProps & { target:
   const cell = edit && target ? edit.stateOf(target) : null;
   const notice = noticeFor(cell, 'barcode');
   const snapshot = cell?.snapshot;
+  const inputRef = useRef<TextInput>(null);
   const [text, setText] = useState('');
   const [readDisplay, setReadDisplay] = useState<string | null>(null);
   const typedDuringRead = readDisplay !== null;
@@ -151,7 +154,7 @@ function BarcodeCell({ doc, edit, traits, target }: BarcodeCellProps & { target:
     if (cell?.phase === 'idle') { setCommitQueued(false); setReadDisplay(null); }
   }, [cell?.phase, commitQueued]);
 
-  const plain = <Text testID="product-barcode" numberOfLines={1}>{display || '—'}</Text>;
+  const plain = <Text testID="product-barcode">{display || '—'}</Text>;
   if (!edit || !target || !cell) return plain;
   function blurOrSubmit() {
     if (cell?.phase === 'reading' && typedDuringRead) setCommitQueued(!typing.dropped());
@@ -165,20 +168,38 @@ function BarcodeCell({ doc, edit, traits, target }: BarcodeCellProps & { target:
     if (next !== snapshot.barcode.value) { typing.sent(); edit.commit(target, 'barcode', next); }
   }
   const describe: Describe = (field, fresh) => field === 'barcode' && fresh.barcode ? fresh.barcode.value ?? t('product_edit.no_barcode') : undefined;
+  const shown = cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : display ?? '';
+  const webNode = () => Platform.OS === 'web' ? inputRef.current as unknown as HTMLTextAreaElement | null : null;
   return <VStack space="none" className="gap-1 self-stretch">
     {cell.phase === 'open' && !snapshot?.barcode ? <>
       {plain}
       <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text>
-    </> : <FontTextInput testID="product-edit-barcode" accessibilityLabel={t('common.barcode')}
-      className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-foreground"
-      autoCapitalize="none" autoCorrect={false}
-      value={cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : display ?? ''}
-      onFocus={() => { typing.setFocus(true); edit.open(target, 'barcode'); }} onBlur={() => { typing.setFocus(false); blurOrSubmit(); }} onSubmitEditing={blurOrSubmit}
-      onChangeText={(next) => {
-        if (!typing.type()) return;
-        setText(next);
-        if (cell.phase === 'reading' && !typedDuringRead) setReadDisplay(display ?? '');
-      }} />}
+    </> : // As wide as its column. In a table as wide as its content it counts for the 201 px of a one-line input, whatever the text.
+    <View className="min-w-0 self-stretch web:w-[201px] web:min-w-full web:max-w-full">
+      {/* A one-line field cuts the last digits off without a sign, and the rest reads as another barcode. This hidden copy of the
+          text wraps in the same box, so it gives the field its height at every column width. */}
+      <Text testID="product-barcode-measure" pointerEvents="none" maxFontSizeMultiplier={0}
+        aria-hidden accessibilityElementsHidden importantForAccessibility="no-hide-descendants"
+        className={BARCODE_BOX + ' border-transparent opacity-0 web:invisible'}>{shown || ' '}</Text>
+      <FontTextInput ref={inputRef} testID="product-edit-barcode" accessibilityLabel={t('common.barcode')} multiline blurOnSubmit
+        className={BARCODE_BOX + ' absolute inset-0 h-full w-full web:resize-none border-border bg-background text-foreground'}
+        textAlignVertical="top" autoCapitalize="none" autoCorrect={false} value={shown}
+        // Tab selects a one-line field's text but not a textarea's, and a scan during the read must replace the number. A click (:active) places the caret.
+        onFocus={() => { if (webNode()?.matches(':not(:active)')) webNode()?.select(); typing.setFocus(true); edit.open(target, 'barcode'); }}
+        onBlur={() => { typing.setFocus(false); blurOrSubmit(); }} onSubmitEditing={blurOrSubmit}
+        onChangeText={(raw) => {
+          if (!typing.type()) return;
+          const next = raw.replace(/[\r\n]/g, ''), node = webNode();
+          if (node && next !== raw) {
+            const caret = raw.slice(0, node.selectionStart).replace(/[\r\n]/g, '').length;
+            // Written now, as in the name cell, so React's controlled restore does not move the caret to the end.
+            node.value = next;
+            node.setSelectionRange(caret, caret);
+          }
+          setText(next);
+          if (cell.phase === 'reading' && !typedDuringRead) setReadDisplay(display ?? '');
+        }} />
+    </View>}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {notice ? <ProductEditNoticeToast notice={notice} describe={describe} dismiss={() => cell.earlierNotices ? edit.dismiss(target, notice) : edit.dismiss(target)} /> : null}
   </VStack>;

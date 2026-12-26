@@ -1,6 +1,7 @@
 import type { CommandResult, RegisterCommandEnvelope } from '@tallyui/core';
 import type { RxCollection } from 'rxdb';
 import { BehaviorSubject, type Observable, type Subscription } from 'rxjs';
+import { UPDATE_UNSENDABLE, type PosOrder } from '../pos-order';
 import { registerCommandsLogger, type RegisterCommand } from '../register/register-commands';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { countFresh, readFresh } from '../rxdb';
@@ -19,6 +20,25 @@ export const NON_BLOCKING_REJECTIONS: ReadonlySet<string> = new Set(['register_s
 /** Refused approvals (ADR-082 decision 6). Like NON_BLOCKING_REJECTIONS they do not stop their register's ledger,
  * but its next `register.closure.submit` and every command after it wait: the store numbers closures in order. */
 export const CLOSURE_HOLDING_REJECTIONS: ReadonlySet<string> = new Set(['register_approval_required', 'register_approval_invalid']);
+
+// How long a closing report waits for its session's sales (`closureWaitsForSales`), counted only while the store can be
+// reached. A report sent too early makes the store's figures wrong; one never sent is worse, so after this it goes as it is.
+const CLOSURE_WAIT_MS = 30 * 60_000;
+// How often the wait is counted. One look adds at most two of these: a till that slept all night has not waited all night.
+const CLOSURE_WAIT_TICK_MS = 60_000;
+// The order outbox tries at least once a minute, so an older network failure no longer says that the store is out of reach.
+const CLOSURE_WAIT_OFFLINE_MS = 5 * 60_000;
+// How long the wait may stand still because the store cannot be reached or wants a sign-in. A till that is really offline
+// sends nothing whatever this says; the limit is for a store where only the sales' requests fail, which looks the same from here.
+// Once it is over, a report often leaves first when the connection is back, before its sales.
+// Also the age from which a report needs only CLOSURE_WAIT_MS of both together, since the time waited is lost with the app.
+const CLOSURE_WAIT_STANDSTILL_MS = 24 * 60 * 60_000;
+
+const isClosure = (command: RegisterCommand) => command.type === 'register.closure.submit';
+/** Whether a closing report of the order's session waits for it. A refused or unsendable sale needs a person, who may come
+ * tomorrow, and a sale with `countedInClosureOf` was counted by another report. */
+const isHoldingSale = (order: PosOrder) => order.syncStatus === 'pending' && order.countedInClosureOf === undefined
+  && order.error?.code !== UPDATE_UNSENDABLE;
 
 // Codes the register requeue never resends (ADR-068 decision 5, ADR-078 decisions 4, 6 and 8): the store recorded
 // these business conflicts, so the same id replays the refusal; superseded and abandoned are final; an already-open
@@ -53,6 +73,17 @@ export interface RegisterOutboxOptions {
   stuckAfterMs?: number;
   /** Counts 404s toward OutboxState.backendMissing; pass the order outbox's too, so either one's 404s show one notice. */
   backendNotFound?: BackendNotFound;
+  /** Keeps a closing report back while sales of its session wait to be sent. Leave it out for a store that works from the till's own figures. */
+  closureWaitsForSales?: {
+    /** The till's `pos_orders`. */
+    orders: RxCollection<PosOrder>;
+    /** The tracker the order outbox was given too: it tells this outbox when the store cannot be reached or wants a sign-in. */
+    backendNotFound: BackendNotFound;
+  };
+  /** Tests only: overrides CLOSURE_WAIT_MS. */
+  closureWaitMs?: number;
+  /** Tests only: overrides CLOSURE_WAIT_STANDSTILL_MS. */
+  closureStandstillMs?: number;
 }
 export interface RegisterOutbox {
   /** Sends pending commands until empty or retrying. Do not await it inside `onResult`: it would wait for its own run.
@@ -74,7 +105,7 @@ function plainCommand({ key, registerId, seq, commandId, type, version, payload,
 }
 
 export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOutbox {
-  const { collection, sessions, transport, deviceId } = options;
+  const { collection, sessions, transport, deviceId, closureWaitsForSales: salesWait } = options;
   const size = options.batchSize;
   const batchSize = Math.max(1, Math.min(typeof size === 'number' && Number.isFinite(size) ? Math.floor(size) : 10, 10));
   const initialBackoff = options.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
@@ -82,7 +113,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   const random = options.random ?? Math.random;
   const now = options.now ?? Date.now;
   const state$ = new BehaviorSubject<OutboxState>({ pending: 0, sending: false });
-  const backendNotFound = options.backendNotFound ?? createBackendNotFound();
+  const backendNotFound = options.backendNotFound ?? salesWait?.backendNotFound ?? createBackendNotFound();
   let missingSubscription: Subscription | undefined; // stop() lets go of the (maybe shared) tracker; start() and flush() take it up again
   const watchBackendMissing = () => missingSubscription ??= backendNotFound.backendMissing$.subscribe((backendMissing) => {
     if (backendMissing !== state$.value.backendMissing) state$.next({ ...state$.value, backendMissing });
@@ -114,6 +145,15 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   // (accepted: register commands are few, and a restart re-sends at once).
   const clocks = new Map<string, { since: number; firstFailedAt: number; pausedAt?: number; seq: number; reason: string }>();
   let failureSeq = 0; // numbers failures, so `stuck` can name the latest reason
+  // The closures held for sales, by register: only a register's next closure is ever held. `at` is when its wait was last counted.
+  const waiting = new Map<string, { commandId: string; sessionId: string; sales: number; at: number }>();
+  // The time each closure has waited, by commandId, while the store answered and while it was out of reach; in memory only.
+  const waited = new Map<string, { answered: number; standstill: number }>();
+  let ticker: ReturnType<typeof setTimeout> | undefined;
+  let ordersSubscription: Subscription | undefined;
+  let active = false; // between the first start() or flush() and stop(): only then does a wait count
+  let released = false; // a held closure has nothing more to wait for, and no run has looked since
+  let updates = 0, shownUpdate = 0;
 
   function stuckState(): OutboxState['stuck'] {
     const stuck = [...clocks].filter(([, clock]) => (clock.pausedAt ?? now()) - clock.since >= stuckAfter);
@@ -136,7 +176,84 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         typeof command.payload.sessionId === 'string' && abandoned.has(command.payload.sessionId));
   }
 
-  async function updateState(patch: Partial<OutboxState> = {}) {
+  /** The pending commands of one register's ledger that its rejections let through, in order. */
+  function sendableOf(ledger: RegisterCommand[], abandoned: ReadonlySet<string>): RegisterCommand[] {
+    const sendable: RegisterCommand[] = [];
+    let held = false;
+    for (const command of ledger) {
+      if (command.syncStatus === 'rejected') {
+        if (CLOSURE_HOLDING_REJECTIONS.has(command.error?.code ?? '')) held = true;
+        if (!isNonBlocking(command, abandoned)) break;
+      } else if (held && isClosure(command)) break;
+      else sendable.push(command);
+    }
+    return sendable;
+  }
+  /** Whether either clock is full. It stays so until the closure is answered: a failed send does not hold it again.
+   * The clocks start again with the app, so in a till closed every night the standstill never fills: once the closure is as
+   * old as that limit, both clocks together need only the shorter one. A time ahead or unreadable (NaN) is never old. */
+  function waitIsOver({ commandId, createdAt }: RegisterCommand): boolean {
+    const { answered, standstill } = waited.get(commandId) ?? { answered: 0, standstill: 0 };
+    const waitMs = options.closureWaitMs ?? CLOSURE_WAIT_MS;
+    const standstillMs = options.closureStandstillMs ?? CLOSURE_WAIT_STANDSTILL_MS;
+    const old = now() - Date.parse(createdAt) >= standstillMs;
+    return answered >= waitMs || standstill >= standstillMs || (old && answered + standstill >= waitMs);
+  }
+  /** Reads whether sales hold back `closure`, the register's next one, and keeps `waiting` right. Until a read succeeds it counts as held. */
+  async function heldForSales(registerId: string, closure: RegisterCommand | undefined): Promise<boolean> {
+    const sessionId = closure?.payload.sessionId;
+    if (!salesWait || !closure || typeof sessionId !== 'string' || waitIsOver(closure)) {
+      waiting.delete(registerId);
+      return false;
+    }
+    let entry = waiting.get(registerId);
+    // Before the read, so a sale answered during it is noticed.
+    if (entry?.commandId !== closure.commandId) waiting.set(registerId, entry = { commandId: closure.commandId, sessionId, sales: 0, at: now() });
+    entry.sales = (await readFresh(salesWait.orders, { selector: { sessionId, syncStatus: 'pending' } })).filter(isHoldingSale).length;
+    if (entry.sales) waiting.set(registerId, entry);
+    else waiting.delete(registerId);
+    return entry.sales > 0;
+  }
+  /** A throw sends nothing either, and must not end the ticker. */
+  function switchedOff(): boolean {
+    try { return options.isEnabled?.() === false; } catch { return true; }
+  }
+  /** Offline or signed out, neither the sales nor the report can go, so that time has its own, longer clock: else the report
+   * would go at the sign-in, before its sales. Switched off, nothing is tried and neither clock runs. */
+  function countWaits() {
+    if (!waiting.size) return;
+    const at = now();
+    const failedAgo = at - (salesWait?.backendNotFound.networkFailedAt() ?? -Infinity); // below 0 after a clock change
+    const offline = failedAgo >= 0 && failedAgo < CLOSURE_WAIT_OFFLINE_MS;
+    const clock = offline || salesWait?.backendNotFound.signInNeeded() ? 'standstill' : 'answered';
+    const off = switchedOff();
+    for (const entry of waiting.values()) {
+      const total = waited.get(entry.commandId) ?? { answered: 0, standstill: 0 };
+      if (!off) total[clock] += Math.min(Math.max(at - entry.at, 0), 2 * CLOSURE_WAIT_TICK_MS);
+      waited.set(entry.commandId, total);
+      entry.at = at;
+    }
+  }
+  function armTicker() {
+    if (!active || !waiting.size) { clearTimeout(ticker); ticker = undefined; }
+    else ticker ??= setTimeout(() => { ticker = undefined; countWaits(); recheckWaits(); }, CLOSURE_WAIT_TICK_MS);
+  }
+  /** Reads the held closures again, and runs only when one of them may go. A failed read is left to a run, which retries it,
+   * but not while a sign-in is wanted: each run would send what is before the closure again. */
+  function recheckWaits() {
+    const failed = () => { if (!state$.value.authRequired) released = true; };
+    updateState().then((unread) => { if (unread.size) failed(); }, failed).then(() => released && active ? flushIfIdle() : undefined).catch(() => {});
+  }
+  /** Time while stopped is not waited. */
+  function activate() {
+    stopped = false;
+    if (!active) waiting.clear();
+    active = true;
+  }
+
+  /** Resolves to the registers whose orders could not be read, with the error: their closures count as held. */
+  async function updateState(patch: Partial<OutboxState> = {}): Promise<Map<string, unknown>> {
+    const update = ++updates;
     const rejectedRows = await readFresh(collection, { selector: { syncStatus: 'rejected' } });
     const abandoned = new Set(sessions && (clocks.size || rejectedRows.some((row) => row.error?.code === 'register_session_already_open'))
       ? (await readFresh(sessions, { selector: { status: 'abandoned' } })).map((session) => session.id) : []);
@@ -144,18 +261,29 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     const rejected = rejectedRows.filter((row) => !isNonBlocking(row, abandoned)).length;
     // Only commands in a register's sendable prefix (pending, before its first rejected command) keep a clock.
     const sendable = new Set<string>();
-    const blocked = new Set<string>();
-    const held = new Set<string>();
-    if (clocks.size) for (const command of await readFresh(collection, { selector: { syncStatus: { $in: ['pending', 'rejected'] } },
-      sort: [{ seq: 'asc' }, { key: 'asc' }] })) {
-      if (command.syncStatus === 'rejected') {
-        if (CLOSURE_HOLDING_REJECTIONS.has(command.error?.code ?? '')) held.add(command.registerId);
-        if (!isNonBlocking(command, abandoned)) blocked.add(command.registerId);
-      } else if (held.has(command.registerId) && command.type === 'register.closure.submit') blocked.add(command.registerId);
-      else if (!blocked.has(command.registerId)) sendable.add(command.commandId);
+    const unread = new Map<string, unknown>();
+    if (clocks.size || salesWait) {
+      const rows = await readFresh(collection, { selector: { syncStatus: { $in: ['pending', 'rejected'] } }, sort: [{ seq: 'asc' }, { key: 'asc' }] });
+      for (const id of waited.keys()) if (!rows.some((row) => row.commandId === id && row.syncStatus === 'pending')) waited.delete(id);
+      for (const registerId of new Set([...rows.map((row) => row.registerId), ...waiting.keys()])) {
+        let commands = sendableOf(rows.filter((row) => row.registerId === registerId), abandoned);
+        const closure = commands.find(isClosure);
+        const wasHeld = waiting.has(registerId);
+        let held = true;
+        try { held = await heldForSales(registerId, closure); } catch (error) { unread.set(registerId, error); }
+        if (held) commands = commands.slice(0, commands.indexOf(closure!));
+        else if (wasHeld && closure) released = true;
+        for (const { commandId } of commands) sendable.add(commandId);
+      }
     }
     for (const id of clocks.keys()) if (!sendable.has(id)) clocks.delete(id);
-    state$.next({ ...state$.value, ...patch, pending, rejected, stuck: stuckState() });
+    armTicker();
+    // An answered sale updates the state beside a run: a slower, older read must not put its counts back.
+    const outdated = !!salesWait && update < shownUpdate;
+    if (!outdated) shownUpdate = update;
+    state$.next({ ...state$.value, ...patch, ...(outdated ? {} : { pending, rejected,
+      ...(salesWait ? { closureWaitsForSales: [...waiting.values()].reduce((sum, { sales }) => sum + sales, 0) || undefined } : {}) }), stuck: stuckState() });
+    return unread;
   }
   function scheduleRetry(reason: string, retryAfterMs = 0) {
     state$.next({ ...state$.value, lastRetryReason: reason, stuck: stuckState() });
@@ -166,12 +294,19 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     state$.next({ ...state$.value, sending: false, nextAttemptAt: now() + delay });
   }
 
+  /** Ends a run that has nothing left to send: orders that could not be read are read again after the usual backoff. */
+  function endRun(unread: Map<string, unknown>) {
+    if (unread.size) scheduleRetry('error: ' + safeErrorMessage([...unread.values()][0]));
+  }
+
   async function run() {
     stoppedDuringRun = false;
+    countWaits();
     while (!stopped) try {
-      await updateState({ sending: true, nextAttemptAt: undefined });
+      const unread = await updateState({ sending: true, nextAttemptAt: undefined });
       insertedDuringRun = false;
-      if (options.isEnabled?.() === false) return;
+      released = false;
+      if (options.isEnabled?.() === false) return endRun(unread);
       const pending = await readFresh(collection, { selector: { syncStatus: 'pending' } });
       const registerIds = [...new Set(pending.map((command) => command.registerId))].sort();
       const abandoned = new Set(sessions
@@ -183,12 +318,14 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
           sort: [{ seq: 'asc' }, { key: 'asc' }],
         });
         const commands: RegisterCommand[] = [];
-        let held = false;
-        for (const command of ledger) {
-          if (command.syncStatus === 'rejected' && CLOSURE_HOLDING_REJECTIONS.has(command.error?.code ?? '')) held = true;
-          if (command.syncStatus === 'rejected' && isNonBlocking(command, abandoned)) continue;
-          if (command.syncStatus === 'rejected') break;
-          if (held && command.type === 'register.closure.submit') break;
+        const sendable = sendableOf(ledger, abandoned);
+        const closure = sendable.find(isClosure);
+        // Orders that could not be read hold this register's closure only; the next pass reads them again.
+        let held = unread.has(registerId);
+        if (salesWait && !held) try { held = await heldForSales(registerId, closure); } catch (error) { unread.set(registerId, error); held = true; }
+        for (const command of sendable) {
+          // A held closure ends the batch, and so does the closure after one that goes: its own sales are looked at next.
+          if (salesWait && isClosure(command) && (held || command !== closure)) break;
           commands.push(command);
           if (command.type === 'register.session.open' || commands.length >= batchSize) break;
         }
@@ -263,7 +400,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         backoff = initialBackoff;
         state$.next({ ...state$.value, lastRetryReason: undefined });
       }
-      if (!sent) return;
+      if (!sent) return endRun(unread);
     } catch (error) {
       scheduleRetry('error: ' + safeErrorMessage(error));
       return;
@@ -283,7 +420,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   // Our own writes can trigger collection events. During a run those go through insertedDuringRun alone.
   function flushIfIdle(): Promise<void> {
     if (running) return running;
-    stopped = false;
+    activate();
     clearTimeout(timer);
     timer = undefined;
     running = Promise.resolve().then(run).finally(async () => {
@@ -292,7 +429,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
       running = undefined;
       const end = finishing;
       finishing = undefined;
-      if (!stopped && (end.requested || (insertedDuringRun || stoppedDuringRun) && timer === undefined)) {
+      if (!stopped && (end.requested || (insertedDuringRun || released || stoppedDuringRun) && timer === undefined)) {
         end.next = flush();
         end.next.catch(() => {});
       }
@@ -323,14 +460,18 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         // Without start() no subscription reports this change to a run that has already read its rows.
         if (changed) { count++; insertedDuringRun = true; }
       }
-      await updateState();
+      // The rows are pending again, whatever this read does: the caller gets their count, and the run reads again.
+      try {
+        const unread = await updateState();
+        if (unread.size) throw [...unread.values()][0];
+      } catch (error) { if (!count) throw error; }
       if (count && !stopped) flush().catch(() => {});
       return count;
     },
     start() {
       // A run stopped on its way may end with no timer; this asks for one more.
       stoppedDuringRun ||= stopped;
-      stopped = false;
+      activate();
       watchBackendMissing();
       if (!subscription) subscription = collection.$.subscribe((event) => {
         if ((event.documentData?.syncStatus === 'pending' && (event.operation === 'INSERT' || event.operation === 'UPDATE')) ||
@@ -345,9 +486,18 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
           flushIfIdle().catch(() => {});
         }
       });
+      if (salesWait && !ordersSubscription) ordersSubscription = salesWait.orders.$.subscribe(({ operation, documentData, previousDocumentData }) => {
+        // `previousDocumentData` too: an order can leave its session.
+        if ([...waiting.values()].some(({ sessionId }) =>
+          (documentData.sessionId === sessionId && (operation === 'DELETE' || !isHoldingSale(documentData))) ||
+          (documentData.sessionId !== sessionId && previousDocumentData?.sessionId === sessionId))) recheckWaits();
+      });
       if (!stopped) flush().catch(() => {});
     },
     stop() {
+      if (active) countWaits();
+      active = false; armTicker();
+      ordersSubscription?.unsubscribe(); ordersSubscription = undefined;
       stopped = true;
       clearTimeout(timer);
       timer = undefined;
