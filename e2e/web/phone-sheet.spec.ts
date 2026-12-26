@@ -50,6 +50,15 @@ for (const [width, height] of [[390, 844], [360, 740], [844, 390]] as const) {
       await expect(trigger).toBeVisible();
     });
 
+    test('Tax based on opens as a full-width bottom sheet', async ({ page }) => {
+      await page.goto('/pos/products-screen');
+      await page.getByTestId('tax-based-on-trigger').click();
+      const panel = page.getByTestId('tax-based-on-content');
+      await expectSheet(page, panel);
+      await expect(panel).toContainText('MwSt');
+      // The products demo omits onViewAllRates, so it has no footer button.
+    });
+
     test('a long list stays under the height cap and its last option can be chosen', async ({ page }) => {
       await page.goto('/ui/select');
       await page.getByText('Choose a country', { exact: true }).click();

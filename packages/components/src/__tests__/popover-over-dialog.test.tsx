@@ -12,7 +12,15 @@ import { QuantityKeypad } from '../sale/quantity-keypad';
 import { TaxBasedOn } from '../tax';
 import { findFiber } from './fiber';
 
-afterEach(cleanup);
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 // A Dialog's scrim and panel wrapper are fixed z-50 siblings in the same portal host, so a popover opened from inside
 // one needs 50 on its overlay (react-native-web's default is 0) and on its content, as the menus have since #2068.
@@ -51,6 +59,7 @@ const rows: [row: string, ui: ReactElement, trigger: string, overlay: string, co
 ];
 
 it.each(rows)('%s: its overlay and its content sit at z-index 50, over an open Dialog', (_row, ui, trigger, overlay, content) => {
+  vi.stubGlobal('innerHeight', 800);
   render(<ConnectorProvider connector={woocommerceConnector}>{ui}<PortalHost /></ConnectorProvider>);
   fireEvent.click(screen.getByTestId(trigger));
   expect(getComputedStyle(screen.getByTestId(overlay)).zIndex).toBe('50');

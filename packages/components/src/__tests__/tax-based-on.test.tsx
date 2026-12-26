@@ -1,12 +1,25 @@
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
-import { afterEach, describe, expect, it, vi } from 'vitest';
+import { ScrollView } from 'react-native';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { Popover, PortalHost } from '@tallyui/primitives';
 import type { TaxDerivation } from '@tallyui/pos';
 import { TaxBasedOn, type TaxBasedOnProps } from '../tax';
 import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
 import { findFiber } from './fiber';
 
-afterEach(cleanup);
+const dimensions = { width: 1280, height: 800, scale: 1, fontScale: 1 };
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(), useWindowDimensions: () => dimensions,
+}));
+function setWindow(width: number, height: number) {
+  Object.assign(dimensions, { width, height });
+  vi.stubGlobal('innerHeight', height);
+}
+beforeEach(() => setWindow(1280, 800));
+afterEach(() => {
+  cleanup();
+  vi.unstubAllGlobals();
+});
 
 const sydney = { country: 'AU', state: 'NSW', city: 'Sydney', postcode: '2000' };
 const base: TaxDerivation = {
@@ -39,11 +52,12 @@ describe('TaxBasedOn', () => {
     expect(trigger.contains(hidden)).toBe(true);
   });
 
-  it("the panel is v2's flat panel: rounded-lg, no shadow", () => {
+  it("V4: the wide panel is v2's flat panel: rounded-lg, no shadow", () => {
     open(base);
     const panel = findFiber(screen.getByTestId('tax-based-on-content'), (fiber) => fiber.type === Popover.Content);
     expect(panel).toBeTruthy();
     const tokens = String(panel?.memoizedProps?.className ?? '').split(/\s+/);
+    expect(tokens).toEqual(expect.arrayContaining(['w-96', 'p-2']));
     expect(tokens).toContain('rounded-lg');
     expect(tokens).not.toContain('rounded-md');
     expect(tokens.some((name) => name.startsWith('shadow'))).toBe(false);
@@ -56,7 +70,39 @@ describe('TaxBasedOn', () => {
     expect(overlay.getAttribute('aria-hidden')).toBe('true');
   });
 
-  it('K7 blocks checkout while TaxBasedOn is open', () => {
+  it.each([[360, 740], [844, 390]])('V5: at %ix%i the tax steps scroll above the sheet footer', (width, height) => {
+    setWindow(width, height);
+    const onViewAllRates = vi.fn();
+    open(base, { onViewAllRates });
+    const panel = screen.getByTestId('tax-based-on-content');
+    const content = findFiber(panel, (fiber) => fiber.type === Popover.Content);
+    expect(String(content?.memoizedProps?.className).split(/\s+/)).toEqual(expect.arrayContaining(['w-full', 'bottom-0']));
+    const steps = findFiber(screen.getByTestId('tax-based-on-step-1'), (fiber) => fiber.type === ScrollView);
+    expect(steps?.memoizedProps?.className).toContain('shrink');
+    expect(findFiber(screen.getByTestId('tax-based-on-step-3'), (fiber) => fiber.type === ScrollView)).toBe(steps);
+    const footer = screen.getByTestId('tax-based-on-view-all');
+    expect(panel.contains(footer)).toBe(true);
+    expect(findFiber(footer, (fiber) => fiber.type === ScrollView)).toBeUndefined();
+    fireEvent.click(footer);
+    expect(onViewAllRates).toHaveBeenCalledTimes(1);
+    expect(screen.queryByTestId('tax-based-on-content')).toBeNull();
+  });
+
+  it.each(['scrim', 'Escape'])('V6: %s closes the tax sheet and restores trigger focus', (action) => {
+    setWindow(360, 740);
+    render(<><TaxBasedOn derivation={base} /><PortalHost /></>);
+    const trigger = screen.getByTestId('tax-based-on-trigger');
+    trigger.focus();
+    fireEvent.click(trigger);
+    expect(document.activeElement).toBe(screen.getByTestId('tax-based-on-content'));
+    if (action === 'scrim') fireEvent.click(screen.getByTestId('tax-based-on-overlay'));
+    else fireEvent.keyDown(document.activeElement!, { key: 'Escape' });
+    expect(screen.queryByTestId('tax-based-on-content')).toBeNull();
+    expect(document.activeElement).toBe(trigger);
+  });
+
+  it.each([[1280, 800], [360, 740]])('K7 / V11: blocks checkout while TaxBasedOn is open at %ix%i', (width, height) => {
+    setWindow(width, height);
     const run = vi.fn();
     function Checkout() {
       useShortcut('sale.checkout', run);
