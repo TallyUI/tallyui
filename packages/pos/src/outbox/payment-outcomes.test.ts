@@ -381,3 +381,119 @@ it('H14 clears the 60 second timer when a read settles in time', async () => {
   expect(deadlines).toHaveLength(1);
   expect(clears.mock.calls.filter(([timer]) => deadlines.includes(timer))).toHaveLength(1);
 });
+
+it('O1 a failed start read of an old sale is repeated by the timer until it succeeds', async () => {
+  const { start, read, stored } = await setup(sale('old', 30 * day));
+  const timers = clock();
+  read.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline')).mockResolvedValue([captured('old')]);
+  await start();
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(timers()).toBe(1);
+  await vi.advanceTimersByTimeAsync(interval);
+  await vi.waitFor(async () => expect((await stored('old')).paymentOutcomes).toEqual([capturedRow]));
+  expect(read.mock.calls.slice(2)).toEqual([[[query('old')]]]);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(timers()).toBe(1); // only the timeout that fired was ever set
+});
+
+it('O2 an owed read of an old sale that finds nothing ends the timer', async () => {
+  const { start, read } = await setup(sale('old', 30 * day));
+  const timers = clock();
+  read.mockRejectedValueOnce(new Error('offline')).mockRejectedValueOnce(new Error('offline'));
+  await start();
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read.mock.calls.slice(2)).toEqual([[[query('old')]]]);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(timers()).toBe(1);
+});
+
+it('O3 an old sale is asked about once the app offers the read', async () => {
+  const { start, read, ask } = await setup(sale('old', 30 * day));
+  const timers = clock();
+  ask.mockReturnValue(undefined);
+  await start();
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).not.toHaveBeenCalled();
+  expect(timers()).toBe(2);
+  ask.mockReturnValue(read);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read.mock.calls).toEqual([[[query('old')]]]);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(timers()).toBe(2);
+});
+
+it('O4 an owed read that fails again comes back 15 minutes later, one timer at a time', async () => {
+  const { start, read } = await setup(sale('old', 30 * day));
+  const timers = clock();
+  for (let i = 0; i < 3; i++) read.mockRejectedValueOnce(new Error('offline'));
+  await start();
+  expect(timers()).toBe(1);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenCalledTimes(3);
+  expect(timers()).toBe(2);
+  await vi.advanceTimersByTimeAsync(interval - 1);
+  expect(read).toHaveBeenCalledTimes(3);
+  await vi.advanceTimersByTimeAsync(1);
+  expect(read.mock.calls.slice(3)).toEqual([[[query('old')]]]);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenCalledTimes(4);
+  expect(timers()).toBe(2);
+});
+
+it('O5 a failed second batch of old sales has all 51 asked about again', async () => {
+  const sales = Array.from({ length: 51 }, (_, i) => sale(String(i), 30 * day - i * 1000));
+  const { start, read } = await setup(...sales);
+  const timers = clock();
+  read.mockImplementation(async batch => {
+    if (batch.length === 1) throw new Error('offline');
+    return [];
+  });
+  await start();
+  read.mockReset().mockResolvedValue([]);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read.mock.calls).toEqual([[sales.slice(0, 50).map(order => query(order.id))], [[query('50')]]]);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenCalledTimes(2);
+  expect(timers()).toBe(1);
+});
+
+it('O6 an old sale settled another way ends the timer of an owed read', async () => {
+  const { start, read, collection } = await setup(sale('old', 30 * day));
+  const timers = clock();
+  read.mockRejectedValue(new Error('offline'));
+  await start();
+  expect(timers()).toBe(1);
+  await (await collection.findOne('old').exec())!.incrementalModify(data => {
+    addPaymentOutcome(data, failed('old', true), at);
+    return data;
+  });
+  expect(timers()).toBe(0);
+});
+
+it('O7 stop clears the timer of an owed read of an old sale', async () => {
+  const { start, stop, read } = await setup(sale('old', 30 * day));
+  const timers = clock();
+  read.mockRejectedValue(new Error('offline'));
+  await start();
+  expect(timers()).toBe(1);
+  stop();
+  expect(timers()).toBe(0);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read).toHaveBeenCalledTimes(2);
+});
+
+it.each(['absent', 'throws'])('O8 nothing open keeps no timer after the read was %s, an old sale then starts one', async mode => {
+  const { start, read, ask, collection } = await setup();
+  const timers = clock();
+  if (mode === 'absent') ask.mockReturnValueOnce(undefined);
+  else vi.spyOn(collection.storageInstance, 'findDocumentsById').mockRejectedValueOnce(new Error('disk')).mockRejectedValueOnce(new Error('disk'));
+  await start();
+  expect(timers()).toBe(0);
+  await collection.insert(sale('old', 30 * day));
+  expect(timers()).toBe(1);
+  await vi.advanceTimersByTimeAsync(interval);
+  expect(read.mock.calls).toEqual([[[query('old')]]]);
+});

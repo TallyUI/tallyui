@@ -6290,7 +6290,8 @@ interface OrderCreatePayload {
       before.
     - Only the till that took the payment, and only on the same register, can list it. If that register never closes again on that
       till, the payment is on no Z.
-    - After 7 days the till asks only when the outbox opens and when it comes back online.
+    - After 7 days the till asks only when the outbox opens and when it comes back online, and every 15 minutes after such a
+      read failed, until one succeeds.
     - A failed capture the till had already heard of before this version, and whose state does not change again, is not listed: it
       stays in its Z's figures if that Z counted it, as before this version. It still shows in Needs attention.
     - The money of a card whose session has no closure on this till is on no Z of this till, before and after this version.
