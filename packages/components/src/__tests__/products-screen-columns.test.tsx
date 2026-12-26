@@ -36,9 +36,9 @@ describe('productsScreenColumns', () => {
     expect(columns.find((column) => column.id === 'price')?.align).toBe('right');
   });
 
-  it('W1 gives Barcode a flex of 2.4 and keeps Categories at 2', () => {
+  it('W1 gives Barcode a flex of 2.7 and keeps Categories at 2', () => {
     const columns = productsScreenColumns(medusaProductTraits, undefined, { barcode: {} });
-    expect(columns.find((column) => column.id === 'barcode')?.flex).toBe(2.4);
+    expect(columns.find((column) => column.id === 'barcode')?.flex).toBe(2.7);
     expect(columns.find((column) => column.id === 'category')?.flex).toBe(2);
   });
 

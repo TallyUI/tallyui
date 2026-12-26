@@ -108,7 +108,22 @@ test('a 13-digit barcode fits its box at 1280', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
   const barcode = row.getByRole('textbox', { name: 'Barcode' });
   await expect(barcode).toHaveValue('5012345678900');
-  expect(await barcode.evaluate((el: HTMLInputElement) => el.scrollWidth <= el.clientWidth)).toBe(true);
+  const spare = (el: HTMLElement) => el.clientWidth - el.scrollWidth;
+  expect(await barcode.evaluate(spare), 'own font').toBeGreaterThanOrEqual(0);
+  expect(await page.evaluate(() => document.documentElement.scrollWidth <= window.innerWidth)).toBe(true);
+  // The text element clips (numberOfLines={1}), so a figure cut short shows here.
+  for (const id of ['product-edit-stockOnHand', 'product-edit-basePrice', 'product-edit-salePrice']) {
+    const figure = row.getByTestId(id).locator('> *');
+    await expect(figure).toHaveCSS('overflow-x', 'hidden');
+    expect(await figure.evaluate(spare), id).toBeGreaterThanOrEqual(0);
+  }
+  // Linux falls back to a wider font than the Mac's. 1265 is 1280 less a 15 px scroll bar.
+  await barcode.evaluate((el) => { el.style.fontFamily = 'Verdana, "DejaVu Sans", sans-serif'; });
+  for (const width of [1280, 1265]) {
+    await page.setViewportSize({ width, height: 800 });
+    await page.waitForFunction((w) => window.innerWidth === w, width);
+    expect(await barcode.evaluate(spare), `wide font at ${width}`).toBeGreaterThanOrEqual(0);
+  }
 });
 
 test('saves a regular price and reads it back on focus', async ({ page }) => {
