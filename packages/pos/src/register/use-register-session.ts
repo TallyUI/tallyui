@@ -386,8 +386,13 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         return combineLatest([
           watchFresh(orders, unstamped),
           refunds ? watchFresh(refunds, { selector: { registerId, status: 'applied' } }).pipe(switchMap((applied) =>
-            applied.length ? watchFresh(orders, { selector: { $or: [{ syncStatus: 'rejected' }, ...refundedOrderSelector(applied).$or] } })
-              .pipe(map((known) => unlistedRefunds({ refunds: applied, orders: known, sessions: rows, closures: closureRows, registerId })))
+            applied.length ? combineLatest([
+              watchFresh(orders, { selector: { $or: [{ syncStatus: 'rejected' }, ...refundedOrderSelector(applied).$or] } }),
+              watchFresh(sessions, { selector: {} }),
+              watchFresh(closures, { selector: {} }),
+            ]).pipe(map(([known, allSessions, allClosures]) => unlistedRefunds({
+              refunds: applied, orders: known, sessions: allSessions, closures: allClosures, registerId,
+            })))
               : of([]))) : of([]),
         ]).pipe(map(([waiting, unlistedRefunds]): Snapshot => ({
           unlistedRefunds,
@@ -731,8 +736,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
             const pending = unlistedRefunds({
               refunds: applied, registerId,
               orders: await readFresh(orders, { selector: { $or: [{ syncStatus: 'rejected' }, ...refundedOrderSelector(applied).$or] } }),
-              sessions: await readFresh(sessions, { selector: { register_id: registerId } }),
-              closures: await readFresh(closures, { selector: { register_id: registerId } }),
+              sessions: await readFresh(sessions, { selector: {} }),
+              closures: await readFresh(closures, { selector: {} }),
             });
             const answers = new Map(lateRefunds.map((entry) => [entry.refundId, entry]));
             const cash = pending.filter((row) => row.cashMinor > 0);

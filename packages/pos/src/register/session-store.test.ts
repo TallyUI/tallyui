@@ -225,23 +225,27 @@ it('stamping or recording cash on a session whose status this build does not kno
   expect(await db.cash_movements.find().exec()).toHaveLength(0);
 });
 
-it('an abandoned session is terminal: no transition, stamp or cash movement', async () => {
+it.each(['abandoned', 'superseded'] as const)('G8 %s session refuses transitions, only abandoned refuses stamps and movements', async (status) => {
   const session = await db.register_sessions.insert({
-    id: 'abandoned-session', register_id: 'register', status: 'abandoned',
+    id: `${status}-session`, register_id: 'register', status,
     opened_at_gmt: '2026-09-16T08:00:00.000Z', counted_float_minor: 10000,
   });
   const before = await db.register_sessions.storageInstance.findDocumentsById([session.id], false);
-  await expect(startCounting(db.register_sessions, session.id)).rejects.toThrow('invalid_session_transition:abandoned->counting');
+  await expect(startCounting(db.register_sessions, session.id)).rejects.toThrow(`invalid_session_transition:${status}->counting`);
   await expect(closeSession(db.register_sessions, session.id, { counted: { cash: 10000 } }))
-    .rejects.toThrow('invalid_session_transition:abandoned->closed');
-  await expect(stampSession({ id: 'order' } as PosOrder, session.id, db.register_sessions)).rejects.toBeInstanceOf(RegisterSessionClosedError);
-  await expect(recordMovement(db.register_sessions, db.cash_movements, db.closures, {
+    .rejects.toThrow(`invalid_session_transition:${status}->closed`);
+  const stamp = stampSession({ id: 'order' } as PosOrder, session.id, db.register_sessions);
+  if (status === 'abandoned') await expect(stamp).rejects.toBeInstanceOf(RegisterSessionClosedError);
+  else await expect(stamp).resolves.toEqual({ id: 'order', sessionId: session.id });
+  const movement = recordMovement(db.register_sessions, db.cash_movements, db.closures, {
     sessionId: session.id, type: 'paid_out', amountMinor: 700, reason: 'Milk', actor: '7',
-  })).rejects.toBeInstanceOf(RegisterSessionClosedError);
+  });
+  if (status === 'abandoned') await expect(movement).rejects.toBeInstanceOf(RegisterSessionClosedError);
+  else await expect(movement).resolves.toMatchObject({ session_id: session.id, type: 'paid_out', amountMinor: 700 });
   const after = await db.register_sessions.storageInstance.findDocumentsById([session.id], false);
   const withoutRevisionMetadata = ({ _rev, _meta, ...data }: (typeof before)[number]) => data;
   expect(after.map(withoutRevisionMetadata)).toEqual(before.map(withoutRevisionMetadata));
-  expect(await db.cash_movements.find().exec()).toHaveLength(0);
+  expect(await db.cash_movements.find().exec()).toHaveLength(status === 'abandoned' ? 0 : 1);
 });
 
 it('isKnownSessionStatus knows abandoned', () => {

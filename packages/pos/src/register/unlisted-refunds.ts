@@ -13,6 +13,7 @@ export interface UnlistedRefund {
   amountMinor: number; cashMinor: number; byMethod: Record<string, number>; refundedAt: string; appliedAt: string;
 }
 
+/** Sessions and closures include all registers on this till. Only the origin must belong to registerId. */
 export function unlistedRefunds({ refunds, orders, refundedOrders = [], sessions, closures, registerId }: {
   refunds: readonly PosRefund[]; orders: readonly PosOrder[]; refundedOrders?: readonly PosOrder[];
   sessions: readonly RegisterSession[]; closures: readonly Closure[]; registerId: string;
@@ -21,7 +22,6 @@ export function unlistedRefunds({ refunds, orders, refundedOrders = [], sessions
   const legacy = new Set<string>();
   const listed = new Set<string>();
   for (const closure of closures) {
-    if (closure.register_id !== registerId) continue;
     closed.set(closure.session_id, closure);
     const { refund_ids, late_refunds, noted_late_refunds } = closure.breakdowns;
     if (Array.isArray(refund_ids)) for (const id of refund_ids) listed.add(id);
@@ -43,7 +43,8 @@ export function unlistedRefunds({ refunds, orders, refundedOrders = [], sessions
   const split = splitPageRefunds(standing, known);
   const rows: UnlistedRefund[] = [];
   for (const refund of split.refunds) {
-    const origin = closed.get(refund.sessionId);
+    const closure = closed.get(refund.sessionId);
+    const origin = closure?.register_id === registerId ? closure : undefined;
     if (origin) {
       if (!Array.isArray(origin.breakdowns.refund_ids)) continue;
     } else {
