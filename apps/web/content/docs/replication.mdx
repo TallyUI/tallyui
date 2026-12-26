@@ -212,7 +212,7 @@ Returns a `TallyReplicationState`: RxDB's `RxReplicationState` with `notice$` an
 | `awaitInSync()` | Promise that resolves when fully synced |
 | `reSync()` | Trigger an immediate sync cycle |
 | `notice$` | Observable: a `SyncNotice` while a till or store error stops the pull (see Errors), otherwise `undefined` |
-| `resume()` | Clear the notice, the backoff and the error gates, and pull again from the stored checkpoint |
+| `resume()` | Clear the notice, the backoff and the error gates, end every retry wait, and pull again from the stored checkpoint |
 
 ### Errors
 
@@ -236,19 +236,25 @@ the error's class sets `fixedBy` to that value and a string `code`, and
   The hold is not RxDB's pause, so `isPaused()` stays `false`: watch
   `notice$` instead. Call `resume()` after sign-in; it sends the waiting
   pushes and pulls again from the stored checkpoint. An app restart starts
-  afresh anyway.
+  afresh anyway. When a pull is still on its way as someone signs in and it
+  then fails, it was asked with the old sign-in, so that failure stops
+  nothing: the store is asked once more. Give the adapter the new
+  sign-in before you call `resume()`.
 - **Store:** the pull sets `notice$` once to `{ code, since, fixedBy:
   'store' }` (a repeat keeps the first `since`), emits the error on
   `error$`, and waits 5 minutes (`maxRetryTimeMs`) before the next
   request. It does not pause and does not wait longer each time. A pull
   that runs sooner, for whatever reason, makes no request: it fails again
-  with the same error, and RxDB retries when the 5 minutes are up. The
+  with the same error, and the pull retries when the 5 minutes are up. The
   first successful pull clears the notice and the backoff, so the till
   recovers by itself within 5 minutes of the owner's fix. A transient
-  error in between leaves the notice in place.
-- **Transient:** RxDB emits it on `error$` and retries. The wait starts at
-  `retryTime`, doubles after each consecutive failure up to 5 minutes
+  error in between leaves the notice in place. `resume()` ends the wait
+  and asks at once; a link that comes back does not.
+- **Transient:** the pull emits it on `error$` and retries. The wait starts
+  at `retryTime`, doubles after each consecutive failure up to 5 minutes
   (`maxRetryTimeMs`), and goes back to `retryTime` after a successful pull.
+  `resume()` ends the wait, and so does a link that comes back when a
+  connectivity tracker is given.
 
 An error may carry `retryAfterMs`, the server's own wait. It counts only
 as a finite number of at least 0; the wait is then at least that long, up
@@ -262,7 +268,12 @@ and 5.8, `WooTokenRefusedError` gives the fix, checking the JWT Authentication p
 which turns the code into words for the cashier and never shows the code
 itself.
 
-Push errors are retried by RxDB at a fixed `retryTime`, as before.
+A push that fails is retried after a fixed `retryTime`. `resume()` ends that
+wait too, and so does a link that comes back when a tracker is given.
+
+A pull whose wait ends while the replication is paused returns an empty page
+and asks again when the replication starts. RxDB counts that page as a first
+sync, so `awaitInitialReplication()` can resolve before anything was pulled.
 
 ```tsx
 replicationState.notice$.subscribe((notice) => setPullNotice(notice));
