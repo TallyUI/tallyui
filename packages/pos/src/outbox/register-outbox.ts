@@ -32,7 +32,7 @@ const CLOSURE_WAIT_OFFLINE_MS = 5 * 60_000;
 // sends nothing whatever this says; the limit is for a store where only the sales' requests fail, which looks the same from here.
 // Once it is over, a report often leaves first when the connection is back, before its sales.
 // From this age a report also goes after CLOSURE_WAIT_MS on both clocks together without a gap of 30 minutes or more.
-// A device that repeatedly sleeps for 30 minutes or more falls back to the two full limits.
+// A device never awake for 30 minutes between such gaps falls back to the two full limits.
 const CLOSURE_WAIT_STANDSTILL_MS = 24 * 60 * 60_000;
 
 const isClosure = (command: RegisterCommand) => command.type === 'register.closure.submit';

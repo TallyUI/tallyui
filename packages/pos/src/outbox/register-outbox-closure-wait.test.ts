@@ -1319,6 +1319,19 @@ it('Y3 asleep for 45 minutes, a report that turned a day old meanwhile starts it
   expect(state.closureWaitsForSales).toBe(1);
 });
 
+it('Y5 asleep for 45 minutes, one sale answered before anything is counted leaves the report waiting for the other', async () => {
+  await report(at(-23));
+  const other = sale('s1');
+  await orders.insert(other);
+  const { send } = await started();
+  await hearing(network, 31);
+  vi.setSystemTime(Date.now() + 45 * 60_000);
+  tracker.record(results, Date.now());
+  await answer(other);
+  expect(send).not.toHaveBeenCalled();
+  expect(state.closureWaitsForSales).toBe(1);
+});
+
 it('Y4 a report whose standstill was full before 26 hours of sleep is sent again, not held again', async () => {
   const closure = closing('a', 1, 's1');
   await collection.insert(closure);
