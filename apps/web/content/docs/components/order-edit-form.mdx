@@ -50,6 +50,8 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 
 **An explicit verb on every row.** Picking a status or a customer only stages it: Update status and Change customer send it, because those writes have effects in the store. The customer note and each address have their own Save. A verb stays disabled until its draft differs from the row's base.
 
+**A customer's addresses.** Your picker can hand `onSelect` a customer with `billingAddress` and `shippingAddress`. They go to `onSave` in `to`, with the customer. With `useOrderEdit` the order then takes them in the same change. Without them the order keeps the address it has, which is the previous customer's.
+
 **One call at a time.** While any row's call is pending, every verb in the form is disabled, and a double press sends once.
 
 **What `from` is.** Each call is `{ from, to }`, and `from` is the row's base. The base starts as the row's `value`, becomes the store's fresh value after a conflict, and becomes the sent `to` after `saved` or `already`. When the host passes a new `value` (it re-read the order), the base follows it; a draft the cashier has not touched follows too, and a changed draft is kept.
@@ -66,7 +68,7 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `customer` | `OrderEditRow<OrderEditCustomer>` and `renderPicker?` | — | The customer row. Editable only with both `onSave` and `renderPicker`; `renderPicker` receives `selected`, `onSelect` and `disabled` |
+| `customer` | `OrderEditRow<OrderEditCustomer>` and `renderPicker?` | — | The customer row. Editable only with both `onSave` and `renderPicker`; `renderPicker` receives `selected`, `onSelect` and `disabled`. A pick may carry the customer's `billingAddress` and `shippingAddress`, so the order takes them with the customer |
 | `status` | `OrderEditRow<string>` and `label`, `options`, `unavailable` | — | The status row. Editable only with `onSave` and at least one option. `unavailable` lists targets the order cannot take now, each shown under the select as a muted line with its reason; a value in both lists is unavailable |
 | `note` | `OrderEditRow<string>` | — | The customer note. Save sends the trimmed text |
 | `billingAddress` | `OrderEditRow<CustomerAddress>` and `showEmail?` | — | The billing address, with an Email input when `showEmail` |

@@ -521,6 +521,13 @@ function OrderRecord() {
 | `not_found` | The store has no such order. |
 | `open` | `form` holds the rows and `locked`. |
 
+Give the picked customer its `billingAddress` and `shippingAddress`, and the order takes them in the same change as the customer:
+
+- An address goes only when the connector's `orderEdit.fields` lists it and the order lets it be written. Otherwise only the customer changes.
+- Without an address on the pick, the order keeps the previous customer's address. An empty address (`{}`) clears it, so choose on purpose what a guest gets.
+- An email on the shipping address is left out, because an order's shipping address has none.
+- The store takes the whole change or none of it. If someone changed only the address there, the customer row shows the conflict. WooCommerce also refuses the change when the order has a refund and its tax location would move.
+
 A saved address or customer change may change the order's totals, as it does in wp-admin: a store can recalculate an editable order, such as a pending or on-hold WooCommerce order. So after a save on the customer, either address or the status (saved, already there, or changed in the store), `useOrderEdit` reads the order again with `connector.getOrders` before the save resolves, and `order` carries the store's new totals. A note save reads nothing again. When that read fails, `order` keeps the previous order and `orderRead` is `'failed'`; call `refresh()`. The same holds when connector or context changes while that read is out: the answer is not applied. The form shows no hint of its own.
 
 A write that throws may still have landed (ADR-100), so the hook reads the snapshot again before the cashier retries. After a timeout the write may still land after that re-read, so the form and `order` can show the order from before it; the cashier's retry heals this, because the store then answers `already`, which reads again.
