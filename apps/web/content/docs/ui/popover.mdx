@@ -27,6 +27,11 @@ import { Popover, PopoverTrigger, PopoverContent } from '@tallyui/components';
 
 Popover is a styled wrapper around the [Popover primitive](/docs/primitives/popover). It handles portal rendering and provides default positioning. Content text is styled through `TextClassContext` so descendant `Text` components pick up `text-popover-foreground` automatically. For full accessibility and behavior details, see the primitive docs.
 
+## On a phone
+
+When the window is less than 768 px wide or less than 480 px high, `PopoverContent` opens as a bottom sheet over a dimmed screen.
+Use `sheet={false}` for panels with text fields because the on-screen keyboard can cover the bottom of the window.
+
 ## Components
 
 ### PopoverContent
@@ -41,6 +46,9 @@ Default classes: `z-50 w-72 rounded-lg border border-border bg-popover p-4 text-
 | `sideOffset` | `number` | `4` | Distance in pixels between the trigger and the popover |
 | `side` | `'top' \| 'bottom' \| 'left' \| 'right'` | `'bottom'` | Which side of the trigger to position the popover |
 | `className` | `string` | -- | Additional NativeWind classes merged via `cn()` |
+| `sheet` | `boolean` | `true` | Open as a bottom sheet on a phone |
+| `sheetScroll` | `boolean` | `true` | Wrap sheet content in a scroll view. Set to `false` when the content handles scrolling |
+| `overlayTestID` | `string` | -- | Test ID for the dimmed area behind the sheet |
 
 Plus all props from the Popover primitive's `Content` component.
 
@@ -63,7 +71,7 @@ Plus all props from the Popover primitive's `Content` component.
   <PopoverTrigger asChild>
     <Button variant="outline"><Text>Settings</Text></Button>
   </PopoverTrigger>
-  <PopoverContent className="w-80">
+  <PopoverContent className="w-80" sheet={false}>
     <VStack className="gap-4">
       <VStack className="gap-1">
         <Text className="text-sm font-medium">Dimensions</Text>

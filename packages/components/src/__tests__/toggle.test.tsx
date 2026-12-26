@@ -13,6 +13,24 @@ vi.mock('react-native', async (importOriginal) => {
 });
 afterEach(cleanup);
 
+it('(T2) uses h-11 px-3 by default', () => {
+  render(<Toggle testID="toggle" pressed onPressedChange={vi.fn()}><Text>Bold</Text></Toggle>);
+  const classes = screen.getByTestId('toggle').getAttribute('data-class')?.split(' ');
+  expect(classes).toEqual(expect.arrayContaining(['h-11', 'px-3']));
+});
+
+it('(T3) uses h-14 px-6 for a large toggle', () => {
+  render(<Toggle testID="toggle" size="lg" pressed onPressedChange={vi.fn()}><Text>Bold</Text></Toggle>);
+  const classes = screen.getByTestId('toggle').getAttribute('data-class')?.split(' ');
+  expect(classes).toEqual(expect.arrayContaining(['h-14', 'px-6']));
+});
+
+it('(T4) keeps h-9 px-2.5 for a small toggle', () => {
+  render(<Toggle testID="toggle" size="sm" pressed onPressedChange={vi.fn()}><Text>Bold</Text></Toggle>);
+  const classes = screen.getByTestId('toggle').getAttribute('data-class')?.split(' ');
+  expect(classes).toEqual(expect.arrayContaining(['h-9', 'px-2.5']));
+});
+
 it.each(['default', 'outline'] as const)('uses a muted fill for a pressed %s toggle', (variant) => {
   render(<Toggle testID="toggle" variant={variant} pressed onPressedChange={vi.fn()}><Text>Bold</Text></Toggle>);
   const classes = screen.getByTestId('toggle').getAttribute('data-class')?.split(' ');

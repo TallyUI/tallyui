@@ -53,8 +53,8 @@ export function SheetScrim({ sheet, children }: { sheet: Sheet; children: React.
 const ROWS_FLEX = { flexGrow: 0, flexShrink: 1 } as const;
 
 /** The one child of a primitive Content with `asChild`, which hands it the role, ref, class, style and handlers. */
-export const SheetPanel = React.forwardRef<View, ViewProps & { sheet: Sheet }>(function SheetPanel(
-  { sheet, style, onLayout, children, ...props }, ref,
+export const SheetPanel = React.forwardRef<View, ViewProps & { sheet: Sheet; content?: 'rows' | 'scroll' | 'own' }>(function SheetPanel(
+  { sheet, content = 'rows', style, onLayout, children, ...props }, ref,
 ) {
   const [height, setHeight] = React.useState(() => Dimensions.get('window').height);
   return (
@@ -65,6 +65,7 @@ export const SheetPanel = React.forwardRef<View, ViewProps & { sheet: Sheet }>(f
         ...StyleSheet.flatten(style),
         // A caller's width fits an anchored panel; a sheet is always as wide as the window.
         width: undefined, minWidth: undefined, maxWidth: undefined,
+        height: undefined, maxHeight: undefined,
         paddingBottom: 8 + sheet.bottom,
         transform: [{ translateY: sheet.panel.interpolate({ inputRange: [0, 1], outputRange: [height, 0] }) }],
       }}
@@ -75,11 +76,15 @@ export const SheetPanel = React.forwardRef<View, ViewProps & { sheet: Sheet }>(f
       }}
     >
       {/* -mx-2 and px-2 cancel out: the scroll area clips, and this lets a separator reach the panel's edges. */}
-      <ScrollView style={ROWS_FLEX} className="-mx-2" contentContainerClassName="px-2" keyboardShouldPersistTaps="handled">
-        <View className="gap-2">
-          <SheetContext.Provider value={true}>{children}</SheetContext.Provider>
-        </View>
-      </ScrollView>
+      {content === 'own' ? children : (
+        <ScrollView style={ROWS_FLEX} className="-mx-2" contentContainerClassName="px-2" keyboardShouldPersistTaps="handled">
+          {content === 'scroll' ? children : (
+            <View className="gap-2">
+              <SheetContext.Provider value={true}>{children}</SheetContext.Provider>
+            </View>
+          )}
+        </ScrollView>
+      )}
     </Animated.View>
   );
 });

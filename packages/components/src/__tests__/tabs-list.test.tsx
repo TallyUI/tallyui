@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, render, screen } from '@testing-library/react';
 import { Tabs, TabsList, TabsTrigger } from '../ui/tabs';
 import { Text } from '../ui/text';
+import { Toggle } from '../ui/toggle';
 import { ownClassName } from './fiber';
 
 // react-native-web atomizes className into hashed classes, so copy it to a data attribute.
@@ -37,7 +38,18 @@ describe('TabsList', () => {
     expect(classes).not.toContain('flex-row');
   });
 
-  it('keeps the shared segmented look: a muted rounded bar, the selected trigger filled with a shadow', () => {
+  it('(T7) lets h-10 override the default height on both the tab row and a toggle', () => {
+    renderList('h-10');
+    render(<Toggle testID="toggle" className="h-10" pressed onPressedChange={vi.fn()}><Text>Bold</Text></Toggle>);
+    const row = screen.getByRole('tablist').getAttribute('data-class')?.split(' ');
+    const toggle = ownClassName(screen.getByTestId('toggle')).split(' ');
+    for (const classes of [row, toggle]) {
+      expect(classes).toContain('h-10');
+      expect(classes).not.toContain('h-11');
+    }
+  });
+
+  it('(T1) keeps the shared segmented look: a 44 px muted rounded bar, the selected trigger filled with a shadow', () => {
     render(
       <Tabs value="a" onValueChange={() => {}}>
         <TabsList>
@@ -49,7 +61,7 @@ describe('TabsList', () => {
     const row = screen.getByRole('tablist').getAttribute('data-class');
     expect(row).toContain('bg-muted');
     expect(row).toContain('rounded-md');
-    expect(row).toContain('h-10');
+    expect(row).toContain('h-11');
     expect(row).not.toContain('border-b');
 
     const selected = ownClassName(screen.getByTestId('t-a'));

@@ -113,15 +113,16 @@ function DatePill({ value, onPick, onClear, timezone, now = () => new Date(), ic
       <Chip id={id} on={!!value} label={label} onClear={onClear} icon={icon}
         trigger={(text) => <PopoverTrigger testID={id} role="button" className="min-h-11 flex-row items-center web:focus:outline-none">{text}</PopoverTrigger>} />
       <PopoverContent testID={`${id}-popover`} align="start" className="w-auto p-2"
+        sheetScroll={false} overlayTestID={`${id}-scrim`}
         style={{ maxHeight: Math.floor(height * POPOVER_HEIGHT_CAP) }}>
         <ScrollView testID={`${id}-body`} style={{ flexGrow: 0, flexShrink: 1 }}>
-        <View className={cn(wide && 'flex-row')}>
+        <View className={cn(wide && 'flex-row self-center')}>
           <DatePresetList testID={id} selected={selected} layout={wide ? 'column' : 'row'} className={wide ? 'p-1 w-40 shrink-0' : 'pb-1'}
             onChoose={(preset) => {
               setDraft(presetRange(preset, at, timezone));
               setCalendarKey((key) => key + 1); // Show the preset's starting month and reset any first tap.
             }} />
-          <View className={cn(wide && 'pl-2')}>
+          <View className={wide ? 'pl-2' : 'w-full max-w-[360px] self-center'}>
             <Calendar key={calendarKey} testID={`${id}-calendar`} mode="range" value={draft} onChange={setDraft} today={today.from} max={today.from} locale={locale} />
           </View>
         </View>

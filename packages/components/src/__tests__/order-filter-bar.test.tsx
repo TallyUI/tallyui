@@ -88,7 +88,8 @@ describe('OrderFilterBar', () => {
     setup({ fields: ['dateRange'] });
     press('order-filter-date');
     const popover = screen.getByTestId('order-filter-date-popover');
-    expect(popover.style.maxHeight).toBe('588px');
+    expect(popover.style.maxHeight).toBe('');
+    expect(renderedClasses(popover)).toContain('max-h-[92%]');
     const body = within(within(popover).getByTestId('order-filter-date-body'));
     expect(body.getByTestId('order-filter-date-today')).toBeTruthy();
     expect(body.queryByTestId('order-filter-date-done')).toBeNull();

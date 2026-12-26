@@ -36,7 +36,7 @@ export default function PopoverScreen() {
             <PopoverTrigger asChild>
               <Button variant="outline"><Text>Dimensions</Text></Button>
             </PopoverTrigger>
-            <PopoverContent className="w-80">
+            <PopoverContent className="w-80" sheet={false}>
               <VStack className="gap-4">
                 <VStack className="gap-1">
                   <Text className="text-sm font-medium">Dimensions</Text>

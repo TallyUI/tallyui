@@ -353,14 +353,16 @@ anchored to its trigger. Read from `packages/components/src/lib/overlay/index.ts
 
 | App | Status | Kind | Fix in | What differs | Owner |
 |---|---|---|---|---|---|
-| Tally Woo | gap | visual | `@tallyui/components` | On a phone the shared comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). Selects and dropdown menus open as a bottom sheet from the next `@tallyui/components` release. | shared |
-| medusapos | gap | visual | `@tallyui/components` | On a phone the shared comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). Selects and dropdown menus open as a bottom sheet from the next `@tallyui/components` release. | shared |
-| vendurepos | gap | visual | `@tallyui/components` | On a phone the shared comboboxes and popovers stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). Selects and dropdown menus open as a bottom sheet from the next `@tallyui/components` release. | shared |
+| Tally Woo | gap | visual | `@tallyui/components` | On a phone the shared comboboxes, the tax and customer pickers, the catalogue's variations popover and the cart line's keypad stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). Selects, dropdown menus, `PopoverContent`, the order date filter, the report date range and the menu chips open as a bottom sheet. | shared |
+| medusapos | gap | visual | `@tallyui/components` | On a phone the shared comboboxes, the tax and customer pickers, the catalogue's variations popover and the cart line's keypad stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). Selects, dropdown menus, `PopoverContent`, the order date filter, the report date range and the menu chips open as a bottom sheet. | shared |
+| vendurepos | gap | visual | `@tallyui/components` | On a phone the shared comboboxes, the tax and customer pickers, the catalogue's variations popover and the cart line's keypad stay anchored to their trigger, as on a wide screen (read from the shared code; the app's demo was not looked at). Selects, dropdown menus, `PopoverContent`, the order date filter, the report date range and the menu chips open as a bottom sheet. | shared |
 
 **Closes it:** the shared `Select` and `DropdownMenu` are bottom sheets on a phone
-(slice 1); a native app also wraps its root in `SheetInsetProvider`. Still to do: the
-same for `Popover` and `Combobox`, then the cart line's keypad. Tooltips and the
-right-click menu stay as they are, as in v2.
+(slice 1), and so is `PopoverContent` with the date filters and menu chips built on it
+(slice 2); a native app also wraps its root in `SheetInsetProvider`. A popover with text
+fields passes `sheet={false}`, because the on-screen keyboard could cover a sheet. Still to
+do: the pickers that use the popover primitive directly, `Combobox`, then the cart line's
+keypad. Tooltips and the right-click menu stay as they are, as in v2.
 
 ## Product search and scan
 
