@@ -54,3 +54,4 @@ export type { ClosureApprovalStatus, RegisterDropRefusal, RegisterDropRiskKind }
 export type { RegisterCommand, RegisterCommandCollection } from './register-commands';
 export { switchWarnings, handoverSlip } from './handover';
 export type { SwitchKind, SwitchWarning, SwitchWarningInput, SwitchWarnings, HandoverSlipInput, HandoverSlipData } from './handover';
+export { takenOverSessions, markTakenOverHandled, type TakenOverSession } from './taken-over-sessions';

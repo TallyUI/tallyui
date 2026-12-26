@@ -5703,6 +5703,15 @@ interface OrderCreatePayload {
       - **Superseded:** "Register 1 was taken over by <device name> at <time>. Sales already made on this till still
         sync and stay on its old session." Buttons: Choose another register · Sign out. It shows no closure; its
         only count is for refused cash movements (decision 8).
+      - **Its sales** (#3302): they are on no closing report, so the orders list's Needs attention shows one entry per
+        session that was taken over: how many of its sales are on no closing report and their total, all of them,
+        whenever they were made. A sale reopened from the store counts without the money the store already had. "Mark as
+        handled" marks the sales the entry can mark, and the entry goes when every sale is marked; no single sale gets a mark or
+        a reason of its own. A sale that is not sent yet, or has its own row there, stays in the entry until it can be
+        marked. The entry goes by the session a sale belongs to, a Z by the session each payment was taken in: a part
+        payment taken in the session that was taken over, on a sale finished in another one, is not in it, and one
+        another session took on a sale finished in this one is, though that session's Z has it. Sales made before a
+        session was abandoned are not covered (#3312).
   11. **Error data.**
       - `register_session_already_open` and `register_session_superseded` carry the proposal's widened data. Every
         field except `sessionId` is optional to a v2 till, so a store may omit what it does not record.

@@ -2,9 +2,10 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { type PosRefund, captureStates, payBackDescriptor, refundPartsOf, terminalRefundOwedMinor } from '@tallyui/pos';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type PaymentMethodDescriptor, type SettleOutcome } from '@tallyui/core';
-import { adminRejected, canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal } from '@tallyui/pos';
+import { adminRejected, canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal, type TakenOverSession } from '@tallyui/pos';
 import { orderReference } from './order-reference';
 import { shortTime } from './since-text';
+import { TakenOverEntries } from './taken-over-entry';
 import { ConfirmDialog } from '../ui/confirm-dialog';
 import { useIntlLocale, useT } from '../i18n';
 import { Skeleton } from '../ui/skeleton';
@@ -277,8 +278,12 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
  * `onPayRestOnStore` adds "Pay the rest on store" to a Needs attention row whose refused sale left a part-paid order on
  * the store (`canPayRestOnStore`, #1101 slice 3), asked in a confirm dialog naming each leg to record (no money is taken):
  * the app wires `useOrderOutbox`'s `payRestOnStore`. A pay still `sending` is finished with no dialog. With it, a row
- * with money recorded on the store offers no Retry. */
-export function OrdersList({ orders, refunds, paymentMethods, onRetry, formatDate: formatDateProp, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, heldSaleIds, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId }: {
+ * with money recorded on the store offers no Retry.
+ * `takenOver` puts a card on top of Needs attention for each session another till took over (`takenOverSessions`, #3302),
+ * also when no order needs attention: how many of its sales are on no closing report, and their total.
+ * `onTakenOverHandled` adds "Mark as handled" to a card with a `markable` sale: the app wires `markTakenOverHandled` and
+ * passes the new entries. */
+export function OrdersList({ orders, refunds, paymentMethods, onRetry, formatDate: formatDateProp, footer, stuck, history, historyLoading = false, onOpen, onReopen, onResume, heldSaleIds, onCancelOnStore, onPayRestOnStore, onReverseOnStore, openSessionId, takenOver = [], registerName, onTakenOverHandled }: {
   orders: PosOrder[]; onRetry(orderIds: string[]): Promise<number>; formatDate?: (iso: string) => string; footer?: ReactNode;
   refunds?: readonly PosRefund[];
   /** The till's payment methods. With them, an owed refund whose method is not one of them says which method it is for. */
@@ -296,6 +301,12 @@ export function OrdersList({ orders, refunds, paymentMethods, onRetry, formatDat
   onCancelOnStore?: (order: PosOrder) => Promise<SettleOutcome | { kind: 'not_offered' }>;
   onPayRestOnStore?: (order: PosOrder) => Promise<SettleOutcome | { kind: 'not_offered' }>;
   onReverseOnStore?: (order: PosOrder) => Promise<SettleOutcome | { kind: 'not_offered' }>;
+  /** The sessions another till took over, from `takenOverSessions`. */
+  takenOver?: readonly TakenOverSession[];
+  /** A register's name for a `takenOver` card. Without one the card says "A register"; the id is never shown. */
+  registerName?: (registerId: string) => string | undefined;
+  /** Marks a `takenOver` entry's sales as handled. A rejection shows on the card, and the button can be pressed again. */
+  onTakenOverHandled?: (entry: TakenOverSession) => Promise<void>;
 }) {
   const t = useT();
   const locale = useIntlLocale();
@@ -415,9 +426,10 @@ export function OrdersList({ orders, refunds, paymentMethods, onRetry, formatDat
     return bTime - aTime;
   });
   return <ScrollView className="flex-1 bg-background p-4">
-    {[{ id: 'attention', label: t('orders.needs_attention'), orders: needsAttention(orders, { stuckCommandIds: stuck?.commandIds, discountsAreTaxedRows }) }, { id: 'recent', label: t('orders.recent'), orders: recent }].filter((section) => section.id === 'recent' || section.orders.length > 0).map((section, sectionIndex) => (
+    {[{ id: 'attention', label: t('orders.needs_attention'), orders: needsAttention(orders, { stuckCommandIds: stuck?.commandIds, discountsAreTaxedRows }) }, { id: 'recent', label: t('orders.recent'), orders: recent }].filter((section) => section.id === 'recent' || section.orders.length > 0 || takenOver.length > 0).map((section, sectionIndex) => (
       <View key={section.id} className="mb-6 gap-3">
         <Text accessibilityRole="header" className="text-xl font-semibold text-foreground">{section.label}</Text>
+        {section.id === 'attention' ? <TakenOverEntries entries={takenOver} registerName={registerName} onHandled={onTakenOverHandled} formatDate={formatDate} /> : null}
         {section.id === 'recent' && orders.length === 0 && shown.length === 0 ? (historyLoading ?
           <View testID="orders-loading" accessibilityLabel={t('orders.loading')} aria-busy className="gap-3">
             {Array.from({ length: SYNCING_SKELETON_ROWS }, (_, index) => <View key={index} testID="orders-loading-row" className="gap-1 rounded-md border border-border bg-card p-3">
