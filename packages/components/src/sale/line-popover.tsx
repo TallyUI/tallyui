@@ -38,6 +38,12 @@ const overlayStyle = [StyleSheet.absoluteFill, { zIndex: 50 }];
 
 let closeOpenPopover: (() => void) | null = null;
 
+export function takeKeypad(close: () => void) {
+  if (closeOpenPopover !== close) closeOpenPopover?.();
+  closeOpenPopover = close;
+  return () => { if (closeOpenPopover === close) closeOpenPopover = null; };
+}
+
 /** Closes the open keypad as opening another does, with its write or its refusal. Answers whether one was open. */
 export function closeOpenKeypad(): boolean {
   const close = closeOpenPopover;
@@ -174,8 +180,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
 
   const openChange = (next: boolean) => {
     if (next) {
-      if (closeOpenPopover !== closeForAnother) closeOpenPopover?.();
-      closeOpenPopover = closeForAnother;
+      takeKeypad(closeForAnother);
       if (count) {
         session.current = { pending: 0, latest: 0 };
         setStepped(undefined);
@@ -383,7 +388,7 @@ type Frame = ReturnType<typeof growFrame>;
 
 /** v2's grow frame while `active`, else null (the popover's own placement), fixed by the first render of an open with trigger
  * and panel measured (the content is hidden before that); a panel resize (an error line) never moves it. */
-function GrowFrame({ active, children }: { active: boolean; children: (frame: Frame | null) => ReactNode }) {
+export function GrowFrame({ active, children }: { active: boolean; children: (frame: Frame | null) => ReactNode }) {
   const { open, triggerPosition, contentLayout } = Popover.useRootContext();
   const [held, setHeld] = useState<{ trigger: object; frame: Frame } | null>(null);
   // Keyed on the trigger's measurement: a close by Done keeps the last one, so the press's fresh one refixes it.
@@ -412,7 +417,7 @@ interface PanelKeys {
 }
 
 /** The open panel. Web: it takes the focus and gives it back on close, unless the focus left by itself; keys go to `onKey`. */
-function Panel({ testID, className, children, ...keys }: PanelKeys & { testID?: string; className?: string; children: ReactNode }) {
+export function Panel({ testID, className, children, ...keys }: PanelKeys & { testID?: string; className?: string; children: ReactNode }) {
   useKeys(keys);
   return <View testID={testID} ref={keys.panel} tabIndex={-1} className={cn('gap-3 web:outline-none', className)}>{children}</View>;
 }

@@ -79,8 +79,9 @@ test('saves a trimmed barcode and reads it back on focus', async ({ page }) => {
   await barcode.press('Enter');
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
   await expect(barcode).toHaveValue('4006381333931');
-  await row.getByRole('textbox', { name: 'Regular price' }).focus();
+  await row.getByTestId('product-edit-basePrice').click();
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await page.keyboard.press('Escape');
   await barcode.focus();
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
   await expect(barcode).toHaveValue('4006381333931');
@@ -112,65 +113,67 @@ test('a 13-digit barcode fits its box at 1280', async ({ page }) => {
 
 test('saves a regular price and reads it back on focus', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
-  const regular = row.getByRole('textbox', { name: 'Regular price' });
-  await regular.focus();
-  await expect(regular).toHaveValue('18.00');
+  const regular = row.getByTestId('product-edit-basePrice');
+  await regular.click();
+  await expect(page.getByTestId('product-edit-basePrice-value')).toHaveText('18.00');
   await expect(row.getByText('At Shop')).toBeVisible();
-  await regular.fill('19.50');
-  await regular.press('Enter');
-  await expect(regular).toHaveValue('19.50');
+  await page.keyboard.type('19.50');
+  await page.getByTestId('product-edit-basePrice-done').click();
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await expect(regular).toHaveText('€19.50');
   await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
-  await regular.blur();
-  await regular.focus();
-  await expect(regular).toHaveValue('19.50');
+  await regular.click();
+  await expect(page.getByTestId('product-edit-basePrice-value')).toHaveText('19.50');
+  await page.keyboard.press('Escape');
 });
 
 test('shows the store snapshot when it differs from the displayed price', async ({ page }) => {
   const row = page.getByTestId('product-row-scarf');
-  const regular = row.getByRole('textbox', { name: 'Regular price' });
-  await regular.focus();
-  await expect(regular).toHaveValue('60.00');
-  await regular.press('Tab');
+  const regular = row.getByTestId('product-edit-basePrice');
+  await regular.click();
+  await expect(page.getByTestId('product-edit-basePrice-value')).toHaveText('60.00');
+  await page.getByTestId('product-edit-basePrice-done').click();
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
   await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
-  await regular.focus();
-  await expect(regular).toHaveValue('60.00');
+  await regular.click();
+  await expect(page.getByTestId('product-edit-basePrice-value')).toHaveText('60.00');
+  await page.keyboard.press('Escape');
 });
 
 test('shows the fresh price and a dismissible notice on conflict', async ({ page }) => {
   await page.getByTestId('products-edit-store-change').click();
   const row = page.getByTestId('product-row-beanie');
-  const regular = row.getByRole('textbox', { name: 'Regular price' });
-  await regular.focus();
+  const regular = row.getByTestId('product-edit-basePrice');
+  await regular.click();
   await expect(row.getByText('At Shop')).toBeVisible();
-  await regular.fill('21.00');
-  await regular.press('Enter');
+  await page.keyboard.type('21.00');
+  await page.getByTestId('product-edit-basePrice-done').click();
   const notice = row.getByTestId('product-edit-notice');
   await expect(notice).toBeVisible();
   await expect(notice).toContainText('The store has changed this to');
   await expect(notice).toContainText('Nothing was saved.');
-  await expect(regular).toHaveValue('19.00');
+  await expect(regular).toHaveText('€19.00');
   await row.getByRole('button', { name: 'Dismiss' }).click();
   await expect(notice).toHaveCount(0);
 });
 
 test('shows a notice for a missing product', async ({ page }) => {
   const row = page.getByTestId('product-row-gift-card');
-  await row.getByRole('textbox', { name: 'Regular price' }).focus();
+  await row.getByTestId('product-edit-basePrice').click();
   await expect(row.getByTestId('product-edit-notice').getByText('This product is no longer in the store.')).toBeVisible();
+  await page.keyboard.press('Escape');
 });
 
 test('edits stock on hand at the snapshot location', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
-  const stock = row.getByRole('textbox', { name: 'Stock on hand' });
-  await stock.focus();
-  await expect(stock).toHaveValue('52');
+  const stock = row.getByTestId('product-edit-stockOnHand');
+  await stock.click();
+  await expect(page.getByTestId('product-edit-stockOnHand-value')).toHaveText('52');
   await expect(row.getByText('At Shop')).toBeVisible();
-  await stock.fill('50');
-  await stock.press('Enter');
+  await page.keyboard.type('50');
+  await page.getByTestId('product-edit-stockOnHand-done').click();
   await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
-  await expect(stock).toHaveValue('50');
+  await expect(stock).toHaveText('50');
 });
 
 for (const width of [1280, 360]) {
@@ -233,7 +236,7 @@ test('stock input spans the centred Stock cell with centred digits', async ({ pa
 
 test('locks a sale price absent from the snapshot', async ({ page }) => {
   const row = page.getByTestId('product-row-beanie');
-  await row.getByRole('textbox', { name: 'Sale price' }).focus();
+  await row.getByTestId('product-edit-salePrice').click();
   await expect(row.getByTestId('product-edit-locked')).toBeVisible();
 });
 
@@ -254,6 +257,43 @@ test.describe('the edit sheet', () => {
     await page.keyboard.press('Escape');
     await expect(sheet(page)).toHaveCount(0);
   }
+
+  test('B1 stock takes keyboard input above the sheet, Escape leaves it open and Done saves on the variant', async ({ page }) => {
+    await page.emulateMedia({ reducedMotion: 'reduce' });
+    await page.clock.install();
+    await page.goto('/pos/products-edit');
+    await openSheet(page, 'beanie');
+    // The demo only gives stock to variants. Hold Sync's read to exercise the sheet before the product locks.
+    await page.clock.pauseAt(await page.evaluate(() => Date.now() + 1000));
+    await page.getByTestId('products-edit-sync').click();
+    await sheet(page).getByTestId('product-edit-stockOnHand').click();
+    await page.clock.runFor(64);
+    const value = page.getByTestId('product-edit-stockOnHand-value');
+    await page.keyboard.type('42');
+    await expect(value).toHaveText('42');
+    await expect(value).toBeVisible();
+    await page.getByTestId('product-edit-stockOnHand-done').click({ trial: true });
+    await page.keyboard.press('Escape');
+    await page.clock.resume();
+    await expect(value).toHaveCount(0);
+    await expect(sheet(page)).toBeVisible();
+    await expect(sheet(page).getByTestId('product-edit-sheet-row-stock').getByTestId('product-edit-locked')).toBeVisible();
+    await closeSheet(page);
+
+    const row = page.getByTestId('product-row-beanie');
+    const stock = row.getByTestId('product-edit-stockOnHand');
+    await stock.click();
+    await expect(row.getByText('At Shop')).toBeVisible();
+    await expect(value).toHaveText('52');
+    const saves = await stock.evaluateHandle(countSaves);
+    await page.keyboard.type('42');
+    await page.getByTestId('product-edit-stockOnHand-done').click();
+    await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+    expect(await saves.evaluate((finish) => finish())).toBe(1);
+    await stock.click();
+    await expect(value).toHaveText('42');
+    await page.keyboard.press('Escape');
+  });
 
   for (const viewport of [{ width: 1280, height: 800 }, { width: 375, height: 667 }]) {
     test(`Name label and input at ${viewport.width}x${viewport.height}`, async ({ page }) => {
@@ -361,6 +401,54 @@ test.describe('the edit sheet', () => {
     await expect(category('scarves')).toBeChecked();
     await expect(category('winter')).not.toBeChecked();
   });
+});
+
+// The demo's store is in memory. Count entries into saving in this cell after the read has finished.
+function countSaves(trigger: Element) {
+  const cell = trigger.closest('[role="cell"]')!;
+  let saves = 0;
+  let busy = false;
+  const observer = new MutationObserver(() => {
+    const next = !!cell.querySelector('[data-testid="product-edit-busy"]');
+    if (next && !busy) saves++;
+    busy = next;
+  });
+  observer.observe(cell, { childList: true, subtree: true });
+  return () => { observer.disconnect(); return saves; };
+}
+
+test('B2 phone price sheet saves once on scrim press without pressing the button underneath', async ({ page }) => {
+  await page.setViewportSize({ width: 390, height: 740 });
+  const row = page.getByTestId('product-row-beanie');
+  const price = row.getByTestId('product-edit-basePrice');
+  const under = page.getByTestId('products-edit-store-change');
+  const presses = await under.evaluateHandle((button) => {
+    let count = 0;
+    button.addEventListener('click', () => count++);
+    return () => count;
+  });
+  await price.click();
+  const panel = page.getByTestId('product-edit-basePrice-dialog');
+  await expect(panel).toBeVisible();
+  await expect.poll(async () => {
+    const box = (await panel.boundingBox())!;
+    return Math.abs(box.y + box.height - 740);
+  }).toBeLessThan(1);
+  expect((await panel.boundingBox())!.width).toBe(390);
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  const saves = await price.evaluateHandle(countSaves);
+  await page.keyboard.type('23.50');
+  const box = (await under.boundingBox())!;
+  const x = box.x + box.width / 2, y = box.y + box.height / 2;
+  await page.getByTestId('product-edit-basePrice-overlay').click({ position: { x, y } });
+  await expect(panel).toHaveCount(0);
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  expect(await saves.evaluate((finish) => finish())).toBe(1);
+  expect(await presses.evaluate((count) => count())).toBe(0);
+  await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
+  await price.click();
+  await expect(page.getByTestId('product-edit-basePrice-value')).toHaveText('23.50');
+  await page.keyboard.press('Escape');
 });
 
 test.describe('stock input under a coarse pointer', () => {
