@@ -370,6 +370,9 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           let result: Awaited<ReturnType<typeof orderPay.settlePushed>>;
           try { result = await orderPay.settlePushed(order); }
           catch { result = { status: 'retry', reason: 'order_pay_pushed', local: true }; }
+          // A failure on the till itself says nothing about the store.
+          if (result.status !== 'retry' || !result.local) backendNotFound.recordReach(result.status === 'retry'
+            && (result.reason === 'network' || result.reason === 'unauthorized') ? result.reason : 'answered', now());
           const forbidden = result.status !== 'applied' && result.forbidden;
           if (!forbidden && (result.status !== 'retry' || (!result.local && !result.reason.startsWith('status_')
             && !['unauthorized', 'network', 'timeout', 'bad_body', 'payment_methods_unknown'].includes(result.reason)))) {
