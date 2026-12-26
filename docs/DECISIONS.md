@@ -9087,11 +9087,14 @@ this reason (`closure-wait.ts`).
 2. **What holds the report.** The sales of its session that are still to be sent (`syncStatus: 'pending'`) and are not already counted in
    another session's closing report. A sale the store refused does not hold it, and neither does a sale whose recorded update the store cannot
    take. Refunds do not hold it.
-3. **How long.** Until the last of those sales is answered, or for 30 minutes (`CLOSURE_WAIT_MS`). The time stands still while the store cannot
-   be reached (5 minutes after each failed request) and while it asks for a sign-in: then neither the sales nor the report can go. It is kept
-   in memory only, so a restart starts it again.
+3. **How long.** Until the last of those sales is answered, or for 30 minutes (`CLOSURE_WAIT_MS`). Time in which the store cannot be reached or
+   asks for a sign-in is not part of the 30 minutes: then neither the sales nor the report can go, and a report let go in that time would leave
+   first at the sign-in, before its sales. That time has its own limit of 24 hours (`CLOSURE_WAIT_STANDSTILL_MS`), because it can be that only the
+   sales' requests fail: a browser reports an error page without CORS headers as a network failure. "Cannot be reached" means the 5 minutes
+   after a request that got no answer at all (`network`); a timeout and a 403 count as answers here. Sales sent by the order-pay push count like
+   the others. While the outbox is switched off neither time runs. Both are kept in memory only, so a restart starts them again.
 4. **What waits behind it.** Everything later in that register's ledger, so the next opening never reaches the store before the closing report.
-   Other registers' reports go on. The till does not wait: the cashier opens the drawer and sells. Those sales go through the order outbox, so
+   Other registers' reports go on, also when this register's sales cannot be read. The till does not wait: the cashier opens the drawer and sells. Those sales go through the order outbox, so
    they can reach the store before their opening. That was possible before; now it can last as long as the wait.
 5. **The report itself does not change.** It is printed at the close, so `unsyncedCount` stays what it was then, also when the sales went first.
 6. **What the cashier sees.** `OutboxState.closureWaitsForSales` counts the sales waited for, and `SyncStatus` says so when it has nothing more
@@ -9103,6 +9106,9 @@ this reason (`closure-wait.ts`).
 - A refused sale is counted in the till's report, because its money was taken, and the report does not name it. The store's figures lack it, and
   the unsent count covers only sales that had no answer at the close. The manager finds it under Needs attention. Holding the report for it would
   not help: it is not sent again until someone acts.
-- After 30 minutes the report goes and WCPOS adds the late sales as corrections, as before this decision.
+- After 30 minutes, or 24 hours out of reach, the report goes and WCPOS adds the late sales as corrections, as before this decision.
+- A sale holds the report of the session it is bound to. When part of its money was taken in another session, or it is carried to another
+  session's check, that session's report does not wait for it.
+- A report the store refused and that is put back later waits for its sales again, up to a new 30 minutes.
 - The order outbox and the register outbox must be given the same `createBackendNotFound()` tracker. Without that this outbox cannot see that the
   sales fail for want of a connection or a sign-in, and the 30 minutes run on.
