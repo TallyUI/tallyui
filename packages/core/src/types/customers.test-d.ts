@@ -54,6 +54,15 @@ describe('Customer.createdAt', () => {
   });
 });
 
+describe('Customer.username, role and modifiedAt', () => {
+  it('T1: are optional strings the till never sends', () => {
+    expectTypeOf<Customer['username' | 'role' | 'modifiedAt']>().toEqualTypeOf<string | undefined>();
+    // Each on its own: the union above also holds when only one of the three is optional.
+    expectTypeOf<Pick<Customer, 'username' | 'role' | 'modifiedAt'>>().toEqualTypeOf<{ username?: string; role?: string; modifiedAt?: string }>();
+    expectTypeOf<Extract<keyof CustomerPatch, 'username' | 'role' | 'modifiedAt'>>().toEqualTypeOf<never>();
+  });
+});
+
 describe('CustomerTaxId', () => {
   it('requires type and value', () => {
     // @ts-expect-error: value is required

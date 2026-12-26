@@ -297,7 +297,8 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       ...(wooCashRoundingGate({ fork, wcposVersion }) ? { cashRounding: true } : {}),
       ...(thresholdMinor !== undefined ? { registerApproval: { thresholdMinor } } : {}),
       // WCPOS 2.0's per-store register_sessions setting: the register transport sends to sessions, movements and closures; 4 because the transport maps openingFloat to breakdowns.opening_float; 5 because it maps countNote to breakdowns.variance_note, which WCPOS 2.0 stores as sent (#1218).
-      ...(stores[0].register_sessions === true ? { register: 5 } : {}),
+      // Its sessions route takes no `supersedes`, so a take-over would be refused like the first opening.
+      ...(stores[0].register_sessions === true ? { register: 5, registerTakeOver: false as const } : {}),
       ...(orderCreate >= WOO_LEDGER_ORDER_CREATE_VERSION ? { customLineFacts: { virtual: true, downloadable: true } } : {}),
       // ADR-091 (amended 2 Dec 2026, desk Q-A): the store's "Enable decimal quantities", only on the stock 2.0.7+ ledger lane, where WCPOS retypes a line quantity to a number.
       ...(orderCreate === WOO_DECIMAL_ORDER_CREATE_VERSION ? { decimalQuantity: 1 as const } : {}),

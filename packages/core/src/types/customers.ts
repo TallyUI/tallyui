@@ -23,6 +23,12 @@ export interface Customer {
   billing?: CustomerAddress; shipping?: CustomerAddress; taxIds?: CustomerTaxId[];
   /** When the store created the customer: an ISO 8601 UTC instant (`2026-10-06T03:10:29Z`). Absent when the store doesn't say. */
   createdAt?: string;
+  /** When the store last changed the customer: an ISO 8601 UTC instant, like `createdAt`. Absent when the store doesn't say. */
+  modifiedAt?: string;
+  /** The store's login name for the customer. Absent when the store doesn't say. */
+  username?: string;
+  /** The store's own name for the account's role (e.g. `customer`). Absent when the store doesn't say. */
+  role?: string;
 }
 
 /** One page of a customer search: the customers on it, and how many the whole search matches when the store says. */

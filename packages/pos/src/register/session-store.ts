@@ -86,8 +86,10 @@ export class RegisterNeedsUpgradeError extends Error {
 /** Opening is refused while the register has a `conflict` session (ADR-078); its message can be shown to a cashier as it is. */
 export class RegisterSessionConflictError extends Error {
   readonly code = 'REGISTER_SESSION_CONFLICT';
-  constructor() {
-    super('This register is open on another till. Take it over or choose another register.');
+  /** `canTakeOver` false: the store cannot take over a register, so the message does not offer it. */
+  constructor(canTakeOver = true) {
+    super(canTakeOver ? 'This register is open on another till. Take it over or choose another register.'
+      : 'This register is open on another till. Choose another register.');
     this.name = 'RegisterSessionConflictError';
   }
 }

@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, CustomerServiceError } from '@tallyui/core';
+import { ConnectorUnauthorizedError, CustomerServiceError, type CustomerInput } from '@tallyui/core';
 import { createWooCustomers, toWooCustomer } from './customers';
 import { createWooCommerceConnector, WooTillUpdateRequiredError, WooTokenRefusedError } from './index';
 import search from './__tests__/fixtures/customers-1.10.20/search-name-first.json';
@@ -22,8 +22,9 @@ const input = {
 };
 // The recorded billing carries the contact fields, all address fields blank; the recorded shipping is all blank.
 const recordedBilling = { firstName: 'Gee', lastName: 'Four', company: input.company, email: input.email, phone: input.phone };
-const customer = { id: '3', name: 'Gee Four', ...input, billing: recordedBilling, createdAt: `${search[0]!.date_created_gmt}Z` };
-const { createdAt: _undated, ...undatedCustomer } = customer;
+const customer = { id: '3', name: 'Gee Four', ...input, billing: recordedBilling, createdAt: `${search[0]!.date_created_gmt}Z`,
+  username: search[0]!.username, role: search[0]!.role, modifiedAt: `${search[0]!.date_modified_gmt}Z` };
+const { createdAt: _undated, username: _noLogin, role: _noRole, modifiedAt: _unmodified, ...undatedCustomer } = customer;
 const customers = createWooCustomers({ newId: () => createRequest.mutationId });
 // Hand-built from a recorded 1.10.20 row; recorded rows have every address key, with only billing's contact fields filled.
 // Only existing keys are filled (one set to null); no key the recorded row lacks is added.
@@ -110,6 +111,81 @@ describe('WooCommerce customers', () => {
     const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(created, { status: 201 }));
     await customers.createCustomer(context, { email: input.email, firstName: '', lastName: '', phone: '', company: '' });
     expect(JSON.parse(spy.mock.calls[0]![1]!.body as string).payload).toStrictEqual({ email: input.email, billing: { email: input.email } });
+  });
+
+  describe('createCustomer with addresses and tax ids', () => {
+    const own = { first_name: 'Gee', last_name: 'Four', email: input.email };
+    const contact = { phone: input.phone, company: input.company };
+    const address = { address1: '1 Main St', city: 'Perth', country: 'AU' };
+    const wooAddress = { address_1: '1 Main St', city: 'Perth', country: 'AU' };
+    async function create(extra: Partial<CustomerInput>) {
+      const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(created, { status: 201 }));
+      await customers.createCustomer(context, { ...input, ...extra });
+      const body = spy.mock.lastCall![1]!.body as string;
+      return { body, payload: JSON.parse(body).payload };
+    }
+
+    it('C1: sends the billing address with the customer\'s own names, email, phone and company', async () => {
+      const { payload } = await create({ billing: { ...address, address2: '', state: '', firstName: '', email: '' } });
+      expect(payload).toStrictEqual({ ...own, billing: { ...own, ...contact, ...wooAddress } });
+    });
+
+    it('C2: keeps the billing address\'s own names and email, beside the customer\'s at top level', async () => {
+      const { payload } = await create({ billing: { ...address, firstName: 'Acc', lastName: 'Ounts', email: 'accounts@example.invalid' } });
+      expect(payload).toStrictEqual({
+        ...own, billing: { ...contact, ...wooAddress, first_name: 'Acc', last_name: 'Ounts', email: 'accounts@example.invalid' },
+      });
+    });
+
+    it.each([
+      ['the input\'s over the address\'s', {}, contact],
+      ['the address\'s with the input\'s absent', { phone: undefined, company: undefined }, { phone: '555-0001', company: 'Billed Ltd' }],
+      ['the address\'s with the input\'s empty', { phone: '', company: '' }, { phone: '555-0001', company: 'Billed Ltd' }],
+    ])('C3: sends the phone and company: %s', async (_name, extra, expected) => {
+      const { payload } = await create({ ...extra, billing: { ...address, phone: '555-0001', company: 'Billed Ltd' } });
+      expect(payload.billing).toStrictEqual({ ...own, ...wooAddress, ...expected });
+    });
+
+    it('C4: sends only the filled shipping fields, without an email key', async () => {
+      const { payload } = await create({ shipping: { ...address, firstName: 'Dock', phone: '555-0002', address2: '', state: '', email: '' } });
+      expect(payload.shipping).toStrictEqual({ ...wooAddress, first_name: 'Dock', phone: '555-0002' });
+    });
+
+    it.each([[{}], [{ firstName: '', address1: '', city: '', country: '', email: '' }]])('C5: sends no shipping for %j', async (shipping) => {
+      expect((await create({ shipping })).payload).toStrictEqual(createRequest.payload);
+    });
+
+    it('C6: sends the tax ids in order, under the names the update uses', async () => {
+      const taxIds = [{ type: 'au_abn', value: '51824753556', country: 'AU' }, { type: 'other', value: 'R-1', label: 'Ref' }];
+      expect((await create({ taxIds })).payload).toStrictEqual({ ...createRequest.payload, tax_ids: taxIds });
+    });
+
+    it('C7: sends no tax_ids for an empty list', async () => {
+      expect((await create({ taxIds: [] })).payload).not.toHaveProperty('tax_ids');
+    });
+
+    it('C8: refuses a shipping email without a request', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch');
+      const result = customers.createCustomer(context, { ...input, shipping: { ...address, email: 'ship@example.invalid' } });
+      await expect(result).rejects.toBeInstanceOf(CustomerServiceError);
+      await expect(result).rejects.toMatchObject({ code: 'invalid', message: 'WooCommerce shipping addresses have no email' });
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('C9: sends the same body for an empty billing address as for none', async () => {
+      expect((await create({ billing: {} })).body).toBe((await create({})).body);
+    });
+
+    it('C10: sends the recorded create request, byte for byte as before addresses', async () => {
+      const { mutationId, recordId } = createRequest;
+      const names = `"email":"${input.email}","first_name":"Gee","last_name":"Four"`;
+      const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(created, { status: 201 }));
+      await createWooCustomers({ newId: vi.fn().mockReturnValueOnce(mutationId).mockReturnValueOnce(recordId) }).createCustomer(context, input);
+      expect(spy.mock.calls[0]![1]!.body).toBe(
+        `{"mutationId":"${mutationId}","operation":"create","collection":"customers","recordId":"${recordId}","baseRevision":null,`
+        + `"payload":{${names},"billing":{${names},"phone":"555-0144","company":"Fourfold Supplies"}}}`,
+      );
+    });
   });
 
   it('returns the recorded duplicate-email refusal without retrying', async () => {
@@ -305,6 +381,23 @@ describe('WooCommerce customers', () => {
     ['null', null], ['empty', ''], ['space-separated', '2026-10-06 03:10:29'], ['offset', '2026-10-06T03:10:29+00:00'], ['absent', undefined],
   ])('leaves createdAt out for a %s date_created_gmt', (_name, date) => {
     expect(toWooCustomer(date === undefined ? { id: 3 } : { id: 3, date_created_gmt: date })).not.toHaveProperty('createdAt');
+  });
+
+  it('R1: maps the username, role and date_modified_gmt', () => {
+    expect(toWooCustomer({ id: 3, username: 'gee', role: 'shop_manager', date_modified_gmt: '2026-11-06T03:10:29' }))
+      .toStrictEqual({ id: '3', name: '3', username: 'gee', role: 'shop_manager', modifiedAt: '2026-11-06T03:10:29Z' });
+  });
+
+  it.each([[null], [''], ['2026-11-06T03:10:29+00:00'], ['2026-11-06 03:10:29']])(
+    'R2: leaves out an empty username, a null role and a date_modified_gmt of %j', (date) => {
+      expect(toWooCustomer({ id: 3, username: '', role: null, date_modified_gmt: date })).toStrictEqual({ id: '3', name: '3' });
+    },
+  );
+
+  it('R3: does not read the store\'s tax ids yet, so the plugin still copies them to an order itself (#3317 item 1)', () => {
+    const row = { ...included[0]!, tax_ids: [{ type: 'eu_vat', value: 'DE123456789', country: 'DE', label: 'Head office', verified: { status: 'verified' } }] };
+    expect(toWooCustomer(row)).toStrictEqual(toWooCustomer(included[0]!));
+    expect(toWooCustomer(row)).not.toHaveProperty('taxIds');
   });
 
   describe('searchCustomersPage', () => {

@@ -212,11 +212,13 @@ export async function adoptRegisterResults({ commands, sessions, registerId, hos
   return run;
 }
 
-export async function takeOverSession({ commands, sessions, sessionId, now, registerContract }: SessionTarget & {
+export async function takeOverSession({ commands, sessions, sessionId, now, registerContract, registerTakeOver }: SessionTarget & {
   /** The store's register contract (`capabilities.register`); take over needs 2, and a missing value counts as below 2; 3 sends the take-over as version 3 (#1105). */
   registerContract?: number;
+  /** `capabilities.registerTakeOver`: false refuses the take-over at any contract. */
+  registerTakeOver?: false;
 }): Promise<void> {
-  if ((registerContract ?? 0) < 2) throw new RegisterTakeOverError('REGISTER_TAKEOVER_UNSUPPORTED');
+  if ((registerContract ?? 0) < 2 || registerTakeOver === false) throw new RegisterTakeOverError('REGISTER_TAKEOVER_UNSUPPORTED');
   const run = (chains.get(commands) ?? Promise.resolve()).then(async () => {
     const [session] = await readFresh(sessions, { selector: { id: sessionId } });
     const row = await commands.findOne(`session.open:${sessionId}`).exec();
