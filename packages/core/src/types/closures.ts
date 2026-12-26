@@ -26,6 +26,9 @@ export interface StoreClosure {
   expected?: Record<string, number>; tillExpected?: Record<string, number>; counted?: Record<string, number>; variance?: Record<string, number>;
   periodSalesTotalMinor?: number; periodRefundsTotalMinor?: number; perpetualSalesTotalMinor?: number; perpetualRefundsTotalMinor?: number;
   unsyncedCount: number; unsyncedTotalMinor?: number; correctionsCount?: number; corrections?: Correction[];
+  /** Every money figure is left out, a correction's too, never converted: the closure's store works in another currency than the till's
+   * (`other`), or that cannot be told (`unknown`). Absent: the money is the till's, or the connector does not say. */
+  currencyMismatch?: 'other' | 'unknown';
 }
 
 /** The store's Z closures (ADR-093): online, read-through. Reads reject with `ConnectorUnauthorizedError` for a 401 or 403. */

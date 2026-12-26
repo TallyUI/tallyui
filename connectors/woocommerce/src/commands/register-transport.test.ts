@@ -32,6 +32,7 @@ function store({ currency = 'USD' as string | (() => string), queue = {} as Reco
     if (path.endsWith('/status')) return json(200, { id: path.split('/')[1], status: body.status });
     if (path === 'movements') return json(201, { id: body.id, type: body.type });
     if (path === 'closures') return json(201, { id: 42, number: body.number });
+    if (path === 'stores') return json(200, [{ id: 0, currency: typeof currency === 'string' ? currency : currency() }]);
     return json(404, { code: 'rest_no_route' });
   });
   const transport = createWooRegisterTransport({ baseUrl, fetch, getHeaders: () => ({ 'X-WCPOS': '1' }), currency });
@@ -312,7 +313,7 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
   it.each([['W5', 201], ['W6', 200]])('%s: a %i with another number reads the register once and carries its counters', async (_, status) => {
     const { outcome, calls, asked } = await run(json(status, { id: 77, number: 7 }), json(200, row));
     expect(outcome).toStrictEqual({ kind: 'results', results: [applied({ counters }), next] });
-    expect(asked).toStrictEqual([...paths, 'sessions']);
+    expect(asked).toStrictEqual([...paths, 'stores', 'sessions']);
     expect(calls[2]).toStrictEqual({ path: PATH, method: 'GET', body: undefined });
   });
 
@@ -328,7 +329,7 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
   it('W6: a replay stored under a lower number reads the register too', async () => {
     const { outcome, asked } = await run(json(200, { id: 77, number: 3 }), json(200, row));
     expect(outcome).toStrictEqual({ kind: 'results', results: [applied({ closure: { serverClosureId: '77', number: 3 }, counters }), next] });
-    expect(asked).toStrictEqual([...paths, 'sessions']);
+    expect(asked).toStrictEqual([...paths, 'stores', 'sessions']);
   });
 
   it.each([201, 200])('W7: a %i with the same number asks nothing more', async (status) => {
@@ -351,7 +352,7 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
   it("W9: a closure refused for its number carries the register's counters", async () => {
     const { outcome, asked } = await run(invalid(), json(200, row));
     expect(outcome).toStrictEqual({ kind: 'results', results: [refused({ counters }), next] });
-    expect(asked).toStrictEqual([...paths, 'sessions']);
+    expect(asked).toStrictEqual([...paths, 'stores', 'sessions']);
   });
 
   it.each<[string, Response]>([['200 unreadable', unreadable()], ['400', json(400, { code: 'rest_invalid_param' })], ['404', json(404, {})]])(
@@ -377,6 +378,65 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
     const { outcome, asked } = await run(json(409, { code }), json(200, row));
     expect(outcome).toMatchObject({ kind: 'results', results: [{ status: 'rejected' }, next] });
     expect(asked).toStrictEqual([...paths.slice(0, 2), 'sessions']);
+  });
+
+  describe("only in the till's currency (#3335)", () => {
+    const usd = { id: 1, currency: 'usd' }, jpy = { id: 2, currency: 'JPY' };
+    const stored = () => json(201, { id: 77, number: 7 });
+    const send = async (answer: Response, storeId: unknown, stores: Response | Error, defaultStore?: Response) => {
+      const { calls, transport } = store({ queue: { closures: [answer], [PATH]: [json(200, { ...row, store_id: storeId })],
+        stores: [stores], ...(defaultStore ? { 'stores/0': [defaultStore] } : {}) } });
+      const outcome = await transport.send([closure(), open({}, 'next')]);
+      return { outcome, asked: calls.map(({ path }) => path).slice(paths.length) };
+    };
+    const both = async (storeId: unknown, stores: unknown[], defaultStore: (() => Response) | undefined, carried: boolean, asked: string[]) => {
+      const extra = carried ? { counters } : undefined;
+      expect(await send(stored(), storeId, json(200, stores), defaultStore?.())).toStrictEqual(
+        { outcome: { kind: 'results', results: [applied(extra), next] }, asked: [...asked, 'sessions'] });
+      expect(await send(invalid(), storeId, json(200, stores), defaultStore?.())).toStrictEqual(
+        { outcome: { kind: 'results', results: [refused(extra), next] }, asked: [...asked, 'sessions'] });
+    };
+
+    it("S12: a register in the till's currency hands its counters on, wherever its store is listed", async () => {
+      await both(1, [jpy, usd], undefined, true, ['stores']);
+      await both(null, [jpy], () => json(200, { id: 0, currency: 'USD' }), true, ['stores', 'stores/0']);
+    });
+
+    it('S12: another currency, a deleted store and no default store hand none on', async () => {
+      await both(2, [usd, jpy], undefined, false, ['stores']);
+      await both(9, [usd, jpy], undefined, false, ['stores']);
+      await both(null, [usd], () => json(200, { id: 0, currency: 'JPY' }), false, ['stores', 'stores/0']);
+      await both(null, [usd], () => json(404, { code: 'woocommerce_pos_store_not_found' }), false, ['stores', 'stores/0']);
+    });
+
+    it.each<[string, () => Response | Error, unknown]>([
+      ['500', () => json(500, {}), { kind: 'retry', reason: 'status_500' }],
+      ['network', () => new TypeError('Failed to fetch'), { kind: 'retry', reason: 'network' }],
+      ['401', () => json(401, {}), { kind: 'unauthorized' }],
+    ])('S12: stores failing (%s) holds a refused number and leaves a stored closure applied', async (_, stores, held) => {
+      expect(await send(invalid(), 1, stores())).toStrictEqual({ outcome: held, asked: ['stores'] });
+      expect(await send(stored(), 1, stores())).toStrictEqual({ outcome: { kind: 'results', results: [applied(), next] }, asked: ['stores', 'sessions'] });
+    });
+
+    it('S12: a failing default store holds a refused number and leaves a stored closure applied', async () => {
+      expect(await send(invalid(), null, json(200, [usd]), json(500, {}))).toStrictEqual(
+        { outcome: { kind: 'retry', reason: 'status_500' }, asked: ['stores', 'stores/0'] });
+      expect(await send(stored(), null, json(200, [usd]), json(500, {}))).toStrictEqual(
+        { outcome: { kind: 'results', results: [applied(), next] }, asked: ['stores', 'stores/0', 'sessions'] });
+    });
+
+    it('S13: on a one-store site the posted closure and the counters handed on are as before', async () => {
+      const { calls, transport } = store({ queue: { closures: [stored()], [PATH]: [json(200, { ...row, store_id: 0 })] } });
+      expect(await transport.send([closure()])).toStrictEqual({ kind: 'results', results: [{ id: 'cmd-1', status: 'applied', register: {
+        session: { id: SESSION, status: 'closed' }, closure: { serverClosureId: '77', number: 7 },
+        counters: { lastClosureNumber: 7, perpetualSalesTotalMinor: 123450, perpetualRefundsTotalMinor: 1000 } } }] });
+      expect(calls.filter(({ method }) => method === 'POST')).toStrictEqual([
+        { path: `sessions/${SESSION}/status`, method: 'POST', body: { status: 'counting', at: '2026-11-20T17:00:00.000Z' } },
+        { path: 'closures', method: 'POST', body: { id: CLOSURE, session_id: SESSION, number: 5, opened_at: '2026-11-20T09:00:00.000Z',
+          closed_at: '2026-11-20T17:00:00.000Z', software_version: 'tallyui 3.4.0', breakdowns: {},
+          till_expected: { cash: '-5.00' }, counted: { cash: '150.00' }, period_sales_total: '123.45', period_refunds_total: '1.00',
+          perpetual_sales_total: '9999.99', perpetual_refunds_total: '25.00', unsynced_total: '0.00', unsynced_count: 0 } }]);
+    });
   });
 });
 

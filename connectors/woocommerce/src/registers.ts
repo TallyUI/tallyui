@@ -1,24 +1,11 @@
 import { noResponse, type RegisterInfo, type SyncContext } from '@tallyui/core';
 import { wooMinorFromDecimal } from './commands/transport';
+import { isDefaultStore, wooStores } from './row-store';
 import { throwIfUnauthorized } from './unauthorized';
-
-/** The first store from `GET stores` and its currency, upper-cased. */
-async function wooFirstStore(context: SyncContext): Promise<{ currency: string; store: Record<string, unknown> }> {
-  const init = { method: 'GET', headers: context.headers, signal: context.signal };
-  const storesResponse = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/stores`, init).catch(noResponse);
-  throwIfUnauthorized(storesResponse, 'stores');
-  if (!storesResponse.ok) throw new Error(`WooCommerce stores: HTTP ${storesResponse.status}`);
-  const stores = await storesResponse.json();
-  if (!Array.isArray(stores) || stores.length === 0) throw new Error('WooCommerce stores: expected a non-empty array');
-  // The first store only: a Pro multi-store site whose stores differ in currency is parsed with stores[0]'s digits (#1129 item 5; multi-store selection is AUDIT 213).
-  const store = stores[0];
-  if (typeof store?.currency !== 'string') throw new Error('WooCommerce stores: expected a currency');
-  return { currency: store.currency.toUpperCase(), store };
-}
 
 /** The store currency (`stores[0].currency`), upper-cased. */
 export async function wooStoreCurrency(context: SyncContext): Promise<string> {
-  return (await wooFirstStore(context)).currency;
+  return (await wooStores(context)).currency;
 }
 
 /**
@@ -35,7 +22,10 @@ export function wooRegisterCounters(row: unknown, currency: string): RegisterInf
   return { lastClosureNumber, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds };
 }
 
-/** WCPOS 2.0's registers (`GET registers`), with the float in the store currency's minor units; `[]` below 2.0 (no route). */
+/**
+ * WCPOS 2.0's registers (`GET registers`); `[]` below 2.0 (no route). Each register is read against its own store: the
+ * float and the counters only when that store's currency is the till's, else absent with `currencyMismatch` (#3335).
+ */
 export async function wooListRegisters(context: SyncContext): Promise<RegisterInfo[]> {
   const init = { method: 'GET', headers: context.headers, signal: context.signal };
   const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/registers`, init).catch(noResponse);
@@ -44,27 +34,29 @@ export async function wooListRegisters(context: SyncContext): Promise<RegisterIn
   if (!response.ok) throw new Error(`WooCommerce registers: HTTP ${response.status}`);
 
   // Only once the route answered, so a store without it never needs `stores`.
-  const { currency, store } = await wooFirstStore(context);
-  // WCPOS sets the close time per store; core reads it per register.
-  const closeTime = typeof store.expected_close_time === 'string' && /^\d{2}:\d{2}$/.test(store.expected_close_time)
-    ? store.expected_close_time : undefined;
+  const stores = await wooStores(context);
   const rows = await response.json();
   if (!Array.isArray(rows)) throw new Error('WooCommerce registers: expected an array');
-  // Every register, whatever its store_id: multi-store selection (AUDIT 213) is out of scope.
+  // Every register, whatever its store: multi-store selection (AUDIT 213) is out of scope.
   const registers: RegisterInfo[] = [];
   for (const row of rows) {
     if (typeof row?.id !== 'string' || row.id === '' || typeof row.name !== 'string' || row.name === '') {
       console.warn('WooCommerce registers: skipping a register without an id or name');
       continue;
     }
-    const float = typeof row.default_float === 'string' ? wooMinorFromDecimal(row.default_float, currency) : undefined;
-    const counters = wooRegisterCounters(row, currency);
+    const { store, mismatch } = await stores.of(row.store_id);
+    const float = !mismatch && typeof row.default_float === 'string' ? wooMinorFromDecimal(row.default_float, stores.currency) : undefined;
+    const counters = mismatch ? undefined : wooRegisterCounters(row, stores.currency);
+    // WCPOS sets the close time per store; core reads it per register.
+    const closeTime = store?.expected_close_time;
     registers.push({
       id: row.id,
       name: row.name,
+      ...(isDefaultStore(row.store_id) ? {} : { storeId: String(row.store_id) }),
       ...(float !== undefined ? { defaultFloatMinor: float } : {}),
-      ...(closeTime !== undefined ? { expectedCloseTime: closeTime } : {}),
+      ...(typeof closeTime === 'string' && /^\d{2}:\d{2}$/.test(closeTime) ? { expectedCloseTime: closeTime } : {}),
       ...(counters ? { counters } : {}),
+      ...(mismatch ? { currencyMismatch: mismatch } : {}),
     });
   }
   return registers;

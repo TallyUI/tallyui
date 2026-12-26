@@ -12,9 +12,11 @@ describe('RegisterInfo types', () => {
     expectTypeOf<RegisterInfo>().toEqualTypeOf<{
       id: string;
       name: string;
+      storeId?: string;
       defaultFloatMinor?: number;
       expectedCloseTime?: string;
       counters?: { lastClosureNumber: number; perpetualSalesTotalMinor: number; perpetualRefundsTotalMinor: number };
+      currencyMismatch?: 'other' | 'unknown';
     }>();
   });
 });

@@ -3,6 +3,7 @@ import { COUNT_NOTE_MAX_CODE_POINTS, minorUnitDigits, noResponse, type ApproverC
   type RegisterMovementRecordPayload, type RegisterMovementVoidPayload, type RegisterSessionOpenPayload,
   type RegisterSessionTransitionPayload, type SyncContext } from '@tallyui/core';
 import { wooRegisterCounters } from '../registers';
+import { isDefaultStore, listedStore, storeCurrency } from '../row-store';
 import { wooThresholdMinor } from '../store-settings';
 import { throwIfUnauthorized } from '../unauthorized';
 import { createWooCall, type Answer } from './http';
@@ -168,7 +169,20 @@ export function createWooRegisterTransport(options: WooRegisterTransportOptions)
           ? await call(`registers/${encodeURIComponent(p.registerId)}`, { method: 'GET' }) : undefined;
         // The store wrote nothing on this 409, so the closure can be sent again, under the same id, once the register reads.
         if (numberRefused && read && ![200, 400, 404].includes(read.status)) return shared(read, id) ?? retry(read, `status_${read.status}`);
-        const counters = read?.status === 200 ? wooRegisterCounters(read.body, currency) : undefined;
+        let counters = read?.status === 200 ? wooRegisterCounters(read.body, currency) : undefined;
+        if (counters) {
+          // Totals in another currency, or in one that cannot be told, are not the till's (#3335).
+          const storeId = read?.body?.store_id;
+          let own = await call('stores', { method: 'GET' });
+          let store = own.status === 200 ? listedStore(own.body, storeId) : undefined;
+          if (own.status === 200 && !store && isDefaultStore(storeId)) {
+            own = await call('stores/0', { method: 'GET' });
+            store = own.status === 200 ? own.body : undefined;
+          }
+          // As for the register read above.
+          if (numberRefused && ![200, 400, 404].includes(own.status)) return shared(own, id) ?? retry(own, `status_${own.status}`);
+          if (storeCurrency(store) !== currency.toUpperCase()) counters = undefined;
+        }
         return answered(submitted, (answer) => {
           // The store may renumber the closure (Closure_Store.php:724-760), so its number is the one carried.
           if (stored) {
