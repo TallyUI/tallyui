@@ -613,9 +613,10 @@ take over and supersede are ADR-078.
 - **The closure counters** (`RegisterInfo.counters`: the register's last closure
   number and its running sales and refunds totals at the store) are a floor for
   the till's own. Each figure only rises, and one the till is ahead on stays.
-  Two things can still lower one: a report refused for its number sets the till
-  to the store's counters, and the refunds total follows the store once nothing
-  of the till's own is unsent. The WooCommerce connector reads the counters from
+  Two things can still lower one. After a report is refused for its number, that
+  report and the till's later unsent ones are renumbered on from the store's
+  counters, and the till is set to the last of them. And the refunds total follows
+  the store once nothing of the till's own is unsent. The WooCommerce connector reads the counters from
   WCPOS; on other stores they arrive when the server puts `counters` on its
   register rows.
   - **When a cashier picks a register,** pass the whole row:
@@ -642,8 +643,15 @@ take over and supersede are ADR-078.
     unsent report out until the store has answered.
   - **Still refused.** A report that WCPOS refused for its number before this
     existed stays refused: its answer had no counters, and picking the register
-    again does not send it. The same goes for one refused a second time, and for
-    one where the store knew no such register or gave no counters that can be read.
+    again does not send it. The same goes for one refused a second time, which
+    stays refused for good, and for one where the store knew no such register or
+    gave no counters that can be read. Everything that register sends after it
+    waits too: every later report, opening and cash movement. The way out is
+    `dropRegisterCommands`, with the ids of the store's own record of the drop. It
+    gives the report up: the store never gets it, and what waited is then sent. On
+    WooCommerce the report is also what closes the session at the store, so without
+    it the session stays unclosed there and the register's next opening is refused
+    until somebody closes it at the store.
   - **Late sales and refunds.** When WCPOS adds one to a report, its running
     totals differ from the till's while the number is the same. The till takes
     the higher ones at the next pick or start-up call.
