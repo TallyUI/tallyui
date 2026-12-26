@@ -559,6 +559,13 @@ take over and supersede are ADR-078.
   session. The server marks that session `superseded` and opens the new one.
   `useRegisterSession` exposes it, and `takeOverSession` is in
   `packages/pos/src/register/register-adoption.ts`.
+- **A store may not support Take over.** Its connector then sets
+  `registerTakeOver: false` in the capabilities, whatever its `register`
+  version; WooCommerce does, because its sessions route takes no `supersedes`.
+  `conflict.canTakeOver` is false there, and also below contract 2. Show the
+  Take over button only when it is true: `actions.takeOver()` refuses with
+  `REGISTER_TAKEOVER_UNSUPPORTED` otherwise, and Choose another register is
+  the only way on.
 - **Choose another register** abandons the conflict session (`abandonSession`).
 - **Same device, same register:** an open from the live session's own device
   resumes it. The local row keeps its own id and records `server_session_id`.

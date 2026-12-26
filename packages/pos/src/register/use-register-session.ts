@@ -347,6 +347,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // ADR-082 d3: the store's threshold wins over the app's; the gate and RegisterCount use this one.
   const varianceThreshold = options.capabilities?.registerApproval?.thresholdMinor ?? options.varianceThreshold;
   const commandEnabled = (options.capabilities?.register ?? 0) >= 1;
+  const canTakeOver = (options.capabilities?.register ?? 0) >= 2 && options.capabilities?.registerTakeOver !== false;
   const commandTarget = useMemo(() => enabled && commandEnabled && commands && sessions && movements && closures && register && registerId
     ? { commands, sessions, movements, closures, host: register, storeKey, registerId, registerContract: options.capabilities?.register, deviceName: options.deviceName } : null,
   [enabled, commandEnabled, commands, sessions, movements, closures, register, storeKey, registerId, options.capabilities?.register, options.deviceName]);
@@ -509,9 +510,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const refusal = open?.error?.data as RegisterSessionAlreadyOpenData | undefined;
   const conflict = session?.status !== 'conflict' || !commandTarget ? undefined
     : open?.syncStatus === 'pending' && typeof open.payload.supersedes === 'string'
-      ? { sessionId: open.payload.supersedes, takingOver: true }
+      ? { sessionId: open.payload.supersedes, takingOver: true, canTakeOver }
       : open?.syncStatus === 'rejected' && refusal
-        ? { sessionId: refusal.sessionId, openedAt: refusal.openedAt, openedBy: refusal.openedBy, deviceName: refusal.deviceName, takingOver: false } : undefined;
+        ? { sessionId: refusal.sessionId, openedAt: refusal.openedAt, openedBy: refusal.openedBy, deviceName: refusal.deviceName, takingOver: false, canTakeOver } : undefined;
   const entries = data?.entries ?? [];
   const sales = data?.sales ?? [];
   const replaced = replacedOrderIds(sales);
@@ -629,7 +630,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     heldCashMinor: data?.heldCashMinor ?? 0,
     /** Cash still held from sales left out of the last closure, in minor units. */
     lastCountHeldCashMinor: data?.lastCountHeldCashMinor ?? 0,
-    /** The other till's live session, or the session this till is waiting to take over. */
+    /** The other till's live session, or the session this till is waiting to take over. Offer Take over only when `canTakeOver`. */
     conflict,
     /** Any unknown session status in the current snapshot means the register needs upgrade. */
     needsUpgrade: data?.rows.some((row) => !store.isKnownSessionStatus(row.status)) ?? false,
@@ -671,7 +672,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       holdClose: <T>(run: () => Promise<T>) => holdClose(registerId ?? '', run),
       takeOver: async () => {
         const { target, sessionId } = await freshConflict();
-        await takeOverSession({ ...target, sessionId, registerContract: options.capabilities?.register });
+        await takeOverSession({ ...target, sessionId, registerContract: options.capabilities?.register,
+          registerTakeOver: options.capabilities?.registerTakeOver });
       },
       chooseAnotherRegister: async () => {
         const { target, sessionId } = await freshConflict();
@@ -708,7 +710,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           // The storage, not the rendered snapshot or a cached query, which can lag a new write.
           const rows = await readFresh(sessions, { selector: { register_id: registerId } });
           if (rows.some((row) => !store.isKnownSessionStatus(row.status))) throw new store.RegisterNeedsUpgradeError();
-          if (rows.some((row) => row.status === 'conflict')) throw new store.RegisterSessionConflictError();
+          if (rows.some((row) => row.status === 'conflict')) throw new store.RegisterSessionConflictError(canTakeOver);
           if (rows.some((row) => row.status === 'open' || row.status === 'counting')) throw new RegisterSessionAlreadyOpenError();
           // Closure rows before the reservation: a close reserves, then inserts its row, then applies the
           // reservation, so a close landing between the two reads is still caught by one of them.

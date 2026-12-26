@@ -63,6 +63,20 @@ describe('adoptRegisterResults', () => {
     expect((await command(session.id)).syncStatus).toBe('pending');
   });
 
+  it('N11: take over refuses at register contract 5 with registerTakeOver false and writes nothing', async () => {
+    const session = await open();
+    await conflict(session.id);
+    const beforeCommand = (await command(session.id)).toJSON();
+    const beforeSession = await stored(session.id);
+    const attempt = takeOverSession({ commands: db.register_commands, sessions: db.register_sessions,
+      sessionId: session.id, now, registerContract: 5, registerTakeOver: false });
+    await expect(attempt).rejects.toBeInstanceOf(RegisterTakeOverError);
+    await expect(attempt).rejects.toMatchObject({ code: 'REGISTER_TAKEOVER_UNSUPPORTED' });
+    expect((await command(session.id)).toJSON()).toStrictEqual(beforeCommand);
+    expect(await stored(session.id)).toStrictEqual(beforeSession);
+    expect(beforeSession.status).toBe('conflict');
+  });
+
   it('take over requeues the refused open in its ledger place with a new command id, version 2 and supersedes, and keeps the session in conflict', async () => {
     const s = await open();
     await conflict(s.id);

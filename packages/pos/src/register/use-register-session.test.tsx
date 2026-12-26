@@ -291,8 +291,8 @@ describe('register commands', () => {
   const ledger = async () => (await readFresh(db.register_commands, { selector: {} })).sort((a, b) => a.seq - b.seq);
   const keys = async () => (await ledger()).map((row) => row.key);
   const commandsOn = () => ({ commands: db.register_commands, capabilities: { orderCreate: 1, register: 2 } });
-  const inConflict = async () => {
-    const view = render(commandsOn());
+  const inConflict = async (on: Partial<UseRegisterSessionOptions> = commandsOn()) => {
+    const view = render(on);
     let id = '';
     await act(async () => { id = (await view.result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10000 })).id; });
     await waitFor(async () => expect(await keys()).toStrictEqual([`session.open:${id}`]));
@@ -318,7 +318,7 @@ describe('register commands', () => {
     const { result, open } = await inConflict();
     await waitFor(() => expect(result.current.conflict).toMatchObject({ sessionId: 'other', deviceName: 'Front till', takingOver: false }));
     await act(() => result.current.actions.takeOver());
-    await waitFor(() => expect(result.current.conflict).toStrictEqual({ sessionId: 'other', takingOver: true }));
+    await waitFor(() => expect(result.current.conflict).toStrictEqual({ sessionId: 'other', takingOver: true, canTakeOver: true }));
     const before = await ledger();
     await act(async () => {
       await expect(result.current.actions.chooseAnotherRegister()).rejects.toMatchObject({
@@ -331,7 +331,7 @@ describe('register commands', () => {
         data: { sessionId: 'other-2', deviceName: 'Back till', openedAt: '2026-10-06T08:00:00.000Z', openedBy: '8' } } });
     });
     await waitFor(() => expect(result.current.conflict).toStrictEqual({ sessionId: 'other-2', deviceName: 'Back till',
-      openedAt: '2026-10-06T08:00:00.000Z', openedBy: '8', takingOver: false }));
+      openedAt: '2026-10-06T08:00:00.000Z', openedBy: '8', takingOver: false, canTakeOver: true }));
     expect(result.current.session?.status).toBe('conflict');
   });
 
@@ -413,6 +413,78 @@ describe('register commands', () => {
         message: 'This store cannot take over a register. Choose another register.' });
     });
     expect(await ledger()).toStrictEqual(before);
+  });
+
+  describe('a store that cannot take over a register', () => {
+    const float = { expectedFloatMinor: 10000, countedFloatMinor: 10000 };
+    const on = (capabilities: Partial<NonNullable<UseRegisterSessionOptions['capabilities']>>) =>
+      ({ commands: db.register_commands, capabilities: { orderCreate: 1, ...capabilities } });
+    const noTakeOver = () => on({ register: 5, registerTakeOver: false });
+    const sessionRows = () => readFresh(db.register_sessions, { selector: {} });
+    const withTakeOver = 'This register is open on another till. Take it over or choose another register.';
+    const withoutTakeOver = 'This register is open on another till. Choose another register.';
+    const expectRefusedOpen = async (result: Awaited<ReturnType<typeof inConflict>>['result'], message: string) => {
+      const before = [await sessionRows(), await ledger()];
+      await act(async () => {
+        const error: unknown = await result.current.actions.openSession(float).catch((e: unknown) => e);
+        expect(error).toBeInstanceOf(RegisterSessionConflictError);
+        expect(error).toMatchObject({ name: 'RegisterSessionConflictError', code: 'REGISTER_SESSION_CONFLICT', message });
+      });
+      expect([await sessionRows(), await ledger()]).toStrictEqual(before);
+    };
+
+    it('N3, N4, N5: conflict says it cannot, takeOver() refuses and writes nothing, openSession() does not offer it', async () => {
+      const { result } = await inConflict(noTakeOver());
+      await waitFor(() => expect(result.current.conflict).toStrictEqual({ sessionId: 'other', deviceName: 'Front till',
+        openedAt: undefined, openedBy: undefined, takingOver: false, canTakeOver: false }));
+      const before = [await sessionRows(), await ledger()];
+      await act(async () => {
+        await expect(result.current.actions.takeOver()).rejects.toMatchObject({ name: 'RegisterTakeOverError', code: 'REGISTER_TAKEOVER_UNSUPPORTED' });
+      });
+      expect([await sessionRows(), await ledger()]).toStrictEqual(before);
+      await expectRefusedOpen(result, withoutTakeOver);
+    });
+
+    it('N6: chooseAnotherRegister() abandons the session, and a new opening works', async () => {
+      const { result, id } = await inConflict(noTakeOver());
+      await act(() => result.current.actions.chooseAnotherRegister());
+      await waitFor(() => expect(result.current.session).toBeNull());
+      expect((await sessionRows()).map((row) => [row.id, row.status])).toStrictEqual([[id, 'abandoned']]);
+      await act(async () => { await expect(result.current.actions.openSession(float)).resolves.toMatchObject({ status: 'open' }); });
+      await waitFor(() => expect(result.current.session?.status).toBe('open'));
+    });
+
+    it('N7, N9: register 5 without registerTakeOver can take over, and sends the opening again with supersedes', async () => {
+      const { result, id } = await inConflict(on({ register: 5 }));
+      await waitFor(() => expect(result.current.conflict).toMatchObject({ takingOver: false, canTakeOver: true }));
+      await expectRefusedOpen(result, withTakeOver);
+      await act(() => result.current.actions.takeOver());
+      expect(await ledger()).toMatchObject([{ key: `session.open:${id}`, syncStatus: 'pending', payload: { supersedes: 'other' } }]);
+    });
+
+    it('N9: register 2 keeps the sentence with Take over', async () => {
+      const { result } = await inConflict();
+      await expectRefusedOpen(result, withTakeOver);
+    });
+
+    it('N8: register 1 cannot take over, and openSession() does not offer it', async () => {
+      const { result } = await inConflict(on({ register: 1 }));
+      await waitFor(() => expect(result.current.conflict).toMatchObject({ sessionId: 'other', takingOver: false, canTakeOver: false }));
+      await expectRefusedOpen(result, withoutTakeOver);
+    });
+
+    it('N10: a take-over already on its way shows takingOver without canTakeOver, and its refusal clears takingOver', async () => {
+      const older = await inConflict(on({ register: 5 }));
+      await act(() => older.result.current.actions.takeOver());
+      older.unmount();
+      const { result } = render(noTakeOver());
+      await waitFor(() => expect(result.current.conflict).toStrictEqual({ sessionId: 'other', takingOver: true, canTakeOver: false }));
+      await act(async () => {
+        await (await db.register_commands.findOne(`session.open:${older.id}`).exec(true)).incrementalPatch({ syncStatus: 'rejected',
+          error: { code: 'register_session_already_open', message: 'Already open', data: { sessionId: 'other' } } });
+      });
+      await waitFor(() => expect(result.current.conflict).toMatchObject({ sessionId: 'other', takingOver: false, canTakeOver: false }));
+    });
   });
 
   it('a refused open seen while mounted makes the session conflict: current, not sellable', async () => {
