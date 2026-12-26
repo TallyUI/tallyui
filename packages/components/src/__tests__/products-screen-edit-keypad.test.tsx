@@ -489,6 +489,16 @@ it('Q3 the decimal key alone and Done are refused', async () => {
   expect(update).not.toHaveBeenCalled();
 });
 
+it('Q12 the decimal key after a digit and Backspace is refused alone', async () => {
+  const { update } = await priceReady('EUR', point);
+  type('5');
+  key('Backspace');
+  click(regular + '-keypad-key-decimal');
+  click(regular + '-done');
+  expectRefused(regular, '.', 'Enter a number.');
+  expect(update).not.toHaveBeenCalled();
+});
+
 it('Q4 a separator entered before the read lands is refused after it', async () => {
   const { land, update } = setup(false, point);
   await open(regular);
@@ -548,6 +558,17 @@ it.each([
     else expect(update).not.toHaveBeenCalled();
     expect(screen.queryByTestId('product-edit-error')).toBeNull();
   });
+
+it.each(['', '18'])('Q13 Tab while the read runs closes the keypad (typed "%s")', async (text) => {
+  const { land, update } = setup();
+  await open(regular);
+  type(text);
+  fireEvent.keyDown(document.activeElement!, { key: 'Tab' });
+  await land();
+  await closed(regular);
+  if (text) expect(update).toHaveBeenCalledExactlyOnceWith(context, target, priceChange(1800));
+  else expect(update).not.toHaveBeenCalled();
+});
 
 it('Q9 -3 after 5 and Backspace writes -3', async () => {
   const { update } = await ready(stock);
