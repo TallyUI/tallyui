@@ -5669,7 +5669,10 @@ interface OrderCreatePayload {
        more) **or `abandoned`.** Nothing else may make it non-current.
      - **In `useRegisterSession`,** a `conflict` session is current, so its sheet shows, but it takes no sale.
        While a register has a conflict session, opening on that register is refused locally with
-       `RegisterSessionConflictError`; the only exits are Take over and Choose another register. "Current" is per
+       `RegisterSessionConflictError`; the only exits are Take over and Choose another register. *(Amended 26 Dec
+       2026: at a store that cannot take over a register, which its connector says with `registerTakeOver: false`
+       (WooCommerce), and below contract 2, Choose another register is the only exit, `conflict.canTakeOver` is
+       false and the error's message does not offer Take over.)* "Current" is per
        register in `useRegisterSession`, so a conflict session stays current for its register; the app reaches
        another register from the conflict sheet only through Choose another register, which abandons first (step
        4). It never leaves a conflict session behind as non-current.
