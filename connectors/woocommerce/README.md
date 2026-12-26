@@ -7,10 +7,10 @@
 
 ### Not supported: a site with several stores
 
-WCPOS Pro can run several stores on one site. **Don't use this connector on such a site yet.** The till cannot say which store it is, so an order it sends names none ([#3339](https://github.com/TallyUI/tallyui/issues/3339)). As read in WCPOS 2.0.11, for those orders:
+WCPOS Pro can run several stores on one site. **Don't use this connector on such a site yet.** The till cannot say which store it is, so an order it sends names none ([#3339](https://github.com/TallyUI/tallyui/issues/3339)). For those orders, on WCPOS 2.0.11:
 
-- WCPOS works out tax at the site's base address instead of the store's. Where the two have different rates, the order's total differs from what the till charged.
-- The order is in no store's reports.
+- WCPOS works out tax at the site's base address instead of the store's. Where the two have different rates, the order's total differs from what the till charged. Run on a local test site, with tax at 10 % at the site's address and 20 % at the store: a sale of 100.00 plus tax is saved as 110.00 instead of 120.00.
+- The order is saved without a store, so it is in no store's reports. The report part is read from the plugin's code, not run.
 
 The connector also takes its currency and tax settings from the first store the site lists. A site with one store is not affected.
 
@@ -53,7 +53,7 @@ The incremental pull can miss an edit: a `modified_after` that over-excludes (in
   - `order_payments_list` sets `multiplePayments`.
   - `order_create_v5` also sets `cashRounding` (ADR-094): only the fork was shown to take a tax-none signed `Rounding` fee line, with tax off and on, exclusive and inclusive. Stock stores and a failed `/status` leave the key out.
 - **`GET wcpos/v2/site`.** Its `wcpos_version` decides `coupons` (ADR-077, ruling R3). It is true only for woocommerce-pos 1.9.0 or later; a 1.9.0 pre-release does not count. Any failed or unclear read gives false, and the till then refuses to apply a coupon. On a store with no `capabilities` list it also decides `orderCreate` (above).
-- **`register`** is 5 when the store's own `register_sessions` is on, and left out otherwise. **`registerTakeOver`** is then `false`: the sessions route takes no `supersedes`, so an opening the store refused can't take the register over.
+- **`register`** is 5 when the store's own `register_sessions` is on, and left out otherwise. **`registerTakeOver`** is then `false`: the sessions route takes no `supersedes`, so an opening the store refused can't take the register over. Also give the register outbox `closureWaitsForSales`: WCPOS works out a closing report from the orders it holds when the report arrives, so the report should come after its sales (ADR-108).
 - **A register's `counters`** (last closure number, running sales and refunds totals) come from `GET registers`. They are left out unless all three can be read as amounts of zero or more. After a closing report that WCPOS stored under another number, or refused for its number, the connector reads `GET registers/<id>` for them. If that read fails, a stored report stays stored, without counters. A refused report waits and is sent again when the store can't be reached or fails, and stays refused when the store answers 400 or 404, or gives no counters that can be read. `GET registers` totals are read in the first store's currency.
 - **`lineTax`** is always `{ none: true, classes: true }`.
 - **Unauthorised reads.** A 401 or 403 from `/stores` or `/status` throws `ConnectorUnauthorizedError`. A 401 or 403 from `/site` only closes the coupon gate.

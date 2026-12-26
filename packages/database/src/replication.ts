@@ -1,7 +1,7 @@
 import { replicateRxCollection, type RxReplicationState } from 'rxdb/plugins/replication';
 import { errorToPlainJson, newRxError, toArray, type RxCollection, type RxError } from 'rxdb';
 import {
-  BehaviorSubject, EMPTY, filter, firstValueFrom, fromEvent, merge, timer, type Observable, type Subject, type Subscription,
+  BehaviorSubject, EMPTY, filter, firstValueFrom, fromEvent, merge, Subject, timer, type Observable, type Subscription,
 } from 'rxjs';
 
 import { errorKind, type ReplicationAdapter, type SyncContext, type SyncNotice } from '@tallyui/core';
@@ -86,7 +86,13 @@ export interface StartReplicationOptions<RxDocType, CheckpointType = any> {
 export type TallyReplicationState<RxDocType, CheckpointType = any> = RxReplicationState<RxDocType, CheckpointType> & {
   /** A notice while a till or store error stops the pull; `undefined` otherwise. */
   notice$: Observable<SyncNotice | undefined>;
-  /** Clears the notice, the gates and the backoff, and pulls again from the stored checkpoint. */
+  /**
+   * Clears the notice, the gates and the backoff, ends the retry waits that have begun, and pulls again from the stored
+   * checkpoint. Call it after a sign-in or when someone presses retry, never from an `error$` or `notice$` subscriber:
+   * each call asks the store at once and nothing limits how often.
+   * A pull already on its way that then fails was asked before this, so its failure counts for nothing here (the
+   * connectivity tracker still hears of it) and the store is asked once more. An update-required latch stays.
+   */
   resume(): Promise<void>;
 };
 
@@ -96,7 +102,7 @@ export function retryAfter(error: unknown): number {
   return typeof value === 'number' && Number.isFinite(value) && value >= 0 ? value : 0;
 }
 
-/** The subjects of RxDB's protocol state the push reads, and its error feed (17.5 types/replication-protocol.d.ts 200-219). */
+/** The subjects of RxDB's protocol state the handlers read, and its error feed (17.5 types/replication-protocol.d.ts 200-219). */
 type ProtocolEvents = { paused: BehaviorSubject<boolean>; canceled: BehaviorSubject<boolean>; error: Subject<RxError> };
 
 /**
@@ -111,14 +117,14 @@ async function hold(events: ProtocolEvents, ready: () => boolean, wake$: Observa
 }
 
 /**
- * RxDB's own push retry wait (17.5 plugins/replication/replication-helper.js 51-65): `ms`, cut short by the browser's
- * `online` event while it is offline, and here also by a cancel.
+ * RxDB's own retry wait (17.5 plugins/replication/replication-helper.js 51-65): `ms`, cut short by the browser's
+ * `online` event while it is offline, and here also by a cancel and by `ends$`.
  */
-function retryWait(events: ProtocolEvents, ms: number) {
+function retryWait(events: ProtocolEvents, ms: number, ends$: Observable<unknown>) {
   if (events.canceled.getValue()) return Promise.resolve();
   const offline = typeof window === 'object' && typeof window.addEventListener === 'function' && !navigator.onLine;
-  const wake$ = merge(timer(ms), events.canceled.pipe(filter(Boolean)), offline ? fromEvent(window, 'online') : EMPTY);
-  return firstValueFrom(wake$, { defaultValue: undefined });
+  const end$ = merge(timer(ms), events.canceled.pipe(filter(Boolean)), offline ? fromEvent(window, 'online') : EMPTY, ends$);
+  return firstValueFrom(end$, { defaultValue: undefined });
 }
 
 /** The notice for a till or store error, with the error's string `software`, `minVersion` and `fix`. */
@@ -158,11 +164,14 @@ export function startReplication<RxDocType, CheckpointType = any>({
   //   pause before a push page reaches the handler drops it unsent, and the
   //   pages queued behind it store the up checkpoint past its rows (17.5
   //   plugins/replication/index.js 240, 269; upstream.js 211, 287; #645).
-  // - store (the owner fixes it elsewhere): one notice, then rethrown with the
-  //   store delay. An earlier call rethrows the stored error without calling the
-  //   adapter, with retryTime set to the time left, so RxDB retries exactly then.
-  //   The first success clears the notice.
-  // - transient: rethrown with a doubling delay, or retryAfterMs if longer.
+  // - store (the owner fixes it elsewhere): one notice, then a retry after the
+  //   store delay. An earlier call fails with the stored error without calling
+  //   the adapter, with retryTime set to the time left, so the retry comes
+  //   exactly then. The first success clears the notice.
+  // - transient: a retry after a doubling delay, or retryAfterMs if longer.
+  // A store or transient failure goes on error$ and waits in the pull handler
+  // (below), where a wake can end the wait: RxDB's own reads retryTime once, as
+  // it begins (17.5 plugins/replication/index.js 184, replication-helper.js 51).
   let state: RxReplicationState<RxDocType, CheckpointType> | undefined;
   const notice$ = new BehaviorSubject<SyncNotice | undefined>(undefined);
   let failures = 0;
@@ -171,10 +180,14 @@ export function startReplication<RxDocType, CheckpointType = any>({
   const tillHeld$ = new BehaviorSubject(false);
   let storeError: unknown;
   let storeRetryAt = 0;
+  // Raised by resume(). A pull that fails in a later round than it was asked in failed with the sign-in before it.
+  let round = 0;
+  // Ends the retry waits: `resume` all of them, `link` (a link or latch change) all but a pull's store wait.
+  const wake$ = new Subject<'resume' | 'link'>();
   const setRetryTime = (ms: number) => {
     if (state) state.retryTime = ms;
   };
-  const pullHandler = async (checkpoint: CheckpointType | undefined, batchSize: number) => {
+  const pullOnce = async (checkpoint: CheckpointType | undefined, batchSize: number, asked: number) => {
     if (tillHeld$.getValue()) return { documents: [], checkpoint };
     // Latched: an empty page, no request, and no pause. A pause while a push is in flight makes RxDB drop that push's
     // answer and send its rows again after the restart (17.5 replication-protocol/upstream.js), a doubled write.
@@ -196,6 +209,7 @@ export function startReplication<RxDocType, CheckpointType = any>({
       return result;
     } catch (error) {
       connectivity?.recordFailure(error);
+      if (round !== asked) throw error;
       const kind = errorKind(error);
       if (kind === 'transient') {
         let backoff = Math.min(retryTime * 2 ** failures++, maxRetryTimeMs);
@@ -203,19 +217,42 @@ export function startReplication<RxDocType, CheckpointType = any>({
         setRetryTime(Math.min(Math.max(backoff, retryAfter(error)), MAX_RETRY_AFTER_MS));
         throw error;
       }
+      // The hold goes on before the notice goes out: a notice$ subscriber may call resume() at once, and that must clear it.
+      if (kind === 'till') {
+        tillHeld$.next(true);
+      } else {
+        const delay = Math.min(Math.max(maxRetryTimeMs, retryAfter(error)), MAX_RETRY_AFTER_MS);
+        storeError = error;
+        storeRetryAt = Date.now() + delay;
+        setRetryTime(delay);
+      }
       const code = (error as { code: string }).code;
       const current = notice$.getValue();
       // One notice per cause: a repeat keeps the first `since`; another cause replaces it.
       if (current?.code !== code || current.fixedBy !== kind) notice$.next(noticeFor(error, kind));
-      if (kind === 'till') {
-        tillHeld$.next(true);
-        return { documents: [], checkpoint };
+      // Thrown for a store error, and for a till one that a subscriber answered with resume(): pullHandler asks again.
+      if (kind === 'store' || round !== asked) throw error;
+      return { documents: [], checkpoint };
+    }
+  };
+  // Retries here, as the push does. A direct call, with no replication running, rejects instead.
+  const pullHandler = async (checkpoint: CheckpointType | undefined, batchSize: number) => {
+    for (;;) {
+      const events = state?.internalReplicationState?.events as ProtocolEvents | undefined;
+      // An empty page stores no checkpoint, and RxDB's start() re-syncs after a pause (index.js 110).
+      if (events?.canceled.getValue() || events?.paused.getValue()) return { documents: [], checkpoint };
+      const asked = round;
+      try {
+        return await pullOnce(checkpoint, batchSize, asked);
+      } catch (error) {
+        if (round !== asked) continue;
+        if (!events) throw error;
+        // RxDB's own pull error (index.js 178-183), on the feed its error$ forwards (index.js 281).
+        const errors = toArray(error as Error).map(errorToPlainJson);
+        events.error.next(newRxError('RC_PULL', { checkpoint, errors, direction: 'pull' }));
+        const storeWait = storeRetryAt > Date.now();
+        await retryWait(events, state!.retryTime ?? retryTime, wake$.pipe(filter(by => by === 'resume' || !storeWait)));
       }
-      const delay = Math.min(Math.max(maxRetryTimeMs, retryAfter(error)), MAX_RETRY_AFTER_MS);
-      storeError = error;
-      storeRetryAt = Date.now() + delay;
-      setRetryTime(delay);
-      throw error;
     }
   };
   // A schema bump drops the documents (createTallyDatabase), so it must also
@@ -245,9 +282,9 @@ export function startReplication<RxDocType, CheckpointType = any>({
           handler: async (rows) => {
             const events = state!.internalReplicationState!.events as ProtocolEvents;
             const isHeld = () => tillHeld$.getValue() || Boolean(connectivity?.current().updateRequired);
-            const wake$ = connectivity ? merge(connectivity.snapshot$, tillHeld$) : tillHeld$;
+            const release$ = connectivity ? merge(connectivity.snapshot$, tillHeld$) : tillHeld$;
             for (;;) {
-              await hold(events, () => !isHeld() && !events.paused.getValue(), wake$);
+              await hold(events, () => !isHeld() && !events.paused.getValue(), release$);
               if (events.canceled.getValue()) return [];
               const sent = await adapter.push!.handler(rows, context).then(conflicts => ({ conflicts }), (error: unknown) => {
                 connectivity?.recordFailure(error);
@@ -260,7 +297,7 @@ export function startReplication<RxDocType, CheckpointType = any>({
                 await hold(events, () => !events.paused.getValue());
                 return sent.conflicts;
               }
-              await retryWait(events, state!.retryTime ?? retryTime);
+              await retryWait(events, state!.retryTime ?? retryTime, wake$);
             }
           },
           batchSize: adapter.push.batchSize,
@@ -291,6 +328,7 @@ export function startReplication<RxDocType, CheckpointType = any>({
         failures = 0;
         setRetryTime(retryTime);
       }
+      wake$.next('link');
       replication.reSync();
     }
     latched = updateRequired !== null;
@@ -301,6 +339,7 @@ export function startReplication<RxDocType, CheckpointType = any>({
     if (!connectivity.current().updateRequired && !tillHeld$.getValue() && !replication.isPaused()) {
       failures = 0;
       setRetryTime(retryTime);
+      wake$.next('link');
       replication.reSync();
     }
   });
@@ -311,12 +350,15 @@ export function startReplication<RxDocType, CheckpointType = any>({
     linkProbe?.unsubscribe();
   });
   const resume = async () => {
+    round += 1;
     notice$.next(undefined);
     tillHeld$.next(false);
     storeError = undefined;
     storeRetryAt = 0;
     failures = 0;
     replication.retryTime = retryTime;
+    // Before start(): RxDB queues it, and a one-shot start() still running ends only after the pull (index.js 308-312).
+    wake$.next('resume');
     await replication.start();
   };
   return Object.assign(replication, { notice$: notice$.asObservable(), resume });

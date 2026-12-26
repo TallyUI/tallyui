@@ -52,4 +52,8 @@ export interface OutboxState {
    * may be wrong, or the store's plugin isn't installed or is switched off. The outbox keeps retrying; the next answer
    * that isn't a 404 clears it (offline changes nothing). `since` is when the first of those 404s arrived. */
   backendMissing?: { since: number };
+  /** Set by the register outbox only, when its `closureWaitsForSales` option is given: how many sales are still to be
+   * sent before the closing reports held back for them, over all registers. It goes down as sales are answered, and is
+   * undefined when no report is held for sales. */
+  closureWaitsForSales?: number;
 }
