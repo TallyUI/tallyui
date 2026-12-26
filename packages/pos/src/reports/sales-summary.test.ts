@@ -84,6 +84,11 @@ describe('salesSummaryTable', () => {
     expect(rows[3].cells).toEqual(['Unread', '2', '']);
   });
 
+  it('V13 names unreadable refunds on the embedded basis', () => {
+    const rows = salesRows(salesFigures({ ...period, orders: [order()], unreadableRefunds: 2 }));
+    expect(rows.find((row) => row.key === 'refunds_not_counted')?.raw).toEqual(['Refunds not counted', 2, '']);
+  });
+
   it('prints a dated refund as a negative row with its count', () => {
     const orders = [order({ refunds: [{ id: 'old', amountMinor: 100 }] })];
     const refunds = [

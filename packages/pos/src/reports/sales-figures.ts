@@ -63,8 +63,9 @@ export interface SalesFiguresInput {
    */
   refunds?: readonly ReportRefund[];
   /**
-   * Refund rows the read could not place or read (`useStoreRefundsInRange().unreadable`). They have no known day, so
-   * they are added to `totals.uncountedRefunds` of the report period only, never to `comparison` and never to a figure.
+   * Refund rows that could not be read or, being bad, could not be placed (`useStoreRefundsInRange().unreadable`). The
+   * count does not say which day a row is from, so it is added to `totals.uncountedRefunds` of the report period only,
+   * never to `comparison` and never to a figure. The hook's `unscoped`, `orphans` and `otherCurrency` are not in it.
    * Anything but a safe integer above zero is ignored.
    */
   unreadableRefunds?: number;

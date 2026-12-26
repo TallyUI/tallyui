@@ -21,7 +21,7 @@ export interface StoreRefundsInRange {
   /** The report's refunds as report rows, with any whose amount cannot be counted. undefined when the store has no dated refunds: the report then uses its orders' embedded refunds. */
   refunds: ReportRefund[] | undefined;
   orphans: StoreRefundOrphan[];
-  /** Rows the read could not place or read. Pass it to `salesFigures` as `unreadableRefunds`. */
+  /** Rows that could not be read, and bad rows that could not be placed. Pass it to `salesFigures` as `unreadableRefunds`. */
   unreadable: number;
   unscoped: StoreRefund[];
   otherCurrency: OtherCurrencyRefunds[];
@@ -51,6 +51,10 @@ const IDLE: StoreRefundsInRange = { ...EMPTY, refunds: undefined, progress: null
 const NO_DATED: StoreRefundsInRange = { ...IDLE, complete: true };
 const STARTING: StoreRefundsInRange = { ...EMPTY, refunds: [], progress: { downloaded: 0, total: null }, error: null, complete: false };
 
+/** Whether `at` reads as an instant. Follows `businessDayOf`, which throws on any other value. */
+const readsAsInstant = (at: unknown) =>
+  typeof at === 'string' && !Number.isNaN(new Date(at.endsWith('Z') ? at : `${at}Z`).getTime());
+
 /** Calls `listRefunds` page after page, one at a time, until a page has `hasMore: false` or `live()` turns false. */
 async function readPages(
   connector: TallyConnector,
@@ -79,8 +83,9 @@ async function readPages(
  *   `complete: true`, so `salesFigures` uses the orders' embedded refunds.
  * - The read's `dateRange` is the store days' UTC bounds (`orderFiltersQuery`). While reading, `progress` is
  *   `{ downloaded, total }`: distinct refund and orphan ids plus connector-reported unreadables, and page 1's `total` or `null`.
- * - One id set covers refunds and orphans. The first copy stays. `unreadable` holds page 1's unreadables and each
- *   later page's that adds a new id. A `hasMore: true` page that adds no new id stops the read with an `Error`.
+ * - One id set covers refunds and orphans. The first copy stays. `unreadable` holds page 1's unreadables and those of
+ *   each later page that adds a new id or, as the last page, holds no refund and no orphan row at all, so repeats none.
+ *   A `hasMore: true` page that adds no new id stops the read with an `Error`, its unreadables not counted.
  * - Each fresh refund is sorted into exactly one place, so none is in two of `refunds`, `unscoped`, `otherCurrency`
  *   and `orphans`. When `getOrders` exists, each page fetches its not-yet-asked parent orders for their numbers.
  *   Without a set `scope` field, a failed fetch only leaves the numbers out. With a set field,
@@ -90,7 +95,8 @@ async function readPages(
  *   row per currency, sorted by code. `orphans` are kept as they come. Only `refunds` is ever summed.
  * - A fresh row whose amount `refundRowAmount` cannot count is sorted the same way. One of this report stays in
  *   `refunds` with its amount and kind as sent, so `salesFigures` names it in `uncountedRefunds` and sums nothing.
- *   One outside the report is in no list. One that would be `unscoped` or `otherCurrency` only adds to `unreadable`.
+ *   One outside the report is in no list. One that would be `unscoped` or `otherCurrency`, or whose `refundedAt` cannot
+ *   be read as an instant, only adds to `unreadable`.
  * - A page with `hasMore: false`, its orders resolved, finishes: `complete: true`, `progress: null`. Any other
  *   rejection, from `listRefunds` or a scoped `getOrders`, stops the read: `error` is it, `progress` is `null`, what was
  *   counted stays.
@@ -140,7 +146,8 @@ export function useStoreRefundsInRange(
       const refunds = [...current.refunds];
       const unscoped = [...current.unscoped];
       const other = new Map(current.otherCurrency.map((row) => [row.currency, row]));
-      const pageUnreadable = first || fresh.length + orphans.length > 0 ? (page.unreadable ?? 0) : 0;
+      const repeats = !first && fresh.length + orphans.length === 0 && page.refunds.length + page.orphans.length > 0;
+      const pageUnreadable = repeats ? 0 : (page.unreadable ?? 0);
       let unreadable = current.unreadable + pageUnreadable;
       for (const refund of fresh) {
         const amountMinor = refundRowAmount(refund);
@@ -153,7 +160,7 @@ export function useStoreRefundsInRange(
             continue;
           }
         }
-        if (refund.currency === q.currency) {
+        if (refund.currency === q.currency && (amountMinor !== undefined || readsAsInstant(refund.refundedAt))) {
           refunds.push({ id: refund.id, orderId: refund.orderId, at: refund.refundedAt, amountMinor: amountMinor ?? refund.amountMinor,
             ...(refund.kind !== undefined ? { kind: refund.kind } : {}),
             ...(typeof order?.reference === 'string' && order.reference !== '' ? { orderReference: order.reference } : {}),

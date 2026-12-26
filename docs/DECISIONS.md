@@ -6443,8 +6443,8 @@ interface OrderCreatePayload {
        left out of every figure, and `salesFigures` counts it in `totals.uncountedRefunds`, which the card shows. The
        hook leaves such a row of the report in `refunds`; one in another currency or of an unknown register adds to
        `unreadable`, and one of another register is counted nowhere. The app passes `unreadable` to `salesFigures`
-       as `unreadableRefunds`, which adds it to the report period's `uncountedRefunds` only, because those rows have
-       no known day. `StoreOrder.refunds` leaves out a failed refund and its
+       as `unreadableRefunds`, which adds it to the report period's `uncountedRefunds` only, because the count does
+       not say which day a row is from. `StoreOrder.refunds` leaves out a failed refund and its
        correction, because the refund form reads it. Finished totals an app passes in `SalesFigures` keep their sign:
        no absolute value and no clamp at zero. TallyUI before this version adds a correction as a second refund, so a
        connector sends one only in an app that knows the kind.

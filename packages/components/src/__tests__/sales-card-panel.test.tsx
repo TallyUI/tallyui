@@ -802,6 +802,10 @@ describe('refunds panel', () => {
     ['C3 one bad row, which says so itself', [bad], 0, undefined],
     ['C4 one bad row and unreadableRefunds 2', [bad], 2, '2 refunds could not be read and are not counted'],
     ['C6 a refund that counts and unreadableRefunds 1', [refund], 1, '1 refund could not be read and is not counted'],
+    ['V11 a correction that counts and unreadableRefunds 1', [{ ...bad, kind: 'correction' }], 1, '1 refund could not be read and is not counted'],
+    ['V12 an unknown kind above zero, NaN and unreadableRefunds 1', [
+      { ...refund, id: 'kind', kind: 'future' as 'correction' }, { ...refund, id: 'nan', amountMinor: NaN },
+    ], 1, '1 refund could not be read and is not counted'],
   ] as const)('%s: the line counts only what the table cannot show', (_, rows, unreadableRefunds, line) => {
     setup('refunds', salesFigures({ orders: refundOrders, range: day, timezone: 'UTC', refunds: rows, unreadableRefunds }));
     expect(screen.queryByTestId('refunds-panel-uncounted')?.textContent).toBe(line);
