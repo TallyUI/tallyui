@@ -441,10 +441,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const taxNow = useRef<SaleTax>({ taxContext });
   // Last own-input refusal from `setQuantity`/`addLine` (stock or quantity); the next successful `setQuantity` clears it and nothing else.
   const stockRefused = useRef<string | null>(null);
+  // The latest capabilities, for a check that runs from an older render's closure (a tender gate's answer).
+  const capabilitiesNow = useRef(opts.capabilities);
+  capabilitiesNow.current = opts.capabilities;
+  /**
+   * A picked or default customer with its `taxIdSource`, a caller's own replaced. For a store that copies the customer's ids
+   * (`customerTaxIdsCopied`), its list is marked `'customer'`, cleaned, or left out when it does not clean: the store has it. A reopened store order gets no mark.
+   */
+  function ownTaxIds(customer: CustomerSummary, reopened = false): CustomerSummary {
+    const { taxIdSource, ...unmarked } = customer, { taxIds, ...rest } = unmarked;
+    if (reopened || capabilitiesNow.current?.customerTaxIdsCopied !== true || !taxIds?.length) return taxIdSource === undefined ? customer : unmarked;
+    const cleaned = cleanTaxIds(taxIds);
+    return { ...rest, ...(cleaned ? { taxIds: cleaned } : {}), taxIdSource: 'customer' };
+  }
   // The default customer for a new sale, unless the server would refuse it: then the sale starts on guest.
   function defaulted(): CustomerSummary | null {
     const customer = opts.defaultCustomer ?? null;
-    return customer && !customerRefusal(customer) ? customer : null;
+    return customer && !customerRefusal(customer) ? ownTaxIds(customer) : null;
   }
   const defaultKey = opts.defaultCustomer ? JSON.stringify([opts.defaultCustomer.id, opts.defaultCustomer.name, opts.defaultCustomer.email]) : '';
   const defaultSeen = useRef(defaultKey);
@@ -560,9 +573,6 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function endMove() { if (--moving.current === 0) setSwitching(false); }
   const stageNow = useRef(stage);
   stageNow.current = stage;
-  // The latest capabilities, for a check that runs from an older render's closure (a tender gate's answer).
-  const capabilitiesNow = useRef(opts.capabilities);
-  capabilitiesNow.current = opts.capabilities;
   // The latest sentence, for a collect that started before the other order arrived.
   const finishedElsewhereNow = useRef(finishedElsewhere);
   finishedElsewhereNow.current = finishedElsewhere;
@@ -1675,9 +1685,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const refused = picked && customerRefusal(picked);
       if (refused) return setError(refused);
       // #1064: so do tax ids setTaxIds would refuse; the clean list is the one stored.
-      const taxIds = picked?.taxIds?.length ? cleanTaxIds(picked.taxIds) : undefined;
+      const own = picked && ownTaxIds(picked, builderNow.current.getSnapshot().storeOrder !== undefined);
+      const taxIds = own?.taxIds?.length ? cleanTaxIds(own.taxIds) : undefined;
       if (taxIds === null) return setError(TAX_IDS_INVALID);
-      const customer = picked && taxIds ? { ...picked, taxIds } : picked;
+      const customer = own && taxIds ? { ...own, taxIds } : own;
       // #722: the sale's rates and its customer always agree, so a customer with other rates is refused once they are fixed.
       if (!retaxFor(customer)) {
         const same = opts.taxContextFor?.(customer);
@@ -1726,13 +1737,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      *  not save them to the customer (the customer editor does). */
     setTaxIds(taxIds: CustomerTaxId[]): boolean {
       if (locked() || settleOnlyRefusal()) return false;
-      const { customer, payments } = builderNow.current.getSnapshot();
+      const { customer, payments, storeOrder } = builderNow.current.getSnapshot();
       if (customer === null) return false;
       if (stageNow.current.kind !== 'cart' || capturedMinor(payments) !== 0 || payments.some(isInMotion)) { setError(TAX_IDS_CHANGE_REFUSED); return false; }
       const cleaned = cleanTaxIds(taxIds);
       if (!cleaned) { setError(TAX_IDS_INVALID); return false; }
-      const { taxIds: _taxIds, ...rest } = customer;
-      builderNow.current.setCustomer(cleaned.length ? { ...rest, taxIds: cleaned } : rest);
+      const { taxIds: present, taxIdSource, ...rest } = customer;
+      // An existing mark tells us the store copies ids even when settings are missing, so a removal must still be sent.
+      const copied = !storeOrder && (capabilitiesNow.current?.customerTaxIdsCopied === true || taxIdSource !== undefined);
+      // The same list again leaves the ids the customer's own. One left out because it did not clean is not known here, so [] removes it.
+      const same = JSON.stringify(cleaned) === JSON.stringify(present ?? []) && !(taxIdSource === 'customer' && !present);
+      if (!copied || !same) builderNow.current.setCustomer({ ...rest, ...(cleaned.length ? { taxIds: cleaned } : {}), ...(copied ? { taxIdSource: 'sale' as const } : {}) });
       removalEpoch.current++;
       setError((current) => current === TAX_IDS_CHANGE_REFUSED || current === TAX_IDS_INVALID ? null : current); // any other error stays
       return true;

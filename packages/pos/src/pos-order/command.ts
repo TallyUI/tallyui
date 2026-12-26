@@ -83,6 +83,16 @@ export function cutText(text: string, max: number): string {
   return `${clean.slice(0, high >= 0xd800 && high <= 0xdbff ? max - 2 : max - 1)}…`;
 }
 
+// The pre-#222 customerId check, kept byte-exact so stored orders resend older tills' bytes; don't replace with sendable.
+const sentCustomerId = (id: unknown) => typeof id === 'string' && id.length > 0 && id.length <= 64 ? id : undefined;
+
+/** The tax ids order.create 12 sends, and whether an empty list goes (`removed`). `taxIdSource` counts only with a customer id the
+ *  envelope carries: a store copies the ids of a customer it can find. `'customer'` sends none, so the store copies its own. */
+export function taxIdsToSend(customer: PosOrder['customer']): { taxIds: OrderCreateTaxId[]; removed: boolean } {
+  const source = sentCustomerId(customer?.id) && customer?.taxIdSource;
+  return { taxIds: source === 'customer' ? [] : sendableTaxIds(customer?.taxIds), removed: source === 'sale' && !customer?.taxIds?.length };
+}
+
 // What order.create 12's shape check accepts (order-payload-shape.ts); a bad entry is dropped, not sent, so one bad extra never holds the sale (desk, F1054-1).
 export function sendableTaxIds(taxIds: readonly OrderCreateTaxId[] | undefined): OrderCreateTaxId[] {
   return (taxIds ?? []).flatMap(({ type, value, country }) => {
@@ -178,6 +188,7 @@ function wireChargeMinor(order: PosOrder, charge: { id: string; amountMinor: num
  * Version 10 is 9 plus each payment's `methodId`: only at a cap of 10 or more, for an order with figures (4+) whose coupons all have lines and a leg with an id.
  * Version 11 is 10 plus the customer's addresses on a sale with no `taxAddress`: only at a cap of 11 or more, for an order with figures (4+) whose coupons all have lines; otherwise they are dropped.
  * Version 12 is 11 plus the customer's tax ids (without `label`), order meta and a catalogue line's edited `sku` (ADR-092): only at a cap of 12 or more, for an order with figures (4+) whose coupons all have lines; otherwise they are dropped.
+ * With a customer id, `taxIdSource` decides (`taxIdsToSend`): `'customer'` sends no ids and does not lift the version; `'sale'` without ids counts as an extra and sends `taxIds: []`.
  * Version 13 is 12 plus `taxExemptReason`, on 12's terms, only for an exempt sale that stores one; below 13 the reason is not sent.
  * Version 14 (ADR-099) is 13 plus a custom line's `virtual` and `downloadable`, on 12's terms, only when `customLineFacts` lists every
  * fact on the sale (or the order was already sent at 14, so a retry keeps its bytes); otherwise no fact is sent and the version is 13's.
@@ -226,8 +237,8 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   const untaxedAddresses = !taxAddress && !!(order.customer?.billing || order.customer?.shipping)
     && cap !== undefined && cap >= UNTAXED_ADDRESS_ORDER_CREATE_VERSION && base >= 4 && (!redeemable.length || couponLines);
   // Version 12 is 11 plus tax ids, meta and a catalogue line's edited SKU (ADR-092), on the same terms; otherwise none of them is sent.
-  const sentTaxIds = sendableTaxIds(order.customer?.taxIds), sentMeta = sendableMeta(order.meta);
-  const extras = !!(sentTaxIds.length || sentMeta.length || order.lines.some(editedSku))
+  const { taxIds: sentTaxIds, removed } = taxIdsToSend(order.customer), sentMeta = sendableMeta(order.meta);
+  const extras = !!(sentTaxIds.length || removed || sentMeta.length || order.lines.some(editedSku))
     && cap !== undefined && cap >= INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION && base >= 4 && (!redeemable.length || couponLines);
   const { taxExemptReason } = order;
   const reasonSent = order.taxExempt === true && taxExemptReason !== undefined && cap !== undefined
@@ -251,7 +262,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
     : note && base >= 3 && cap !== undefined && cap >= 7 ? 7 : base) as OrderCreateEnvelope['version'];
   const withTaxAddress = version === 8 || (version >= 9 && taxAddress !== undefined);
   const withAddresses = withTaxAddress || version >= UNTAXED_ADDRESS_ORDER_CREATE_VERSION;
-  const taxIds = version >= INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION && sentTaxIds.length ? { taxIds: sentTaxIds } : undefined;
+  const taxIds = version >= INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION && (sentTaxIds.length || removed) ? { taxIds: sentTaxIds } : undefined;
   const lineDiscounts = order.lines.map((line) => base >= 4 ? netDiscountMinor(line, order) : line.discountMinor);
   for (const coupon of carried) {
     if (!coupon.lines) throw new Error(`Order ${order.id}: a carried coupon has no line shares`);
@@ -260,9 +271,8 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   // The order's discount is the sum of its lines', on one basis, so the payload's two always agree.
   const discountMinor = lineDiscounts.reduce((sum, discount) => sum + discount, 0);
   const email = order.customer?.email;
-  const id = order.customer?.id;
-  // These are the pre-#222 customerId and sessionId checks, kept byte-exact so stored orders resend older tills' bytes; don't replace with sendable.
-  const customerId = typeof id === 'string' && id.length > 0 && id.length <= 64 ? id : undefined;
+  const customerId = sentCustomerId(order.customer?.id);
+  // The pre-#222 sessionId check, kept byte-exact as sentCustomerId's is; don't replace with sendable.
   const sessionId = order.sessionId ?? order.lateSessionId;
   const wireSession = base >= 3 && typeof sessionId === 'string' && sessionId.length > 0 && sessionId.length <= 36 ? sessionId : undefined;
   const payments = sentPayments(order.payments);

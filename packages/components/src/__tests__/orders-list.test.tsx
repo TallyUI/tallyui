@@ -162,6 +162,27 @@ describe('OrdersList sale note (ADR-083 condition 2)', () => {
     expect(screen.getByTestId('order-tax-ids-not-sent-o1').textContent).toBe("The customer's tax IDs couldn't be sent to the store.");
   });
 
+  it.each<[string, PosOrder['customer'], 11 | 12, 'none' | 'list' | 'removal']>([
+    ["the customer's own ids", { id: '9', taxIds: [{ type: 'eu_vat', value: 'DE1' }], taxIdSource: 'customer' }, 11, 'none'],
+    ["the sale's own list", { id: '9', taxIds: [{ type: 'eu_vat', value: 'DE1' }], taxIdSource: 'sale' }, 11, 'list'],
+    ['removed ids', { id: '9', taxIdSource: 'sale' }, 11, 'removal'],
+    ['removed ids sent at 12', { id: '9', taxIdSource: 'sale' }, 12, 'none'],
+  ])('TI-E2 says only what the store does not have: %s at %#', (_name, customer, sentVersion, shown) => {
+    render(<OrdersList orders={[order('o1', { customer, sentVersion })]} onRetry={async () => 0} />);
+    expect(screen.queryByTestId('order-tax-ids-not-sent-o1') !== null).toBe(shown === 'list');
+    expect(screen.queryByTestId('order-tax-ids-removal-not-sent-o1')?.textContent ?? null)
+      .toBe(shown === 'removal' ? "The tax IDs removed from this sale couldn't be removed at the store." : null);
+  });
+
+  it('V8 says removed ids were not removed at the store when a code-only coupon kept them out of a part-quantity sale sent at 16', () => {
+    const base = order('o1');
+    render(<OrdersList orders={[{ ...base, customer: { id: '9', taxIdSource: 'sale' }, lines: [{ ...base.lines[0], quantity: 1.5 }],
+      coupons: [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 0 }], sentVersion: 16 }]} onRetry={async () => 0} />);
+    expect(screen.queryByTestId('order-tax-ids-not-sent-o1')).toBeNull();
+    expect(screen.queryByTestId('order-tax-ids-removal-not-sent-o1')?.textContent)
+      .toBe("The tax IDs removed from this sale couldn't be removed at the store.");
+  });
+
   it('shows the note in the expanded order', () => {
     render(<OrdersList orders={[order('o1', { note: 'Deliver after 5' }), order('o2')]} onRetry={async () => 0} />);
     expect(screen.queryByTestId('order-note-o1')).toBeNull();

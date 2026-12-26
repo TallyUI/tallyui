@@ -304,6 +304,9 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       ...(orderCreate === WOO_DECIMAL_ORDER_CREATE_VERSION ? { decimalQuantity: 1 as const } : {}),
       // WCPOS 2.0.7+ serves the order-pay page for whole payments through a web gateway.
       ...(wooPluginSupportsOrderPay(wcposVersion) ? { orderPay: true as const } : {}),
+      // WCPOS copies the customer's ids to a new order whose request has no `tax_ids` (Tax_Id_Writer::snapshot_from_user_to_order,
+      // read in 1.9.0 to 2.0.11), so it is not tied to a version or to /status.
+      customerTaxIdsCopied: true,
     };
   } catch (error) {
     if (error instanceof ConnectorUnauthorizedError) throw error;

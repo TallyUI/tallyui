@@ -2,6 +2,7 @@ import { describe, expect, it } from 'vitest';
 import type { StoreOrder, TaxRounding } from '@tallyui/core';
 import { paymentMethodOf } from '@tallyui/core';
 import { createOrderBuilder } from '../order/order-builder';
+import type { CustomerSummary } from '../order/types';
 import { extrasNotSent } from '../pos-order/extras-delivery';
 import { finalizeOrder, withSentForm } from '../pos-order/finalize';
 import { encodeEscPos } from '../print/escpos/encode';
@@ -92,6 +93,27 @@ describe('reprint receipt data', () => {
     const reprint = buildReceiptDataFromPosOrder(posOrder, config);
     expect(reprint.header).toStrictEqual(first.header);
     expect(first.header.customerTaxIds).toStrictEqual([{ type: 'gb_vat', value: 'GB123456789', country: 'GB', label: 'VAT No.' }]);
+  });
+
+  const de = { type: 'eu_vat', value: 'DE123456789' };
+  it.each<[string, CustomerSummary, string[] | undefined]>([
+    ['not touched', { id: 'c1', name: 'Alice', taxIds: [de], taxIdSource: 'customer' }, ['DE123456789']],
+    ['edited', { id: 'c1', name: 'Alice', taxIds: [{ ...de, value: 'DE9' }], taxIdSource: 'sale' }, ['DE9']],
+    ['removed', { id: 'c1', name: 'Alice', taxIdSource: 'sale' }, undefined],
+    ['a list that cannot be cleaned', { id: 'c1', name: 'Alice', taxIdSource: 'customer' }, undefined],
+  ])('F1: tax ids %s print the same on the first print and the reprint', (_name, customer, values) => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: 'p1', name: 'Espresso', unitPrice: { amount: 450, currency: 'USD' } });
+    builder.setCustomer(customer);
+    builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+    const order = builder.getSnapshot();
+    const posOrder = finalizeOrder(order, { capabilities: { orderCreate: 12, customerTaxIdsCopied: true }, now: new Date(order.createdAt), newId: () => order.id });
+    expect(posOrder.customer!.taxIdSource).toBe(customer.taxIdSource);
+    expect(withSentForm(order, posOrder).customer).toStrictEqual(customer);
+    const first = buildReceiptData(withSentForm(order, posOrder), { ...config, fiscal: { is_reprint: true, reprint_count: 1 } });
+    const reprint = buildReceiptDataFromPosOrder(posOrder, config);
+    expect(reprint.header).toStrictEqual(first.header);
+    expect(first.header.customerTaxIds?.map(({ value }) => value)).toStrictEqual(values);
   });
 
   it.each([true, false])('V3P/V3PN: the reprint names the owed method only with its descriptor (%s)', (named) => {

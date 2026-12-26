@@ -41,6 +41,13 @@ describe('order.create version 12: tax ids, a line\'s SKU and order meta (ADR-09
     expect(precheckCommand(envelope(11, base), server)).toBeUndefined()
   })
 
+  it('T3 accepts an empty tax id list at 12 and refuses it below (#3317)', () => {
+    const removed = { ...base, customer: { ...base.customer, taxIds: [] } }
+    expect(precheckCommand(envelope(12, removed), server)).toBeUndefined()
+    expect(payloadShapeErrors(removed)).toEqual([])
+    expect(precheckCommand(envelope(11, removed), server)).toEqual(refused('customer.taxIds requires version 12'))
+  })
+
   it.each<[string, Partial<OrderCreatePayload>]>([
     ['customer.taxIds[0].label: expected no unknown key', { customer: { taxIds: [{ ...taxIds[0], label: 'VAT' } as never] } }],
     ['meta[0].id: expected no unknown key', { meta: [{ ...meta[0], id: 7 } as never] }],

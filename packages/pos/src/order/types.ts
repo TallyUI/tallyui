@@ -289,6 +289,9 @@ export interface CustomerSummary {
   /** The sale's tax ids (ADR-092 6a): set with `useSale().setTaxIds`, parked with the draft, stored on the order and sent
    *  at order.create 12 without `label`. A picked customer's own (`Customer.taxIds`) may be passed in `setCustomer`, which refuses a list `setTaxIds` would refuse. */
   taxIds?: CustomerTaxId[];
+  /** Set by `useSale`, never by a caller, and only for a store with `customerTaxIdsCopied`: `'customer'` is the customer's own
+   *  list, not touched on this sale (the store copies it); `'sale'` is a list set on this sale, also an empty one. */
+  taxIdSource?: 'customer' | 'sale';
 }
 
 export interface PaymentMethod {

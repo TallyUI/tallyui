@@ -94,9 +94,11 @@ On WCPOS 1.10.x, `searchCustomers` uses `GET wcpos/v2/customers` with `role=cust
 a repeat call after a lost answer uses new ids and gives `invalid` (email exists). There is no automatic retry.
 It sends the billing and shipping address and the tax ids too, only the ones that are filled in. WooCommerce has no email on a
 shipping address, so a create or edit with one is refused as `invalid` before any request.
-A customer read from the store carries `username`, `role`, `createdAt` and `modifiedAt` when the store sends them. Its tax ids are not
-read yet (#3317), so the plugin copies them from the customer to the order itself. `updateCustomer` replaces the whole list: an app
+A customer read from the store carries `username`, `role`, `createdAt`, `modifiedAt` and `taxIds` when the store sends them. A tax id
+has its type, number, country and label; whether the store verified it is not read. `updateCustomer` replaces the whole list: an app
 that sends `taxIds` for a customer that already has some in the store deletes the ones it does not send.
+The plugin copies a customer's tax ids to a new order itself, with label and verification, so the connector says
+`customerTaxIdsCopied` and the till sends tax ids only when the cashier set or removed them on the sale (ADR-109).
 `emailReceipt` uses `POST wcpos/v2/orders/<id>/email`, optionally saving the email to billing.
 It is not idempotent: each call sends a mail, so don't auto-retry. The cashier needs `access_woocommerce_pos`.
 

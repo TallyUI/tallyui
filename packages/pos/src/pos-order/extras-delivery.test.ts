@@ -16,7 +16,7 @@ const customLine = (id: string, custom: Partial<NonNullable<PosOrderLine['custom
 const virtualLine = customLine('c1', { virtual: true });
 const downloadableLine = customLine('c2', { downloadable: true });
 const order = (overrides: Partial<Order>): Order => ({ customer: null, lines: [line()], ...overrides });
-const noFacts = { virtualLineIds: [], downloadableLineIds: [] };
+const noFacts = { taxIdsRemoval: false, virtualLineIds: [], downloadableLineIds: [] };
 const none = { taxIds: false, meta: false, skuLineIds: [], ...noFacts };
 
 it.each<[string, Order, ReturnType<typeof extrasNotSent>]>([
@@ -36,10 +36,22 @@ it.each<[string, Order, ReturnType<typeof extrasNotSent>]>([
   ['X2 virtual and downloadable custom lines at 14', order({ lines: [virtualLine, downloadableLine], sentVersion: 14 }), none],
   ['X3 virtual and downloadable custom lines not sent yet', order({ lines: [virtualLine, downloadableLine] }), none],
   ['X4 a downloadable line, tax ids and meta at 11', order({ ...taxIds, ...meta, lines: [line({ catalogueSku: 'BLUE' }), downloadableLine], sentVersion: 11 }),
-    { taxIds: true, meta: true, skuLineIds: ['l1'], virtualLineIds: [], downloadableLineIds: ['c2'] }],
+    { ...noFacts, taxIds: true, meta: true, skuLineIds: ['l1'], downloadableLineIds: ['c2'] }],
   ['X5 tax ids, meta and an edited SKU at 13 stay sent beside a virtual line', order({ ...all, lines: [...all.lines, virtualLine], sentVersion: 13 }),
     { ...none, virtualLineIds: ['c1'] }],
   ['X6 part-quantity virtual and downloadable custom lines at 16 (ADR-091)', order({ lines: [{ ...virtualLine, quantity: 1.5 }, { ...downloadableLine, quantity: 0.25 }], sentVersion: 16 }), none],
 ])('%s', (_name, input, expected) => {
+  expect(extrasNotSent(input)).toEqual(expected);
+});
+
+// Tax ids at a store that copies its customer's own (#3317): the mark counts only with a customer id the envelope carries.
+const own = { ...taxIds.customer, id: '42', taxIdSource: 'customer' as const }, removed = { id: '42', taxIdSource: 'sale' as const };
+it.each<[string, Order, ReturnType<typeof extrasNotSent>]>([
+  ["the customer's own ids at 11", order({ customer: own, sentVersion: 11 }), none],
+  ["the sale's own list at 11", order({ customer: { ...own, taxIdSource: 'sale' }, sentVersion: 11 }), { ...none, taxIds: true }],
+  ['the ids removed at 11', order({ customer: removed, sentVersion: 11 }), { ...none, taxIdsRemoval: true }],
+  ['the ids removed at 12', order({ customer: removed, sentVersion: 12 }), none],
+  ['the ids removed, not sent yet', order({ customer: removed }), none],
+])('TI-E1 %s', (_name, input, expected) => {
   expect(extrasNotSent(input)).toEqual(expected);
 });
