@@ -132,15 +132,19 @@ export class RegisterIdInvalidError extends Error {
   }
 }
 
-export async function bindRegister(host: RegisterHost, storeKey: string, register: { id: string | null; name: string | null }) {
+/**
+ * Binds this till to a register. With the store's `counters` (a whole `RegisterInfo` can be passed), the register's own
+ * counters are raised to them in the same write, by the rule of `adoptStoreCounters`.
+ */
+export async function bindRegister(host: RegisterHost, storeKey: string,
+  register: { id: string | null; name: string | null; counters?: Partial<StoreCounters> }) {
   if (typeof register.id === 'string' && (register.id.length === 0 || register.id.length > MAX_REGISTER_ID_LENGTH)) {
     throw new RegisterIdInvalidError();
   }
-  return modifyStore(host, storeKey, (store) => ({
-    ...(store ?? { sale_counter: 0 }),
-    register_id: register.id,
-    register_name: register.name,
-  }));
+  return modifyStore(host, storeKey, (store) => {
+    const bound = { ...(store ?? { sale_counter: 0 }), register_id: register.id, register_name: register.name };
+    return (register.id === null ? undefined : raiseCounters(bound, register.id, [register.counters])) ?? bound;
+  });
 }
 
 export function unbindRegister(host: RegisterHost, storeKey: string) {
@@ -227,22 +231,30 @@ export type StoreCounters = NonNullable<RegisterCommandResult['counters']>;
 const STORE_COUNTERS = [['last_closure_number', 'lastClosureNumber'], ['perpetual_sales_total_minor', 'perpetualSalesTotalMinor'],
   ['perpetual_refunds_total_minor', 'perpetualRefundsTotalMinor']] as const;
 
+/** The store with the register's counters raised to `counters`; `undefined` when nothing rises. */
+function raiseCounters(store: RegisterStore | undefined, registerId: string,
+  counters: ReadonlyArray<Partial<StoreCounters> | undefined>): RegisterStore | undefined {
+  const register = store?.registers?.[registerId] ?? {};
+  const raised: Partial<RegisterCounters> = {};
+  for (const [local, remote] of STORE_COUNTERS) for (const entry of counters) {
+    const value: unknown = entry?.[remote];
+    if (typeof value === 'number' && Number.isSafeInteger(value) && value > (raised[local] ?? register[local] ?? 0)) raised[local] = value;
+  }
+  return Object.keys(raised).length ? withRegister(store, registerId, { ...register, ...raised }) : undefined;
+}
+
 /**
  * Raises the register's counters to the store's (`RegisterCommandResult.counters`, #651), each field on its own: the
  * store's figure is a floor, so a counter only rises, and one the till is ahead on (closures not yet sent) stays. A field
  * that isn't a safe non-negative integer is ignored. A reserved closure keeps its number and totals.
+ *
+ * A host calls it at start-up and on reconnect for the register already bound, with its row from `listRegisters`:
+ * `adoptStoreCounters(host, storeKey, row.id, [row.counters])`. Unlike `bindRegister` it never touches the binding, so it
+ * cannot undo a pick made while the list was loading.
  */
 export function adoptStoreCounters(host: RegisterHost, storeKey: string, registerId: string,
   counters: ReadonlyArray<Partial<StoreCounters> | undefined>) {
-  return modifyStore(host, storeKey, (store) => {
-    const register = store?.registers?.[registerId] ?? {};
-    const raised: Partial<RegisterCounters> = {};
-    for (const [local, remote] of STORE_COUNTERS) for (const entry of counters) {
-      const value: unknown = entry?.[remote];
-      if (typeof value === 'number' && Number.isSafeInteger(value) && value > (raised[local] ?? register[local] ?? 0)) raised[local] = value;
-    }
-    return Object.keys(raised).length ? withRegister(store, registerId, { ...register, ...raised }) : undefined;
-  });
+  return modifyStore(host, storeKey, (store) => raiseCounters(store, registerId, counters));
 }
 
 /**

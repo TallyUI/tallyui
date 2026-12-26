@@ -95,6 +95,41 @@ describe('wooListRegisters', () => {
     expect(warn).toHaveBeenCalledTimes(1);
   });
 
+  describe('counters', () => {
+    const row = (n: number, counters?: unknown) => ({ id: `r${n}`, name: `Till ${n}`, ...(counters === undefined ? {} : { counters }) });
+    const good = { last_closure_number: 6, perpetual_sales_total: '1234.50', perpetual_refunds_total: '10.00' };
+    const read = { lastClosureNumber: 6, perpetualSalesTotalMinor: 123450, perpetualRefundsTotalMinor: 1000 };
+    const listed = async (...rows: unknown[]) => { registersResponse = () => Response.json(rows); return run(); };
+
+    it('W1: reads the counters in minor units', async () => {
+      expect(await listed(row(1, good))).toStrictEqual([{ id: 'r1', name: 'Till 1', expectedCloseTime: '17:30', counters: read }]);
+    });
+
+    it.each([['JPY', '1234', '10', 1234, 10], ['KWD', '1234.505', '10.000', 1234505, 10000]])(
+      'W2: reads the totals with the %s digits', async (currency, sales, refunds, salesMinor, refundsMinor) => {
+        store.currency = currency;
+        const [register] = await listed(row(1, { ...good, perpetual_sales_total: sales, perpetual_refunds_total: refunds }));
+        expect(register.counters).toStrictEqual({ lastClosureNumber: 6, perpetualSalesTotalMinor: salesMinor, perpetualRefundsTotalMinor: refundsMinor });
+      });
+
+    it('W3: carries zeros as zeros', async () => {
+      const [register] = await listed(row(1, { last_closure_number: 0, perpetual_sales_total: '0.00', perpetual_refunds_total: '0.00' }));
+      expect(register.counters).toStrictEqual({ lastClosureNumber: 0, perpetualSalesTotalMinor: 0, perpetualRefundsTotalMinor: 0 });
+    });
+
+    it.each([
+      ['no counters', undefined], ['null', null], ['a number as text', { ...good, last_closure_number: '6' }],
+      ['a negative number', { ...good, last_closure_number: -1 }], ['a fractional number', { ...good, last_closure_number: 1.5 }],
+      ['sales as a number', { ...good, perpetual_sales_total: 1234.5 }], ['refunds as a number', { ...good, perpetual_refunds_total: 10 }],
+      ['empty sales', { ...good, perpetual_sales_total: '' }], ['negative refunds', { ...good, perpetual_refunds_total: '-10.00' }],
+      ['sales as words', { ...good, perpetual_sales_total: 'lots' }],
+    ])('W4: lists a register with %s without counters, and its siblings with theirs', async (_, counters) => {
+      const registers = await listed(row(1, good), row(2, counters), row(3, good));
+      expect(registers.map((register) => register.counters)).toStrictEqual([read, undefined, read]);
+      expect(registers[1]).toStrictEqual({ id: 'r2', name: 'Till 2', expectedCloseTime: '17:30' });
+    });
+  });
+
   it('is wired into the connector', () => {
     expect(createWooCommerceConnector().listRegisters).toBe(wooListRegisters);
   });
