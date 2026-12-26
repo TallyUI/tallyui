@@ -168,6 +168,69 @@ test('Q8 Tab saves a keypad price and moves on, Shift+Tab moves back', async ({ 
   await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
 });
 
+test('a hardware keyboard alone edits a price and the button keeps the focus', async ({ page }) => {
+  const row = page.getByTestId('product-row-scarf');
+  const regular = row.getByTestId('product-edit-basePrice');
+  const value = page.getByTestId('product-edit-basePrice-value');
+  const dialog = page.getByTestId('product-edit-basePrice-dialog');
+  await regular.focus();
+  await page.keyboard.press('Enter');
+  await expect(value).toHaveText('60.00');
+  await page.keyboard.type('19.57');
+  await expect(value).toHaveText('19.57');
+  await page.keyboard.press('Backspace');
+  await expect(value).toHaveText('19.5');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await expect(regular).toHaveText('€19.50');
+  await expect(regular).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(value).toHaveText('19.50');
+  await page.keyboard.type('7');
+  await expect(value).toHaveText('7');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await expect(regular).toHaveText('€19.50');
+  await expect(regular).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(row.getByTestId('product-edit-salePrice')).toBeFocused();
+  await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
+});
+
+test('a hardware keyboard alone edits stock and the button keeps the focus', async ({ page }) => {
+  const row = page.getByTestId('product-row-beanie');
+  const stock = row.getByTestId('product-edit-stockOnHand');
+  const value = page.getByTestId('product-edit-stockOnHand-value');
+  const dialog = page.getByTestId('product-edit-stockOnHand-dialog');
+  await stock.focus();
+  await page.keyboard.press('Enter');
+  await expect(value).toHaveText('52');
+  await page.keyboard.type('479');
+  await page.keyboard.press('Backspace');
+  await expect(value).toHaveText('47');
+  await page.keyboard.press('Enter');
+  await expect(dialog).toHaveCount(0);
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await expect(stock).toHaveText('47');
+  await expect(stock).toBeFocused();
+
+  await page.keyboard.press('Enter');
+  await expect(value).toHaveText('47');
+  await page.keyboard.type('3');
+  await expect(value).toHaveText('3');
+  await page.keyboard.press('Escape');
+  await expect(dialog).toHaveCount(0);
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await expect(stock).toHaveText('47');
+  await expect(stock).toBeFocused();
+  await page.keyboard.press('Tab');
+  await expect(stock).not.toBeFocused();
+  await expect(row.locator(':focus')).toHaveCount(1);
+});
+
 test('shows the store snapshot when it differs from the displayed price', async ({ page }) => {
   const row = page.getByTestId('product-row-scarf');
   const regular = row.getByTestId('product-edit-basePrice');
