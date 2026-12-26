@@ -114,7 +114,9 @@ reports no session rather than throwing.
   has an unrelated `registerId` field, so don't reuse one name for both.
   Binding itself (choosing a drawer, remembering the choice) is entirely
   the app's own concern — see `bindRegister`, `observeRegister$` and
-  `getBoundRegisterId` in `@tallyui/pos`.
+  `getBoundRegisterId` in `@tallyui/pos`. Pass `bindRegister` the whole row
+  from `listRegisters`, not only its id and name: see **The closure counters**
+  below.
 - `enabled` — the store uses register sessions at all. `false` turns
   everything off.
 - `actor` — the signed-in cashier, `{ id, name }`, used for `opened_by`,
@@ -608,13 +610,34 @@ take over and supersede are ADR-078.
 - `adoptRegisterResults` (same file as `takeOverSession`) reads the server's
   answers back into the local session rows.
 
+- **The closure counters** (`RegisterInfo.counters`: the register's last closure
+  number and its running sales and refunds totals at the store) are a floor for
+  the till's own. Each figure only rises, and one the till is ahead on stays. The
+  WooCommerce connector reads them from WCPOS; on other stores they arrive when
+  the server puts `counters` on its register rows.
+  - **When a cashier picks a register,** pass the whole row:
+    `bindRegister(host, storeKey, row)`. The binding and the counters are one
+    write. Without the counters a new till starts at closure 1 with totals of
+    nothing.
+  - **At start-up and on reconnect,** for the register already bound, call
+    `adoptStoreCounters(host, storeKey, row.id, [row.counters])` with its row from
+    `listRegisters`. Don't call `bindRegister` there: a cashier may have picked
+    another register while the list was loading, and it would undo that pick.
+  - **After a closing report,** the outbox adopts what the store answers by
+    itself. On WooCommerce the connector asks for the register's counters only
+    when the report came back with another number, or was refused for its number.
+  - **Not covered.** If another till closes the same register after the list was
+    read, this till's next report still carries the old number and totals, and is
+    corrected by the store's answer. A report already written, but not sent, keeps
+    its number and totals until that answer. A paper copy printed before then
+    shows the till's own figures.
+
 ### Not built yet
 
 - **Server anchoring.** `expected` and `salesCount` are still worked out on the
   till. The reserved `server_expected` and `server_sales_count` fields on the
   session are not filled (`packages/pos/src/register/use-register-session.ts`
   lists this as not ported).
-- **The closure counters** are not yet adopted from the server as a floor.
 - **No sale joins a counting session:** a sale at that point still becomes a
   late sale, but no server check backs it.
 
