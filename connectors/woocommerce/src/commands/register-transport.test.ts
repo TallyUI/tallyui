@@ -301,8 +301,8 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
   const refused = (data?: unknown) => ({ id: 'cmd-1', status: 'rejected',
     error: { code: 'register_closure_number_invalid', message: 'Number.', ...(data ? { data } : {}) } });
   const invalid = () => json(409, { code: 'wcpos_closure_number_invalid', message: 'Number.', data: { status: 409 } });
-  const run = async (answer: Response, read?: Response | Error) => {
-    const { calls, transport } = store({ queue: { closures: [answer], ...(read ? { [PATH]: [read] } : {}) } });
+  const run = async (answer: Response, read?: Response | Error, currency = 'USD') => {
+    const { calls, transport } = store({ currency, queue: { closures: [answer], ...(read ? { [PATH]: [read] } : {}) } });
     const outcome = await transport.send([closure(), open({}, 'next')]);
     return { outcome, calls, asked: calls.map(({ path }) => path) };
   };
@@ -314,6 +314,21 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
     expect(outcome).toStrictEqual({ kind: 'results', results: [applied({ counters }), next] });
     expect(asked).toStrictEqual([...paths, 'sessions']);
     expect(calls[2]).toStrictEqual({ path: PATH, method: 'GET', body: undefined });
+  });
+
+  // WCPOS keeps four decimals whatever the currency.
+  it.each([['JPY', '1234.0000', 1234, '10.0000', 10], ['KWD', '1234.5050', 1234505, '10.0000', 10000]])(
+    "W5: the counters after a closure are read in the store's currency (%s)", async (currency, sales, salesMinor, refunds, refundsMinor) => {
+      const read = () => json(200, { ...row, counters: { last_closure_number: 7, perpetual_sales_total: sales, perpetual_refunds_total: refunds } });
+      const carried = { counters: { lastClosureNumber: 7, perpetualSalesTotalMinor: salesMinor, perpetualRefundsTotalMinor: refundsMinor } };
+      expect((await run(json(201, { id: 77, number: 7 }), read(), currency)).outcome).toStrictEqual({ kind: 'results', results: [applied(carried), next] });
+      expect((await run(invalid(), read(), currency)).outcome).toStrictEqual({ kind: 'results', results: [refused(carried), next] });
+    });
+
+  it('W6: a replay stored under a lower number reads the register too', async () => {
+    const { outcome, asked } = await run(json(200, { id: 77, number: 3 }), json(200, row));
+    expect(outcome).toStrictEqual({ kind: 'results', results: [applied({ closure: { serverClosureId: '77', number: 3 }, counters }), next] });
+    expect(asked).toStrictEqual([...paths, 'sessions']);
   });
 
   it.each([201, 200])('W7: a %i with the same number asks nothing more', async (status) => {

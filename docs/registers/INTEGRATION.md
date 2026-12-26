@@ -612,9 +612,12 @@ take over and supersede are ADR-078.
 
 - **The closure counters** (`RegisterInfo.counters`: the register's last closure
   number and its running sales and refunds totals at the store) are a floor for
-  the till's own. Each figure only rises, and one the till is ahead on stays. The
-  WooCommerce connector reads them from WCPOS; on other stores they arrive when
-  the server puts `counters` on its register rows.
+  the till's own. Each figure only rises, and one the till is ahead on stays.
+  Two things can still lower one: a report refused for its number sets the till
+  to the store's counters, and the refunds total follows the store once nothing
+  of the till's own is unsent. The WooCommerce connector reads the counters from
+  WCPOS; on other stores they arrive when the server puts `counters` on its
+  register rows.
   - **When a cashier picks a register,** pass the whole row:
     `bindRegister(host, storeKey, row)`. The binding and the counters are one
     write. Without the counters a new till starts at closure 1 with totals of
@@ -623,14 +626,31 @@ take over and supersede are ADR-078.
     `adoptStoreCounters(host, storeKey, row.id, [row.counters])` with its row from
     `listRegisters`. Don't call `bindRegister` there: a cashier may have picked
     another register while the list was loading, and it would undo that pick.
-  - **After a closing report,** the outbox adopts what the store answers by
-    itself. On WooCommerce the connector asks for the register's counters only
-    when the report came back with another number, or was refused for its number.
+  - **After a closing report,** `useRegisterSession` adopts what the store
+    answers, for the register it is given. An answer for another register is
+    adopted when that register is picked again. An app that runs the outbox
+    without this hook calls `adoptRegisterResults` itself. On WooCommerce the
+    connector asks for the register's counters only when the report came back with
+    another number, or was refused for its number.
   - **Not covered.** If another till closes the same register after the list was
     read, this till's next report still carries the old number and totals, and is
     corrected by the store's answer. A report already written, but not sent, keeps
     its number and totals until that answer. A paper copy printed before then
     shows the till's own figures.
+    When a till picks a register while a report of its own is unsent and another
+    till has closed that register, the next report's running totals leave the
+    unsent report out until the store has answered.
+  - **Still refused.** A report that WCPOS refused for its number before this
+    existed stays refused: its answer had no counters, and picking the register
+    again does not send it. The same goes for one refused a second time, and for
+    one where the store knew no such register or gave no counters that can be read.
+  - **Late sales and refunds.** When WCPOS adds one to a report, its running
+    totals differ from the till's while the number is the same. The till takes
+    the higher ones at the next pick or start-up call.
+  - **Several currencies.** On a Pro site whose stores have different currencies,
+    the WooCommerce connector reads every register's totals in the first store's
+    currency. A till in a store with other decimals then gets a wrong running
+    total: leave `counters` out of the row there.
 
 ### Not built yet
 
