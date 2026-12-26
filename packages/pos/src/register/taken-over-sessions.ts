@@ -1,7 +1,7 @@
 import type { DeepReadonly, RxCollection } from 'rxdb';
 import { needsAttention } from '../pos-order/needs-attention';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { excludedSale } from '../pos-order/till-payments';
+import { excludedSale, salePayments } from '../pos-order/till-payments';
 import type { PosOrder } from '../pos-order/types';
 import type { RegisterCommand } from './register-commands';
 import type { RegisterSession } from './schemas';
@@ -17,7 +17,8 @@ export interface TakenOverSession {
   deviceName?: string;
   /** The session's sales that are on no closing report and not marked as handled. */
   count: number;
-  /** The same sales' totals as made (refunds not taken off), one row per currency, in currency code order. */
+  /** The same sales' totals as made (refunds not taken off), one row per currency, in currency code order. A sale
+   * reopened from the store counts without the money the store already had. */
   totals: CurrencyTotal[];
   /** Those of them that `markTakenOverHandled` can mark now. */
   markable: { orderId: string; commandId: string }[];
@@ -25,11 +26,20 @@ export interface TakenOverSession {
   handled?: CurrencyTotal[];
 }
 
+const amountOf = (payments: PosOrder['payments']) => payments.reduce((sum, { amountMinor }) => sum + amountMinor, 0);
+
+/** The sale's total, less what the store already had on an order reopened from it: that money counted with the original sale. */
+function madeMinor({ storeOrderId, totalMinor, payments }: PosOrder): number {
+  if (storeOrderId === undefined) return totalMinor;
+  const earlierMinor = amountOf(payments) - amountOf(salePayments(payments));
+  return Math.max(0, totalMinor - earlierMinor);
+}
+
 function totalsOf(orders: readonly PosOrder[]): CurrencyTotal[] {
   const rows = new Map<string, CurrencyTotal>();
-  for (const { currency, totalMinor } of orders) {
-    const row = rows.get(currency) ?? { currency, count: 0, totalMinor: 0 };
-    rows.set(currency, { currency, count: row.count + 1, totalMinor: row.totalMinor + totalMinor });
+  for (const order of orders) {
+    const { currency } = order, row = rows.get(currency) ?? { currency, count: 0, totalMinor: 0 };
+    rows.set(currency, { currency, count: row.count + 1, totalMinor: row.totalMinor + madeMinor(order) });
   }
   return [...rows.values()].sort((a, b) => (a.currency < b.currency ? -1 : 1));
 }
@@ -51,6 +61,9 @@ function takeOverOf(refusals: readonly DeepReadonly<Pick<RegisterCommand, 'paylo
  * report and what they come to. Such a session ends without a closure (ADR-078 decision 10), so that is every sale of it,
  * whenever it was made and whether or not the store has it yet, except a refused sale whose reopened successor is in
  * `orders`, a sale a Z leaves out too (`excludedSale`) and a sale another session's closure counted (`countedInClosureOf`).
+ *
+ * It goes by the session a sale belongs to, not by the session each payment was taken in as a Z does: a payment taken in
+ * this session on a sale that another session finished, or that is still parked, is not in it.
  *
  * A sale marked as handled moves from `count` and `totals` to `handled`; a session with no other sale gives no entry.
  * A sale that has its own row in `needsAttention` is never taken as marked and is not `markable`: marking it would hide

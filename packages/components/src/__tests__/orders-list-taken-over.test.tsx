@@ -80,13 +80,13 @@ describe('OrdersList taken-over sessions (#3302)', () => {
     expect(lines().slice(2)).toEqual([`1 sale, ${money(500)} in total, is on no closing report.`, `3 sales, ${money(900, 'USD')} in total, are on no closing report.`]);
   });
 
-  it.each([[1, 'sale', 'was'], [2, 'sales', 'were']] as const)('L7 names %i marked earlier', (count, noun, verb) => {
-    render(<OrdersList {...props} takenOver={[entry({ handled: [{ currency: 'EUR', count, totalMinor: 700 }] })]} />);
-    expect(lines().slice(3)).toEqual([`${count} more ${noun}, ${money(700)} in total, ${verb} marked as handled earlier.`]);
+  it.each([[1, 'EUR', 'sale', 'was'], [2, 'EUR', 'sales', 'were'], [2, 'USD', 'sales', 'were']] as const)('L7 names %i marked earlier in %s', (count, currency, noun, verb) => {
+    render(<OrdersList {...props} takenOver={[entry({ handled: [{ currency, count, totalMinor: 700 }] })]} />);
+    expect(lines().slice(3)).toEqual([`${count} more ${noun}, ${money(700, currency)} in total, ${verb} marked as handled earlier.`]);
   });
 
-  it.each([[2, '1 of these sales stays here until it is sent and no longer has an entry of its own.'],
-    [1, '2 of these sales stay here until they are sent and no longer have an entry of their own.'], [3, undefined]] as const)('L8 with %i of 3 markable', (count, expected) => {
+  it.each([[2, '1 of these sales can be marked once it is sent and has no entry of its own.'],
+    [1, '2 of these sales can be marked once they are sent and have no entry of their own.'], [3, undefined]] as const)('L8 with %i of 3 markable', (count, expected) => {
     render(<OrdersList {...props} takenOver={[entry({ markable: sales(count) })]} />);
     expect(lines().slice(3)).toEqual(expected ? [expected] : []);
   });
@@ -126,6 +126,26 @@ describe('OrdersList taken-over sessions (#3302)', () => {
     await press();
     expect(handled).toHaveBeenCalledTimes(2);
     expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it('L19 the alert shows only while there is a button to press again', async () => {
+    const handled = vi.fn<(entry: TakenOverSession) => Promise<void>>().mockRejectedValueOnce(new Error('disk full')).mockResolvedValueOnce();
+    const list = (fields?: Partial<TakenOverSession>) => <OrdersList {...props} takenOver={[entry(fields)]} onTakenOverHandled={handled} />;
+    const view = render(list());
+    await press();
+    expect(screen.getByTestId('taken-over-s1-error')).toBeTruthy();
+    view.rerender(list({ markable: [] }));
+    expect(screen.queryByRole('alert')).toBeNull();
+    expect(screen.queryByTestId('taken-over-s1-handled')).toBeNull();
+    view.rerender(list());
+    await press();
+    expect(handled).toHaveBeenCalledTimes(2);
+    expect(screen.queryByRole('alert')).toBeNull();
+  });
+
+  it.each([['   ', 'A register was taken over by another till'], [' Register 1 ', 'Register 1 was taken over by another till']])('L20 trims the register name "%s"', (name, title) => {
+    render(<OrdersList {...props} registerName={() => name} takenOver={[entry()]} />);
+    expect(lines()[0]).toBe(title);
   });
 
   it('L12 with the real functions the card is gone after the press', async () => {

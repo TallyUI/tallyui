@@ -21,6 +21,9 @@ const refused = (code: string, data?: Record<string, unknown>): Partial<PosOrder
   ({ syncStatus: 'rejected', error: { code, message: 'No.', ...(data ? { data } : {}) } });
 const marked = (id: string): Partial<PosOrder> => ({ attentionHandledFor: `c-${id}` });
 const stock: Partial<PosOrder> = { warnings: [{ code: 'insufficient_stock', variantId: 'blue', quantity: 1 }] };
+/** A sale reopened from the store: `earlier` was on the store order already, `now` is taken on this till. */
+const reopened = (id: string, totalMinor: number, earlier: number, now: number, fields: Partial<PosOrder> = {}) => sale(id, totalMinor, { storeOrderId: '115', refundDueMinor: 0, payments: [
+  { id: `e-${id}`, method: 'cash', amountMinor: earlier, storePaymentId: `sp-${id}` }, ...(now > 0 ? [{ id: `p-${id}`, method: 'cash' as const, amountMinor: now }] : [])], ...fields });
 const entriesOf = (orders: PosOrder[], options: Partial<Parameters<typeof takenOverSessions>[0]> = {}) => takenOverSessions({ sessions: [session('s')], orders, ...options });
 const ids = (entry: { markable: { orderId: string }[] }) => entry.markable.map(({ orderId }) => orderId);
 const eur = (count: number, totalMinor: number) => [{ currency: 'EUR', count, totalMinor }];
@@ -158,6 +161,28 @@ describe('takenOverSessions (#3302)', () => {
     expect(ids(entriesOf([order], { discountsAreTaxedRows: false })[0])).toEqual([]);
   });
 
+  it.each<[string, PosOrder[], number, number]>([
+    ['A the original and its reopened order', [sale('old', 10000), reopened('new', 11000, 10000, 1000)], 2, 11000],
+    ['B the reopened order alone', [reopened('new', 11000, 10000, 1000)], 1, 1000],
+    ['C nothing taken now', [reopened('new', 10000, 10000, 0)], 1, 0],
+    ['D changed down, with money owed back', [reopened('new', 9000, 10000, 0, { refundDueMinor: 1000 })], 1, 0],
+    ['E the rest paid on the pay page', [reopened('new', 11000, 10000, 0, { payments: [{ id: 'e', method: 'cash', amountMinor: 10000, storePaymentId: 'sp-1' },
+      { id: 'page', method: 'cash', amountMinor: 1000, storePaymentId: 'sp-2', orderPayAttemptId: 'attempt' }] })], 1, 1000],
+    ['F an ordinary sale with two payments', [sale('a', 5000, { payments: [{ id: 'p1', method: 'cash', amountMinor: 3000 }, { id: 'p2', method: 'external', amountMinor: 2000 }] })], 1, 5000],
+  ])('T21 counts store money once: %s', (_name, orders, count, totalMinor) => {
+    expect(entriesOf(orders)).toMatchObject([{ count, totals: eur(count, totalMinor) }]);
+  });
+
+  it('T22 the sales marked before count store money once too', () => {
+    expect(entriesOf([sale('old', 10000, marked('old')), reopened('new', 11000, 10000, 1000, marked('new')), sale('c', 300)]))
+      .toMatchObject([{ count: 1, totals: eur(1, 300), handled: eur(2, 11000) }]);
+  });
+
+  it('T23 a reopened order in another currency leaves the first currency alone', () => {
+    expect(entriesOf([reopened('new', 11000, 10000, 1000, { currency: 'USD' }), sale('a', 500)]))
+      .toMatchObject([{ count: 2, totals: [{ currency: 'EUR', count: 1, totalMinor: 500 }, { currency: 'USD', count: 1, totalMinor: 1000 }] }]);
+  });
+
   it('T20 changes nothing it is given', () => {
     const freeze = <T,>(value: T): T => {
       if (typeof value === 'object' && value !== null) Object.values(Object.freeze(value)).forEach(freeze);
@@ -225,17 +250,17 @@ describe('markTakenOverHandled (#3302)', () => {
     expect(await markedIds()).toEqual(['a']);
   });
 
-  it('M3 marks the others when one write fails, rejects, and a second call finishes', async () => {
+  it('M3 marks the others when two writes fail, rejects with the first failure, and a second call finishes', async () => {
     await collection.bulkInsert(['a', 'b', 'c'].map((id) => sale(id, 100)));
     const [entry] = await entries();
-    const first = entry.markable[0].orderId, findOne = collection.findOne.bind(collection);
+    const failing = entry.markable.slice(0, 2).map(({ orderId }) => orderId), findOne = collection.findOne.bind(collection);
     const spy = vi.spyOn(collection, 'findOne').mockImplementation(((id: string) => ({ exec: async () => {
       const doc = (await findOne(id).exec())!;
-      return id === first ? { incrementalModify: async () => { throw new Error('disk full'); } } : doc;
+      return failing.includes(id) ? { incrementalModify: async () => { throw new Error(['first', 'second'][failing.indexOf(id)]); } } : doc;
     } })) as unknown as typeof collection.findOne);
-    await expect(markTakenOverHandled(collection, entry)).rejects.toThrow('disk full');
+    await expect(markTakenOverHandled(collection, entry)).rejects.toThrow('first');
     spy.mockRestore();
-    expect(await markedIds()).toEqual(['a', 'b', 'c'].filter((id) => id !== first));
+    expect(await markedIds()).toEqual(['a', 'b', 'c'].filter((id) => !failing.includes(id)));
     await markTakenOverHandled(collection, entry);
     expect(await markedIds()).toEqual(['a', 'b', 'c']);
   });

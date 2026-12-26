@@ -36,13 +36,14 @@ export function TakenOverEntries({ entries, registerName, onHandled, formatDate 
   }
   return <>{entries.map((entry) => {
     const { sessionId, takenOverAt, deviceName, count, totals, markable, handled } = entry;
-    const register = registerName?.(entry.registerId);
+    const register = registerName?.(entry.registerId)?.trim();
     const title = register ? t('orders.taken_over_title', { register }) : t('orders.taken_over_title_unnamed');
     const date = takenOverAt === undefined ? undefined : formatDate(takenOverAt);
     const byLine = deviceName && date ? t('orders.taken_over_by_at', { device: deviceName, date })
       : deviceName ? t('orders.taken_over_by', { device: deviceName }) : date ? t('orders.taken_over_at', { date }) : undefined;
     const kept = count - markable.length;
     const state = marks.get(sessionId);
+    const canMark = onHandled !== undefined && markable.length > 0;
     return <View key={sessionId} testID={`taken-over-${sessionId}`} className="gap-1 rounded-md border border-border bg-card p-3">
       <Text className="text-foreground">{title}</Text>
       {byLine ? <Text className="text-muted-foreground">{byLine}</Text> : null}
@@ -51,12 +52,12 @@ export function TakenOverEntries({ entries, registerName, onHandled, formatDate 
       {handled?.map((row) => <Text key={row.currency} className="text-muted-foreground">
         {t('orders.taken_over_handled', { count: row.count, amount: formatMoney({ amount: row.totalMinor, currency: row.currency }) })}</Text>)}
       {kept > 0 ? <Text className="text-muted-foreground">{t('orders.taken_over_kept', { count: kept })}</Text> : null}
-      {onHandled && markable.length > 0 ? <Pressable accessibilityRole="button" accessibilityLabel={t('orders.taken_over_mark_label', { title })}
+      {canMark ? <Pressable accessibilityRole="button" accessibilityLabel={t('orders.taken_over_mark_label', { title })}
         testID={`taken-over-${sessionId}-handled`} disabled={state === 'busy'} onPress={() => { void markHandled(entry); }}
         className="rounded-md border border-border px-4 py-2">
         <Text className="text-center font-semibold text-foreground">{t('orders.taken_over_mark')}</Text>
       </Pressable> : null}
-      {state === 'failed' ? <Text accessibilityRole="alert" testID={`taken-over-${sessionId}-error`} className="text-destructive">{t('orders.taken_over_error')}</Text> : null}
+      {canMark && state === 'failed' ? <Text accessibilityRole="alert" testID={`taken-over-${sessionId}-error`} className="text-destructive">{t('orders.taken_over_error')}</Text> : null}
     </View>;
   })}</>;
 }

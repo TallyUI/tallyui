@@ -568,8 +568,12 @@ take over and supersede are ADR-078.
   `onTakenOverHandled` calling `markTakenOverHandled`. Give it every order of
   the till, not only the recent ones, and the same `discountsAreTaxedRows` as
   the list. Without these props nothing tells the cashier. The figure is what
-  the sales came to when they were made; a refund is not taken off. A session
-  whose sales were all marked as handled gives no entry.
+  the sales came to when they were made; a refund is not taken off, and a sale
+  reopened from the store counts without the money the store already had. The
+  entry goes by the session a sale belongs to: a payment taken in the session
+  that was taken over, on a sale that another session finished or still holds
+  parked, is on no Z and not in the entry either. A session whose sales were
+  all marked as handled gives no entry.
 - **Choose another register** abandons the conflict session (`abandonSession`).
 - **Same device, same register:** an open from the live session's own device
   resumes it. The local row keeps its own id and records `server_session_id`.
