@@ -1,4 +1,5 @@
 export { salesFigures, marginOf, medianMinor, comparisonRange, daysOf, inRange } from './sales-figures';
+export { refundRowAmount } from './refund-rows';
 export { presetRange, DATE_PRESETS, type DatePreset } from './presets';
 export { buildReportDocument, type ReportTable, type ReportDocumentMeta, type ReportDocument } from './report-document';
 export { salesSummaryTable, type SalesSummaryLabels } from './sales-summary';
