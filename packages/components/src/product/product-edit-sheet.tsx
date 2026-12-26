@@ -228,12 +228,12 @@ function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencyS
   }
   row('basePrice', t('common.regular_price'),
     // A new cell per session: a focused one would take the rest of a number during the new read.
-    <EditablePriceCell key={seen.session} doc={doc} field="basePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
+    <EditablePriceCell look="field" key={seen.session} doc={doc} field="basePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
   );
   const showSalePrice = traits.salePrices !== false;
   if (showSalePrice) {
     row('salePrice', t('product_edit.sale_price'),
-      <EditablePriceCell key={seen.session} doc={doc} field="salePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
+      <EditablePriceCell look="field" key={seen.session} doc={doc} field="salePrice" edit={edit} traits={traits} context={context} currencySymbol={currencySymbol} />
     );
   }
   const [sku] = skuRow;

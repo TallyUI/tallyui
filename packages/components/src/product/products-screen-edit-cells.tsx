@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState } from 'react';
 import { ActivityIndicator, Platform, type TextInput } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
-import { ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFormat,
+import { minorUnitDigits, ProductEditPricesChangedError, resolvePrice, useFormatMoney, useMoneyFormat,
   type Money, type ProductEditField, type ProductEditSnapshot, type ProductEditTarget, type ProductTraits, type TraitContext } from '@tallyui/core';
 import type { ProductEditCell, ProductEditController, ProductEditNotice } from '@tallyui/pos';
 import { useT } from '../i18n';
@@ -10,6 +10,8 @@ import { limitPrice, MAX_COUNT } from '../sale/entry-limits';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import { Button, HStack, Switch, Text, Textarea, Toast, ToastClose, ToastDescription, VStack } from '../ui';
+import { EntryKeypad } from './entry-keypad';
+import { KEYPAD_CELLS } from './keypad-cells';
 import { ProductTitle } from './product-title';
 
 type Describe = (field: ProductEditField, snapshot: ProductEditSnapshot) => string | undefined;
@@ -310,14 +312,14 @@ function basisHint(t: ReturnType<typeof useT>, price: { currency: string; taxInc
 }
 
 type PriceCellProps = CellProps & {
-  field: 'basePrice' | 'salePrice'; context?: TraitContext; currencySymbol?: string;
+  field: 'basePrice' | 'salePrice'; context?: TraitContext; currencySymbol?: string; look?: 'quiet' | 'field';
 };
 export function EditablePriceCell(props: PriceCellProps) {
   const target = props.edit.targetOf(props.doc);
   return <PriceCell key={targetKey(target)} {...props} target={target} />;
 }
 
-function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', target }: PriceCellProps & { target: ProductEditTarget | null }) {
+function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', look = 'quiet', target }: PriceCellProps & { target: ProductEditTarget | null }) {
   const t = useT();
   const formatMoney = useFormatMoney();
   const format = useMoneyFormat();
@@ -330,7 +332,8 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', ta
   const notice = noticeFor(cell, field);
   const price = snapshot?.[field];
   const [draft, setText] = useState<string>();
-  const text = draft ?? (price?.amount == null ? '' : moneyInputText(price.amount, price.currency, format));
+  const storedText = price?.amount == null ? '' : moneyInputText(price.amount, price.currency, format);
+  const text = draft ?? storedText;
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
   const [commitQueued, setCommitQueued] = useState(false);
@@ -372,19 +375,37 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', ta
     if (!value) return undefined;
     return value.amount === null ? t('product_edit.no_sale_price') : display({ amount: value.amount, currency: value.currency });
   };
+  const showSnapshot = cell.phase === 'open' || cell.phase === 'saving';
+  const busy = cell.phase === 'reading' && !typedDuringRead;
+  const value = showSnapshot || (cell.phase === 'reading' && typedDuringRead) ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : '';
+  const label = t(field === 'basePrice' ? 'products_screen.regular_price' : 'products_screen.sale_price');
+  const focus = () => { typing.setFocus(true); edit.open(target, field); };
+  const blur = () => { typing.setFocus(false); blurOrSubmit(); };
+  const change = (next: string) => {
+    if (!typing.type()) return false;
+    setText(next); setError(undefined);
+    if (cell.phase === 'reading') setTypedDuringRead(true);
+    return true;
+  };
+  function close(discard: boolean) {
+    if (!discard) return blur();
+    typing.setFocus(false);
+    setText(undefined); setError(undefined);
+    setTypedDuringRead(false); setCommitQueued(false);
+  }
+  const money = showSnapshot ? price?.amount == null ? null : { amount: price.amount, currency: price.currency } : pulled;
   return <VStack space="none" className="gap-1 self-stretch">
     {cell.phase === 'open' && !price ? <>
       <Text>{pulled ? display(pulled) : '—'}</Text>
       <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text>
-    </> : <><FontTextInput testID={`product-edit-${field}`} accessibilityLabel={t(field === 'basePrice' ? 'products_screen.regular_price' : 'products_screen.sale_price')}
-      inputMode="decimal" className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
-      value={cell.phase === 'open' || cell.phase === 'saving' || (cell.phase === 'reading' && typedDuringRead) ? text : pulled ? moneyInputText(pulled.amount, pulled.currency, format) : ''}
-      onFocus={() => { typing.setFocus(true); edit.open(target, field); }} onBlur={() => { typing.setFocus(false); blurOrSubmit(); }} onSubmitEditing={blurOrSubmit}
-      onChangeText={(next) => {
-        if (!typing.type()) return;
-        setText(next); setError(undefined);
-        if (cell.phase === 'reading') setTypedDuringRead(true);
-      }} />
+    </> : <>{KEYPAD_CELLS ? <EntryKeypad kind="price" testID={`product-edit-${field}`} label={label}
+      text={value} rest={(showSnapshot || typedDuringRead) && text !== storedText ? text : money ? display(money) : '—'}
+      places={minorUnitDigits(price?.currency ?? shown?.currency ?? context?.currency ?? '')} separator={format?.decimalSeparator || '.'}
+      busy={busy} onOpen={focus} onText={change} onClose={close}
+      className={look === 'field' ? 'mx-0 h-11 min-w-10 max-w-full rounded-lg border border-border bg-card px-3' : undefined} />
+      : <FontTextInput testID={`product-edit-${field}`} accessibilityLabel={label}
+        inputMode="decimal" className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
+        value={value} onFocus={focus} onBlur={blur} onSubmitEditing={blurOrSubmit} onChangeText={change} />}
       {hint ? <Text testID="product-edit-basis" className="text-right text-xs text-muted-foreground">{hint}</Text> : null}
     </>}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
@@ -454,18 +475,32 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   function readManage() {
     if (target && cell?.phase === 'idle') edit.open(target, 'manageStock');
   }
+  const value = showSnapshot || (cell?.phase === 'reading' && typedDuringRead) ? text : String(quantity ?? '');
+  const label = t('products_screen.stock_on_hand');
+  const focus = () => { if (target) { typing.setFocus(true); edit.open(target, 'stockOnHand'); } };
+  const blur = () => { typing.setFocus(false); blurOrSubmit(); };
+  function change(next: string) {
+    if (!cell || !typing.type()) return false;
+    setText(next); setError(undefined);
+    if (cell.phase === 'reading') setTypedDuringRead(true);
+    return true;
+  }
+  function close(discard: boolean) {
+    if (!discard) return blur();
+    typing.setFocus(false);
+    setText(String(stock?.quantity ?? '')); setError(undefined);
+    setTypedDuringRead(false); setCommitQueued(false);
+  }
   return <VStack space="none" className="items-center gap-1 self-stretch">
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined || manage === 'off' ? '—' : String(quantity)}</Text>
       // The Manage switch's coarse-pointer band overlaps the input's bottom edge, so the input must win those taps.
-      : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={t('products_screen.stock_on_hand')} inputMode="numeric"
+      : KEYPAD_CELLS ? <EntryKeypad kind="count" testID="product-edit-stockOnHand" label={label}
+        text={value} rest={(showSnapshot || typedDuringRead) && text !== String(stock?.quantity ?? '') ? text : value || '—'}
+        places={0} busy={cell?.phase === 'reading' && !typedDuringRead} onOpen={focus} onText={change} onClose={close}
+        className="relative z-10 w-full items-center text-center" />
+      : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={label} inputMode="numeric"
         className="relative z-10 min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-center text-foreground"
-        value={showSnapshot || (cell?.phase === 'reading' && typedDuringRead) ? text : String(quantity ?? '')} onFocus={() => { typing.setFocus(true); edit.open(target, 'stockOnHand'); }}
-        onBlur={() => { typing.setFocus(false); blurOrSubmit(); }} onSubmitEditing={blurOrSubmit}
-        onChangeText={(next) => {
-          if (!cell || !typing.type()) return;
-          setText(next); setError(undefined);
-          if (cell.phase === 'reading') setTypedDuringRead(true);
-        }} />}
+        value={value} onFocus={focus} onBlur={blur} onSubmitEditing={blurOrSubmit} onChangeText={change} />}
     {locked ? <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text> : null}
     {cell?.phase === 'reading' || cell?.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {target && error ? <Text testID="product-edit-error">{error}</Text> : null}
