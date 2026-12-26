@@ -28,6 +28,9 @@ const CLOSURE_WAIT_MS = 30 * 60_000;
 const CLOSURE_WAIT_TICK_MS = 60_000;
 // The order outbox tries at least once a minute, so an older network failure no longer says that the store is out of reach.
 const CLOSURE_WAIT_OFFLINE_MS = 5 * 60_000;
+// How long the wait may stand still because the store cannot be reached or wants a sign-in. A till that is really offline
+// sends nothing whatever this says; the limit is for a store where only the sales' requests fail, which looks the same from here.
+const CLOSURE_WAIT_STANDSTILL_MS = 24 * 60 * 60_000;
 
 const isClosure = (command: RegisterCommand) => command.type === 'register.closure.submit';
 /** Whether a closing report of the order's session waits for it. A refused or unsendable sale needs a person, who may come
@@ -77,6 +80,8 @@ export interface RegisterOutboxOptions {
   };
   /** Tests only: overrides CLOSURE_WAIT_MS. */
   closureWaitMs?: number;
+  /** Tests only: overrides CLOSURE_WAIT_STANDSTILL_MS. */
+  closureStandstillMs?: number;
 }
 export interface RegisterOutbox {
   /** Sends pending commands until empty or retrying. Do not await it inside `onResult`: it would wait for its own run.
@@ -140,7 +145,8 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   let failureSeq = 0; // numbers failures, so `stuck` can name the latest reason
   // The closures held for sales, by register: only a register's next closure is ever held. `at` is when its wait was last counted.
   const waiting = new Map<string, { commandId: string; sessionId: string; sales: number; at: number }>();
-  const waited = new Map<string, number>(); // the time each closure has waited, by commandId; in memory only
+  // The time each closure has waited, by commandId, while the store answered and while it was out of reach; in memory only.
+  const waited = new Map<string, { answered: number; standstill: number }>();
   let ticker: ReturnType<typeof setTimeout> | undefined;
   let ordersSubscription: Subscription | undefined;
   let active = false; // between the first start() or flush() and stop(): only then does a wait count
@@ -181,10 +187,15 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     }
     return sendable;
   }
+  /** Whether either clock is full. It stays so until the closure is answered: a failed send does not hold it again. */
+  function waitIsOver(commandId: string): boolean {
+    const { answered, standstill } = waited.get(commandId) ?? { answered: 0, standstill: 0 };
+    return answered >= (options.closureWaitMs ?? CLOSURE_WAIT_MS) || standstill >= (options.closureStandstillMs ?? CLOSURE_WAIT_STANDSTILL_MS);
+  }
   /** Reads whether sales hold back `closure`, the register's next one, and keeps `waiting` right. Until a read succeeds it counts as held. */
   async function heldForSales(registerId: string, closure: RegisterCommand | undefined): Promise<boolean> {
     const sessionId = closure?.payload.sessionId;
-    if (!salesWait || !closure || typeof sessionId !== 'string' || (waited.get(closure.commandId) ?? 0) >= (options.closureWaitMs ?? CLOSURE_WAIT_MS)) {
+    if (!salesWait || !closure || typeof sessionId !== 'string' || waitIsOver(closure.commandId)) {
       waiting.delete(registerId);
       return false;
     }
@@ -196,14 +207,23 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     else waiting.delete(registerId);
     return entry.sales > 0;
   }
-  /** Signed out, neither the sales nor the report can go, so that time is not waited: else the report would go at the sign-in, before its sales. */
+  /** A throw sends nothing either, and must not end the ticker. */
+  function switchedOff(): boolean {
+    try { return options.isEnabled?.() === false; } catch { return true; }
+  }
+  /** Offline or signed out, neither the sales nor the report can go, so that time has its own, longer clock: else the report
+   * would go at the sign-in, before its sales. Switched off, nothing is tried and neither clock runs. */
   function countWaits() {
+    if (!waiting.size) return;
     const at = now();
     const failedAgo = at - (salesWait?.backendNotFound.networkFailedAt() ?? -Infinity); // below 0 after a clock change
     const offline = failedAgo >= 0 && failedAgo < CLOSURE_WAIT_OFFLINE_MS;
-    const standsStill = offline || salesWait?.backendNotFound.signInNeeded();
+    const clock = offline || salesWait?.backendNotFound.signInNeeded() ? 'standstill' : 'answered';
+    const off = switchedOff();
     for (const entry of waiting.values()) {
-      if (!standsStill) waited.set(entry.commandId, (waited.get(entry.commandId) ?? 0) + Math.min(Math.max(at - entry.at, 0), 2 * CLOSURE_WAIT_TICK_MS));
+      const total = waited.get(entry.commandId) ?? { answered: 0, standstill: 0 };
+      if (!off) total[clock] += Math.min(Math.max(at - entry.at, 0), 2 * CLOSURE_WAIT_TICK_MS);
+      waited.set(entry.commandId, total);
       entry.at = at;
     }
   }
@@ -213,7 +233,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   }
   /** Reads the held closures again, and runs only when one of them may go. A failed read is left to a run, which retries it. */
   function recheckWaits() {
-    updateState().catch(() => { released = true; }).then(() => released && active ? flushIfIdle() : undefined).catch(() => {});
+    updateState().then((unread) => { if (unread.size) released = true; }, () => { released = true; }).then(() => released && active ? flushIfIdle() : undefined).catch(() => {});
   }
   /** Time while stopped is not waited. */
   function activate() {
@@ -222,7 +242,8 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     active = true;
   }
 
-  async function updateState(patch: Partial<OutboxState> = {}) {
+  /** Resolves to the registers whose orders could not be read, with the error: their closures count as held. */
+  async function updateState(patch: Partial<OutboxState> = {}): Promise<Map<string, unknown>> {
     const update = ++updates;
     const rejectedRows = await readFresh(collection, { selector: { syncStatus: 'rejected' } });
     const abandoned = new Set(sessions && (clocks.size || rejectedRows.some((row) => row.error?.code === 'register_session_already_open'))
@@ -231,7 +252,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     const rejected = rejectedRows.filter((row) => !isNonBlocking(row, abandoned)).length;
     // Only commands in a register's sendable prefix (pending, before its first rejected command) keep a clock.
     const sendable = new Set<string>();
-    let unread: { error: unknown } | undefined;
+    const unread = new Map<string, unknown>();
     if (clocks.size || salesWait) {
       const rows = await readFresh(collection, { selector: { syncStatus: { $in: ['pending', 'rejected'] } }, sort: [{ seq: 'asc' }, { key: 'asc' }] });
       for (const id of waited.keys()) if (!rows.some((row) => row.commandId === id && row.syncStatus === 'pending')) waited.delete(id);
@@ -240,7 +261,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         const closure = commands.find(isClosure);
         const wasHeld = waiting.has(registerId);
         let held = true;
-        try { held = await heldForSales(registerId, closure); } catch (error) { unread = { error }; }
+        try { held = await heldForSales(registerId, closure); } catch (error) { unread.set(registerId, error); }
         if (held) commands = commands.slice(0, commands.indexOf(closure!));
         else if (wasHeld && closure) released = true;
         for (const { commandId } of commands) sendable.add(commandId);
@@ -253,7 +274,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     if (!outdated) shownUpdate = update;
     state$.next({ ...state$.value, ...patch, ...(outdated ? {} : { pending, rejected,
       ...(salesWait ? { closureWaitsForSales: [...waiting.values()].reduce((sum, { sales }) => sum + sales, 0) || undefined } : {}) }), stuck: stuckState() });
-    if (unread) throw unread.error;
+    return unread;
   }
   function scheduleRetry(reason: string, retryAfterMs = 0) {
     state$.next({ ...state$.value, lastRetryReason: reason, stuck: stuckState() });
@@ -264,14 +285,19 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     state$.next({ ...state$.value, sending: false, nextAttemptAt: now() + delay });
   }
 
+  /** Ends a run that has nothing left to send: orders that could not be read are read again after the usual backoff. */
+  function endRun(unread: Map<string, unknown>) {
+    if (unread.size) scheduleRetry('error: ' + safeErrorMessage([...unread.values()][0]));
+  }
+
   async function run() {
     stoppedDuringRun = false;
     countWaits();
     while (!stopped) try {
-      await updateState({ sending: true, nextAttemptAt: undefined });
+      const unread = await updateState({ sending: true, nextAttemptAt: undefined });
       insertedDuringRun = false;
       released = false;
-      if (options.isEnabled?.() === false) return;
+      if (options.isEnabled?.() === false) return endRun(unread);
       const pending = await readFresh(collection, { selector: { syncStatus: 'pending' } });
       const registerIds = [...new Set(pending.map((command) => command.registerId))].sort();
       const abandoned = new Set(sessions
@@ -285,7 +311,9 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         const commands: RegisterCommand[] = [];
         const sendable = sendableOf(ledger, abandoned);
         const closure = sendable.find(isClosure);
-        const held = salesWait ? await heldForSales(registerId, closure) : false;
+        // Orders that could not be read hold this register's closure only; the next pass reads them again.
+        let held = unread.has(registerId);
+        if (salesWait && !held) try { held = await heldForSales(registerId, closure); } catch (error) { unread.set(registerId, error); held = true; }
         for (const command of sendable) {
           // A held closure ends the batch, and so does the closure after one that goes: its own sales are looked at next.
           if (salesWait && isClosure(command) && (held || command !== closure)) break;
@@ -363,7 +391,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         backoff = initialBackoff;
         state$.next({ ...state$.value, lastRetryReason: undefined });
       }
-      if (!sent) return;
+      if (!sent) return endRun(unread);
     } catch (error) {
       scheduleRetry('error: ' + safeErrorMessage(error));
       return;
@@ -424,7 +452,10 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         if (changed) { count++; insertedDuringRun = true; }
       }
       // The rows are pending again, whatever this read does: the caller gets their count, and the run reads again.
-      try { await updateState(); } catch (error) { if (!count) throw error; }
+      try {
+        const unread = await updateState();
+        if (unread.size) throw [...unread.values()][0];
+      } catch (error) { if (!count) throw error; }
       if (count && !stopped) flush().catch(() => {});
       return count;
     },

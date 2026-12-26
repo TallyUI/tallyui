@@ -25,7 +25,8 @@ export interface UseRegisterOutboxOptions {
   onResult?: RegisterOutboxOptions['onResult'];
   backendNotFound?: RegisterOutboxOptions['backendNotFound'];
   /** Passed through to createRegisterOutbox (same meaning). While `orders` is `null` (still opening) no outbox runs, so no closing
-   * report goes out unguarded. Another `orders` collection restarts the outbox; a new object with the same one does not. */
+   * report goes out unguarded. Another `orders` collection restarts the outbox; a new object with the same one does not.
+   * Keep the same `backendNotFound` for the life of the hook: a new one is only taken up together with a new outbox. */
   closureWaitsForSales?: { orders: RxCollection<PosOrder> | null; backendNotFound: BackendNotFound };
 }
 export interface UseRegisterOutboxResult {
