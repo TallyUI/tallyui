@@ -223,6 +223,18 @@ it.each(origins)('G7 A asks about the refund from %s origin as soon as X is supe
   expect(a.current.unlistedRefunds).toEqual([]);
 });
 
+it.each(origins)("G9 A asks about the refund from %s origin that X's closure missed", async (status) => {
+  if (status !== 'closed') await db.register_sessions.insert({ ...endedB, status });
+  const x = await viewRegister('x');
+  const id = await open(x, []);
+  await close(x, { cash: 10000 }, []);
+  const a = await view({ ...(status === 'closed' ? refund() : fromB), appliedSessionId: id });
+  await expect(a.current.actions.openSession({ ...opening, lateRefunds: [] })).rejects.toBeInstanceOf(RegisterLateRefundsChangedError);
+  await open(a, [later]);
+  await close(a, { cash: 9500 }, ['r']);
+  expect(a.current.unlistedRefunds).toEqual([]);
+});
+
 it('E15 a refund from B applied during C is listed on C and needs no answer next opening', async () => {
   await db.register_sessions.insert(endedB);
   const result = await view();

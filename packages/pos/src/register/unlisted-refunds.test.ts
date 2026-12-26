@@ -164,6 +164,11 @@ it.each(['superseded', 'abandoned'] as const)('G4 excludes %s B with a legacy co
   expect(find({ ...input, refunds: [{ ...fromB, lateAnswer: { ...lateAnswer, sessionId: 'X' } }] })).toEqual([]);
 });
 
+it("G10 lists a refund whose own closure has refund ids when X's closure is a legacy one", () => {
+  const input = { sessions: [otherSession], closures: [origin, { ...otherClosure, breakdowns: {} }] };
+  expect(find({ ...input, refunds: [{ ...refund, appliedSessionId: 'X' }] })).toStrictEqual([row]);
+});
+
 it.each(['superseded', 'abandoned'] as const)('E1 lists %s B without either closure field', (status) => {
   expect(find({ refunds: [fromB], sessions: [{ ...session, status }], closures: [] })).toStrictEqual([rowB]);
 });
