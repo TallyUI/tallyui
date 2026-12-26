@@ -432,7 +432,7 @@ An under- or over-charge returns `unrecorded` with `failureReason: 'under_charge
 
 ## Product editing
 
-`useProductEdit({ productEdit, context, cashier, targetOf })` returns a `ProductEditController` for editing a product's price, sale price, stock on hand, manage-stock setting, name, sku, status, categories or meta from the till, one field at a time. It returns `null`, and the products screen stays read-only, when any of these holds: `productEdit` is absent (pass `connector.productEdit`), `context` is `null`, or `cashier` lacks the opt-in `editProducts` permission. A `null` cashier lacks it too. `targetOf(doc)` maps a row to `{ productId, variantId? }`, or to `null` to keep that row read-only.
+`useProductEdit({ productEdit, context, cashier, targetOf, onSettled })` returns a `ProductEditController` for editing a product's price, sale price, stock on hand, manage-stock setting, name, sku, status, categories or meta from the till, one field at a time. It returns `null`, and the products screen stays read-only, when any of these holds: `productEdit` is absent (pass `connector.productEdit`), `context` is `null`, or `cashier` lacks the opt-in `editProducts` permission. A `null` cashier lacks it too. `targetOf(doc)` maps a row to `{ productId, variantId? }`, or to `null` to keep that row read-only.
 
 ```tsx
 import { useCallback } from 'react';
@@ -477,6 +477,8 @@ The phases are `idle`, `reading`, `open` and `saving`. A commit ends in one of t
 | The store already had the value | `open`, the store's snapshot; nothing was written | `{ kind: 'already', field, snapshot }` |
 | Refused | `open`, the snapshot it had | `{ kind: 'refused', field, code }`, where `code` is `invalid`, `forbidden` or `not_found`; plus the connector's `message` and `reason` when it sent them |
 | The write threw, or no answer within 15 seconds | `idle`, no snapshot | `{ kind: 'unconfirmed', field, error }` |
+
+Pass `onSettled(target, outcome)` to pull the product again after an edit, so the till's own copy shows the store's new value. It is called once for each change that was sent, with `saved`, `already`, `conflict` or `unconfirmed`. It is not called for a refused change, for a read, for an answer that comes after the 15 seconds, or when the store, the cashier or the permission changed before the answer. It is still called when the screen closed first. The next waiting change is sent after it returns. An error it throws is ignored; handle a rejected promise yourself.
 
 A read that finds no product ends `idle` with `{ kind: 'refused', field, code: 'not_found' }`. A read that throws, or gets no answer within 15 seconds, ends `idle` with `{ kind: 'read_failed', field, error }`. An answer that arrives after the 15 seconds, or after the component unmounts, is ignored. Every notice a meta commit ends in also carries that commit's `key`; no other notice has one.
 

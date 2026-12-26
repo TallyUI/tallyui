@@ -34,6 +34,13 @@ export interface UseProductEditOptions {
   context: SyncContext | null;
   cashier: Cashier | null | undefined;
   targetOf: (doc: unknown) => ProductEditTarget | null;
+  /**
+   * Called once for each change that was sent, except a refused one. The store's value may now
+   * differ from the till's copy, so a host can ask for a product pull. Do not rely on it for a
+   * late answer: a change unanswered after 15 seconds ends as `unconfirmed` and is not reported
+   * again. Not called when the store, cashier or permission changed before the answer.
+   */
+  onSettled?: (target: ProductEditTarget, outcome: 'saved' | 'already' | 'conflict' | 'unconfirmed') => void;
 }
 
 interface Entry extends ProductEditCell {
@@ -144,7 +151,7 @@ function changeFrom(snapshot: ProductEditSnapshot, field: ProductEditField, to: 
   }
 }
 
-export function useProductEdit({ productEdit, context, cashier, targetOf }: UseProductEditOptions): ProductEditController | null {
+export function useProductEdit({ productEdit, context, cashier, targetOf, onSettled }: UseProductEditOptions): ProductEditController | null {
   const { connectorId, baseUrl, pricingContext } = context ?? {};
   const pricing = pricingContext && JSON.stringify(pricingContext, Object.keys(pricingContext).sort());
   const cashierId = cashier?.id;
@@ -158,8 +165,10 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
   const owner = useRef(session);
   const active = useRef<typeof session | null>(null);
   const source = useRef<{ productEdit: ProductEdit; context: SyncContext } | null>(null);
+  const settled = useRef(onSettled);
   useLayoutEffect(() => {
     source.current = productEdit && context ? { productEdit, context } : null;
+    settled.current = onSettled;
   });
   useLayoutEffect(() => {
     const queues = saves.current;
@@ -187,7 +196,7 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
     }
 
     async function settle(key: string, pending: Entry, failure: 'read_failed' | 'unconfirmed', run: () => Promise<ProductEditCell>,
-      save?: (change: ProductEditChange, previous: ProductEditCell) => void, previous?: ProductEditCell) {
+      save?: (change: ProductEditChange, previous: ProductEditCell) => void, previous?: ProductEditCell, sent?: ProductEditTarget) {
       put(key, pending);
       let cell: ProductEditCell;
       try {
@@ -197,6 +206,15 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
         cell = { phase: 'idle', snapshot: null, notice: { kind: failure, field: pending.field, ...tag, error } };
       }
       if (owner.current !== session) return;
+      // Read before the merge below, which can put an earlier change's notice on this cell.
+      const outcome = cell.notice?.kind ?? 'saved';
+      if (sent && outcome !== 'refused' && outcome !== 'read_failed') {
+        try {
+          settled.current?.(sent, outcome);
+        } catch {
+          // The host's error must not stop the cell or the waiting changes.
+        }
+      }
       if (previous?.notice) {
         if (cell.notice) cell.earlierNotices = [...(previous.earlierNotices ?? []), previous.notice];
         else cell = { ...previous, snapshot: cell.snapshot };
@@ -279,7 +297,7 @@ export function useProductEdit({ productEdit, context, cashier, targetOf }: UseP
             }
             const { status, snapshot } = result;
             return { phase: 'open', snapshot, notice: status === 'saved' ? null : { kind: status, field, ...tag, snapshot } };
-          }, save, previous);
+          }, save, previous, target);
         };
         save(change, { ...entry, notice: null });
       },

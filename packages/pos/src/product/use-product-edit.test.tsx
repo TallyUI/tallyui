@@ -1267,4 +1267,124 @@ describe('useProductEdit commits during a save', () => {
     act(() => before.commit(target, 'stockOnHand', 5));
     expect(edit.update).not.toHaveBeenCalled();
   });
+
+  type Settled = NonNullable<UseProductEditOptions['onSettled']>;
+
+  async function settling(...commits: [ProductEditField, ProductEditValue][]) {
+    const edit = await start();
+    const onSettled = vi.fn<Settled>();
+    edit.rerender({ onSettled });
+    for (const [field, to] of commits) edit.commit(field, to);
+    return { ...edit, onSettled };
+  }
+
+  it.each<'saved' | 'already' | 'conflict'>(['saved', 'already', 'conflict'])('S1-S3 reports a %s change once with its target', async (status) => {
+    const edit = await settling(['basePrice', 2000]);
+    expect(edit.onSettled).not.toHaveBeenCalled();
+    await edit.answer(0, { status, snapshot: priced });
+    expect(edit.onSettled).toHaveBeenCalledExactlyOnceWith(target, status);
+  });
+
+  it('S4 reports a write that rejects as unconfirmed', async () => {
+    const edit = await settling(['basePrice', 2000]);
+    await act(async () => edit.answers[0].reject(new Error('offline')));
+    expect(edit.onSettled).toHaveBeenCalledExactlyOnceWith(target, 'unconfirmed');
+  });
+
+  it('S5 reports an unanswered write as unconfirmed at 15 s and nothing for the late answer', async () => {
+    vi.useFakeTimers();
+    const edit = await settling(['basePrice', 2000]);
+    await act(async () => { await vi.advanceTimersByTimeAsync(14_999); });
+    expect(edit.onSettled).not.toHaveBeenCalled();
+    await act(async () => { await vi.advanceTimersByTimeAsync(1); });
+    expect(edit.onSettled).toHaveBeenCalledExactlyOnceWith(target, 'unconfirmed');
+    await edit.answer(0, savedPrice);
+    expect(edit.onSettled).toHaveBeenCalledTimes(1);
+  });
+
+  it('S6 reports nothing for a refused price, then the saved name', async () => {
+    const edit = await settling(['basePrice', 2000], ['name', 'Cup']);
+    await edit.answer(0, refused);
+    edit.calls(price, name);
+    expect(edit.onSettled).not.toHaveBeenCalled();
+    await edit.answer(1, savedName);
+    expect(edit.onSettled).toHaveBeenCalledExactlyOnceWith(target, 'saved');
+  });
+
+  it('S7 reports nothing for a read that succeeds, finds nothing or fails', async () => {
+    const edit = await settling();
+    edit.read.mockResolvedValueOnce(priced).mockResolvedValueOnce(null).mockRejectedValueOnce(new Error('offline'));
+    for (const kind of [undefined, 'refused', 'read_failed']) {
+      await act(async () => edit.result.current!.open(target, 'basePrice'));
+      expect(edit.state().notice?.kind).toBe(kind);
+    }
+    expect(edit.read).toHaveBeenCalledTimes(4);
+    expect(edit.onSettled).not.toHaveBeenCalled();
+  });
+
+  it('S8 reports nothing for a commit that sends nothing', async () => {
+    const edit = await settling(['basePrice', 1800], ['salePrice', 900]);
+    await act(async () => {});
+    edit.calls();
+    expect(edit.onSettled).not.toHaveBeenCalled();
+    edit.commit('basePrice', 2000);
+    edit.commit('basePrice', 2100);
+    await edit.answer(0, savedPrice);
+    edit.calls(price);
+    expect(edit.onSettled).toHaveBeenCalledExactlyOnceWith(target, 'saved');
+  });
+
+  it.each<'already' | 'conflict'>(['already', 'conflict'])('S9 reports a price %s before the name is sent, then the name as saved', async (status) => {
+    const edit = await settling(['basePrice', 2000], ['name', 'Cup']);
+    const sent: number[] = [];
+    edit.onSettled.mockImplementation(() => { sent.push(edit.update.mock.calls.length); });
+    await edit.answer(0, { status, snapshot: priced });
+    await edit.answer(1, savedName);
+    edit.calls(price, name);
+    expect(edit.onSettled.mock.calls).toEqual([[target, status], [target, 'saved']]);
+    expect(sent).toEqual([1, 2]);
+    expect(edit.state().notice).toEqual({ kind: status, field: 'basePrice', snapshot: priced });
+  });
+
+  it('S10 reports a change that is answered after unmount', async () => {
+    const edit = await settling(['basePrice', 2000]);
+    edit.unmount();
+    await edit.answer(0, savedPrice);
+    expect(edit.onSettled).toHaveBeenCalledExactlyOnceWith(target, 'saved');
+  });
+
+  it.each<[string, Partial<UseProductEditOptions>]>([
+    ['store', { context: otherStore }],
+    ['cashier', { cashier: { ...cashier, id: '2' } }],
+    ['permission', { cashier: { ...cashier, permissions: [] } }],
+  ])('S11 reports nothing when the %s changed before the answer', async (_, change) => {
+    const edit = await settling(['basePrice', 2000]);
+    edit.rerender({ onSettled: edit.onSettled, ...change });
+    await edit.answer(0, savedPrice);
+    expect(edit.onSettled).not.toHaveBeenCalled();
+  });
+
+  it('S12 sends the waiting name when the host throws on the price', async () => {
+    const edit = await settling(['basePrice', 2000], ['name', 'Cup']);
+    edit.onSettled.mockImplementationOnce(() => { throw new Error('host'); });
+    await edit.answer(0, savedPrice);
+    expect(edit.onSettled).toHaveBeenCalledExactlyOnceWith(target, 'saved');
+    edit.calls(price, name);
+    await edit.answer(1, savedName);
+    expect(edit.onSettled).toHaveBeenCalledTimes(2);
+    expect(edit.state()).toEqual({ phase: 'open', snapshot: renamed, notice: null });
+  });
+
+  it('S13 keeps the controller across new functions and calls the newest', async () => {
+    const edit = await settling(['basePrice', 2000]);
+    const controller = edit.result.current;
+    const newest = vi.fn<Settled>();
+    for (const onSettled of [vi.fn<Settled>(), newest]) {
+      edit.rerender({ onSettled });
+      expect(edit.result.current).toBe(controller);
+    }
+    await edit.answer(0, savedPrice);
+    expect(edit.onSettled).not.toHaveBeenCalled();
+    expect(newest).toHaveBeenCalledExactlyOnceWith(target, 'saved');
+  });
 });
