@@ -235,7 +235,9 @@ over or abandoned, that session has no closure, so the next opening asks
 again and the new answer replaces the old one.
 
 What this does not cover: the sales of a session that was taken over or
-abandoned are still on no Z of this till. A refund of either comes up only
+abandoned are still on no Z of this till. The orders list can say so for a
+session that was taken over (see "Take over and supersede" below); for an
+abandoned one nothing does yet (#3312). A refund of either comes up only
 when that register is opened on this till again. If it was last
 counted on, or answered for, a session whose closure is older than
 `refund_ids`, it never comes up, because that closure can't say whether it
@@ -559,6 +561,20 @@ take over and supersede are ADR-078.
   session. The server marks that session `superseded` and opens the new one.
   `useRegisterSession` exposes it, and `takeOverSession` is in
   `packages/pos/src/register/register-adoption.ts`.
+- **The sales of the session that was taken over are on no Z**, because it
+  ends without a closure. `takenOverSessions` gives one entry per such session
+  of this till: how many of its sales are on no closing report and their total.
+  Pass the entries to `OrdersList` as `takenOver`, with `registerName`, and
+  `onTakenOverHandled` calling `markTakenOverHandled`. Give it every order of
+  the till, not only the recent ones, and the same `discountsAreTaxedRows` as
+  the list. Without these props nothing tells the cashier. The figure is what
+  the sales came to when they were made; a refund is not taken off, and a sale
+  reopened from the store counts without the money the store already had. The
+  entry goes by the session a sale belongs to: a payment taken in the session
+  that was taken over, on a sale that another session finished or still holds
+  parked, is on no Z and not in the entry either; a payment another session
+  took on a sale finished in this one is in the entry and on that session's Z.
+  A session whose sales were all marked as handled gives no entry.
 - **Choose another register** abandons the conflict session (`abandonSession`).
 - **Same device, same register:** an open from the live session's own device
   resumes it. The local row keeps its own id and records `server_session_id`.

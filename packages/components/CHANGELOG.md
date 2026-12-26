@@ -1,5 +1,53 @@
 # @tallyui/components
 
+## 6.58.0
+
+### Minor Changes
+
+- cc5ae99: The till can now learn what became of a card payment the store had not confirmed (#1810). It asks a store that advertises `payment.outcomes`, when `useOrderOutbox` is given `paymentOutcomes`; call `askPaymentOutcomes()` when the till comes back online. A payment that is decided after its session closed is listed on the register's next Z, under "Card payments decided after their session closed", with its own totals. The closed Z does not change, and the new Z's own sales, takings and tax do not include it. The orders list and the closure sheet show the latest answer, and a card payment to check that came from an earlier session now names that session.
+
+  Register contract 8 sends the store which sales and card payments a closure left out (`leftOut`) and which earlier ones were decided since (`latePayments`). Orders move to schema version 35. That step is one-way: an older version of the app does not see orders stored by this one.
+
+  A Z template of your own has to print `late_card_payments` to show the list on paper.
+
+- a631bf3: `Cart` takes three more permissions, all on by default: `canDiscount`, `canEditChargeAmount` and `canEditTax`. Off, the cashier gets no way to give or remove a discount, cannot change the amount of a fee or shipping charge, or cannot change a charge's tax. `ChargeForm` takes `amountReadOnly` and `taxReadOnly`, and `DiscountChips` shows plain badges without `onRemove`.
+- 64ea401: The default button, icon button, input, select and combobox are 44 px tall instead of 40, the size WCPOS uses for touch. A layout that depends on 40 px needs `className="h-10"`.
+- 25f3090: A refund made in a register session that another till took over, or that was abandoned, is no longer lost: the next opening of that register on this till asks whether it was paid out, and that session's Z lists it. Type change for apps: `closureNumber` and `closedAt` of an `UnlistedRefund` are now optional, because such a session has no closure on this till. An app with its own opening screen must not print them unchecked. For the same reason `closure_number` can be missing in a row of the Z's `noted_late_refunds`: check your print templates. Also fixed: a refund that was answered while another register was open on the same till is on that register's Z, and the opening no longer asks about it, where "Not yet" counted it a second time.
+- 3e67dfd: `useColumnWidths` and `ColumnResizeHandle` are exported with their types, so a table an app draws itself can have the same resizable columns as `OrderTable` and `ProductTable`.
+- 1ba0df9: On phones, Tax based on and the catalogue's variations popover now open as bottom sheets. Set `overlay` on `PopoverContent` to catch outside presses behind an anchored panel.
+- 9164656: On phones, `LinePopover` and `QuantityKeypad` now open in a full-width bottom sheet with the value above the keys. Keypads that save on close show a button labelled Done.
+- 04ce923: On a phone, `PopoverContent` now opens as a bottom sheet over a dimmed screen. Set `sheet={false}` to keep the anchored panel. Use `sheetScroll={false}` when the content handles scrolling and `overlayTestID` to identify the dimmed area in tests.
+- 439b27f: The new Print receipts as an image switch lets shops turn on image printing for individual printers. Pass the `receiptAsImage` prop to `PrinterForm` when the transport has `drawReceipt`. The `printer_profiles` collection moves to schema version 1 and keeps existing profiles unchanged. Open it with `addPrinterProfileCollection(db)`, which now refuses a `multiInstance` database, so create the database with `multiInstance: false`. An app that adds only `{ schema: printerProfileSchema }` now fails with RxDB error `DM4` on a till that already has printers saved, while a new till opens normally. After the upgrade, an older version of the app no longer sees the saved printers. Image printing is not yet proven on a real printer.
+- 68ef256: A dated refund row with a negative amount and no kind is no longer counted, so apps that pass these rows directly must use their connector's mapper or send positive amounts. A row with `kind: 'correction'` and a zero or negative amount takes back a failed refund on the day the store records the correction. The correction needs an id of its own, and a store must send it only to apps on this version or later, because an older one counts it as a second refund.
+- 6d92ae1: The Refunds card can now say that a refund could not be read instead of "None in this period". Pass the hook's `unreadable` to `salesFigures` as the new `unreadableRefunds`: the card, its panel and the printed summary then count the rows the connector could not read, and bad rows that could not be placed. Without it only bad rows of the report itself with a readable date are named. `useStoreRefundsInRange` now leaves a row of the report whose amount cannot be counted in `refunds` (when its date can be read), so take sums from `salesFigures`, not from that list. `useStoreRefundsInRange` and `useStoreOrdersInRange` also count unreadable rows on a last page that brings no new row, which they dropped before; next to repeated rows, only the number above what the pages before it reported. `SalesSummaryLabels` has a new field `refundsNotCounted`: add it where an app builds the whole object, and translate it, since the printed row is in English otherwise.
+- d240f52: A parked sale whose store settings changed names only a way out that is there. Once its payment is cancelled or found taken, the cart and the payment screen say to park the sale, and no longer to check or cancel the payment. A refused sale that can be discarded without a manager is no longer said to need one.
+
+  New in `@tallyui/pos`: `SALE_SETTLE_ONLY_PARK`, `settleOnlySentence(order)` and `PARKED_SALE_SETTINGS_CHANGED_DISCARD`. An app that compares a refusal with `SALE_SETTLE_ONLY` or `PARKED_SALE_SETTINGS_CHANGED` should also expect the new sentences.
+
+- 20362b5: The tab row and the default toggle are 44 px tall instead of 40, like the other default controls. The large toggle is 56 px instead of 44, like the large button. A layout that depends on the old size passes `className="h-10"` (or `h-11`).
+- 27b0e88: The store settings carry the store's own time zone in `timezone`, so an app can print and report in the store's time instead of the device's. The WooCommerce connector fills it from the store, or from the WordPress site when the store has none, and leaves it out when neither gives a zone the device can use. The connector also exports `readWooSiteInfo`, which reads the WordPress, WooCommerce and WCPOS versions a store runs, for a "Copy debug info" text. `@tallyui/components` now exports `addressLines`, which lays out an address the way its country writes it.
+
+### Patch Changes
+
+- a58c09c: The close button of the refund dialog and of the centred register panel sits in the panel's top right corner at 44 px, as in the other dialogs.
+- 7f85128: The −, +, remove and action buttons of the cart line and count keypads no longer act while the keypad is closing.
+- 2bde913: A keyboard shortcut stops the moment its screen is removed or its button is disabled. A chord pressed in the instant after could still run the old action.
+- Updated dependencies [37c28ab]
+- Updated dependencies [cc5ae99]
+- Updated dependencies [c5da8fa]
+- Updated dependencies [25f3090]
+- Updated dependencies [439b27f]
+- Updated dependencies [37c28ab]
+- Updated dependencies [68ef256]
+- Updated dependencies [6d92ae1]
+- Updated dependencies [d240f52]
+- Updated dependencies [27b0e88]
+- Updated dependencies [cc3340c]
+  - @tallyui/pos@6.58.0
+  - @tallyui/core@6.58.0
+  - @tallyui/primitives@6.58.0
+  - @tallyui/theme@6.58.0
+
 ## 6.57.0
 
 ### Minor Changes
