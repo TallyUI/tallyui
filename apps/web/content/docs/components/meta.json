@@ -162,6 +162,7 @@
     "shortcut-help-sheet",
     "pos-layout",
     "resizable-split",
+    "column-resize-handle",
     "checkout-layout",
     "settings-layout",
     "live-tab-screen",

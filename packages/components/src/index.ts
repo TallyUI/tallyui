@@ -349,6 +349,15 @@ export {
   DEFAULT_SHORTCUTS, type ShortcutId, type BuiltInShortcutId, type ShortcutDefinition,
 } from './shell';
 
+// Column resizing, for a table the app draws itself
+export {
+  useColumnWidths,
+  ColumnResizeHandle,
+  type ColumnWidths,
+  type ColumnWidthRange,
+  type ColumnResizeHandleProps,
+} from './lib/column-resize';
+
 // Reports components
 export {
   SalesRoom, type SalesRoomProps, SalesHero, type SalesHeroProps, SalesCards, type SalesCardsProps, type SalesCardId,
