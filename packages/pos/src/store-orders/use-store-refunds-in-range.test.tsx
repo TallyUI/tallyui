@@ -58,7 +58,7 @@ describe('useStoreRefundsInRange', () => {
     expect(figures.totals).not.toHaveProperty('uncountedRefunds');
   });
 
-  it('8 counts a fresh minus without a kind once as unreadable and downloaded and continues paging', async () => {
+  it('8 keeps a fresh minus without a kind once in refunds, counts it in downloaded and continues paging', async () => {
     const invalid = refund('bad', 'A', -1000);
     const next = deferred<StoreRefundPage>();
     const { connector, listRefunds } = fakeConnector([
@@ -66,11 +66,11 @@ describe('useStoreRefundsInRange', () => {
     ]);
     const { result } = render(connector);
     await waitFor(() => expect(listRefunds).toHaveBeenCalledTimes(2));
-    expect(result.current).toEqual({ ...STARTING, unreadable: 1, progress: { downloaded: 1, total: 2 } });
+    expect(result.current).toEqual({ ...STARTING, refunds: [{ id: 'bad', orderId: 'A', at: AT, amountMinor: -1000 }], progress: { downloaded: 1, total: 2 } });
     await act(async () => next.resolve(page([invalid, refund('r')])));
     await waitFor(() => expect(result.current.complete).toBe(true));
-    expect(result.current.unreadable).toBe(1);
-    expect(ids(result.current.refunds)).toEqual(['r']);
+    expect(result.current.unreadable).toBe(0);
+    expect(ids(result.current.refunds)).toEqual(['bad', 'r']);
   });
 
   it('9 sums signed other currencies and counts refunds alone even when a currency has only a correction', async () => {
@@ -85,13 +85,13 @@ describe('useStoreRefundsInRange', () => {
     ]);
   });
 
-  it('8 counts a bad row as unreadable whatever its register or currency', async () => {
+  it('8 counts a bad row in another currency as unreadable, and one on another register nowhere', async () => {
     const { connector } = fakeConnector([Promise.resolve(page([
       refund('r', 'A'), refund('other-register', 'B', -1000), refund('other-currency', 'A', -1000, 'EUR'),
     ]))], [storeOrder('A', '5'), storeOrder('B', '6')]);
     const { result } = render(connector, { ...query, scope: { registerId: '5' } });
     await waitFor(() => expect(result.current.complete).toBe(true));
-    expect(result.current.unreadable).toBe(2);
+    expect(result.current.unreadable).toBe(1);
     expect(ids(result.current.refunds)).toEqual(['r']);
     expect(result.current.otherCurrency).toEqual([]);
   });
@@ -272,15 +272,26 @@ describe('useStoreRefundsInRange', () => {
     expect(listRefunds).toHaveBeenCalledTimes(3);
   });
 
-  it("H9b ignores a last page's unreadable when it adds no new id", async () => {
+  it.each([[2, 2], [5, 5], [1, 2]])("H9b W3 a last page that only repeats and reports %i after page 1's 2 gives %i", async (onLast, unreadable) => {
     const { connector } = fakeConnector([
       Promise.resolve(page([refund('r1')], { unreadable: 2, hasMore: true })),
-      Promise.resolve(page([refund('r1')], { unreadable: 5, hasMore: false })),
+      Promise.resolve(page([refund('r1')], { unreadable: onLast, hasMore: false })),
     ]);
     const { result } = render(connector);
     await waitFor(() => expect(result.current.complete).toBe(true));
-    expect(result.current).toMatchObject({ unreadable: 2, complete: true, error: null });
+    expect(result.current).toMatchObject({ unreadable, complete: true, error: null });
     expect(ids(result.current.refunds)).toEqual(['r1']);
+  });
+
+  it('H9c a last page with a repeated and a new refund adds its whole unreadable count', async () => {
+    const { connector } = fakeConnector([
+      Promise.resolve(page([refund('r1')], { unreadable: 2, hasMore: true })),
+      Promise.resolve(page([refund('r1'), refund('r2')], { unreadable: 1, hasMore: false })),
+    ]);
+    const { result } = render(connector);
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(result.current).toMatchObject({ unreadable: 3, complete: true, error: null });
+    expect(ids(result.current.refunds)).toEqual(['r1', 'r2']);
   });
 
   it('H10 treats an unsupported store as one with no dated refunds', async () => {
@@ -394,5 +405,217 @@ describe('useStoreRefundsInRange reason', () => {
     expect(rows[0].reason).toBe('Damaged');
     expect(rows[4].reason).toBe(' Wrong size ');
     for (const row of rows.slice(1, 4)) expect(row).not.toHaveProperty('reason');
+  });
+});
+
+describe('useStoreRefundsInRange rows that cannot be counted', () => {
+  const register5 = { ...query, scope: { registerId: '5' } };
+  const bad = (id = 'bad', orderId = 'A', currency = 'USD') => refund(id, orderId, -1000, currency);
+  /** Reads the pages with the real hook, then builds the report with and without the read's `unreadable`. */
+  async function report(pages: StoreRefundPage[], q = query, orders?: StoreOrder[]) {
+    const { connector } = fakeConnector(pages.map((item) => Promise.resolve(item)), orders);
+    const { result } = render(connector, q);
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    const input = { range: q.range, timezone: q.timezone, orders: [], refunds: result.current.refunds };
+    return { read: result.current, figures: salesFigures(input), passed: salesFigures({ ...input, unreadableRefunds: result.current.unreadable }) };
+  }
+
+  it('U1 keeps a minus without a kind in refunds, so the report names it', async () => {
+    const { read, figures } = await report([page([bad()])]);
+    expect(read.refunds).toEqual([{ id: 'bad', orderId: 'A', at: AT, amountMinor: -1000 }]);
+    expect(read.unreadable).toBe(0);
+    expect(figures.totals.uncountedRefunds).toBe(1);
+  });
+
+  it('U2 keeps a bad row between two good ones and sums only the good ones', async () => {
+    const { read, figures } = await report([page([refund('r1', 'A', 1000), bad(), refund('r2', 'A', 500)])]);
+    expect(ids(read.refunds)).toEqual(['r1', 'bad', 'r2']);
+    expect(read.unreadable).toBe(0);
+    expect(figures.refunds).toMatchObject({ count: 2, amountMinor: 1500 });
+    expect(figures.totals).toMatchObject({ uncountedRefunds: 1, refundsMinor: 1500, grossAfterRefundsMinor: -1500 });
+  });
+
+  it.each([
+    ['an unknown kind', { kind: 'future', amountMinor: 1000 }],
+    ['an empty kind', { kind: '', amountMinor: 1000 }],
+    ['a correction above zero', { kind: 'correction', amountMinor: 1000 }],
+    ['a fraction', { amountMinor: 10.5 }],
+    ['NaN', { amountMinor: NaN }],
+  ])('U3 keeps a row with %s as the store sent it', async (_, sent) => {
+    const { read, figures } = await report([page([{ ...refund('bad'), ...sent } as StoreRefund])]);
+    expect(read.refunds).toStrictEqual([{ id: 'bad', orderId: 'A', at: AT, ...sent }]);
+    expect(read.unreadable).toBe(0);
+    expect(figures.refunds).toMatchObject({ count: 0, amountMinor: 0 });
+    expect(figures.totals).toMatchObject({ uncountedRefunds: 1, refundsMinor: 0 });
+  });
+
+  it('U4 leaves a bad row of another register out of every list and count', async () => {
+    const { read, passed } = await report([page([bad('bad', 'B')])], register5, [storeOrder('B', '6')]);
+    expect(read).toMatchObject({ refunds: [], unreadable: 0, unscoped: [], otherCurrency: [] });
+    expect(passed.totals).not.toHaveProperty('uncountedRefunds');
+  });
+
+  it('U5 counts a bad row it cannot place as unreadable, not as unscoped', async () => {
+    const { read, passed } = await report([page([bad('gone', 'D'), bad('no-register', 'C')])], register5, [storeOrder('C')]);
+    expect(read).toMatchObject({ refunds: [], unreadable: 2, unscoped: [] });
+    expect(passed.totals.uncountedRefunds).toBe(2);
+  });
+
+  it('U6 keeps a bad row of this register with its order number and reason', async () => {
+    const { read, figures } = await report([page([{ ...bad(), reason: 'Damaged' }])], register5, [{ ...storeOrder('A', '5'), reference: '1042' }]);
+    expect(read.refunds).toEqual([{ id: 'bad', orderId: 'A', at: AT, amountMinor: -1000, orderReference: '1042', reason: 'Damaged' }]);
+    expect(read.unreadable).toBe(0);
+    expect(figures.totals.uncountedRefunds).toBe(1);
+  });
+
+  it('U7 counts a bad row in another currency as unreadable, not as otherCurrency', async () => {
+    const { read, passed } = await report([page([bad('bad', 'A', 'EUR')])]);
+    expect(read).toMatchObject({ refunds: [], unreadable: 1, otherCurrency: [] });
+    expect(passed.totals.uncountedRefunds).toBe(1);
+  });
+
+  it("U8 adds the connector's unreadable rows to the bad row in the report", async () => {
+    const { read, passed } = await report([page([bad()], { unreadable: 2 })]);
+    expect(ids(read.refunds)).toEqual(['bad']);
+    expect(read.unreadable).toBe(2);
+    expect(passed.totals.uncountedRefunds).toBe(3);
+  });
+
+  it('U9 keeps a bad row sent on two pages once', async () => {
+    const { read, figures } = await report([page([bad()], { hasMore: true }), page([bad()])]);
+    expect(ids(read.refunds)).toEqual(['bad']);
+    expect(read.unreadable).toBe(0);
+    expect(figures.totals.uncountedRefunds).toBe(1);
+  });
+
+  it.each([['V1', undefined, 1], ['V2', 2, 3]])('%s counts the unreadable row alone on the last page', async (_, onPage1, unreadable) => {
+    const { read } = await report([
+      page([refund('r1')], { unreadable: onPage1, hasMore: true }), page([], { unreadable: 1 }),
+    ]);
+    expect(read).toMatchObject({ unreadable, complete: true, error: null });
+    expect(ids(read.refunds)).toEqual(['r1']);
+  });
+
+  it('V3 stops on an empty page with hasMore, its unreadable row not counted', async () => {
+    const { connector } = fakeConnector([
+      Promise.resolve(page([refund('r1')], { hasMore: true })), Promise.resolve(page([], { unreadable: 1, hasMore: true })),
+    ]);
+    const { result } = render(connector);
+    await waitFor(() => expect(result.current.error).toBeInstanceOf(Error));
+    expect((result.current.error as Error).message).toBe(STALLED);
+    expect(result.current).toMatchObject({ unreadable: 0, complete: false });
+  });
+
+  it('V4 names the unreadable row alone on the last page when every refund is of another register', async () => {
+    const { read, passed } = await report(
+      [page([refund('r1', 'B')], { hasMore: true }), page([], { unreadable: 1 })], register5, [storeOrder('B', '6')],
+    );
+    expect(read.refunds).toEqual([]);
+    expect(passed.totals.uncountedRefunds).toBe(1);
+  });
+
+  it.each([undefined, null, 'garbage', '2026-11-10T10:00:00+00:00'])('V5 counts a bad row dated %s as unreadable, so the report does not throw', async (refundedAt) => {
+    const { read, passed } = await report([page([{ ...refund('bad', 'A', -5), refundedAt } as StoreRefund])]);
+    expect(read).toMatchObject({ refunds: [], unreadable: 1, unscoped: [], otherCurrency: [] });
+    expect(passed.totals.uncountedRefunds).toBe(1);
+  });
+
+  it('V6 keeps a bad row whose date has no Z', async () => {
+    const { read, figures } = await report([page([{ ...bad(), refundedAt: '2026-11-10T10:00:00' }])]);
+    expect(ids(read.refunds)).toEqual(['bad']);
+    expect(read.unreadable).toBe(0);
+    expect(figures.totals.uncountedRefunds).toBe(1);
+  });
+
+  it('V7 leaves a bad row with a bad date of another register out of every list and count', async () => {
+    const { read } = await report([page([{ ...bad('bad', 'B'), refundedAt: 'garbage' }])], register5, [storeOrder('B', '6')]);
+    expect(read).toMatchObject({ refunds: [], unreadable: 0, unscoped: [], otherCurrency: [] });
+  });
+
+  it.each(['1000', undefined, null])('V8 keeps a row whose amount is not a number (%j), in no sum', async (amountMinor) => {
+    const { read, figures } = await report([page([{ ...refund('bad'), amountMinor } as unknown as StoreRefund])]);
+    expect(ids(read.refunds)).toEqual(['bad']);
+    expect(read.unreadable).toBe(0);
+    expect(figures.refunds).toMatchObject({ count: 0, amountMinor: 0 });
+    expect(figures.totals).toMatchObject({ uncountedRefunds: 1, refundsMinor: 0, grossAfterRefundsMinor: 0 });
+  });
+
+  it('V9 leaves a bad row in another currency and of another register out of every list and count', async () => {
+    const { read } = await report([page([bad('bad', 'B', 'EUR')])], register5, [storeOrder('B', '6')]);
+    expect(read).toMatchObject({ refunds: [], unreadable: 0, unscoped: [], otherCurrency: [] });
+  });
+
+  it.each([{ cashierId: '7' }, { storeId: '1' }])('V10 counts a bad row whose order lacks the scope field as unreadable: %j', async (scope) => {
+    const { read } = await report([page([bad()])], { ...query, scope }, [storeOrder('A', '5')]);
+    expect(read).toMatchObject({ refunds: [], unreadable: 1, unscoped: [] });
+  });
+
+  it('W1 counts an unreadable row next to a repeated refund on the last page', async () => {
+    const { read, passed } = await report([page([refund('r1')], { unreadable: 0, hasMore: true }), page([refund('r1')], { unreadable: 1 })]);
+    expect(read).toMatchObject({ unreadable: 1, complete: true, error: null });
+    expect(ids(read.refunds)).toEqual(['r1']);
+    expect(passed.refunds).toMatchObject({ count: 1, amountMinor: 100 });
+    expect(passed.totals.uncountedRefunds).toBe(1);
+  });
+
+  it.each([[0, 1, 1], [1, 2, 2]])('W2 counts it next to a repeated orphan: page 1 reports %i, the last page %i, together %i', async (onPage1, onLast, unreadable) => {
+    const { read } = await report([
+      page([], { orphans: [orphan('o1')], unreadable: onPage1, hasMore: true }), page([], { orphans: [orphan('o1')], unreadable: onLast }),
+    ]);
+    expect(read).toMatchObject({ unreadable, complete: true, error: null });
+    expect(ids(read.orphans)).toEqual(['o1']);
+  });
+
+  it('W4 does not take a bad row the hook counted itself for one the store reported', async () => {
+    const { read } = await report([
+      page([refund('r1'), { ...bad(), refundedAt: 'garbage' }], { unreadable: 0, hasMore: true }), page([refund('r1')], { unreadable: 1 }),
+    ]);
+    expect(read).toMatchObject({ unreadable: 2, complete: true, error: null });
+    expect(ids(read.refunds)).toEqual(['r1']);
+  });
+
+  it.each([[0, 3], [2, 5]])('W5 counts every unreadable row of a last page with no row at all, after page 1 reports %i: %i', async (onPage1, unreadable) => {
+    const { read } = await report([page([refund('r1')], { unreadable: onPage1, hasMore: true }), page([], { unreadable: 3 })]);
+    expect(read).toMatchObject({ unreadable, complete: true, error: null });
+  });
+
+  it('W6 keeps a good amount whose date cannot be read in refunds', async () => {
+    const { connector } = fakeConnector([Promise.resolve(page([{ ...refund('r1'), refundedAt: 'garbage' }]))]);
+    const { result } = render(connector);
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(result.current.refunds).toEqual([{ id: 'r1', orderId: 'A', at: 'garbage', amountMinor: 100 }]);
+    expect(result.current).toMatchObject({ otherCurrency: [], unreadable: 0 });
+  });
+
+  it('W7 keeps a bad row whose date has a space instead of T in refunds', async () => {
+    const { read, figures } = await report([page([{ ...bad(), refundedAt: '2026-11-11 09:00:00' }])]);
+    expect(ids(read.refunds)).toEqual(['bad']);
+    expect(read.unreadable).toBe(0);
+    expect(figures.totals.uncountedRefunds).toBe(1);
+  });
+
+  it('W15 a last page with a repeated refund and a new orphan adds its whole unreadable count', async () => {
+    const { read } = await report([
+      page([refund('r1')], { unreadable: 1, hasMore: true }), page([refund('r1')], { orphans: [orphan('o1')], unreadable: 1 }),
+    ]);
+    expect(read).toMatchObject({ unreadable: 2, complete: true, error: null });
+    expect(ids(read.orphans)).toEqual(['o1']);
+  });
+
+  it('W16 does not take a bad row it could not place in the scope for one the store reported', async () => {
+    const { read } = await report([
+      page([refund('r1'), bad()], { unreadable: 0, hasMore: true }), page([refund('r1')], { unreadable: 1 }),
+    ], { ...query, scope: { cashierId: '7' } }, [storeOrder('A', '5')]);
+    expect(read).toMatchObject({ refunds: [], unreadable: 2, complete: true, error: null });
+  });
+
+  it('W8 takes away what every page before the last one added, not page 1 alone', async () => {
+    const { read } = await report([
+      page([refund('r1')], { unreadable: 1, hasMore: true }),
+      page([refund('r2')], { unreadable: 1, hasMore: true }),
+      page([refund('r2')], { unreadable: 3 }),
+    ]);
+    expect(read).toMatchObject({ unreadable: 3, complete: true, error: null });
+    expect(ids(read.refunds)).toEqual(['r1', 'r2']);
   });
 });

@@ -9,6 +9,13 @@ const HANDLE_WIDTH = 12;
 // One arrow key or accessibility action moves the edge 16 px.
 const KEY_STEP = 16;
 
+/** A column's width now and the least and most it can be dragged to, in px. */
+export type ColumnWidthRange = { now: number; min: number; max: number };
+
+/**
+ * Keeps the widths of a table's flexible columns. `ids` are those columns in drawn order; the last one takes
+ * what is left. The widths live as long as the component that calls the hook.
+ */
 export function useColumnWidths(ids: readonly string[]) {
   const [measured, setMeasured] = useState<Record<string, number>>({});
   const [widths, setWidths] = useState<Record<string, number>>({});
@@ -21,7 +28,7 @@ export function useColumnWidths(ids: readonly string[]) {
     const { width } = event.nativeEvent.layout;
     setMeasured((prev) => prev[id] === width ? prev : { ...prev, [id]: width });
   };
-  const range = (id: string) => {
+  const range = (id: string): ColumnWidthRange | null => {
     if (id === last || !measured[id] || !measured[last]) return null;
     const now = widths[id] ?? measured[id];
     // When the last column is below its minimum, widening must not shrink this column.
@@ -38,12 +45,29 @@ export function useColumnWidths(ids: readonly string[]) {
   return { widths, style, onHeadLayout, range, resize };
 }
 
-type Range = { now: number; min: number; max: number };
+/** What `useColumnWidths` returns. */
+export type ColumnWidths = ReturnType<typeof useColumnWidths>;
+
+export type ColumnResizeHandleProps = {
+  /** The handle's accessible name, such as "Resize Name column". */
+  label: string;
+  /** The column's range from `useColumnWidths`; null makes the handle do nothing. */
+  range: ColumnWidthRange | null;
+  /** Called with the new width in px, during a drag and on an arrow key. */
+  onResize: (width: number) => void;
+  /** Called with true when a drag starts and false when it ends or the handle goes away during it. */
+  onDragChange?: (dragging: boolean) => void;
+  /** The handle's test id; its bar gets the same id with `-bar` added. */
+  testID: string;
+};
+
 const clamp = (width: number, min: number, max: number) => Math.min(max, Math.max(min, width));
 
-export function ColumnResizeHandle({ label, range, onResize, onDragChange, testID }: {
-  label: string; range: Range | null; onResize: (width: number) => void; onDragChange?: (dragging: boolean) => void; testID: string;
-}) {
+/**
+ * Drags the edge of a column. It is placed absolutely at the right edge of its head, which must be positioned.
+ * With a null `range` (not laid out yet, or the last column) it does nothing.
+ */
+export function ColumnResizeHandle({ label, range, onResize, onDragChange, testID }: ColumnResizeHandleProps) {
   const web = Platform.OS === 'web';
   const [dragging, setDragging] = useState(false);
   const [hovered, setHovered] = useState(false);
