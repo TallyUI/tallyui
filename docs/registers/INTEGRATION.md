@@ -548,6 +548,18 @@ take over and supersede are ADR-078.
   not apply. The app creates it with a `CommandTransport`, the till's
   `deviceId`, and the `register_commands` collection, and starts it behind the
   capability.
+- **A closing report that waits for its sales** (ADR-108), only when the app asks
+  for it. Give `closureWaitsForSales: { orders, backendNotFound }` to the
+  register outbox when the store works out the closing report from the orders it
+  holds, as WCPOS does. Leave it out when the store keeps the till's own figures.
+  `orders` is the till's `pos_orders`; `backendNotFound` is the one
+  `createBackendNotFound()` tracker the order outbox was given too. The report
+  then waits until its session's pending sales are answered, for 30 minutes at
+  most, not counting time the store cannot be reached or asks for a sign-in. The
+  register's next opening stays behind it, and the cashier can open and sell
+  meanwhile. Until the report goes, the store has the session open, so another
+  till cannot open that register. `OutboxState.closureWaitsForSales` is how many
+  sales are waited for.
 - **`order.create` version 3 carries the sale's `sessionId`**
   (`packages/pos/src/pos-order/command.ts`), see
   [ADR-065](../DECISIONS.md#adr-065-ordercreate-version-3-carries-the-receipts-figures-on-every-sale-pos_orders-goes-to-schema-version-2).
