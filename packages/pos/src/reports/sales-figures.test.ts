@@ -672,4 +672,24 @@ describe('dated refund corrections', () => {
     expect(result.totals.uncountedRefunds).toBe(1);
     expect(result.comparison?.totals.uncountedRefunds).toBe(2);
   });
+
+  it('F1 adds unreadableRefunds to uncountedRefunds and changes no other field', () => {
+    const input = { ...period, refunds: [], bucket: 'hour' as const };
+    const without = salesFigures(input);
+    expect(salesFigures({ ...input, unreadableRefunds: 2 }))
+      .toStrictEqual({ ...without, totals: { ...without.totals, uncountedRefunds: 2 } });
+  });
+
+  it.each([0, undefined, -1, 1.5, NaN])('F2 ignores unreadableRefunds %s', (unreadableRefunds) => {
+    expect(salesFigures({ ...period, refunds: [], unreadableRefunds }).totals).not.toHaveProperty('uncountedRefunds');
+  });
+
+  it('F3 adds unreadableRefunds to the report period, never to the comparison', () => {
+    const clean = salesFigures({ ...days, unreadableRefunds: 2 });
+    expect(clean.totals.uncountedRefunds).toBe(2);
+    expect(clean.comparison?.totals).not.toHaveProperty('uncountedRefunds');
+    const dated = salesFigures({ ...days, refunds: [invalid], unreadableRefunds: 2 });
+    expect(dated.totals.uncountedRefunds).toBe(2);
+    expect(dated.comparison?.totals.uncountedRefunds).toBe(1);
+  });
 });
