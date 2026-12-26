@@ -658,7 +658,8 @@ take over and supersede are ADR-078.
   - **Several currencies.** On a Pro site whose stores have different currencies,
     the WooCommerce connector reads every register's totals in the first store's
     currency. A till in a store with other decimals then gets a wrong running
-    total: leave `counters` out of the row there.
+    total: leave `counters` out of the row there. Sites with several stores are not
+    supported at all until the till names its store (#3339).
 
 ### Not built yet
 

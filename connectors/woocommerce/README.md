@@ -5,6 +5,15 @@
 - **WooCommerce 5.8 or later.** The product pull filters by modification date with `modified_after`, added in WooCommerce 5.8, and compares it in GMT with `dates_are_gmt`, added in 5.4.
 - **The WCPOS Free plugin, 1.10.0 or later.** The connector reads through its `wcpos/v2` routes, which add each product's `uuid`. Set `SyncContext.baseUrl` to `<site>/wp-json/wcpos/v2`.
 
+### Not supported: a site with several stores
+
+WCPOS Pro can run several stores on one site. **Don't use this connector on such a site yet.** The till cannot say which store it is, so an order it sends names none ([#3339](https://github.com/TallyUI/tallyui/issues/3339)). As read in WCPOS 2.0.11, for those orders:
+
+- WCPOS works out tax at the site's base address instead of the store's. Where the two have different rates, the order's total differs from what the till charged.
+- The order is in no store's reports.
+
+The connector also takes its currency and tax settings from the first store the site lists. A site with one store is not affected.
+
 ## Authentication
 
 `auth.getHeaders({ token })` sends the WCPOS access token as `Authorization: Bearer <token>`, together with the POS marker `X-WCPOS: 1`. Without a token it throws `WooMissingTokenError`. WooCommerce consumer keys are not supported.

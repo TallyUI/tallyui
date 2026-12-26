@@ -15,6 +15,8 @@ pnpm add @tallyui/connector-woocommerce
 
 Connects to WooCommerce stores via the REST API. Supports WooCommerce v3 API and the WCPOS API extension.
 
+**Sites with several WCPOS Pro stores are not supported yet.** Orders don't say which store they were sold in, so WCPOS taxes them at the site's base address and they are in no store's reports ([#3339](https://github.com/TallyUI/tallyui/issues/3339)). A site with one store is not affected.
+
 **Auth:** Consumer Key + Consumer Secret (Basic Auth)
 
 **Product edit:** on WCPOS 2.0.4 or later, `productEdit` changes the regular price and the sale price of a simple product or a variation. An edit that would leave the sale price at or above the regular price is refused, and nothing is written. A scheduled sale price, the prices of other product types and every other product field cannot be edited.
