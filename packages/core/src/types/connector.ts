@@ -56,6 +56,8 @@ export interface ServerCapabilities {
   orderCreate: number;
   /** The highest `register` contract version; absent or 0 means no register sync. 3 adds the closure approval (ADR-082); 4 adds the closure's openingFloat; 5 adds the closure's countNote. 6 is 5 in the store's money units, sent only to a store advertising `moneyUnits: 'store'`. 7 adds the closure's refundIds and heldPayments. A store may claim 7 without `moneyUnits: 'store'`. 8 adds the closure's leftOut and latePayments. */
   register?: number;
+  /** False when the store cannot let another till take over an open register (ADR-078). Absent: it can, from `register` 2. A connector sets it in code; it is not read from `/tally/v1/info`. */
+  registerTakeOver?: false;
   /** The highest `order.refund` version; absent or 0 means the store takes no refunds and the app hides the action (ADR-080). */
   orderRefund?: number;
   /** The highest `order.reopen` version; absent or 0 means the store cannot reopen orders and the app hides the action (ADR-090). */
