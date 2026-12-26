@@ -71,7 +71,7 @@ To load more customers, pass `onCustomerEndReached`. The menu calls it when the 
 
 **Date range.** The calendar opens on the current range or on Today if no date is set. Choose Today, Yesterday, This Week, Last Week, This Month or Last Month to fill in the draft range. You can also pick dates in the calendar. The matching preset stays marked as you edit. Only Done applies the range. Closing without Done discards the draft.
 
-Dates use `timezone`, weeks start on Monday and the calendar stops at today. Presets sit beside the calendar or in a scrolling row above it on screens narrower than 768 px. The popover is capped at 92% of the window height. The presets and calendar scroll while Done stays in view. The chip shows Today or Yesterday for those store days and the date range otherwise.
+Dates use `timezone`, weeks start on Monday and the calendar stops at today. Presets sit beside the calendar or in a scrolling row above it on screens narrower than 768 px. The popover is capped at 92% of the window height. On a phone it opens as a bottom sheet with the same cap. The presets and calendar scroll while Done stays in view. The chip shows Today or Yesterday for those store days and the date range otherwise.
 
 **A set pill.** It is highlighted, shows the picked option's label (or the raw value when it is not in the options), and has a Remove button that clears its field. Remove on the store pill clears both `storeId` and `createdVia`.
 

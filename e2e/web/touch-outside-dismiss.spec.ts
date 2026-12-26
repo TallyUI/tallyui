@@ -57,8 +57,9 @@ async function swipeKeepsOpenThenTapCloses(page: Page, content: Locator) {
 
 test('(T1) Popover: a swipe from outside scrolls and keeps it open; a tap outside closes it', async ({ page }) => {
   await page.goto('/ui/popover');
-  await page.getByText('Open Popover', { exact: true }).tap();
-  await swipeKeepsOpenThenTapCloses(page, page.getByRole('dialog').filter({ hasText: 'Popover Content' }));
+  // This one has text fields and passes sheet={false}: it stays anchored on a phone.
+  await page.getByRole('button', { name: 'Dimensions', exact: true }).tap();
+  await swipeKeepsOpenThenTapCloses(page, page.getByRole('dialog').filter({ hasText: 'Set the dimensions' }));
 });
 
 test('(T2) Combobox: a swipe from outside scrolls and keeps it open; a tap outside closes it', async ({ page }) => {

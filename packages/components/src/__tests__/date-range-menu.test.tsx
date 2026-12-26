@@ -135,10 +135,12 @@ describe('DateRangeMenu', () => {
     expect(screen.getByText('Date Range')).toBeTruthy();
   });
 
-  it('DC1: caps the phone menu at 588px', () => {
+  it('DC1: caps the phone menu at 92% of the window height', () => {
     dimensions = { ...tablet, width: 360, height: 640 };
     open();
-    expect(screen.getByTestId('reports-period-menu').style.maxHeight).toBe('588px');
+    const menu = screen.getByTestId('reports-period-menu');
+    expect(menu.style.maxHeight).toBe('');
+    expect(renderedClasses(menu)).toContain('max-h-[92%]');
   });
 
   it('DC2: keeps Done in the menu but outside the scrollable presets and calendar', () => {

@@ -38,6 +38,18 @@ for (const [width, height] of [[390, 844], [360, 740], [844, 390]] as const) {
       });
     }
 
+    test('a nested popover opens as a sheet and its scrim closes only the popover', async ({ page }) => {
+      await page.goto('/ui/dialog');
+      await page.getByRole('button', { name: 'Open dialog with a popover', exact: true }).click();
+      const trigger = page.getByRole('button', { name: 'Open nested popover', exact: true });
+      await trigger.click();
+      const panel = page.getByTestId('nested-popover-content');
+      await expectSheet(page, panel);
+      await page.mouse.click(width / 2, 10);
+      await expect(panel).toHaveCount(0);
+      await expect(trigger).toBeVisible();
+    });
+
     test('a long list stays under the height cap and its last option can be chosen', async ({ page }) => {
       await page.goto('/ui/select');
       await page.getByText('Choose a country', { exact: true }).click();

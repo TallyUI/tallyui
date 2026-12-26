@@ -135,15 +135,16 @@ export function DateRangeMenu({
         <ChevronDownIcon size={16} testID={`${testID}-chevron`} className="text-muted-foreground" />
       </PopoverTrigger>
       <PopoverContent testID={`${testID}-menu`} align="start" className="p-0"
+        sheetScroll={false} overlayTestID={`${testID}-scrim`}
         style={{ width: wide ? Math.min(556, width) : Math.min(360, width), maxHeight: Math.floor(height * POPOVER_HEIGHT_CAP) }}>
         <ScrollView testID={`${testID}-body`} style={{ flexGrow: 0, flexShrink: 1 }}>
         {!wide && <DatePresetList layout="row" testID={testID} selected={value.preset === 'custom' ? undefined : value.preset} onChoose={choose} />}
-        <View className={cn(wide && 'flex-row')}>
+        <View className={cn(wide && 'flex-row w-full max-w-[556px] self-center')}>
           {wide && <View className="gap-0.5 p-2 w-48 shrink-0">
             <Text className="px-2 py-1 text-xs font-medium text-muted-foreground">{t('date_range.heading')}</Text>
             <DatePresetList testID={testID} selected={value.preset === 'custom' ? undefined : value.preset} onChoose={choose} />
           </View>}
-          <View className="flex-1 p-2">
+          <View className={wide ? 'flex-1 p-2' : 'w-full max-w-[360px] self-center py-2'}>
             <Calendar testID={`${testID}-calendar`} mode="range" value={draft} onChange={setDraft}
               today={today} max={today} min={earliestDay} locale={locale} />
           </View>
