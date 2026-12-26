@@ -1,6 +1,6 @@
-import { noResponse, type RegisterInfo, type SyncContext } from '@tallyui/core';
+import { ConnectorUnauthorizedError, type RegisterInfo, type SyncContext } from '@tallyui/core';
 import { wooMinorFromDecimal } from './commands/transport';
-import { isDefaultStore, wooStores } from './row-store';
+import { isDefaultStore, noteProStores, storeCurrency, wooGet, wooStores } from './row-store';
 import { throwIfUnauthorized } from './unauthorized';
 
 /** The store currency (`stores[0].currency`), upper-cased. */
@@ -10,25 +10,73 @@ export async function wooStoreCurrency(context: SyncContext): Promise<string> {
 
 /**
  * The `counters` of a WCPOS register row (`GET registers` and `GET registers/<id>`) in the currency's minor units;
- * undefined unless all three read, so the till never takes a part of them.
+ * undefined unless all three read, so the till never takes a part of them. Without a currency, the number alone.
  */
-export function wooRegisterCounters(row: unknown, currency: string): RegisterInfo['counters'] {
+export function wooRegisterCounters(row: unknown, currency?: string): RegisterInfo['counters'] {
   const counters = (row as { counters?: Record<string, unknown> | null } | null | undefined)?.counters;
   const lastClosureNumber = counters?.last_closure_number;
+  if (typeof lastClosureNumber !== 'number' || !Number.isSafeInteger(lastClosureNumber) || lastClosureNumber < 0) return undefined;
+  if (currency === undefined) return { lastClosureNumber };
   const [sales, refunds] = [counters?.perpetual_sales_total, counters?.perpetual_refunds_total]
     .map((total) => typeof total === 'string' ? wooMinorFromDecimal(total, currency) : undefined);
-  if (typeof lastClosureNumber !== 'number' || !Number.isSafeInteger(lastClosureNumber) || lastClosureNumber < 0
-    || sales === undefined || refunds === undefined) return undefined;
+  if (sales === undefined || refunds === undefined) return undefined;
   return { lastClosureNumber, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds };
+}
+
+// A page of closing reports, and the most pages one read asks for: a register with more reports than that gives no totals.
+const REPORTS_PER_PAGE = 100, REPORT_PAGES = 10;
+
+/**
+ * A register row's counters with both totals, only when every closing report of the register, 1 to its last number, is
+ * there and in the till's currency; else undefined (#3335). A register that moved between stores adds up two currencies in
+ * one total, and the store cuts the list to the user's own stores without saying so, so a missing number is a no.
+ * `read` gives the body of a 200, or undefined.
+ */
+export async function wooReportedCounters(row: unknown, registerId: string, currency: string,
+  read: (path: string) => Promise<unknown>): Promise<RegisterInfo['counters']> {
+  const counters = wooRegisterCounters(row, currency);
+  if (!counters || counters.lastClosureNumber > REPORTS_PER_PAGE * REPORT_PAGES) return undefined;
+  const last = counters.lastClosureNumber, seen = new Set<number>();
+  for (let page = 1; last > 0 && page <= REPORT_PAGES; page++) {
+    const reports = await read(`closures?register_id=${encodeURIComponent(registerId)}&_fields=number,breakdowns.currency&per_page=${REPORTS_PER_PAGE}&page=${page}`);
+    if (!Array.isArray(reports)) return undefined;
+    for (const report of reports) {
+      const number = report?.number;
+      if (!Number.isInteger(number) || number < 1 || number > last || storeCurrency(report.breakdowns) !== currency.toUpperCase()) return undefined;
+      seen.add(number);
+    }
+    if (reports.length < REPORTS_PER_PAGE) break;
+  }
+  return seen.size === last ? counters : undefined;
+}
+
+/** `registerTotals`: the counters of one register with both totals, or undefined when they may not be taken. */
+export async function wooRegisterTotals(context: SyncContext, registerId: string): Promise<RegisterInfo['counters']> {
+  const read = async (path: string): Promise<unknown> => {
+    const response = await wooGet(context, path);
+    if (response.status === 401) throwIfUnauthorized(response, path);
+    return response.status === 200 ? response.json() : undefined;
+  };
+  try {
+    const row = await read(`registers/${encodeURIComponent(registerId)}`) as { store_id?: unknown } | null | undefined;
+    if (!row) return undefined;
+    const stores = await wooStores(context);
+    if (stores.pro(row.store_id)) noteProStores(context.baseUrl);
+    if ((await stores.of(row.store_id)).mismatch) return undefined;
+    return await wooReportedCounters(row, registerId, stores.currency, read);
+  } catch (error) {
+    if (error instanceof ConnectorUnauthorizedError && error.status === 401) throw error;
+    return undefined;
+  }
 }
 
 /**
  * WCPOS 2.0's registers (`GET registers`); `[]` below 2.0 (no route). Each register is read against its own store: the
- * float and the counters only when that store's currency is the till's, else absent with `currencyMismatch` (#3335).
+ * float only when that store's currency is the till's. The closure number is always there, except when the store works in
+ * another currency; the running totals only at a site without Pro stores (#3335, `registerTotals` reads the others).
  */
 export async function wooListRegisters(context: SyncContext): Promise<RegisterInfo[]> {
-  const init = { method: 'GET', headers: context.headers, signal: context.signal };
-  const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/registers`, init).catch(noResponse);
+  const response = await wooGet(context, 'registers');
   throwIfUnauthorized(response, 'registers');
   if (response.status === 404) return [];
   if (!response.ok) throw new Error(`WooCommerce registers: HTTP ${response.status}`);
@@ -46,7 +94,9 @@ export async function wooListRegisters(context: SyncContext): Promise<RegisterIn
     }
     const { store, mismatch } = await stores.of(row.store_id);
     const float = !mismatch && typeof row.default_float === 'string' ? wooMinorFromDecimal(row.default_float, stores.currency) : undefined;
-    const counters = mismatch ? undefined : wooRegisterCounters(row, stores.currency);
+    const pro = stores.pro(row.store_id);
+    if (pro) noteProStores(context.baseUrl);
+    const counters = mismatch === 'other' ? undefined : wooRegisterCounters(row, mismatch || pro ? undefined : stores.currency);
     // WCPOS sets the close time per store; core reads it per register.
     const closeTime = store?.expected_close_time;
     registers.push({

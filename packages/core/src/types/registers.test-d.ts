@@ -15,8 +15,14 @@ describe('RegisterInfo types', () => {
       storeId?: string;
       defaultFloatMinor?: number;
       expectedCloseTime?: string;
-      counters?: { lastClosureNumber: number; perpetualSalesTotalMinor: number; perpetualRefundsTotalMinor: number };
+      counters?: { lastClosureNumber: number; perpetualSalesTotalMinor?: number; perpetualRefundsTotalMinor?: number };
       currencyMismatch?: 'other' | 'unknown';
     }>();
+  });
+
+  it("makes the read of one register's running totals optional", () => {
+    expectTypeOf<TallyConnector['registerTotals']>().toEqualTypeOf<
+      ((context: SyncContext, registerId: string) => Promise<RegisterInfo['counters'] | undefined>) | undefined
+    >();
   });
 });

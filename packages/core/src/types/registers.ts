@@ -16,11 +16,12 @@ export interface RegisterInfo {
   expectedCloseTime?: string;
   /**
    * The register's last closure number and running totals at the store, in minor units: a floor for the till's own
-   * (`bindRegister` in @tallyui/pos); absent when the store does not say.
+   * (`bindRegister` in @tallyui/pos); absent when the store does not say. The two totals are both there or both absent;
+   * absent: the store's running totals are not known to be in the till's currency (`registerTotals` may tell).
    */
-  counters?: { lastClosureNumber: number; perpetualSalesTotalMinor: number; perpetualRefundsTotalMinor: number };
+  counters?: { lastClosureNumber: number; perpetualSalesTotalMinor?: number; perpetualRefundsTotalMinor?: number };
   /**
-   * The register's money (`defaultFloatMinor`, `counters`) is left out, never converted: its store works in another
+   * The register's money (`defaultFloatMinor`, the totals of `counters`) is left out, never converted: its store works in another
    * currency than the till's (`other`), or that cannot be told (`unknown`). Absent: the money is the till's, or the
    * connector does not say.
    */

@@ -1,6 +1,7 @@
 import { describe, expect, it, vi } from 'vitest';
 import type { RegisterCommandEnvelope, RegisterCommandType, SyncContext } from '@tallyui/core';
 import { createWooRegisterTransport, wooApproveSession } from '../index';
+import { wooListRegisters } from '../registers';
 
 const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
 const uuid = (n: number) => `019965af-0000-7000-8000-00000000000${n}`;
@@ -20,10 +21,10 @@ const closure = (extra: Record<string, unknown> = {}) => envelope('register.clos
   approvedBy: '7', approval: 'wcpos-approve:x:7', ...extra });
 
 // Answers as v2.0.4's Sessions_Controller and Closures_Controller do on success; `queue` overrides answers per path, in order.
-function store({ currency = 'USD' as string | (() => string), queue = {} as Record<string, Array<Response | Error>> } = {}) {
+function store({ currency = 'USD' as string | (() => string), queue = {} as Record<string, Array<Response | Error>>, site = baseUrl } = {}) {
   const calls: Array<{ path: string; method?: string; body?: ReturnType<typeof JSON.parse> }> = [];
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
-    const path = String(url).slice(baseUrl.length + 1), body = init?.body ? JSON.parse(String(init.body)) : undefined;
+    const path = String(url).slice(site.length + 1), body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ path, method: init?.method, body });
     const queued = queue[path]?.shift();
     if (queued instanceof Error) throw queued;
@@ -35,7 +36,7 @@ function store({ currency = 'USD' as string | (() => string), queue = {} as Reco
     if (path === 'stores') return json(200, [{ id: 0, currency: typeof currency === 'string' ? currency : currency() }]);
     return json(404, { code: 'rest_no_route' });
   });
-  const transport = createWooRegisterTransport({ baseUrl, fetch, getHeaders: () => ({ 'X-WCPOS': '1' }), currency });
+  const transport = createWooRegisterTransport({ baseUrl: site, fetch, getHeaders: () => ({ 'X-WCPOS': '1' }), currency });
   return { calls, fetch, transport };
 }
 
@@ -310,10 +311,10 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
   const next = { id: 'next', status: 'applied', register: { session: { id: SESSION, status: 'open' } } };
 
   // As a cashier sees it: the closure answer has no totals.
-  it.each([['W5', 201], ['W6', 200]])('%s: a %i with another number reads the register once and carries its counters', async (_, status) => {
+  it.each([['W5, T1', 201], ['W6, T1', 200]])('%s: a %i with another number reads the register once and carries its counters', async (_, status) => {
     const { outcome, calls, asked } = await run(json(status, { id: 77, number: 7 }), json(200, row));
     expect(outcome).toStrictEqual({ kind: 'results', results: [applied({ counters }), next] });
-    expect(asked).toStrictEqual([...paths, 'stores', 'sessions']);
+    expect(asked).toStrictEqual([...paths, 'sessions']);
     expect(calls[2]).toStrictEqual({ path: PATH, method: 'GET', body: undefined });
   });
 
@@ -329,7 +330,7 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
   it('W6: a replay stored under a lower number reads the register too', async () => {
     const { outcome, asked } = await run(json(200, { id: 77, number: 3 }), json(200, row));
     expect(outcome).toStrictEqual({ kind: 'results', results: [applied({ closure: { serverClosureId: '77', number: 3 }, counters }), next] });
-    expect(asked).toStrictEqual([...paths, 'stores', 'sessions']);
+    expect(asked).toStrictEqual([...paths, 'sessions']);
   });
 
   it.each([201, 200])('W7: a %i with the same number asks nothing more', async (status) => {
@@ -349,10 +350,10 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
     expect(asked).toStrictEqual([...paths, 'sessions']);
   });
 
-  it("W9: a closure refused for its number carries the register's counters", async () => {
+  it("W9, T1: a closure refused for its number carries the register's counters", async () => {
     const { outcome, asked } = await run(invalid(), json(200, row));
     expect(outcome).toStrictEqual({ kind: 'results', results: [refused({ counters }), next] });
-    expect(asked).toStrictEqual([...paths, 'stores', 'sessions']);
+    expect(asked).toStrictEqual([...paths, 'sessions']);
   });
 
   it.each<[string, Response]>([['200 unreadable', unreadable()], ['400', json(400, { code: 'rest_invalid_param' })], ['404', json(404, {})]])(
@@ -381,51 +382,67 @@ describe("createWooRegisterTransport: the register's counters after a closure (r
   });
 
   describe("only in the till's currency (#3335)", () => {
-    const usd = { id: 1, currency: 'usd' }, jpy = { id: 2, currency: 'JPY' };
+    const REPORTS = `closures?register_id=${REGISTER}&_fields=number,breakdowns.currency&per_page=100&page=1`;
+    const alone = { counters: { lastClosureNumber: 7 } };
     const stored = () => json(201, { id: 77, number: 7 });
-    const send = async (answer: Response, storeId: unknown, stores: Response | Error, defaultStore?: Response) => {
-      const { calls, transport } = store({ queue: { closures: [answer], [PATH]: [json(200, { ...row, store_id: storeId })],
-        stores: [stores], ...(defaultStore ? { 'stores/0': [defaultStore] } : {}) } });
+    const reports = (...currencies: unknown[]) => json(200, currencies.map((currency, index) => ({ number: index + 1, breakdowns: { currency } })));
+    const seven = (last: unknown = 'USD') => reports('USD', 'usd', 'USD', 'USD', 'USD', 'USD', last);
+    const send = async (answer: Response, storeId: unknown, list: Response | Error, site = baseUrl, counted: object = row.counters) => {
+      const { calls, transport } = store({ site, queue: { closures: [answer], [PATH]: [json(200, { ...row, store_id: storeId, counters: counted })], [REPORTS]: [list] } });
       const outcome = await transport.send([closure(), open({}, 'next')]);
-      return { outcome, asked: calls.map(({ path }) => path).slice(paths.length) };
+      return { outcome, asked: calls.map(({ path }) => path).slice(paths.length), posted: calls.filter(({ path }) => path === 'closures').map(({ body }) => body) };
     };
-    const both = async (storeId: unknown, stores: unknown[], defaultStore: (() => Response) | undefined, carried: boolean, asked: string[]) => {
-      const extra = carried ? { counters } : undefined;
-      expect(await send(stored(), storeId, json(200, stores), defaultStore?.())).toStrictEqual(
-        { outcome: { kind: 'results', results: [applied(extra), next] }, asked: [...asked, 'sessions'] });
-      expect(await send(invalid(), storeId, json(200, stores), defaultStore?.())).toStrictEqual(
-        { outcome: { kind: 'results', results: [refused(extra), next] }, asked: [...asked, 'sessions'] });
+    /** Both answers that read the register, a stored report and one refused for its number, hand on the same counters. */
+    const both = async (storeId: unknown, list: () => Response | Error, carried: object, asked: string[], site?: string) => {
+      expect(await send(stored(), storeId, list(), site)).toMatchObject(
+        { outcome: { kind: 'results', results: [applied(carried), next] }, asked: [...asked, 'sessions'] });
+      const held = await send(invalid(), storeId, list(), site);
+      expect(held.outcome).toStrictEqual({ kind: 'results', results: [refused(carried), next] });
+      expect(held.asked).toStrictEqual([...asked, 'sessions']);
     };
 
-    it("S12: a register in the till's currency hands its counters on, wherever its store is listed", async () => {
-      await both(1, [jpy, usd], undefined, true, ['stores']);
-      await both(null, [jpy], () => json(200, { id: 0, currency: 'USD' }), true, ['stores', 'stores/0']);
+    it("T11: a register of a store hands on its totals when every report is in the till's currency", async () => {
+      await both(18, () => seven(), { counters }, [REPORTS]);
     });
 
-    it('S12: another currency, a deleted store and no default store hand none on', async () => {
-      await both(2, [usd, jpy], undefined, false, ['stores']);
-      await both(9, [usd, jpy], undefined, false, ['stores']);
-      await both(null, [usd], () => json(200, { id: 0, currency: 'JPY' }), false, ['stores', 'stores/0']);
-      await both(null, [usd], () => json(404, { code: 'woocommerce_pos_store_not_found' }), false, ['stores', 'stores/0']);
+    it.each<[string, () => Response | Error]>([
+      ['a report in another currency', () => seven('JPY')], ['a report without a currency', () => seven(null)], ['a missing report', () => reports('USD')],
+      ['a 500', () => json(500, {})], ['a 401', () => json(401, {})], ['a 403', () => json(403, {})], ['no connection', () => new TypeError('Failed to fetch')],
+    ])('T11: %s hands on the number alone, and the report is not held for it', async (_, list) => {
+      await both(18, list, alone, [REPORTS]);
     });
 
-    it.each<[string, () => Response | Error, unknown]>([
-      ['500', () => json(500, {}), { kind: 'retry', reason: 'status_500' }],
-      ['network', () => new TypeError('Failed to fetch'), { kind: 'retry', reason: 'network' }],
-      ['401', () => json(401, {}), { kind: 'unauthorized' }],
-    ])('S12: stores failing (%s) holds a refused number and leaves a stored closure applied', async (_, stores, held) => {
-      expect(await send(invalid(), 1, stores())).toStrictEqual({ outcome: held, asked: ['stores'] });
-      expect(await send(stored(), 1, stores())).toStrictEqual({ outcome: { kind: 'results', results: [applied(), next] }, asked: ['stores', 'sessions'] });
+    it('T12: the reports of a register without a store are read only at a site where Pro stores were seen', async () => {
+      const site = 'https://pro.example/wp-json/wcpos/v2';
+      for (const storeId of [null, 0]) await both(storeId, () => seven(), { counters }, [], site);
+      const fetch = vi.fn<typeof globalThis.fetch>(async (url) => json(200, String(url).endsWith('/stores')
+        ? [{ id: 0, currency: 'USD' }, { id: 18, currency: 'USD' }] : [{ ...row, store_id: null }]));
+      expect(await wooListRegisters({ connectorId: 'woocommerce', baseUrl: `${site}/`, headers: {}, fetch, signal: new AbortController().signal }))
+        .toStrictEqual([{ id: REGISTER, name: 'Front', ...alone }]);
+      for (const storeId of [null, 0]) {
+        await both(storeId, () => seven(), { counters }, [REPORTS], site);
+        await both(storeId, () => seven('JPY'), alone, [REPORTS], site);
+        await both(storeId, () => seven('JPY'), { counters }, []);
+      }
     });
 
-    it('S12: a failing default store holds a refused number and leaves a stored closure applied', async () => {
-      expect(await send(invalid(), null, json(200, [usd]), json(500, {}))).toStrictEqual(
-        { outcome: { kind: 'retry', reason: 'status_500' }, asked: ['stores', 'stores/0'] });
-      expect(await send(stored(), null, json(200, [usd]), json(500, {}))).toStrictEqual(
-        { outcome: { kind: 'results', results: [applied(), next] }, asked: ['stores', 'stores/0', 'sessions'] });
+    it("T14: what the store's reports hold changes nothing the till sends, and a total_mismatch finding asks nothing more", async () => {
+      const mismatch = () => json(201, { id: 77, number: 5, findings: [{ code: 'total_mismatch', expected: '9999.99', actual: '1.00' }] });
+      const other = { last_closure_number: 7, perpetual_sales_total: '1.0000', perpetual_refunds_total: '0.0000' };
+      const one = await send(mismatch(), 18, seven()), two = await send(mismatch(), 18, seven('JPY'), baseUrl, other);
+      const renumbered = [await send(stored(), 18, seven()), await send(stored(), 18, seven(), baseUrl, other)];
+      for (const { posted } of [one, two, ...renumbered]) {
+        expect(posted).toHaveLength(1);
+        expect(posted[0]).toMatchObject({ number: 5, perpetual_sales_total: '9999.99', perpetual_refunds_total: '25.00' });
+      }
+      // The connector hands no finding on: the answer is applied without counters, whatever the store adds up, and the register is not read (`sessions` is then the third call).
+      const final = { outcome: { kind: 'results', results: [applied({ closure: { serverClosureId: '77', number: 5 } }), next] }, asked: [] };
+      expect(one).toMatchObject(final);
+      expect(two).toStrictEqual(one);
+      expect(one.outcome).toStrictEqual(final.outcome);
     });
 
-    it('S13: on a one-store site the posted closure and the counters handed on are as before', async () => {
+    it('S13, T1: on a one-store site the posted closure and the counters handed on are as before', async () => {
       const { calls, transport } = store({ queue: { closures: [stored()], [PATH]: [json(200, { ...row, store_id: 0 })] } });
       expect(await transport.send([closure()])).toStrictEqual({ kind: 'results', results: [{ id: 'cmd-1', status: 'applied', register: {
         session: { id: SESSION, status: 'closed' }, closure: { serverClosureId: '77', number: 7 },

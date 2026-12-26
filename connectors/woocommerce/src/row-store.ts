@@ -9,7 +9,7 @@ export type CurrencyMismatch = NonNullable<RegisterInfo['currencyMismatch']>;
 export const isDefaultStore = (storeId: unknown): boolean => storeId === null || storeId === undefined || storeId === 0;
 
 /** The store `GET stores` lists for a row's `store_id`; undefined when the list does not have it. */
-export function listedStore(stores: unknown, storeId: unknown): Store | undefined {
+function listedStore(stores: unknown, storeId: unknown): Store | undefined {
   const id = isDefaultStore(storeId) ? 0 : storeId;
   return Array.isArray(stores) ? stores.find((store) => store?.id === id) : undefined;
 }
@@ -20,21 +20,33 @@ export function storeCurrency(store: unknown): string | undefined {
   return typeof currency === 'string' && currency !== '' ? currency.toUpperCase() : undefined;
 }
 
+/** One GET of the store's API; a request without an answer rejects. */
+export const wooGet = (context: SyncContext, path: string): Promise<Response> =>
+  (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/${path}`, { method: 'GET', headers: context.headers, signal: context.signal }).catch(noResponse);
+
+const proSites = new Set<string>();
+// A trailing slash does not make another site.
+const site = (baseUrl: string) => baseUrl.split('/').filter(Boolean).join('/');
+/** Pro stores were seen at this site since the app started: a register without a store may once have belonged to one. */
+export const sawProStores = (baseUrl: string): boolean => proSites.has(site(baseUrl));
+export const noteProStores = (baseUrl: string): void => { proSites.add(site(baseUrl)); };
+
 /** The stores one call reads its rows against. */
 export interface WooStores {
   /** The till's currency: the first listed store's. */
   currency: string;
   /** Every store listed has the till's currency. */
   oneCurrency: boolean;
-  /** A row's own store, and why its money is not the till's; `GET stores/0` is asked at most once, only for a row that needs it. */
+  /** A row's own store, and why its money is not the till's. A store that is not listed is asked for by id, at most once, only for a row that needs it. */
   of(storeId: unknown): Promise<{ store?: Store; mismatch?: CurrencyMismatch }>;
+  /** The site has WCPOS Pro stores: the list has one, or this row belongs to one (Pro not activated lists store 0 alone). */
+  pro(storeId: unknown): boolean;
 }
 
 /** `GET stores`, once. */
 export async function wooStores(context: SyncContext): Promise<WooStores> {
   const get = async (path: string) => {
-    const init = { method: 'GET', headers: context.headers, signal: context.signal };
-    const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/${path}`, init).catch(noResponse);
+    const response = await wooGet(context, path);
     throwIfUnauthorized(response, path);
     return response;
   };
@@ -51,14 +63,28 @@ export async function wooStores(context: SyncContext): Promise<WooStores> {
     if (!answer.ok) throw new Error(`WooCommerce stores/0: HTTP ${answer.status}`);
     return answer.json();
   };
-  let defaultStore: Promise<Store | undefined> | undefined;
+  // Never fails the rows of other stores. With Pro not activated a manager is given store 0's data for any id, so the id is compared.
+  const readStore = async (id: unknown): Promise<Store | undefined> => {
+    const path = `stores/${encodeURIComponent(String(id))}`;
+    const answer = await wooGet(context, path).catch(() => undefined);
+    if (answer?.status === 401) throwIfUnauthorized(answer, path);
+    const store = answer?.ok ? await answer.json().catch(() => undefined) : undefined;
+    return store?.id === id ? store : undefined;
+  };
+  const asked = new Map<unknown, Promise<Store | undefined>>();
+  const ask = (id: unknown) => {
+    const answer = asked.get(id) ?? (id === 0 ? readDefault() : readStore(id));
+    asked.set(id, answer);
+    return answer;
+  };
   return {
     currency,
     oneCurrency: stores.every((store) => storeCurrency(store) === currency),
     async of(storeId) {
-      const store = listedStore(stores, storeId) ?? (isDefaultStore(storeId) ? await (defaultStore ??= readDefault()) : undefined);
+      const store = listedStore(stores, storeId) ?? await ask(isDefaultStore(storeId) ? 0 : storeId);
       const own = storeCurrency(store);
       return { store, ...(own === currency ? {} : { mismatch: own === undefined ? 'unknown' : 'other' }) };
     },
+    pro: (storeId) => !isDefaultStore(storeId) || stores.some((store) => !isDefaultStore(store?.id)),
   };
 }

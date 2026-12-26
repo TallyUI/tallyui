@@ -287,7 +287,7 @@ export function renumberClosures(host: RegisterHost, storeKey: string, registerI
  * field stays, sales included, so a repeat changes nothing.
  */
 export function settleStoreRefunds(host: RegisterHost, storeKey: string, registerId: string,
-  { lastClosureNumber, perpetualRefundsTotalMinor }: Pick<StoreCounters, 'lastClosureNumber' | 'perpetualRefundsTotalMinor'>) {
+  { lastClosureNumber, perpetualRefundsTotalMinor }: Required<Pick<StoreCounters, 'lastClosureNumber' | 'perpetualRefundsTotalMinor'>>) {
   return modifyStore(host, storeKey, (store) => {
     const register = store?.registers?.[registerId] ?? {};
     if (register.last_closure_number !== lastClosureNumber || register.closure_reservation?.applied === false

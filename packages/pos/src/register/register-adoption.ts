@@ -1,6 +1,8 @@
-import type { ServerCapabilities } from '@tallyui/core';
+import type { RegisterInfo, ServerCapabilities } from '@tallyui/core';
+import type { RxCollection } from 'rxdb';
 import { CLOSURE_HOLDING_REJECTIONS, isRegisterRequeueable, NON_BLOCKING_REJECTIONS, REGISTER_COMMAND_DROPPED } from '../outbox/register-outbox';
 import { readFresh } from '../rxdb';
+import type { PosOrder } from '../pos-order/types';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { countVariance, overThreshold } from './register-count.helpers';
 import { adoptStoreCounters, renumberClosures, settleStoreRefunds, type RegisterHost } from './register-document';
@@ -45,7 +47,8 @@ function renumberReferences(breakdowns: Closure['breakdowns'], numbers: Map<stri
  * with its counters (ADR-068 d5). The register's first refused closure submit, past the outbox's non-blocking
  * refusals, is the one: when the store refused it for its number, every unsent closure of this register and store
  * (closed since, its submit missing, pending or refused for its number) is renumbered in one pass, in closed order,
- * consecutively from the store's counter, the truth, with chained totals. Only the refused closure spends its retry
+ * consecutively from the store's counter, the truth, with chained totals: from the store's, or, when it gives the number
+ * alone (#3335), from this till's own before the refused closure. Only the refused closure spends its retry
  * (`number_retried`). The register document, the closure rows and the command rows are rewritten in that order, the
  * refused closure's last, and each changed command is requeued under a new command id (ADR-068 d6). Any other
  * refusal, a second refusal of a renumbered closure, or malformed counters writes nothing. A closure with no store_key
@@ -71,7 +74,10 @@ async function renumberRefused(commands: RegisterCommandCollection, closures: Cl
   const original = new Map(queued.map((closure) => [closure.id, closure]));
   if (!row.number_retried) {
     const store = (refused.error.data?.counters ?? {}) as Record<string, unknown>;
-    const base = counted(store.lastClosureNumber, store.perpetualSalesTotalMinor, store.perpetualRefundsTotalMinor);
+    const base = store.perpetualSalesTotalMinor === undefined && store.perpetualRefundsTotalMinor === undefined
+      ? counted(store.lastClosureNumber, row.perpetual_sales_total_minor - row.period_sales_total_minor,
+        row.perpetual_refunds_total_minor - row.period_refunds_total_minor)
+      : counted(store.lastClosureNumber, store.perpetualSalesTotalMinor, store.perpetualRefundsTotalMinor);
     if (!base) return;
     let { number, sales, refunds } = base;
     queued = queued.map((closure) => ({ ...closure, number: ++number, perpetual_sales_total_minor: sales += closure.period_sales_total_minor,
@@ -212,6 +218,27 @@ export async function adoptRegisterResults({ commands, sessions, registerId, hos
   });
   chains.set(commands, run.then(() => undefined, () => undefined));
   return run;
+}
+
+// Every other status, one from a later build included, can still sell.
+const OVER = ['closed', 'superseded', 'abandoned'];
+
+/**
+ * Raises a register's counters to the store's running totals, for a row `listRegisters` gave without them (#3335): `read`
+ * is the connector's `registerTotals`, asked only for such a row. Nothing is written when it fails or gives none, nor when
+ * the register's live session has an order by the time it answers. A host may leave it running; the till sells meanwhile.
+ */
+export async function adoptStoreTotals({ host, storeKey, row, read, sessions, orders }: {
+  host: RegisterHost; storeKey: string; row: RegisterInfo; read: () => Promise<RegisterInfo['counters'] | undefined>;
+  sessions: RegisterSessionCollection; orders: RxCollection<PosOrder>;
+}): Promise<void> {
+  if (row.currencyMismatch || !row.counters || row.counters.perpetualSalesTotalMinor !== undefined) return;
+  let counters: RegisterInfo['counters'];
+  try { counters = await read(); } catch { return; }
+  if (!counters) return;
+  const live = await readFresh(sessions, { selector: { register_id: row.id, status: { $nin: OVER } } });
+  if (live.length && (await readFresh(orders, { selector: { sessionId: { $in: live.map(({ id }) => id) } }, limit: 1 })).length) return;
+  await adoptStoreCounters(host, storeKey, row.id, [counters]);
 }
 
 export async function takeOverSession({ commands, sessions, sessionId, now, registerContract, registerTakeOver }: SessionTarget & {

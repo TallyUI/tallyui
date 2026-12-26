@@ -40,9 +40,11 @@ export function vendureRegisterInfoToIso(info: RegisterInfo, units: VendureMoney
   const scale = conversion(units);
   const { defaultFloatMinor, counters } = info;
   if (!scale || (defaultFloatMinor === undefined && !counters)) return info;
-  return { ...info, ...(defaultFloatMinor !== undefined && { defaultFloatMinor: scale.read(defaultFloatMinor) }),
-    ...(counters && { counters: { ...counters, perpetualSalesTotalMinor: scale.read(counters.perpetualSalesTotalMinor),
-      perpetualRefundsTotalMinor: scale.read(counters.perpetualRefundsTotalMinor) } }) };
+  const read = counters && { ...counters };
+  for (const key of ['perpetualSalesTotalMinor', 'perpetualRefundsTotalMinor'] as const) {
+    if (read?.[key] !== undefined) read[key] = scale.read(read[key]);
+  }
+  return { ...info, ...(defaultFloatMinor !== undefined && { defaultFloatMinor: scale.read(defaultFloatMinor) }), ...(read && { counters: read }) };
 }
 
 export function vendureStoreClosureToIso(closure: StoreClosure, units: VendureMoneyUnits): StoreClosure {

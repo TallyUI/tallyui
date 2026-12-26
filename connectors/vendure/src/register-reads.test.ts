@@ -295,3 +295,11 @@ it('V4 (register counters): gives the same object back when there is nothing to 
   expect(vendureRegisterInfoToIso(counted, { ...jpy, currency: 'EUR' })).toBe(counted);
   expect(vendureRegisterInfoToIso(counted, { ...jpy, capabilities: undefined })).toBe(counted);
 });
+
+it('T17 (register counters): converts the totals that are there, and a missing one stays missing', () => {
+  const partly = (counters: object) => vendureRegisterInfoToIso({ id: 'r', name: 'Till', counters: { lastClosureNumber: 250, ...counters } }, jpy).counters;
+  expect(partly({ perpetualSalesTotalMinor: 123450, perpetualRefundsTotalMinor: 1000 })).toStrictEqual(
+    { lastClosureNumber: 250, perpetualSalesTotalMinor: 1235, perpetualRefundsTotalMinor: 10 });
+  expect(partly({})).toStrictEqual({ lastClosureNumber: 250 });
+  expect(partly({ perpetualSalesTotalMinor: 123450 })).toStrictEqual({ lastClosureNumber: 250, perpetualSalesTotalMinor: 1235 });
+});

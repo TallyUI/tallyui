@@ -1,17 +1,20 @@
 // @vitest-environment node
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createRxDatabase, type RxDatabase } from 'rxdb';
+import type { RegisterInfo } from '@tallyui/core';
+import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { readFresh } from '../rxdb';
-import { abandonSession, adoptRegisterResults, closureApprovalStatus, isLiveAtStore, reapproveClosure, RegisterReapproveError,
+import { abandonSession, adoptRegisterResults, adoptStoreTotals, closureApprovalStatus, isLiveAtStore, reapproveClosure, RegisterReapproveError,
   takeOverSession } from './register-adoption';
 import { reconcileRegisterCommands, registerCommandCollection, type RegisterCommand, type RegisterCommandCollection } from './register-commands';
-import { advancePerpetual, ensureRegister, mintClosureNumber, readRegister } from './register-document';
+import { adoptStoreCounters, advancePerpetual, ensureRegister, mintClosureNumber, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type Closure, type RegisterSession } from './schemas';
 import { closeSession, openSession, recordMovement, startCounting, writeClosure, RegisterSessionRequiredError, RegisterTakeOverError,
   type CashMovementCollection, type ClosureCollection, type RegisterSessionCollection } from './session-store';
+import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
+import { uuidv7 } from '../pos-order/uuidv7';
 import type { PosRefund } from '../refund/pos-refund';
 
 describe('adoptRegisterResults', () => {
@@ -1529,6 +1532,133 @@ describe('adoptRegisterResults', () => {
       expect(after.syncStatus).toBe('pending');
       expect(after.commandId).toBe(before.commandId);
       expect(after.payload).toStrictEqual(before.payload);
+    });
+
+    describe('the store gives its number and maybe no totals (#3335)', () => {
+      const report = async (id: string) => {
+        const { number, perpetual_sales_total_minor: sales, perpetual_refunds_total_minor: refunded } = await closure(id);
+        const { commandId, syncStatus, payload } = (await submit(id)).toJSON();
+        expect(payload).toMatchObject({ number, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunded });
+        return { number, sales, refunds: refunded, commandId, syncStatus };
+      };
+      /** Three applied reports (100.00 sales, 5.00 refunds), then reports 4 and 5 (10.00 and 20.00 sales, 1.00 and 2.00 refunds), queued. */
+      const fiveReports = async () => {
+        for (const [n, sales, refunded] of [[0, 5000, 500], [1, 3000, 0], [2, 2000, 0]]) {
+          const id = await closeWith(sales, day(n), 'store', refunded);
+          await reconcile();
+          await (await submit(id)).incrementalPatch({ syncStatus: 'applied' });
+        }
+        const four = await closeWith(1000, day(3), 'store', 100), five = await closeWith(2000, day(4), 'store', 200);
+        await reconcile();
+        expect(await report(four)).toMatchObject({ number: 4, sales: 11000, refunds: 600 });
+        expect(await report(five)).toMatchObject({ number: 5, sales: 13000, refunds: 800 });
+        return [four, five];
+      };
+
+      it("T13: refused with the number alone, the unsent reports take the store's next numbers and keep this till's totals", async () => {
+        const [four, five] = await fiveReports();
+        const before = [(await report(four)).commandId, (await report(five)).commandId];
+        await refuse(four, 'register_closure_number_invalid', { counters: { lastClosureNumber: 9 } });
+        await refuse(five, 'register_closure_number_invalid', { counters: { lastClosureNumber: 9 } });
+        await settle();
+        const after = [await report(four), await report(five)];
+        expect(after).toMatchObject([{ number: 10, sales: 11000, refunds: 600, syncStatus: 'pending' }, { number: 11, sales: 13000, refunds: 800, syncStatus: 'pending' }]);
+        for (const [index, { commandId }] of after.entries()) expect(commandId).not.toBe(before[index]);
+        expect(await bucket()).toMatchObject({ last_closure_number: 11, perpetual_sales_total_minor: 13000, perpetual_refunds_total_minor: 800 });
+        await settle();
+        expect([await report(four), await report(five)]).toStrictEqual(after);
+        expect(await closure(await closeWith(500, day(5)))).toMatchObject({ number: 12, perpetual_sales_total_minor: 13500, perpetual_refunds_total_minor: 800 });
+      });
+
+      it("T1: refused with all three counters, the reports chain from the store's as before", async () => {
+        const [four, five] = await fiveReports();
+        await refuse(four, 'register_closure_number_invalid', { counters: counters(9, 50000, 3000) });
+        await settle();
+        expect(await report(four)).toMatchObject({ number: 10, sales: 51000, refunds: 3100, syncStatus: 'pending' });
+        expect(await report(five)).toMatchObject({ number: 11, sales: 53000, refunds: 3300, syncStatus: 'pending' });
+        expect(await bucket()).toMatchObject({ last_closure_number: 11, perpetual_sales_total_minor: 53000, perpetual_refunds_total_minor: 3300 });
+        expect(await closure(await closeWith(500, day(5)))).toMatchObject({ number: 12, perpetual_sales_total_minor: 53500, perpetual_refunds_total_minor: 3300 });
+      });
+
+      it('T14: an applied answer without counters is final: no second send and the register document stays', async () => {
+        const id = await first();
+        // The connector hands the store's total_mismatch finding on as this: applied under the same number, no counters.
+        await (await submit(id)).incrementalPatch({ syncStatus: 'applied', result: { closure: { serverClosureId: 'x', number: 1 } } });
+        const before = [(await submit(id)).toJSON(), await closure(id), await readRegister(db.register_sessions)];
+        await settle();
+        await reconcile();
+        expect([(await submit(id)).toJSON(), await closure(id), await readRegister(db.register_sessions)]).toStrictEqual(before);
+      });
+
+      it('T15: an applied answer with the number alone raises the number and leaves both totals', async () => {
+        const id = await first();
+        await apply(id, { lastClosureNumber: 42 }, 42);
+        await settle();
+        expect(await bucket()).toMatchObject({ last_closure_number: 42, perpetual_sales_total_minor: 3000, perpetual_refunds_total_minor: 1200 });
+      });
+    });
+  });
+
+  describe('adoptStoreTotals (#3335)', () => {
+    const totals = { lastClosureNumber: 9, perpetualSalesTotalMinor: 50000, perpetualRefundsTotalMinor: 2000 };
+    const row: RegisterInfo = { id: 'register', name: 'Till', storeId: '18', counters: { lastClosureNumber: 9 } };
+    const raised = { last_closure_number: 9, perpetual_sales_total_minor: 50000, perpetual_refunds_total_minor: 2000 };
+    let orders: RxCollection<PosOrder>;
+    beforeEach(async () => { orders = (await db.addCollections({ pos_orders: posOrderCollection() })).pos_orders; });
+    const bucket = async () => (await readRegister(db.register_sessions))?.stores.store?.registers?.register;
+    const take = (read: () => Promise<RegisterInfo['counters'] | undefined>, info = row) => adoptStoreTotals({ host: db.register_sessions,
+      storeKey: 'store', row: info, read, sessions: db.register_sessions, orders });
+    const sell = (sessionId: string) => orders.insert({ id: uuidv7(), commandId: uuidv7(), createdAt: now, updatedAt: now, currency: 'EUR', pricesIncludeTax: false,
+      lines: [], payments: [], customer: null, subtotalMinor: 0, discountMinor: 0, taxMinor: 0, totalMinor: 0, syncStatus: 'pending',
+      taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' }, sessionId });
+
+    it('T16: raises the register without a session, and with an open one that has no order', async () => {
+      await take(async () => totals);
+      expect(await bucket()).toMatchObject(raised);
+      await open();
+      await take(async () => ({ ...totals, perpetualSalesTotalMinor: 60000 }));
+      expect(await bucket()).toMatchObject({ ...raised, perpetual_sales_total_minor: 60000 });
+    });
+
+    it('T16: an order of the open session, saved before or while the store answers, writes nothing', async () => {
+      const { id } = await open();
+      const before = await readRegister(db.register_sessions);
+      await take(async () => { await sell(id); return totals; });
+      expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+      await take(async () => totals);
+      expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+      await startCounting(db.register_sessions, id);
+      await take(async () => totals);
+      expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+    });
+
+    it('T16: an order of an earlier session does not count', async () => {
+      const { id } = await open();
+      await sell(id);
+      await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
+      await open();
+      await take(async () => totals);
+      expect(await bucket()).toMatchObject(raised);
+    });
+
+    it('T16: a read that fails or gives nothing writes nothing and does not throw', async () => {
+      const before = await readRegister(db.register_sessions);
+      await take(async () => { throw new Error('offline'); });
+      await take(async () => undefined);
+      expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+    });
+
+    it('T16: a row with totals, with a currency mismatch or without counters is not asked for', async () => {
+      const read = vi.fn(async () => totals), { counters: _none, ...bare } = row;
+      for (const info of [{ ...row, counters: totals }, { ...row, currencyMismatch: 'unknown' as const }, { ...bare, currencyMismatch: 'other' as const }, bare]) await take(read, info);
+      expect(read).not.toHaveBeenCalled();
+      expect(await bucket()).toBeUndefined();
+    });
+
+    it("T16: the till's own higher total stays", async () => {
+      await adoptStoreCounters(db.register_sessions, 'store', 'register', [{ perpetualSalesTotalMinor: 70000 }]);
+      await take(async () => totals);
+      expect(await bucket()).toMatchObject({ ...raised, perpetual_sales_total_minor: 70000 });
     });
   });
 });

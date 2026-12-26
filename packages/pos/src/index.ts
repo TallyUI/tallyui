@@ -225,7 +225,7 @@ export type { MovementType, LedgerRow, Movement, DrawerTerm, DrawerTerms } from 
 export { registerSessionSchema, registerSessionCollection, cashMovementSchema, closureSchema } from './register';
 export { addRegisterSessionCollection, RegisterSessionOpenClosedError, registerSessionsLogger, REGISTER_SESSION_MIGRATION_CLOSE_WAIT_MS } from './register';
 export type { RegisterSession, CashMovement, Closure } from './register';
-export { registerCommandSchema, registerCommandCollection, registerCommandsLogger, sessionOpenCommand, sessionTransitionCommand, movementCommand, closureCommand, reconcileRegisterCommands, adoptRegisterResults, takeOverSession, abandonSession, dropRegisterCommands, previewRegisterDrop, isLiveAtStore, closureApprovalStatus, reapproveClosure, RegisterReapproveError } from './register';
+export { registerCommandSchema, registerCommandCollection, registerCommandsLogger, sessionOpenCommand, sessionTransitionCommand, movementCommand, closureCommand, reconcileRegisterCommands, adoptRegisterResults, adoptStoreTotals, takeOverSession, abandonSession, dropRegisterCommands, previewRegisterDrop, isLiveAtStore, closureApprovalStatus, reapproveClosure, RegisterReapproveError } from './register';
 export type { RegisterCommand, RegisterCommandCollection, ClosureApprovalStatus, RegisterDropRefusal, RegisterDropRiskKind } from './register';
 export { mintUuid, readRegister, ensureRegister, observeRegister$, getBoundRegisterId, readBoundRegister, bindRegister, unbindRegister, nextSaleCounter, mintClosureNumber, advancePerpetual, adoptStoreCounters, RegisterIdInvalidError } from './register';
 export type { RegisterHost, StoreCounters, RegisterCounters, RegisterBucket, RegisterStore, RegisterDocument } from './register';
