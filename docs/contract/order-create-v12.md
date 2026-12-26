@@ -13,7 +13,7 @@ Up to 11 none of them reaches the store, so what the cashier typed is lost when 
 - **Version 12 is version 11 plus `customer.taxIds`, a catalogue line's `sku` and `meta`.** Every field of 1–11 keeps
   its meaning; versions 1–11 are unchanged.
 - **When the till sends 12:** all four hold.
-  1. The sale has a non-empty `customer.taxIds`, a non-empty `meta`, or a catalogue line (no `custom`) whose SKU the
+  1. The sale has a non-empty `customer.taxIds` to send (or, ADR-109, removed ones), a non-empty `meta`, or a catalogue line (no `custom`) whose SKU the
      cashier edited: its `catalogueSku` is recorded and its `sku` is non-empty and differs from it.
   2. The server advertises 12 (`GET /tally/v1/info` → `contracts["order.create"]` includes 12), and the order was
      never sent below 12 before.
@@ -32,6 +32,8 @@ Up to 11 none of them reaches the store, so what the cashier typed is lost when 
 - `customer.taxIds`: at most 10 entries `{ type, value, country? }`. `type` is the connector's scheme id, 1–32
   characters; `value` is 1–64 characters; `country`, when present, is an ISO 3166-1 alpha-2 code. A label the till
   shows beside a tax id stays on the till and is not sent. The `customer` object is sent when only tax ids are present.
+  An empty list says that this sale has no tax ids. The till sends one only to a store that copies the customer's own
+  ids to a new order (`customerTaxIdsCopied`, ADR-109), for a sale whose ids the cashier removed.
 - `lines[].sku`: a catalogue line's SKU as the cashier edited it, 1–100 characters. A custom line never carries it;
   its SKU is `custom.sku`.
 - `meta`: at most 50 entries `{ key, value }`, in the order the till stored them. `key` is 1–255 characters, does not
@@ -51,7 +53,8 @@ Lengths are UTF-16 code units, and no string carries a NUL.
 
 ## What a server does with them
 
-- The tax ids are stored as the order's customer tax ids.
+- The tax ids are stored as the order's customer tax ids. A server that copies the customer's own ids when the field is
+  absent must not do so for an empty list.
 - The meta becomes the order's custom fields (WooCommerce `meta_data`).
 - A line's `sku` is recorded on the line. WooCommerce line items take their SKU from the product, so it goes in line
   meta.
