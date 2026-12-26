@@ -14,6 +14,7 @@ describe('RegisterInfo types', () => {
       name: string;
       defaultFloatMinor?: number;
       expectedCloseTime?: string;
+      counters?: { lastClosureNumber: number; perpetualSalesTotalMinor: number; perpetualRefundsTotalMinor: number };
     }>();
   });
 });

@@ -38,7 +38,11 @@ function mapTotals(totals: Record<string, number>, scale: (amount: number, tende
 // A host refuses a k ≠ 0 store that does not advertise moneyUnits; these converters assume it.
 export function vendureRegisterInfoToIso(info: RegisterInfo, units: VendureMoneyUnits): RegisterInfo {
   const scale = conversion(units);
-  return scale && info.defaultFloatMinor !== undefined ? { ...info, defaultFloatMinor: scale.read(info.defaultFloatMinor) } : info;
+  const { defaultFloatMinor, counters } = info;
+  if (!scale || (defaultFloatMinor === undefined && !counters)) return info;
+  return { ...info, ...(defaultFloatMinor !== undefined && { defaultFloatMinor: scale.read(defaultFloatMinor) }),
+    ...(counters && { counters: { ...counters, perpetualSalesTotalMinor: scale.read(counters.perpetualSalesTotalMinor),
+      perpetualRefundsTotalMinor: scale.read(counters.perpetualRefundsTotalMinor) } }) };
 }
 
 export function vendureStoreClosureToIso(closure: StoreClosure, units: VendureMoneyUnits): StoreClosure {

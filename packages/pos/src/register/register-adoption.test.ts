@@ -877,6 +877,26 @@ describe('adoptRegisterResults', () => {
       expect(await bucket()).toMatchObject({ last_closure_number: 7, perpetual_sales_total_minor: 73000 });
     });
 
+    it('C12: a closure of another register stored without breakdowns does not stop the renumbering', async () => {
+      // The schema requires breakdowns, so only a store without validation can hold such a row.
+      await db.remove();
+      db = await createRxDatabase({ name: `adoption${Math.random().toString(36).slice(2)}`, storage: getRxStorageMemory(), multiInstance: false });
+      await db.addCollections({ register_sessions: registerSessionCreator(), cash_movements: { schema: cashMovementSchema },
+        closures: { schema: closureSchema }, register_commands: registerCommandCollection() });
+      await ensureRegister(db.register_sessions, 'web');
+      const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      await reconcile();
+      const { breakdowns: _breakdowns, ...bare } = await closure(id);
+      await db.closures.insert({ ...bare, id: 'bare', session_id: 'bare', register_id: 'other' } as Closure);
+      expect(await closure('bare')).not.toHaveProperty('breakdowns');
+      const before = await closure('bare');
+      await refuse(id, counters(41, 500000, 2000));
+      await renumber();
+      expect((await submit(id)).toJSON()).toMatchObject({ syncStatus: 'pending', payload: { number: 42, perpetualSalesTotalMinor: 503000 } });
+      expect((await closure(id)).number).toBe(42);
+      expect(await closure('bare')).toStrictEqual(before);
+    });
+
     it('two closures refused in one batch number after each other, and a later batch numbers after them', async () => {
       const first = await closeWith(3000, '2026-11-10T17:00:00.000Z');
       const second = await closeWith(2000, '2026-11-11T17:00:00.000Z');
@@ -1220,6 +1240,14 @@ describe('adoptRegisterResults', () => {
       await apply(id, counters(1, 3000, 1000), 1);
       await settle();
       expect(await bucket()).toMatchObject({ last_closure_number: 1, perpetual_sales_total_minor: 3000, perpetual_refunds_total_minor: 1000 });
+    });
+
+    it("C13: an applied closure the store renumbered raises the till, and the next one is the store's last plus one", async () => {
+      const id = await first();
+      await apply(id, counters(42, 503000, 3200), 42);
+      await settle();
+      expect(await bucket()).toMatchObject({ last_closure_number: 42, perpetual_sales_total_minor: 503000, perpetual_refunds_total_minor: 3200 });
+      expect((await closure(await closeWith(500, day(1)))).number).toBe(43);
     });
 
     it('R2: the store agrees with the till: nothing is written', async () => {

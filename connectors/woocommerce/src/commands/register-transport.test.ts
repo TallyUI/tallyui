@@ -292,6 +292,79 @@ describe('createWooRegisterTransport: register.closure.submit', () => {
   });
 });
 
+describe("createWooRegisterTransport: the register's counters after a closure (register-counters)", () => {
+  const PATH = `registers/${REGISTER}`, paths = [`sessions/${SESSION}/status`, 'closures', PATH];
+  const row = { id: REGISTER, name: 'Front', counters: { last_closure_number: 7, perpetual_sales_total: '1234.50', perpetual_refunds_total: '10.00' } };
+  const counters = { lastClosureNumber: 7, perpetualSalesTotalMinor: 123450, perpetualRefundsTotalMinor: 1000 };
+  const applied = (extra = {}) => ({ id: 'cmd-1', status: 'applied', register: { session: { id: SESSION, status: 'closed' },
+    closure: { serverClosureId: '77', number: 7 }, ...extra } });
+  const refused = (data?: unknown) => ({ id: 'cmd-1', status: 'rejected',
+    error: { code: 'register_closure_number_invalid', message: 'Number.', ...(data ? { data } : {}) } });
+  const invalid = () => json(409, { code: 'wcpos_closure_number_invalid', message: 'Number.', data: { status: 409 } });
+  const run = async (answer: Response, read?: Response | Error) => {
+    const { calls, transport } = store({ queue: { closures: [answer], ...(read ? { [PATH]: [read] } : {}) } });
+    const outcome = await transport.send([closure(), open({}, 'next')]);
+    return { outcome, calls, asked: calls.map(({ path }) => path) };
+  };
+  const next = { id: 'next', status: 'applied', register: { session: { id: SESSION, status: 'open' } } };
+
+  // As a cashier sees it: the closure answer has no totals.
+  it.each([['W5', 201], ['W6', 200]])('%s: a %i with another number reads the register once and carries its counters', async (_, status) => {
+    const { outcome, calls, asked } = await run(json(status, { id: 77, number: 7 }), json(200, row));
+    expect(outcome).toStrictEqual({ kind: 'results', results: [applied({ counters }), next] });
+    expect(asked).toStrictEqual([...paths, 'sessions']);
+    expect(calls[2]).toStrictEqual({ path: PATH, method: 'GET', body: undefined });
+  });
+
+  it.each([201, 200])('W7: a %i with the same number asks nothing more', async (status) => {
+    const { outcome, asked } = await run(json(status, { id: 77, number: 5 }), json(200, row));
+    expect(outcome).toStrictEqual({ kind: 'results', results: [
+      applied({ closure: { serverClosureId: '77', number: 5 } }), next] });
+    expect(asked).toStrictEqual([...paths.slice(0, 2), 'sessions']);
+  });
+
+  const unreadable = () => json(200, { ...row, counters: { ...row.counters, perpetual_sales_total: null } });
+  it.each<[string, Response | Error]>([
+    ['network', new TypeError('Failed to fetch')], ['401', json(401, { code: 'rest_forbidden' })], ['403', json(403, { code: 'rest_forbidden' })],
+    ['404', json(404, {})], ['500', json(500, {})], ['unreadable', unreadable()],
+  ])('W8: a stored closure stays applied without counters when the read fails (%s), and the batch goes on', async (_, read) => {
+    const { outcome, asked } = await run(json(201, { id: 77, number: 7 }), read);
+    expect(outcome).toStrictEqual({ kind: 'results', results: [applied(), next] });
+    expect(asked).toStrictEqual([...paths, 'sessions']);
+  });
+
+  it("W9: a closure refused for its number carries the register's counters", async () => {
+    const { outcome, asked } = await run(invalid(), json(200, row));
+    expect(outcome).toStrictEqual({ kind: 'results', results: [refused({ counters }), next] });
+    expect(asked).toStrictEqual([...paths, 'sessions']);
+  });
+
+  it.each<[string, Response]>([['200 unreadable', unreadable()], ['400', json(400, { code: 'rest_invalid_param' })], ['404', json(404, {})]])(
+    'W10: refused for its number, the read answering %s: refused without data', async (_, read) => {
+      expect((await run(invalid(), read)).outcome).toStrictEqual({ kind: 'results', results: [refused(), next] });
+    });
+
+  it.each<[string, Response | Error, unknown]>([
+    ['network', new TypeError('Failed to fetch'), { kind: 'retry', reason: 'network' }],
+    ['401', json(401, {}), { kind: 'unauthorized' }],
+    ['403 rest_forbidden', json(403, { code: 'rest_forbidden' }), { kind: 'unauthorized' }],
+    ['426', json(426, { code: 'wcpos_update_required' }), { kind: 'refused', status: 426, reason: 'wcpos_update_required' }],
+    ['429', new Response('{}', { status: 429, headers: { 'Retry-After': '3' } }), { kind: 'retry', reason: 'status_429', retryAfterMs: 3000 }],
+    ['500', json(500, {}), { kind: 'retry', reason: 'status_500' }],
+    ['another 403', json(403, { code: 'waf_blocked' }), { kind: 'retry', reason: 'status_403' }],
+  ])('W10: refused for its number, the read answering %s: the closure is held to send again', async (_, read, expected) => {
+    const { outcome, asked } = await run(invalid(), read);
+    expect(outcome).toStrictEqual(expected);
+    expect(asked).toStrictEqual(paths);
+  });
+
+  it.each(['wcpos_closure_exists', 'wcpos_closure_session_invalid'])('W11: a 409 %s reads no register', async (code) => {
+    const { outcome, asked } = await run(json(409, { code }), json(200, row));
+    expect(outcome).toMatchObject({ kind: 'results', results: [{ status: 'rejected' }, next] });
+    expect(asked).toStrictEqual([...paths.slice(0, 2), 'sessions']);
+  });
+});
+
 describe('createWooRegisterTransport: batches and shared answers', () => {
   it('T7: a 503 on the second command returns only the first result; on the first, a retry', async () => {
     const second = store({ queue: { sessions: [json(201, { id: SESSION, status: 'open' }), json(503, {})] } });

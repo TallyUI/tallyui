@@ -2,6 +2,7 @@
 import { COUNT_NOTE_MAX_CODE_POINTS, minorUnitDigits, noResponse, type ApproverCredentials, type CommandResult, type RegisterClosureSubmitPayload, type RegisterCommandEnvelope, type RegisterCommandResult,
   type RegisterMovementRecordPayload, type RegisterMovementVoidPayload, type RegisterSessionOpenPayload,
   type RegisterSessionTransitionPayload, type SyncContext } from '@tallyui/core';
+import { wooRegisterCounters } from '../registers';
 import { wooThresholdMinor } from '../store-settings';
 import { throwIfUnauthorized } from '../unauthorized';
 import { createWooCall, type Answer } from './http';
@@ -141,7 +142,7 @@ export function createWooRegisterTransport(options: WooRegisterTransportOptions)
         if (counting.status !== 200 && counting.status !== 409) {
           return answered(counting, (answer) => answer.status === 404 ? rejected(id, 'register_session_unknown', answer.body?.message) : undefined);
         }
-        return answered(await post('closures', {
+        const submitted = await post('closures', {
           id: p.closureId, session_id: p.sessionId, number: p.number, opened_at: p.openedAt, closed_at: p.closedAt,
           ...(typeof p.businessDay === 'string' && p.businessDay ? { business_day: p.businessDay } : {}),
           software_version: p.softwareVersion,
@@ -157,12 +158,23 @@ export function createWooRegisterTransport(options: WooRegisterTransportOptions)
           period_sales_total: decimal(p.periodSalesTotalMinor), period_refunds_total: decimal(p.periodRefundsTotalMinor),
           perpetual_sales_total: decimal(p.perpetualSalesTotalMinor), perpetual_refunds_total: decimal(p.perpetualRefundsTotalMinor),
           unsynced_total: decimal(p.unsyncedTotalMinor), unsynced_count: p.unsyncedCount,
-        }), (answer) => {
-          const { status, body } = answer;
+        });
+        const { status, body } = submitted;
+        const stored = status === 201 || status === 200;
+        const numberRefused = status === 409 && body?.code === 'wcpos_closure_number_invalid';
+        // The till's number was not the store's next, so the till needs the store's counters. They come from the register:
+        // the closure answer hides its totals from a user without the reports capability.
+        const read = numberRefused || (stored && body?.number !== p.number)
+          ? await call(`registers/${encodeURIComponent(p.registerId)}`, { method: 'GET' }) : undefined;
+        // The store wrote nothing on this 409, so the closure can be sent again, under the same id, once the register reads.
+        if (numberRefused && read && ![200, 400, 404].includes(read.status)) return shared(read, id) ?? retry(read, `status_${read.status}`);
+        const counters = read?.status === 200 ? wooRegisterCounters(read.body, currency) : undefined;
+        return answered(submitted, (answer) => {
           // The store may renumber the closure (Closure_Store.php:724-760), so its number is the one carried.
-          if (status === 201 || status === 200) {
+          if (stored) {
+            // A failed read only leaves the counters out: the closure is stored.
             return { id, status: 'applied', register: { session: { id: p.sessionId, status: 'closed' },
-              closure: { serverClosureId: String(body?.id), number: body?.number } } };
+              closure: { serverClosureId: String(body?.id), number: body?.number }, ...(counters ? { counters } : {}) } };
           }
           if (status === 404) return rejected(id, 'register_session_unknown', body?.message, storeCode(answer));
           if (status === 403 && body?.code === 'wcpos_override_refused') {
@@ -173,7 +185,7 @@ export function createWooRegisterTransport(options: WooRegisterTransportOptions)
               : rejected(id, 'register_approval_required', body?.message, { sessionId: p.sessionId, thresholdMinor, variance: { cash: variance } });
           }
           if (status === 409 && body?.code === 'wcpos_closure_exists') return rejected(id, 'register_closure_exists', body?.message);
-          if (status === 409 && body?.code === 'wcpos_closure_number_invalid') return rejected(id, 'register_closure_number_invalid', body?.message);
+          if (numberRefused) return rejected(id, 'register_closure_number_invalid', body?.message, counters && { counters });
           if (status === 409) return rejected(id, 'register_closure_refused', body?.message, storeCode(answer));
           return undefined;
         });
