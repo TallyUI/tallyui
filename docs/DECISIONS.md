@@ -508,7 +508,9 @@ bodies and design docs, and the source is given for each.
   - **The register's identity and counters** are a local document on
     `register_sessions`, because the Tally database has no database-level
     local documents (#74). Store binding uses one neutral `storeKey`
-    string. Adopting the server's counters is job c.
+    string. Adopting the server's counters is job c. (Built: from a command's
+    result in #651, and from the register's row when a till picks it with
+    `RegisterInfo.counters`.)
   - **A sale's session:**
     - `PosOrder.sessionId` is set only by `stampSession`, which checks the
       session is live (`finalizeOrder` takes no session).
