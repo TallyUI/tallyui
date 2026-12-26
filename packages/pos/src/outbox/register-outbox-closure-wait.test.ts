@@ -874,3 +874,212 @@ it('Z22 the part of a tick before a stop is counted', async () => {
   await tickThrough(1);
   expect(sent()).toEqual(ids(before, closure, next));
 });
+
+const HOUR = 3_600_000;
+/** An instant `hours` after the start of the test, as a command stores it. */
+const at = (hours: number) => new Date(epoch + hours * HOUR).toISOString();
+/** A register's closing report made at `createdAt`, held by one sale, and its next opening. */
+async function report(createdAt: string, registerId = 'a', session = 's1') {
+  const closure = { ...closing(registerId, 1, session), createdAt };
+  const next = opening(registerId, 2, `${session}-next`);
+  const held = sale(session);
+  await collection.bulkInsert([closure, next]);
+  await orders.insert(held);
+  return { closure, next, held };
+}
+
+it.each([
+  ['R1 only the requests of the sales fail as network', network],
+  ['R2 the store wants a sign-in for the sales', unauthorized],
+])('%s: a till that is closed every night sends the report on the second day', async (_name, outcome) => {
+  const { closure, next } = await report(at(0));
+  const [first, second] = [transition('b', 1, 's9'), transition('b', 2, 's9')];
+  const evening = await started();
+  await hearing(outcome, 6 * 60);
+  await collection.insert(first);
+  await idle();
+  await hearing(outcome, 6 * 60);
+  expect(evening.sent()).toEqual(ids(first));
+  outbox.stop();
+  await minutes(12 * 60);
+
+  tracker = createBackendNotFound();
+  await collection.insert(second);
+  const morning = await started();
+  await hearing(outcome, 29);
+  expect(morning.sent()).toEqual(ids(second));
+  await hearing(outcome, 3);
+  expect(morning.sent()).toEqual(ids(second, closure, next));
+}, 30_000);
+
+it('R3 a report of 3 days ago waits for sales answered 10 minutes after the start', async () => {
+  const { closure, next, held } = await report(at(-72));
+  const last = sale('s1');
+  await orders.insert(last);
+  const { sent } = await started();
+  await tickThrough(10);
+  await answer(held);
+  expect(sent()).toEqual([]);
+  await answer(last);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it('R4 a report of 3 days ago waits 30 minutes, answered and out of reach together', async () => {
+  const { closure, next } = await report(at(-72));
+  const { sent } = await started();
+  await hearing(network, 15);
+  await hearing(results, 14);
+  expect(sent()).toEqual([]);
+  await hearing(results, 2);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it.each([
+  ['in the future', at(25)], // Still more than a day ahead when it is looked at.
+  ['that cannot be read', 'yesterday'],
+])('R5 a report made at a time %s is not old', async (_name, createdAt) => {
+  const { closure, next } = await report(createdAt);
+  const { sent } = await started();
+  await hearing(network, 31);
+  await hearing(results, 29);
+  expect(sent()).toEqual([]);
+  await hearing(results, 2);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it('R6 a report that has waited its 30 minutes goes when it is 24 hours old', async () => {
+  const { closure, next } = await report(at(-23));
+  const { sent } = await started();
+  await hearing(network, 31);
+  expect(sent()).toEqual([]);
+  await hearing(network, 28);
+  expect(sent()).toEqual([]);
+  await hearing(network, 2);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it("R7 of two registers' reports only the old one goes", async () => {
+  const old = await report(at(-72));
+  const fresh = await report(at(0), 'b', 's9');
+  const { sent } = await started();
+  await hearing(network, 31);
+  expect(sent()).toEqual(ids(old.closure, old.next));
+  await answer(fresh.held);
+  expect(sent()).toEqual(ids(old.closure, old.next, fresh.closure, fresh.next));
+});
+
+// Not so after a 403: there a failed read still starts a run (Z16b).
+it('R8 parked by a 401, orders that cannot be read cause no more sends', async () => {
+  await ledger(sale('s1'));
+  const sends = async () => {
+    tracker = createBackendNotFound();
+    const { send } = await started({}, async () => unauthorized);
+    await tickThrough(120);
+    outbox.stop();
+    return send.mock.calls.length;
+  };
+  const readable = await sends();
+  vi.spyOn(orders.storageInstance, 'query').mockRejectedValue(new Error('disk'));
+  expect(await sends()).toBe(readable);
+});
+
+it('R8b parked by a 401, the last holding sale answered still starts a run', async () => {
+  const held = sale('s1');
+  const { before, closure } = await ledger(held);
+  const { sent } = await started({}, async () => unauthorized);
+  await tickThrough(20);
+  expect(state).toMatchObject({ authRequired: true, nextAttemptAt: undefined });
+  expect(sent()).toEqual(ids(before, before, before));
+  await answer(held);
+  expect(sent().slice(3)).toContain(closure.commandId);
+});
+
+it('R9 a flush the store accepts after a 401 sends again, and the look at each minute starts runs again', async () => {
+  const held = sale('s1');
+  const { before, closure, next } = await ledger(held);
+  const query = vi.spyOn(orders.storageInstance, 'query').mockRejectedValue(new Error('disk'));
+  const { send, sent } = await started({}, async () => unauthorized);
+  await tickThrough(20);
+  expect(state).toMatchObject({ authRequired: true, nextAttemptAt: undefined });
+  const parked = sent().length;
+  query.mockRestore();
+  send.mockImplementation(accepted);
+  await outbox.flush();
+  expect(sent().slice(parked)).toEqual(ids(before));
+  expect(state).toMatchObject({ authRequired: false, lastRetryReason: undefined, nextAttemptAt: undefined });
+  const broken = vi.spyOn(orders.storageInstance, 'query').mockRejectedValue(new Error('disk'));
+  await tickThrough(1);
+  expect(state.lastRetryReason).toBe('error: disk'); // Only a run plans a retry.
+  broken.mockRestore();
+  await answer(held);
+  await tickThrough(1);
+  expect(sent().slice(parked)).toEqual(ids(before, closure, next));
+});
+
+it('R10 orders that cannot be read at a tick start a run while the store accepts', async () => {
+  const held = sale('s1');
+  const { before, closure, next } = await ledger(held);
+  const { sent } = await started();
+  await tickThrough(2);
+  expect(state).toMatchObject({ lastRetryReason: undefined, nextAttemptAt: undefined });
+  const query = vi.spyOn(orders.storageInstance, 'query').mockRejectedValue(new Error('disk'));
+  await tickThrough(1);
+  expect(state.lastRetryReason).toBe('error: disk');
+  expect(state.nextAttemptAt).toBeGreaterThan(Date.now());
+  query.mockRestore();
+  await answer(held);
+  await tickThrough(1);
+  expect(sent()).toEqual(ids(before, closure, next));
+});
+
+it('R11 a refused report put back waits up to 30 minutes again', async () => {
+  const closure = closing('a', 1, 's1');
+  await collection.insert(closure);
+  await orders.insert(sale('s1'));
+  const { send, sent } = await started();
+  send.mockImplementationOnce(async batch => ({ kind: 'results',
+    results: batch.map(({ id }) => ({ id, status: 'rejected', error: { code: 'unsupported_version', message: 'x' } })) }));
+  await tickThrough(31);
+  expect(sent()).toEqual(ids(closure));
+  expect(state.rejected).toBe(1);
+  await expect(outbox.requeue()).resolves.toBe(1);
+  await tickThrough(29);
+  expect(sent()).toEqual(ids(closure));
+  await tickThrough(2);
+  expect(sent()).toEqual(ids(closure, closure));
+});
+
+it.each([
+  ['the store answers', results, {}],
+  ['the store wants a sign-in', unauthorized, { closureStandstillMs: 30 * 60_000 }],
+])('R12 a switch that throws sends nothing and does not wait on, while %s', async (_name, outcome, limits) => {
+  const { closure, next } = await report(at(0));
+  let broken = true;
+  const { sent } = await started({ isEnabled: () => { if (broken) throw new Error('settings'); return true; }, ...limits });
+  await hearing(outcome, 40);
+  expect(sent()).toEqual([]);
+  broken = false;
+  await hearing(outcome, 29);
+  expect(sent()).toEqual([]);
+  await hearing(outcome, 2);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it("R13 a run whose second read of a register's orders fails does not send its report, and plans a retry", async () => {
+  // An opening ends its batch, so the report is looked at in the pass after it.
+  const [first, closure] = [opening('a', 1, 's1'), closing('a', 2, 's1')];
+  await collection.bulkInsert([first, closure]);
+  let reads: number | undefined; // Counted from the first answer.
+  const { sent } = setup({}, async (batch, ...rest) => { reads ??= 0; return accepted(batch, ...rest); });
+  await idle();
+  // After the answer, at the start of the next pass, and before that pass sends.
+  onOrdersRead(() => { if (reads !== undefined && ++reads === 3) throw new Error('disk'); });
+  outbox.start();
+  await idle();
+  expect(reads).toBeGreaterThanOrEqual(3);
+  expect(sent()).toEqual(ids(first));
+  expect(state).toMatchObject({ pending: 1, lastRetryReason: 'error: disk' });
+  expect(state.nextAttemptAt).toBeGreaterThan(Date.now());
+  await minutes(1);
+  expect(sent()).toEqual(ids(first, closure));
+});

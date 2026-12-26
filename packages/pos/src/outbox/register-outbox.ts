@@ -30,6 +30,7 @@ const CLOSURE_WAIT_TICK_MS = 60_000;
 const CLOSURE_WAIT_OFFLINE_MS = 5 * 60_000;
 // How long the wait may stand still because the store cannot be reached or wants a sign-in. A till that is really offline
 // sends nothing whatever this says; the limit is for a store where only the sales' requests fail, which looks the same from here.
+// Also the age from which a report needs only CLOSURE_WAIT_MS of both together, since the time waited is lost with the app.
 const CLOSURE_WAIT_STANDSTILL_MS = 24 * 60 * 60_000;
 
 const isClosure = (command: RegisterCommand) => command.type === 'register.closure.submit';
@@ -187,15 +188,20 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     }
     return sendable;
   }
-  /** Whether either clock is full. It stays so until the closure is answered: a failed send does not hold it again. */
-  function waitIsOver(commandId: string): boolean {
+  /** Whether either clock is full. It stays so until the closure is answered: a failed send does not hold it again.
+   * The clocks start again with the app, so in a till closed every night the standstill never fills: once the closure is as
+   * old as that limit, both clocks together need only the shorter one. A time ahead or unreadable (NaN) is never old. */
+  function waitIsOver({ commandId, createdAt }: RegisterCommand): boolean {
     const { answered, standstill } = waited.get(commandId) ?? { answered: 0, standstill: 0 };
-    return answered >= (options.closureWaitMs ?? CLOSURE_WAIT_MS) || standstill >= (options.closureStandstillMs ?? CLOSURE_WAIT_STANDSTILL_MS);
+    const waitMs = options.closureWaitMs ?? CLOSURE_WAIT_MS;
+    const standstillMs = options.closureStandstillMs ?? CLOSURE_WAIT_STANDSTILL_MS;
+    const old = now() - Date.parse(createdAt) >= standstillMs;
+    return answered >= waitMs || standstill >= standstillMs || (old && answered + standstill >= waitMs);
   }
   /** Reads whether sales hold back `closure`, the register's next one, and keeps `waiting` right. Until a read succeeds it counts as held. */
   async function heldForSales(registerId: string, closure: RegisterCommand | undefined): Promise<boolean> {
     const sessionId = closure?.payload.sessionId;
-    if (!salesWait || !closure || typeof sessionId !== 'string' || waitIsOver(closure.commandId)) {
+    if (!salesWait || !closure || typeof sessionId !== 'string' || waitIsOver(closure)) {
       waiting.delete(registerId);
       return false;
     }
@@ -231,9 +237,11 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     if (!active || !waiting.size) { clearTimeout(ticker); ticker = undefined; }
     else ticker ??= setTimeout(() => { ticker = undefined; countWaits(); recheckWaits(); }, CLOSURE_WAIT_TICK_MS);
   }
-  /** Reads the held closures again, and runs only when one of them may go. A failed read is left to a run, which retries it. */
+  /** Reads the held closures again, and runs only when one of them may go. A failed read is left to a run, which retries it,
+   * but not while a sign-in is wanted: each run would send what is before the closure again. */
   function recheckWaits() {
-    updateState().then((unread) => { if (unread.size) released = true; }, () => { released = true; }).then(() => released && active ? flushIfIdle() : undefined).catch(() => {});
+    const failed = () => { if (!state$.value.authRequired) released = true; };
+    updateState().then((unread) => { if (unread.size) failed(); }, failed).then(() => released && active ? flushIfIdle() : undefined).catch(() => {});
   }
   /** Time while stopped is not waited. */
   function activate() {

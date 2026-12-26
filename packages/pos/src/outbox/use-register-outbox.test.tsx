@@ -1,4 +1,5 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { useLayoutEffect } from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
@@ -9,7 +10,7 @@ import { finalizeOrder, posOrderCollection, uuidv7 } from '../pos-order';
 import { registerCommandCollection, type RegisterCommand, type RegisterCommandCollection } from '../register/register-commands';
 import { registerSessionCreator } from '../register/schemas';
 import { createBackendNotFound } from './backend-not-found';
-import type { CommandTransport } from './types';
+import type { CommandTransport, OutboxState } from './types';
 import { useRegisterOutbox, type UseRegisterOutboxOptions } from './use-register-outbox';
 
 const databases: RxDatabase[] = [];
@@ -202,6 +203,38 @@ describe('useRegisterOutbox', () => {
     expect(send).not.toHaveBeenCalled();
     await second.answer();
     await waitFor(() => expect(send).toHaveBeenCalledTimes(1));
+  });
+
+  it('R14 with other orders the state and flush belong to the new outbox, also before the effect ran', async () => {
+    const [first, second] = [await pendingSale(), await pendingSale()];
+    const backendNotFound = createBackendNotFound();
+    const renders: Array<{ orders: typeof first.orders; state: OutboxState }> = [];
+    const early: Array<Promise<void>> = [];
+    const view = renderHook(({ orders }: { orders: typeof first.orders }) => {
+      const result = useRegisterOutbox({ ...options(first.commands), closureWaitsForSales: { orders, backendNotFound } });
+      renders.push({ orders, state: result.state });
+      // A layout effect runs before the hook's own effect: the old outbox is still there.
+      // eslint-disable-next-line react-hooks/exhaustive-deps
+      useLayoutEffect(() => { if (orders === second.orders) early.push(result.flush()); }, [orders]);
+      return result;
+    }, { initialProps: { orders: first.orders } });
+    await waitFor(() => expect(view.result.current.state.closureWaitsForSales).toBe(1));
+    await settle();
+    const ofFirst = vi.spyOn(first.orders.storageInstance, 'query');
+    view.rerender({ orders: second.orders });
+    expect(renders.find(({ orders }) => orders === second.orders)?.state).toEqual({ pending: 0, sending: false });
+    expect(early).toHaveLength(1);
+    await act(() => early[0]);
+    await waitFor(() => expect(view.result.current.state.closureWaitsForSales).toBe(1));
+    await settle();
+    const ofSecond = vi.spyOn(second.orders.storageInstance, 'query');
+    await act(() => view.result.current.flush());
+    expect(ofSecond).toHaveBeenCalled();
+    expect(ofFirst).not.toHaveBeenCalled();
+    expect(send).not.toHaveBeenCalled();
+    await second.answer();
+    await waitFor(() => expect(view.result.current.state.pending).toBe(0));
+    expect(send).toHaveBeenCalledTimes(1);
   });
 
   it('H3 without the option a closing report is sent with its sale still pending', async () => {
