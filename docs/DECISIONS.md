@@ -9113,9 +9113,13 @@ this reason (`closure-wait.ts`).
   not help: it is not sent again until someone acts.
 - After 30 minutes, or 24 hours out of reach, the report goes and WCPOS adds the late sales as corrections, as before this decision. From a
   day after the close, 30 minutes with the app open in one go are enough, whatever the reason. A till that was offline that long often sends the
-  report first when the connection is back, before its sales. A device that only slept keeps the time it had counted, so its report can leave
-  as soon as it wakes.
-- The report's age is read from the till's clock. A clock set forward by a day makes a new report count as old; a report dated in the future is
+  report first when the connection is back, before its sales.
+- "In one go" ends with a gap of 30 minutes or more in which nothing was counted: the device slept, the outbox was stopped or switched off. The
+  30 minutes then start again, so a till that wakes gives its sales time to go first. The two full limits, 30 answered minutes and 24 hours out
+  of reach, keep what they had counted. A device that sleeps again and again for 30 minutes or more has only those two.
+- A failed read of the till's own updates does not end the minute checks, also while a sign-in is wanted.
+- The report's age is read from the till's clock. A clock set forward by a day makes a new report count as old, but the jump is a gap,
+  so it still waits its 30 minutes; a report dated in the future is
   not old, so it gets the longer limits until the clock has caught up.
 - A sale holds the report of the session it is bound to. When part of its money was taken in another session, or it is carried to another
   session's check, that session's report does not wait for it.
