@@ -100,6 +100,12 @@ export interface StoreOrder {
   placedAt: string;
   /** When the store recorded the order as paid (WooCommerce: `date_paid_gmt`); absent while unpaid, or when the store records none. ISO 8601, UTC. */
   paidAt?: string;
+  /** When the store last changed the order (WooCommerce: `date_modified_gmt`); absent when the store records none or the connector does not read it. ISO 8601, UTC. */
+  modifiedAt?: string;
+  /** When the store recorded the order as completed (WooCommerce: `date_completed_gmt`), which says nothing about its status now; absent when the store records none or the connector does not read it. ISO 8601, UTC. */
+  completedAt?: string;
+  /** The note the store records on the order for its customer (WooCommerce: `customer_note`), as the store holds it: the field an order edit calls `customerNote`. Absent when the store records none or the connector does not read it. */
+  customerNote?: string;
   currency: string;
   pricesIncludeTax: boolean;
   /** True when the store records the order as tax exempt (WooCommerce: `is_vat_exempt` = `yes`). The till does not reopen such an order. Absent otherwise. */

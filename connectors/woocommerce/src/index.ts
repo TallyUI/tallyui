@@ -9,7 +9,7 @@ import { wooCatalogueReconcile } from './reconcile/catalogue';
 import { createWooReconcileFeed, MAX_IDS_PER_REQUEST } from './reconcile/feed';
 import { createWooCouponFeed, wooCouponReconcile } from './reconcile/coupons';
 import { createWooCustomers } from './customers';
-import { createWooOrders, WOO_ORDER_FILTERS } from './orders';
+import { createWooOrders, WOO_ORDER_FILTERS, WOO_ORDER_SORTS } from './orders';
 import { createWooRefunds } from './refunds';
 import { wooStoreSettings, readWooCapabilities } from './store-settings';
 import { wooListRegisters } from './registers';
@@ -66,6 +66,7 @@ export function createWooCommerceConnector(): TallyConnector {
     // WCPOS wcpos/v2/refunds: refunds dated by when they were made (ADR-081 decision 7).
     ...createWooRefunds(),
     orderFilters: WOO_ORDER_FILTERS,
+    orderSorts: WOO_ORDER_SORTS,
     replication: {
       // One replication per collection; the reconcile feed is last, so its fetch wins duplicates;
       // duplicates are matched by uuid, the primary key, not the store id (#331). legacyKey
