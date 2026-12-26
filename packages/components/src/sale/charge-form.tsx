@@ -51,6 +51,10 @@ export interface ChargeFormProps {
   /** The store's tax mode. Given, the fee and shipping kinds show the "Amount Includes Tax" switch (not on a percent fee), which starts at this
    * value (Desk Q4: default = store tax mode, ADR-075). */
   pricesIncludeTax?: boolean;
+  /** With `initial`, the amount and its unit are read-only: `onApply` gets `initial`'s, unchecked. An add ignores it. */
+  amountReadOnly?: boolean;
+  /** The tax controls are read-only: `onApply` gets `initial`'s tax values. An add is taxable, with no class and no `amountIncludesTax`. */
+  taxReadOnly?: boolean;
   /** Return a refusal string to show inline or `null` once applied, which calls `onClose`.
    * Return `false` if the host silently declines the charge, for example when the sale has changed.
    * The charge remains unapplied and the form stays open with its values and no message. */
@@ -83,7 +87,8 @@ const NAME_LABEL_KEY: Record<'fee' | 'shipping' | 'custom', string> = {
 
 /** `onApply` returns a refusal to show inline, `null` once applied, or `false` to keep the form open silently. */
 export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore, shippingNoTax, kind: fixedKind, layout = 'inline', initial, sku, allowPercent,
-  pricesIncludeTax, shippingMethods, virtual, downloadable, skuMaxLength = ORDER_CUSTOM_LINE_SKU_MAX, onApply, onClose }: ChargeFormProps) {
+  pricesIncludeTax, shippingMethods, virtual, downloadable, skuMaxLength = ORDER_CUSTOM_LINE_SKU_MAX,
+  amountReadOnly = false, taxReadOnly = false, onApply, onClose }: ChargeFormProps) {
   // #1545 ruling (a): an inline form silences chords while open (it is mounted only while open)
   useShortcutBlock(true);
   const isPhone = useIsPhone();
@@ -96,12 +101,21 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     : fixedKind === 'fee' ? t('pos_cart.add_fee_lower') : fixedKind === 'shipping' ? t('pos_cart.add_shipping_lower')
     : t('pos_cart.add_miscellaneous_product');
   const [name, setName] = useState(initial?.name ?? '');
-  const [unitPercent, setUnitPercent] = useState(Boolean(allowPercent) && initial?.percent !== undefined);
-  const [text, setText] = useState(allowPercent && initial?.percent !== undefined ? String(initial.percent)
-    : initial ? moneyInputText(initial.amountMinor, currency, format) : '');
-  const [noTax, setNoTax] = useState(initial?.taxStatus === 'none');
-  const [includesTax, setIncludesTax] = useState(initial?.amountIncludesTax ?? pricesIncludeTax ?? false);
-  const [taxClass, setTaxClass] = useState(initial?.taxClass ?? '');
+  const initialPercent = Boolean(allowPercent) && initial?.percent !== undefined;
+  const initialText = initialPercent ? String(initial?.percent) : initial ? moneyInputText(initial.amountMinor, currency, format) : '';
+  const initialIncludesTax = initial?.amountIncludesTax ?? pricesIncludeTax ?? false;
+  const [unitState, setUnitPercent] = useState(initialPercent);
+  const [textState, setText] = useState(initialText);
+  const [noTaxState, setNoTax] = useState(initial?.taxStatus === 'none');
+  const [includesTaxState, setIncludesTax] = useState(initialIncludesTax);
+  const [taxClassState, setTaxClass] = useState(initial?.taxClass ?? '');
+  // A read-only field shows `initial`, also when the prop turns on after the cashier typed. `apply` answers from `initial` too.
+  const fixedAmount = amountReadOnly ? initial : undefined;
+  const unitPercent = fixedAmount ? initialPercent : unitState;
+  const text = fixedAmount ? initialText : textState;
+  const noTax = taxReadOnly ? initial?.taxStatus === 'none' : noTaxState;
+  const includesTax = taxReadOnly ? initialIncludesTax : includesTaxState;
+  const taxClass = taxReadOnly ? initial?.taxClass ?? '' : taxClassState;
   const [skuText, setSkuText] = useState(initial?.sku ?? '');
   const [skuOpen, setSkuOpen] = useState(Boolean(initial?.sku));
   const [rows, setRows] = useState({ virtual: { open: !!initial?.virtual, value: initial?.virtual },
@@ -135,18 +149,20 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     const negative = (percentMode ? number : Number(normalizeMoneyText(text, format).trim().replace(',', '.'))) < 0;
     const price = percentMode ? (Number.isNaN(number) ? 0 : number)
       : limitPrice(parsePrice(text, currency, format), text, currency, initial?.amountMinor, format);
-    const parsed = kind === 'fee' && negative ? t('pos_cart.fee_amount_negative')
+    // A read-only amount is not checked: the cashier cannot repair it, and an old charge can still be renamed.
+    const parsed = fixedAmount ? fixedAmount.amountMinor : kind === 'fee' && negative ? t('pos_cart.fee_amount_negative')
       : kind === 'fee' && price === 0 ? t('pos_cart.discount_amount_invalid') : price;
     // A control that is not shown keeps the edited charge's own value. The new keys go only when they carry a value,
     // so a form without allowPercent or pricesIncludeTax sends the same object as before.
     const virtualValue = kind === 'custom' && virtual ? rows.virtual.value : initial?.virtual;
     const downloadableValue = kind === 'custom' && downloadable ? rows.downloadable.value : initial?.downloadable;
+    const percent = fixedAmount ? fixedAmount.percent : percentMode ? Number(parsed) : showUnit ? undefined : initial?.percent;
     const refused = typeof parsed === 'string' ? parsed : onApply({
-      kind, name: name.trim() || t(DEFAULT_NAME_KEY[kind]), amountMinor: percentMode ? 0 : parsed,
-      taxStatus: showNoTax ? (noTax ? 'none' : undefined) : initial?.taxStatus === 'none' ? 'none' : undefined,
-      taxClass: !storeShipping && lineTax?.classes && taxClasses?.length ? taxClass || undefined : initial?.taxClass,
-      ...(percentMode ? { percent: parsed } : !showUnit && initial?.percent !== undefined ? { percent: initial.percent } : {}),
-      ...(percentMode ? {} : showIncludesTax ? includesTax !== pricesIncludeTax ? { amountIncludesTax: includesTax } : {}
+      kind, name: name.trim() || t(DEFAULT_NAME_KEY[kind]), amountMinor: percentMode && !fixedAmount ? 0 : parsed,
+      taxStatus: showNoTax && !taxReadOnly ? (noTax ? 'none' : undefined) : initial?.taxStatus === 'none' ? 'none' : undefined,
+      taxClass: !taxReadOnly && !storeShipping && lineTax?.classes && taxClasses?.length ? taxClass || undefined : initial?.taxClass,
+      ...(percent !== undefined ? { percent } : {}),
+      ...(percentMode || (taxReadOnly && percent !== undefined) ? {} : showIncludesTax && !taxReadOnly ? includesTax !== pricesIncludeTax ? { amountIncludesTax: includesTax } : {}
         : initial?.amountIncludesTax !== undefined ? { amountIncludesTax: initial.amountIncludesTax } : {}),
       ...(showSku ? skuText.trim() ? { sku: skuText.trim() } : {} : initial?.sku ? { sku: initial.sku } : {}),
       ...(virtualValue !== undefined ? { virtual: virtualValue } : {}),
@@ -200,6 +216,7 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       {dialog ? null
         : <Text testID="charge-form-currency" className="pl-3 text-muted-foreground">{percentMode ? '%' : currencySymbol(currency)}</Text>}
       <FontTextInput accessibilityLabelledBy={AMOUNT_LABEL_ID} accessibilityLabel={amountName} value={text} onChangeText={setText} onSubmitEditing={apply}
+        editable={fixedAmount ? false : undefined}
         {...(dialog ? { placeholder: moneyInputText(0, currency, format), placeholderTextColorClassName: 'accent-muted-foreground' } : {})}
         inputMode="decimal" className={`min-w-0 flex-1 px-3 py-2 text-foreground${dialog ? ' text-right' : ''}`} />
     </View>
@@ -216,12 +233,16 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       className={dialog ? 'w-28 shrink-0 min-h-11 flex-row overflow-hidden rounded-md border border-border bg-card' : 'flex-row gap-2'}>
       {([false, true] as const).map((option) => <Pressable key={String(option)} testID={option ? 'charge-form-unit-percent' : 'charge-form-unit-amount'}
         // v2 Chip: a toggle button is aria-pressed on web (aria-selected is not allowed on role button); accessibilityState.selected is the native announcement.
-        accessibilityRole="button" accessibilityState={{ selected: unitPercent === option }} aria-pressed={unitPercent === option}
-        onPress={() => setUnitPercent(option)} className={unitHalf(option)}>
+        accessibilityRole="button" accessibilityState={{ selected: unitPercent === option, disabled: !!fixedAmount }} aria-pressed={unitPercent === option}
+        disabled={!!fixedAmount} onPress={() => setUnitPercent(option)} className={unitHalf(option)}>
         <Text className={unitInk(option)}>{option ? '%' : currencySymbol(currency)}</Text>
       </Pressable>)}
     </View>
   ) : null;
+  const amountRow = dialog ? <KeyRow phone={phone} testID="charge-form-row-amount" label={amountLabel}>
+    {amountField}{unit}
+  </KeyRow> : <>{amountLabel}{amountField}{unit}</>;
+  const taxDim = taxReadOnly ? ' opacity-50' : '';
   const skuLabel = <Label nativeID={SKU_LABEL_ID} className={keyClass}>{t('common.sku')}</Label>;
   const skuField = <FontTextInput testID="charge-form-sku-input" accessibilityLabelledBy={SKU_LABEL_ID} accessibilityLabel={t('common.sku')}
     value={skuText} onChangeText={setSkuText} className={inputClass} />;
@@ -249,31 +270,29 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
     {showMethod && (dialog ? <KeyRow phone={phone} testID="charge-form-row-method" label={methodLabel}>
       <View className="min-w-0 flex-1">{methodField}</View>
     </KeyRow> : <>{methodLabel}{methodField}</>)}
-    {dialog ? <KeyRow phone={phone} testID="charge-form-row-amount" label={amountLabel}>
-      {amountField}{unit}
-    </KeyRow> : <>{amountLabel}{amountField}{unit}</>}
+    {fixedAmount ? <View className="gap-2 opacity-50">{amountRow}</View> : amountRow}
     {/* v2's "Amount Includes Tax" switch on Add Fee and Add Shipping (add-fee.tsx, add-shipping.tsx); in the dialog a key row. */}
     {showIncludesTax && dialog ? <View testID="charge-form-row-includes-tax" className="flex-row items-center gap-3">
       <View className="min-w-0 flex-1"><Label nativeID={INCLUDES_TAX_LABEL_ID} className={keyClass}>{t('pos_cart.amount_includes_tax')}</Label></View>
       <View className="shrink-0">
         <Switch testID="charge-form-includes-tax" accessibilityLabel={t('pos_cart.amount_includes_tax')} accessibilityLabelledBy={INCLUDES_TAX_LABEL_ID}
-          checked={includesTax} onCheckedChange={setIncludesTax} />
+          checked={includesTax} onCheckedChange={setIncludesTax} disabled={taxReadOnly} />
       </View>
     </View> : showIncludesTax ? <Pressable accessibilityRole="switch" accessibilityLabel={t('pos_cart.amount_includes_tax')}
-      accessibilityState={{ checked: includesTax }} aria-checked={includesTax} onPress={toggleIncludesTax}
-      className={`${button} ${includesTax ? 'bg-primary' : 'bg-card'}`} {...spacePressProps(toggleIncludesTax)}>
+      accessibilityState={{ checked: includesTax, disabled: taxReadOnly }} aria-checked={includesTax} disabled={taxReadOnly} onPress={toggleIncludesTax}
+      className={`${button} ${includesTax ? 'bg-primary' : 'bg-card'}${taxDim}`} {...spacePressProps(toggleIncludesTax, taxReadOnly)}>
       <Text className={includesTax ? 'text-primary-foreground' : 'text-foreground'}>{t('pos_cart.amount_includes_tax')}</Text></Pressable> : null}
     {showNoTax && !taxRow ? <Pressable accessibilityRole="switch" accessibilityLabel={t('pos_cart.no_tax')}
-      accessibilityState={{ checked: noTax }} aria-checked={noTax} onPress={toggleNoTax} className={`${button} ${noTax ? 'bg-primary' : 'bg-card'}`}
-      {...spacePressProps(toggleNoTax)}>
+      accessibilityState={{ checked: noTax, disabled: taxReadOnly }} aria-checked={noTax} disabled={taxReadOnly} onPress={toggleNoTax}
+      className={`${button} ${noTax ? 'bg-primary' : 'bg-card'}${taxDim}`} {...spacePressProps(toggleNoTax, taxReadOnly)}>
       <Text className={noTax ? 'text-primary-foreground' : 'text-foreground'}>{t('pos_cart.no_tax')}</Text></Pressable> : null}
     {storeShipping ? shippingNoTax && noTax ? null
       : <Text className="text-muted-foreground">{t('pos_cart.shipping_tax_note')}</Text> : <>
       {taxRow ? <KeyRow phone={phone} testID="charge-form-row-tax"
         label={<Label nativeID={TAX_LABEL_ID} className={keyClass}>{t('common.tax')}</Label>}>
         <View className="min-w-0 flex-1">
-          <Select value={taxValue} onValueChange={(option) => { if (option) pickTax(option.value); }}>
-            <SelectTrigger testID="charge-form-tax" accessibilityLabelledBy={TAX_LABEL_ID} accessibilityLabel={t('common.tax')}>
+          <Select value={taxValue} disabled={taxReadOnly} onValueChange={(option) => { if (option) pickTax(option.value); }}>
+            <SelectTrigger testID="charge-form-tax" className={taxReadOnly ? 'opacity-50' : undefined} accessibilityLabelledBy={TAX_LABEL_ID} accessibilityLabel={t('common.tax')}>
               <SelectValue placeholder={t('pos_cart.tax_class')} className="text-sm text-foreground" />
             </SelectTrigger>
             <SelectContent>
@@ -290,8 +309,9 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
         </View>
       </KeyRow> : showClasses ? <View role="group" accessibilityLabel={t('pos_cart.tax_class')} className="flex-row flex-wrap gap-2">
         {[{ id: '', label: t('pos_cart.no_class') }, ...taxClasses!].map((option) => <Pressable key={option.id} accessibilityRole="button"
-          accessibilityState={{ selected: taxClass === option.id }} aria-pressed={taxClass === option.id} onPress={() => setTaxClass(option.id)}
-          className={`${button} ${taxClass === option.id ? 'bg-primary' : 'bg-card'}`}>
+          accessibilityState={{ selected: taxClass === option.id, disabled: taxReadOnly }} aria-pressed={taxClass === option.id}
+          disabled={taxReadOnly} onPress={() => setTaxClass(option.id)}
+          className={`${button} ${taxClass === option.id ? 'bg-primary' : 'bg-card'}${taxDim}`}>
           <Text className={taxClass === option.id ? 'text-primary-foreground' : 'text-foreground'}>{option.label}</Text>
         </Pressable>)}
       </View> : null}

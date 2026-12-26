@@ -235,11 +235,11 @@ export function DiscountForm({ title, currency, onApply, onClose, layout = 'inli
   </View>;
 }
 
-/** Applied discounts as badges; pressing one removes it through TallyUI's builder. */
+/** Applied discounts as badges; pressing one removes it through TallyUI's builder. Without `onRemove` they only show. */
 /** `prefix` names a chip that would otherwise read like a fee, e.g. "Order discount −€0.50". */
 /** `amounts` are order.display's figures by discountId (TallyUI ADR-063): "10% −€0.40", or "−€0.40" for a fixed one. */
 export function DiscountChips({ discounts, currency, onRemove, prefix, amounts = [] }: {
-  discounts: AppliedDiscount[]; currency: string; onRemove: (id: string) => void; prefix?: string;
+  discounts: AppliedDiscount[]; currency: string; onRemove?: (id: string) => void; prefix?: string;
   amounts?: { discountId: string; amountMinor: number }[];
 }) {
   const t = useT();
@@ -251,6 +251,7 @@ export function DiscountChips({ discounts, currency, onRemove, prefix, amounts =
       const own = discountLabel(discount, currency, formatStoreMoney);
       const label = [prefix, amount === undefined ? (prefix ? `−${own}` : own) : discount.type === 'percentage' ? own : null,
         amount === undefined ? null : `−${formatStoreMoney({ amount, currency })}`].filter(Boolean).join(' ');
+      if (!onRemove) return <View key={discount.id} className="min-h-11 flex-row items-center"><DiscountBadge label={label} className="self-center" /></View>;
       return <Pressable key={discount.id} accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_discount', { label })}
         onPress={() => onRemove(discount.id)} className="min-h-11 flex-row items-center gap-1">
         <DiscountBadge label={label} className="self-center" /><Text className="text-muted-foreground">✕</Text>
