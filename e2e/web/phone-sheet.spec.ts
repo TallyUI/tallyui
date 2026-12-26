@@ -69,3 +69,35 @@ for (const [width, height] of [[390, 844], [360, 740], [844, 390]] as const) {
     });
   });
 }
+
+for (const [width, height] of [[390, 844], [844, 390]] as const) {
+  test(`E1 quantity at ${width}x${height} saves on scrim press`, async ({ page }) => {
+    await page.setViewportSize({ width, height });
+    await page.goto('/pos/sale-charges?editor=popover&commit=close');
+    await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+    await page.getByTestId('quantity-popover-trigger').click();
+    const sheet = page.getByTestId('quantity-popover');
+    await expectSheet(page, sheet);
+    await page.getByTestId('quantity-popover-keypad-key-3').click();
+    await page.mouse.click(width / 2, 10);
+    await expect(sheet).toHaveCount(0);
+    await expect(page.getByTestId('quantity-popover-trigger-value')).toHaveText('3');
+  });
+}
+
+// On a phone the cart folds Price into an inline form. The quantity sheet has the Price and Discount actions.
+test('E2 landscape phone scrolls to Done below the keypad and actions', async ({ page }) => {
+  await page.setViewportSize({ width: 844, height: 390 });
+  await page.goto('/pos/sale-charges?editor=popover&commit=close');
+  await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+  await page.getByTestId('quantity-popover-trigger').click();
+  const sheet = page.getByTestId('quantity-popover');
+  await expectSheet(page, sheet);
+  await page.getByTestId('quantity-popover-keypad-key-3').click();
+  const done = page.getByTestId('quantity-popover-done');
+  await done.scrollIntoViewIfNeeded();
+  await expect(done).toBeInViewport();
+  await done.click();
+  await expect(sheet).toHaveCount(0);
+  await expect(page.getByTestId('quantity-popover-trigger-value')).toHaveText('3');
+});

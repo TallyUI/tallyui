@@ -5,6 +5,11 @@ import { PortalHost } from '@tallyui/primitives';
 import { LinePopover } from '../sale/line-popover';
 import { EASE } from '../ui/dialog/motion';
 
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();

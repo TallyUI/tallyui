@@ -5,6 +5,11 @@ import { PortalHost } from '@tallyui/primitives';
 import { LinePopover, type LinePopoverProps } from '../sale/line-popover';
 import { QuantityKeypad, type QuantityKeypadProps } from '../sale/quantity-keypad';
 
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
 afterEach(() => {
   cleanup();
   vi.restoreAllMocks();
