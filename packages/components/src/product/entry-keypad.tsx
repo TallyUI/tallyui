@@ -102,7 +102,8 @@ export function EntryKeypad({ kind, testID, label, text, rest, places, separator
   }
   function press(key: string) {
     const buffer = key === 'backspace' ? latest.current : prefix.current ?? latest.current;
-    enter(typeDecimal(buffer, key, key === 'decimal' ? places : Infinity, separator), null);
+    // typeDecimal would start an empty entry with '0.', a price of zero the cashier never typed.
+    enter(key === 'decimal' && !buffer ? separator : typeDecimal(buffer, key, key === 'decimal' ? places : Infinity, separator), null);
   }
   function step(delta: number) {
     const count = countOf(latest.current);
@@ -113,10 +114,11 @@ export function EntryKeypad({ kind, testID, label, text, rest, places, separator
     const fresh = prefix.current !== null;
     const buffer = prefix.current ?? latest.current;
     if (key === 'Escape') close(true);
+    // Closing gives the focus back to the trigger, and the browser's own Tab moves on from there.
+    else if (key === 'Tab') close();
     else if (!price && key === 'ArrowUp') step(1);
     else if (!price && key === 'ArrowDown') step(-1);
     else if (key === 'Backspace') press('backspace');
-    else if (price && places && key === separator && !buffer.includes(separator)) press('decimal');
     else if (key === ' ' && (fresh || !buffer)) return;
     else if ([...key].length === 1) enter(buffer === '0' && /^[0-9]$/.test(key) ? key : buffer + key, null);
   }

@@ -127,6 +127,32 @@ test('saves a regular price and reads it back on focus', async ({ page }) => {
   await page.keyboard.press('Escape');
 });
 
+test('Q8 Tab saves a keypad price and moves on, Shift+Tab moves back', async ({ page }) => {
+  // The scarf: the beanie's sale price locks once the store has been read.
+  const row = page.getByTestId('product-row-scarf');
+  const regular = row.getByTestId('product-edit-basePrice');
+  const sale = row.getByTestId('product-edit-salePrice');
+  await regular.focus();
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('product-edit-basePrice-value')).toHaveText('60.00');
+  await page.keyboard.type('18');
+  await page.keyboard.press('Tab');
+  await page.keyboard.type('15');
+  await expect(sale).toBeFocused();
+  await expect(page.getByTestId('product-edit-basePrice-dialog')).toHaveCount(0);
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await expect(regular).toHaveText('€18.00');
+
+  await page.keyboard.press('Enter');
+  await expect(page.getByTestId('product-edit-salePrice-dialog')).toBeVisible();
+  await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+  await page.keyboard.press('Shift+Tab');
+  await expect(regular).toBeFocused();
+  await expect(page.getByTestId('product-edit-salePrice-dialog')).toHaveCount(0);
+  await expect(regular).toHaveText('€18.00');
+  await expect(row.getByTestId('product-edit-notice')).toHaveCount(0);
+});
+
 test('shows the store snapshot when it differs from the displayed price', async ({ page }) => {
   const row = page.getByTestId('product-row-scarf');
   const regular = row.getByTestId('product-edit-basePrice');

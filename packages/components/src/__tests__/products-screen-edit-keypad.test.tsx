@@ -468,6 +468,104 @@ it.each([
   expect(update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'basePrice', from: 1750, to, basis: { ...basis, currency } });
 });
 
+const priceChange = (to: number) => ({ field: 'basePrice', from: 1750, to, basis });
+
+it.each([
+  ['Q1', 'EUR', point, '.'], ['Q1', 'EUR', comma, ','], ['Q1', 'KWD', point, '.'],
+  ['Q2', 'EUR', point, '5<.'], ['Q2', 'EUR', point, '.5<'],
+] as const)('%s %s a separator alone is refused (%o, %s)', async (_, currency, format, keys) => {
+  const { update } = await priceReady(currency, format);
+  for (const name of keys) key(name === '<' ? 'Backspace' : name);
+  key('Enter');
+  expectRefused(regular, format.decimalSeparator, 'Enter a number.');
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('Q3 the decimal key alone and Done are refused', async () => {
+  const { update } = await priceReady('EUR', point);
+  click(regular + '-keypad-key-decimal');
+  click(regular + '-done');
+  expectRefused(regular, '.', 'Enter a number.');
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('Q4 a separator entered before the read lands is refused after it', async () => {
+  const { land, update } = setup(false, point);
+  await open(regular);
+  key('.');
+  key('Enter');
+  await land();
+  expectRefused(regular, '.', 'Enter a number.');
+  expect(update).not.toHaveBeenCalled();
+});
+
+it.each(['the text field', 'typed', 'pressed'])('Q5 .5 with and without a format (%s)', async (how) => {
+  mode.typed = how === 'the text field';
+  for (const format of [point, undefined]) {
+    const { land, update } = setup(false, format);
+    if (mode.typed) fireEvent.focus(id(regular));
+    else await open(regular);
+    await land();
+    if (mode.typed) {
+      fireEvent.change(id(regular), { target: { value: '.5' } });
+      fireEvent.blur(id(regular));
+    } else {
+      if (how === 'typed') type('.5');
+      else for (const name of ['decimal', '5']) click(regular + '-keypad-key-' + name);
+      key('Enter');
+    }
+    if (format) expect(update).toHaveBeenCalledExactlyOnceWith(context, target, priceChange(50));
+    else {
+      expect(id('product-edit-error').textContent).toBe('Enter a number.');
+      expect(update).not.toHaveBeenCalled();
+    }
+    cleanup();
+  }
+});
+
+it('Q6 0. and Enter write a price of 0 once', async () => {
+  const { update } = await priceReady('EUR', point);
+  type('0.');
+  key('Enter');
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, priceChange(0));
+});
+
+it.each([
+  { field: regular, text: '18', change: priceChange(1800) },
+  { field: stock, text: '4', change: countChange(4) },
+  { field: stock, text: '4', change: countChange(4), from: stock + '-step-up' },
+  { field: regular, text: '' },
+  { field: stock, text: '' },
+].flatMap((row) => [{ ...row, shiftKey: false }, { ...row, shiftKey: true }]))(
+  'Q7 Tab saves "$text" in $field and closes (shift $shiftKey, focus on $from)', async ({ field, text, change, from, shiftKey }) => {
+    const { update } = await ready(field);
+    type(text);
+    if (from) act(() => id(from).focus());
+    // false would be a prevented default: the browser's own Tab must still move on.
+    expect(fireEvent.keyDown(document.activeElement!, { key: 'Tab', shiftKey })).toBe(true);
+    await closed(field);
+    if (change) expect(update).toHaveBeenCalledExactlyOnceWith(context, target, change);
+    else expect(update).not.toHaveBeenCalled();
+    expect(screen.queryByTestId('product-edit-error')).toBeNull();
+  });
+
+it('Q9 -3 after 5 and Backspace writes -3', async () => {
+  const { update } = await ready(stock);
+  key('5');
+  key('Backspace');
+  type('-3');
+  key('Enter');
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, countChange(-3));
+});
+
+it('Q10 a typed minus and the 3 key on the screen write -3', async () => {
+  const { update } = await ready(stock);
+  key('-');
+  click(stock + '-keypad-key-3');
+  click(stock + '-done');
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, countChange(-3));
+});
+
 it.each([
   ['R11', stock, '9'],
   ['R12', sale, formatMoney(snapshot.salePrice)],

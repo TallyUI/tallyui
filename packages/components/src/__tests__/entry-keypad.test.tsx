@@ -92,7 +92,20 @@ it.each(['.', ','])('K3 price backspace and %s in a comma format', async (decima
   await screen.findByTestId('entry-panel');
   key(decimal);
   key('5');
-  expect(value()).toBe(decimal === ',' ? '0,5' : '.5');
+  expect(value()).toBe(decimal + '5');
+});
+
+it.each(['.', ','])('Q11 a fresh %s shows alone and a digit continues it, typed and pressed', async (separator) => {
+  const { change } = await setup({ initial: '17', price: true, separator });
+  const point = [() => key(separator), () => click('keypad-key-decimal')];
+  const five = [() => key('5'), () => click('keypad-key-5')];
+  for (const first of point) for (const second of five) {
+    change('17');
+    first();
+    expect(value()).toBe(separator);
+    second();
+    expect(value()).toBe(separator + '5');
+  }
 });
 
 it('K4 a third decimal reaches the cell', async () => {
