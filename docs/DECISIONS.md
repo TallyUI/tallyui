@@ -6193,7 +6193,7 @@ interface OrderCreatePayload {
     **Sessions that ended without a closure (front desk ruling, 2026-12-25, TallyUI#3283):** a refund made in a session of this
     register that was taken over or abandoned is in the list too, also when the store answered it before that session ended. It has no
     closure to name, so `closureNumber` and `closedAt` are absent. If it was last counted on a session, or answered for one, whose
-    closure is from before `refund_ids`, it stays out of the list, whatever its own session: that closure can't say whether it
+    closure is from before `refund_ids`, it stays out of the list: that closure can't say whether it
     counted the refund, and a refund on no report is better than one counted twice.
   - **The question.** For each one with cash, the opening step asks "Was this refund paid out already?", with no answer picked, and the
     register does not open without an answer. A refund without cash gets no question.

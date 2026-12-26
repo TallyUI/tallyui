@@ -234,9 +234,9 @@ again and the new answer replaces the old one.
 
 What this does not cover: the sales of a session that was taken over or
 abandoned are still on no Z of this till. A refund of either comes up only
-when that register is opened on this till again. A refund that was last
+when that register is opened on this till again. If it was last
 counted on, or answered for, a session whose closure is older than
-`refund_ids` never comes up, because that closure can't say whether it
+`refund_ids`, it never comes up, because that closure can't say whether it
 counted it. And if the customer was paid from the drawer after another till
 took the register over, that till shows the shortage; the answer here is
 "Already paid".
