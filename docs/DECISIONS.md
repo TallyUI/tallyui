@@ -9096,7 +9096,8 @@ this reason (`closure-wait.ts`).
    after a request that got no answer at all (`network`); a timeout counts as an answer here, and so does a 403 that is not a sign-in (on the
    order-pay and register routes WordPress' `rest_forbidden` is one). Sales sent by the order-pay push count like the others. While the outbox
    is switched off neither time runs. Both are kept in memory only, so a restart starts them again. That alone would hold the report for ever at
-   a till that is closed every night, so a report made 24 hours ago or more needs only 30 minutes of the two times together.
+   a till that is closed every night, so a report made 24 hours ago or more needs only 30 minutes of the two times together,
+   in one go: the app stays open for them. A report's age counts from when the till stored it, which is normally the close.
 4. **What waits behind it.** Everything later in that register's ledger, so the next opening never reaches the store before the closing report.
    Other registers' reports go on, also when this register's sales cannot be read. The till does not wait: the cashier opens the drawer and sells. Those sales go through the order outbox, so
    they can reach the store before their opening. That was possible before; now it can last as long as the wait.
@@ -9111,10 +9112,11 @@ this reason (`closure-wait.ts`).
   the unsent count covers only sales that had no answer at the close. The manager finds it under Needs attention. Holding the report for it would
   not help: it is not sent again until someone acts.
 - After 30 minutes, or 24 hours out of reach, the report goes and WCPOS adds the late sales as corrections, as before this decision. From a
-  day after the close, 30 minutes with the app open are enough, whatever the reason. A till that was offline that long often sends the report
-  first when the connection is back, before its sales.
+  day after the close, 30 minutes with the app open in one go are enough, whatever the reason. A till that was offline that long often sends the
+  report first when the connection is back, before its sales. A device that only slept keeps the time it had counted, so its report can leave
+  as soon as it wakes.
 - The report's age is read from the till's clock. A clock set forward by a day makes a new report count as old; a report dated in the future is
-  not old.
+  not old, so it gets the longer limits until the clock has caught up.
 - A sale holds the report of the session it is bound to. When part of its money was taken in another session, or it is carried to another
   session's check, that session's report does not wait for it.
 - A report the store refused and that is put back later waits for its sales again, up to a new 30 minutes.
