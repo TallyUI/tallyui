@@ -2,4 +2,4 @@
 '@tallyui/components': patch
 ---
 
-On the web, the products screen's stock and price cells open a keypad.
+On the web, the products screen's stock and price cells, and the same fields in the product edit sheet, open a keypad instead of being text fields. A number is saved once, when the keypad closes; Escape drops it. The app must mount a `PortalHost`, as for the cart's keypads.

@@ -311,6 +311,23 @@ it('P17 opening price sends stock once and price accepts typing throughout that 
   expect(update).toHaveBeenCalledTimes(1);
 });
 
+it('P17 opening stock sends price once and stock accepts typing throughout that save', async () => {
+  const { read, update, finish } = await ready(regular);
+  type('23');
+  await open(stock);
+  await closed(regular);
+  expect(read).toHaveBeenCalledTimes(1);
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'basePrice', from: 1750, to: 2300, basis });
+  type('42');
+  expect(id(stock + '-value').textContent).toBe('42');
+  await finish({ status: 'saved', snapshot: { ...snapshot, basePrice: { amount: 2300, ...basis } } });
+  expect(id(stock + '-value').textContent).toBe('42');
+  expect(update).toHaveBeenCalledTimes(1);
+  click(stock + '-done');
+  expect(update).toHaveBeenCalledTimes(2);
+  expect(update).toHaveBeenLastCalledWith(context, target, countChange(42));
+});
+
 it('P18 Done after Escape writes stock once in an editable sheet', async () => {
   const { land, update } = setup(true);
   await land();
