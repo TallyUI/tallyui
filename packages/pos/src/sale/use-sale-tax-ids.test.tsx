@@ -476,6 +476,16 @@ describe('useSale at a store that copies its customer\'s tax ids (customerTaxIds
     expect(extrasNotSent({ ...order, sentVersion: version })).toMatchObject({ taxIds: false, taxIdsRemoval: true });
   });
 
+  it('X8 removing the ids of a customer whose list the till cannot take, without settings, is still a removal', async () => {
+    const till = mount(uncleanable);
+    till.rerender({ capabilities: plain });
+    till.set([]);
+    const { order, customer, sent, version } = await till.sold();
+    expect(customer).toStrictEqual({ id: '9', name: 'Matt', taxIdSource: 'sale' });
+    expect({ sent, version }).toStrictEqual({ sent: [], version: 12 });
+    expect(extrasNotSent({ ...order, sentVersion: 6 })).toMatchObject({ taxIds: false, taxIdsRemoval: true });
+  });
+
   it("TI-U15 a customer without ids, picked after another's ids were edited, has no mark and no ids", async () => {
     const till = mount(own);
     till.set(other);

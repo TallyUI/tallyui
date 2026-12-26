@@ -9143,12 +9143,15 @@ removes on a sale would come back: a sale without ids sends no field, which WCPO
    touched on this sale. `'sale'`: the list was set on this sale, also when it is empty or was changed back. Setting the same list again does
    not count as touching it. The order keeps the mark, and so does a refused sale that is reopened. A sale that has a mark was made at such a
    store, so ids changed or removed while the capability cannot be read are marked too. When it cannot be read at payment, a removal keeps
-   its mark and any other mark is dropped. A customer picked while the capability is not known gets no mark.
+   its mark and any other mark is dropped. A customer picked while the capability is not known gets no mark. Nor does a refused sale whose
+   mark was dropped at payment get one when it is reopened: ids removed from it while the capability still cannot be read come back, and
+   nothing says so.
 3. **What is sent.** With `'customer'`: no `taxIds`, and the ids do not lift the version. With `'sale'`: the list, and an empty list when the
-   ids were removed. Without a mark: as before. The mark counts only when the order names the customer.
+   ids were removed. Without a mark: as before. The mark counts only when the sale's customer has an id.
 4. **When the extras do not go** a removal cannot be sent: below version 12, and in a part-quantity sale (version 16) with a coupon that has
    only its code. The orders list then says that the removed tax ids could not be removed at the store. A changed list does not go either; the
-   store copies the customer's own ids, the ones the cashier replaced, and the list says that the tax ids couldn't be sent.
+   store copies the customer's own ids, the ones the cashier replaced, and the list says that the tax ids couldn't be sent. Below version 3
+   the order names no customer at all, so there is nothing to copy; the orders list says there too that the removed ids could not be removed.
 5. **A list the till cannot take** (more than 10, a number over 64 characters, the same id twice) no longer blocks the customer at such a
    store. The customer is picked without ids, and the store copies its own list.
 6. **Storage.** Orders go to schema version 36 with `customer.taxIdSource`. The migration changes no order.
