@@ -1743,7 +1743,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const cleaned = cleanTaxIds(taxIds);
       if (!cleaned) { setError(TAX_IDS_INVALID); return false; }
       const { taxIds: present, taxIdSource, ...rest } = customer;
-      const copied = capabilitiesNow.current?.customerTaxIdsCopied === true && !storeOrder;
+      // An existing mark tells us the store copies ids even when settings are missing, so a removal must still be sent.
+      const copied = !storeOrder && (capabilitiesNow.current?.customerTaxIdsCopied === true || taxIdSource !== undefined);
       // The same list again leaves the ids the customer's own. One left out because it did not clean is not known here, so [] removes it.
       const same = JSON.stringify(cleaned) === JSON.stringify(present ?? []) && !(taxIdSource === 'customer' && !present);
       if (!copied || !same) builderNow.current.setCustomer({ ...rest, ...(cleaned.length ? { taxIds: cleaned } : {}), ...(copied ? { taxIdSource: 'sale' as const } : {}) });

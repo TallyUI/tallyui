@@ -420,6 +420,62 @@ describe('useSale at a store that copies its customer\'s tax ids (customerTaxIds
     expect((await till.sold()).customer).toStrictEqual({ id: '9', name: 'Matt' });
   });
 
+  it.each([
+    ['X1 settings stay missing', false, false],
+    ['X2 settings return before complete()', false, true],
+    ['X3 ids were already removed with settings present', true, false],
+  ] as const)('%s: removing ids without settings sends an empty list at 12 and warns below 12', async (_name, repeat, restore) => {
+    const till = mount(own);
+    if (repeat) till.set([]);
+    till.rerender({ capabilities: plain });
+    till.set([]);
+    if (restore) till.rerender({ capabilities: copied });
+    const { order, customer, sent, version } = await till.sold();
+    expect(customer).toStrictEqual({ id: '9', name: 'Matt', taxIdSource: 'sale' });
+    expect({ sent, version }).toStrictEqual({ sent: [], version: 12 });
+    const at6 = toOrderCreateEnvelope(order, 'device_1', 1, { maxVersion: 6 });
+    expect(at6.payload.customer).not.toHaveProperty('taxIds');
+    expect(extrasNotSent({ ...order, sentVersion: 6 })).toMatchObject({ taxIds: false, taxIdsRemoval: true });
+  });
+
+  it("X4 setting the same list without settings keeps the customer's mark when settings return", async () => {
+    const till = mount(own);
+    till.rerender({ capabilities: plain });
+    till.set(vat);
+    till.rerender({ capabilities: copied });
+    const { customer, sent } = await till.sold();
+    expect(customer).toStrictEqual({ id: '9', name: 'Matt', taxIds: stored, taxIdSource: 'customer' });
+    expect(sent).toBeUndefined();
+  });
+
+  it.each([true, false])('X5 a changed list set without settings is sent (settings restored: %s)', async (restore) => {
+    const till = mount(own);
+    till.rerender({ capabilities: plain });
+    till.set(other);
+    expect(till.customer()?.taxIdSource).toBe('sale');
+    if (restore) till.rerender({ capabilities: copied });
+    expect((await till.sold()).sent).toStrictEqual(other);
+  });
+
+  it('X6 removing ids from a customer picked without settings leaves no mark', async () => {
+    const till = mount(own, { capabilities: plain });
+    till.set([]);
+    expect(till.customer()).toStrictEqual({ id: '9', name: 'Matt' });
+    const { customer, sent } = await till.sold();
+    expect(customer).not.toHaveProperty('taxIdSource');
+    expect(sent).toBeUndefined();
+  });
+
+  it('X7 removing ids with undefined capabilities keeps the removal and warns at version 1', async () => {
+    const till = mount(own);
+    till.rerender({ capabilities: undefined });
+    till.set([]);
+    const { order, customer, sent, version } = await till.sold();
+    expect(customer).toStrictEqual({ id: '9', name: 'Matt', taxIdSource: 'sale' });
+    expect({ sent, version }).toStrictEqual({ sent: undefined, version: 1 });
+    expect(extrasNotSent({ ...order, sentVersion: version })).toMatchObject({ taxIds: false, taxIdsRemoval: true });
+  });
+
   it("TI-U15 a customer without ids, picked after another's ids were edited, has no mark and no ids", async () => {
     const till = mount(own);
     till.set(other);
