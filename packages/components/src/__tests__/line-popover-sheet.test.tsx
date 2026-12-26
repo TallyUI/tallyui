@@ -251,6 +251,21 @@ it.each([
   expect(write).toHaveBeenCalledExactlyOnceWith(5);
 });
 
+it.each([['wide', wide, phone], ['phone', phone, wide]] as const)('M24 opened %s, turned, closed and turned back mid-animation: the first look does not return', async (_, from, to) => {
+  dimensions = from;
+  const { write, turn } = await open('quantity', {}, false);
+  type('5');
+  dimensions = to;
+  turn();
+  click('quantity', 'done');
+  // The look that was open at the close is still leaving.
+  expect(screen.queryByTestId('quantity-popover')).not.toBeNull();
+  dimensions = from;
+  turn();
+  expect(screen.queryByTestId('quantity-popover')).toBeNull();
+  expect(write).toHaveBeenCalledExactlyOnceWith(5);
+});
+
 it('M21 two steps while pending then scrim writes just the two counts', async () => {
   let resolve!: (value: null) => void;
   const pending = new Promise<null>((done) => { resolve = done; });
