@@ -355,7 +355,7 @@ function Sale() {
 
 ### Store orders in a range
 
-`useStoreOrdersInRange(connector, context, query)` reads every store order matching `query` from `connector.listOrders`, one page of 100 after another, and returns `orders`, `progress`, `unreadable`, `error` and `complete`. While pages are still being fetched, `progress` is WCPOS v2's `{ downloaded, total }`, with `total` the store's count or `null` when it gives none; it is `null` when idle, finished or failed. Nothing is stored or cached, so opening the screen again re-reads: a row pushed past a page boundary mid-read is missed until then, and a repeated row is dropped.
+`useStoreOrdersInRange(connector, context, query)` reads every store order matching `query` from `connector.listOrders`, one page of 100 after another, and returns `orders`, `progress`, `unreadable`, `error` and `complete`. While pages are still being fetched, `progress` is WCPOS v2's `{ downloaded, total }`, with `total` the store's count or `null` when it gives none; it is `null` when idle, finished or failed. Nothing is stored or cached, so opening the screen again re-reads: a row pushed past a page boundary mid-read is missed until then, and a repeated row is dropped. An unreadable row has no id to know it by, so one that moves past a page boundary mid-read can be counted twice in `unreadable`.
 
 ```tsx
 import { useMemo } from 'react';

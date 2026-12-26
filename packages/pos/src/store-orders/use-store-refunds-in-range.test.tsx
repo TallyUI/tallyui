@@ -283,6 +283,17 @@ describe('useStoreRefundsInRange', () => {
     expect(ids(result.current.refunds)).toEqual(['r1']);
   });
 
+  it('H9c a last page with a repeated and a new refund adds its whole unreadable count', async () => {
+    const { connector } = fakeConnector([
+      Promise.resolve(page([refund('r1')], { unreadable: 2, hasMore: true })),
+      Promise.resolve(page([refund('r1'), refund('r2')], { unreadable: 1, hasMore: false })),
+    ]);
+    const { result } = render(connector);
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(result.current).toMatchObject({ unreadable: 3, complete: true, error: null });
+    expect(ids(result.current.refunds)).toEqual(['r1', 'r2']);
+  });
+
   it('H10 treats an unsupported store as one with no dated refunds', async () => {
     const { connector } = fakeConnector([Promise.reject(new StoreRefundsUnsupportedError('x'))]);
     const { result } = render(connector);
@@ -581,6 +592,21 @@ describe('useStoreRefundsInRange rows that cannot be counted', () => {
     expect(ids(read.refunds)).toEqual(['bad']);
     expect(read.unreadable).toBe(0);
     expect(figures.totals.uncountedRefunds).toBe(1);
+  });
+
+  it('W15 a last page with a repeated refund and a new orphan adds its whole unreadable count', async () => {
+    const { read } = await report([
+      page([refund('r1')], { unreadable: 1, hasMore: true }), page([refund('r1')], { orphans: [orphan('o1')], unreadable: 1 }),
+    ]);
+    expect(read).toMatchObject({ unreadable: 2, complete: true, error: null });
+    expect(ids(read.orphans)).toEqual(['o1']);
+  });
+
+  it('W16 does not take a bad row it could not place in the scope for one the store reported', async () => {
+    const { read } = await report([
+      page([refund('r1'), bad()], { unreadable: 0, hasMore: true }), page([refund('r1')], { unreadable: 1 }),
+    ], { ...query, scope: { cashierId: '7' } }, [storeOrder('A', '5')]);
+    expect(read).toMatchObject({ refunds: [], unreadable: 2, complete: true, error: null });
   });
 
   it('W8 takes away what every page before the last one added, not page 1 alone', async () => {

@@ -398,6 +398,31 @@ describe('stalled read', () => {
     expect(ids(result.current.orders)).toEqual(['A']);
   });
 
+  it('W13 a last page with a repeated and a new order adds its whole unreadable count', async () => {
+    const { connector } = fakeConnector(
+      Promise.resolve({ orders: [A], unreadable: 2, hasMore: true }),
+      Promise.resolve({ orders: [A, B], unreadable: 1, hasMore: false }),
+    );
+    const { result } = renderHook(() => useStoreOrdersInRange(connector, context, query));
+    await waitFor(() => expect(result.current.complete).toBe(true));
+
+    expect(result.current).toMatchObject({ unreadable: 3, error: null });
+    expect(ids(result.current.orders)).toEqual(['A', 'B']);
+  });
+
+  it('W14 a last page that only repeats takes away what every page before it added, not page 1 alone', async () => {
+    const { connector } = fakeConnector(
+      Promise.resolve({ orders: [A], unreadable: 1, hasMore: true }),
+      Promise.resolve({ orders: [B], unreadable: 1, hasMore: true }),
+      Promise.resolve({ orders: [B], unreadable: 3, hasMore: false }),
+    );
+    const { result } = renderHook(() => useStoreOrdersInRange(connector, context, query));
+    await waitFor(() => expect(result.current.complete).toBe(true));
+
+    expect(result.current).toMatchObject({ unreadable: 3, error: null });
+    expect(ids(result.current.orders)).toEqual(['A', 'B']);
+  });
+
   it('W12 ends with an error on a hasMore page that only repeats, its unreadable rows not counted', async () => {
     const { connector } = fakeConnector(
       Promise.resolve({ orders: [A], unreadable: 1, hasMore: true }),
