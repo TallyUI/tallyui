@@ -1,6 +1,7 @@
 import { ConnectorUnauthorizedError, StoreSettingsError, minorUnitDigits, woocommerceTax } from '@tallyui/core';
 import type { MoneyFormat, ServerCapabilities, StoreSettings, SyncContext } from '@tallyui/core';
 import { WOO_CURRENCY_SYMBOLS } from './currency-symbols';
+import { readWooSiteInfo, wooTimezone } from './site-info';
 import { throwIfUnauthorized } from './unauthorized';
 
 /** The highest order.create version the WooCommerce transport maps without coupons: v4's net discounts, and v5's fees, shipping and custom lines (WCPOS push/orders; orders #146, #161). A store with coupons gets 8 (`WOO_TAX_ADDRESS_ORDER_CREATE_VERSION`): 6 adds coupons (ADR-077 d4a-woo), 7 the note, 8 the tax address. */
@@ -135,6 +136,9 @@ export async function wooStoreSettings(context: SyncContext): Promise<StoreSetti
     const classes = await classesResponse.json();
     if (!Array.isArray(classes)) throw new Error('WooCommerce tax classes: expected an array');
 
+    // `/site` is asked only when the store has no usable zone of its own (an empty one means "as the site"); a failed read leaves the zone out.
+    const timezone = wooTimezone(store, undefined) ?? (await readWooSiteInfo(context))?.timezone;
+
     const taxRates: NonNullable<StoreSettings['taxRates']> = {};
     /** Simple-rate view for strategies other than `woocommerce`; the WooCommerce strategy reads `taxRates`. */
     const taxRatesPpm: StoreSettings['taxRatesPpm'] = { default: 0 };
@@ -145,6 +149,7 @@ export async function wooStoreSettings(context: SyncContext): Promise<StoreSetti
       calcDiscountsSequentially: (store.woocommerce_calc_discounts_sequentially ?? store.calc_discounts_sequentially) === 'yes',
       preventOverselling: store.prevent_overselling === true,
       ...(Object.keys(moneyFormat).length > 0 ? { moneyFormat } : {}),
+      ...(timezone !== undefined ? { timezone } : {}),
       ...(typeof store.shipping_tax_class === 'string' ? { shippingTaxClass: store.shipping_tax_class } : {}),
       taxClassSlugs: classes.map((row) => row.slug),
       taxClasses: classes.map((row) => ({ slug: row.slug, name: typeof row.name === 'string' && row.name !== '' ? row.name : row.slug })),

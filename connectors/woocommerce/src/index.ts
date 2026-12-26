@@ -155,6 +155,7 @@ export const woocommerceConnector: TallyConnector = createWooCommerceConnector()
 
 // Re-export pieces for advanced usage
 export { wooStoreSettings, readWooCapabilities, WOO_ORDER_CREATE_VERSION, WOO_NOTE_ORDER_CREATE_VERSION } from './store-settings';
+export { readWooSiteInfo, type WooSiteInfo } from './site-info';
 export { createWooCustomers, toWooCustomer } from './customers';
 export { createWooOrders, toWooStoreOrder } from './orders';
 export { createWooRefunds, toWooStoreRefund } from './refunds';
