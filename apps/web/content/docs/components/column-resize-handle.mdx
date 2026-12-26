@@ -1,0 +1,67 @@
+---
+title: ColumnResizeHandle
+description: Resizable columns for a table the app draws itself, with the useColumnWidths hook
+---
+
+`OrderTable` and `ProductTable` resize their columns with `resizableColumns`. `OrderTable` takes rows of any type, so try it first for a list of customers or coupons. Use `useColumnWidths` and `ColumnResizeHandle` when the app draws the table itself.
+
+## Import
+
+```tsx
+import { ColumnResizeHandle, useColumnWidths } from '@tallyui/components';
+```
+
+## Usage
+
+Give the hook the ids of the flexible columns in the order they are drawn. Put `style` on the head and on every cell of a column, `onHeadLayout` on the head, and a handle in every head but the last:
+
+```tsx
+const columns = [{ id: 'name', header: 'Name' }, { id: 'email', header: 'Email' }, { id: 'city', header: 'City' }];
+const ids = columns.map((column) => column.id);
+
+const widths = useColumnWidths(ids);
+
+<TableRow>
+  {columns.map(({ id, header }) => (
+    <TableHead key={id} onLayout={widths.onHeadLayout(id)} style={widths.style(id, 1)}>
+      <Text numberOfLines={1}>{header}</Text>
+      {id !== ids[ids.length - 1] ? (
+        <ColumnResizeHandle
+          testID={`customers-resize-${id}`}
+          label={`Resize ${header} column`}
+          range={widths.range(id)}
+          onResize={(width) => widths.resize(id, width)}
+        />
+      ) : null}
+    </TableHead>
+  ))}
+</TableRow>
+```
+
+Leave columns with a fixed width out of `ids`.
+
+## useColumnWidths
+
+| Returns | What it does |
+| --- | --- |
+| `style(id, flex)` | The style of a column's head and cells. Until something is resized it is `flex`; then each column but the last has its width in px |
+| `onHeadLayout(id)` | The `onLayout` handler of the column's head |
+| `range(id)` | The width now, the least and the most, in px; `null` before the heads are laid out and for the last column |
+| `resize(id, width)` | Sets a column's width. The other columns keep the width they have, and the last one takes what is left |
+| `widths` | The widths in px by column id, empty until something is resized |
+
+The minimum width is 64 px. When the table gets narrower, resized columns shrink too, down to that minimum. The widths are lost when the component that calls the hook unmounts.
+
+## ColumnResizeHandle
+
+| Prop | Type | Default | Description |
+| --- | --- | --- | --- |
+| `label` | `string` | (required) | The handle's accessible name |
+| `range` | `ColumnWidthRange \| null` | (required) | The column's `range` from the hook; with `null` the handle does nothing |
+| `onResize` | `(width: number) => void` | (required) | Called with the new width, during a drag and on an arrow key |
+| `onDragChange` | `(dragging: boolean) => void` | - | Called with `true` when a drag starts and with `false` when it ends |
+| `testID` | `string` | (required) | The handle's test id; its bar has the same id with `-bar` added |
+
+The handle is 12 px wide at the right edge of its head. Drag it, or focus it and press the left or right arrow key to move the edge 16 px. Screen readers get increment and decrement actions. On the web the bar shows on hover, on keyboard focus and during a drag; on a device it always shows.
+
+On the web, a drag can select the table's text. Keep `onDragChange` in state and give the table the class `web:select-none` while it is `true`.
