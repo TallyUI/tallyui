@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { CustomerServiceError, StoreRefundsUnsupportedError, type ListRefundsQuery } from '@tallyui/core';
-import { createWooRefunds } from './refunds';
+import { createWooRefunds, toWooStoreRefund } from './refunds';
 // Recorded as the cashier from a local wp-env store: WooCommerce 10.4.3, woocommerce-pos 2.0.3, HPOS.
 import list from './__tests__/fixtures/refunds-2.0.3/list.json';
 import parents from './__tests__/fixtures/refunds-2.0.3/parents.json';
@@ -43,6 +43,12 @@ const recorded = [
 ];
 
 describe('WooCommerce listRefunds', () => {
+  it('18 maps a negative WooCommerce amount to a positive refund without a kind', () => {
+    const row = toWooStoreRefund({ ...list[0], amount: '-5.00' }, 'USD');
+    expect(row.amountMinor).toBe(500);
+    expect(row).not.toHaveProperty('kind');
+  });
+
   it('R1 rejects below WCPOS 2.0.0 before any refunds request', async () => {
     for (const site of [{ wcpos_version: '1.10.20' }, { wcpos_version: '2.0.0-beta.1' }, { wcpos_version: '' }, {}, { wcpos_version: 'abc' }]) {
       const { urls, list } = setup({ site });

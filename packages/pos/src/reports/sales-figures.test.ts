@@ -209,7 +209,7 @@ describe('hourly bucket (#1232)', () => {
   });
 
   it('places a dated refund by its own hour rather than the order hour', () => {
-    const refunds = [{ id: 'r1', orderId: 'a', at: '2026-11-11T01:15:00', amountMinor: -50 }];
+    const refunds = [{ id: 'r1', orderId: 'a', at: '2026-11-11T01:15:00', amountMinor: 50 }];
     const { hourly } = salesFigures({ orders, refunds, timezone, range: day, bucket: 'hour' });
     expect(hourly?.map((point) => point.refundsMinor)).toEqual(Array.from({ length: 24 }, (_, hour) => hour === 14 ? 50 : 0));
   });
@@ -242,8 +242,8 @@ describe('hourly bucket (#1232)', () => {
 
   it('agrees with the daily series for gross, orders and refunds in both periods', () => {
     const refunds = [
-      { id: 'r1', orderId: 'a', at: '2026-11-11T01:00:00Z', amountMinor: -50 },
-      { id: 'r2', orderId: 'o1', at: '2026-11-10T10:30:00Z', amountMinor: -75 },
+      { id: 'r1', orderId: 'a', at: '2026-11-11T01:00:00Z', amountMinor: 50 },
+      { id: 'r2', orderId: 'o1', at: '2026-11-10T10:30:00Z', amountMinor: 75 },
     ];
     const result = salesFigures({ orders: [...orders, order()], refunds, timezone, range: day, compare: range, bucket: 'hour' });
     for (const period of [result, result.comparison!]) {
@@ -470,7 +470,7 @@ it('keeps gross separate from dated and embedded refunds', () => {
     order({ id: 'o2', totalMinor: 501, taxMinor: 50, discountMinor: 25 }),
     order({ id: 'excluded', at: '2026-11-11T00:00:00.000Z', refunds: [{ id: 'other', amountMinor: 999 }] }),
   ], refunds: [
-    { id: 'r1', orderId: 'o1', at: '2026-11-10T10:00:00.000Z', amountMinor: -100 },
+    { id: 'r1', orderId: 'o1', at: '2026-11-10T10:00:00.000Z', amountMinor: 100 },
     { id: 'r2', orderId: 'o1', at: '2026-11-10T11:00:00.000Z', amountMinor: 150 },
   ] });
   expect(result.totals).toEqual({
@@ -479,7 +479,7 @@ it('keeps gross separate from dated and embedded refunds', () => {
     margin: { costedNetMinor: 900, costMinor: 600, profitMinor: 300, marginPct: 1 / 3, missingLines: 0, missingQuantity: 0 },
   });
   expect(result.refunds).toEqual({ count: 2, amountMinor: 250, orders: 1, rows: [
-    { id: 'r1', orderId: 'o1', at: '2026-11-10T10:00:00.000Z', amountMinor: -100 },
+    { id: 'r1', orderId: 'o1', at: '2026-11-10T10:00:00.000Z', amountMinor: 100 },
     { id: 'r2', orderId: 'o1', at: '2026-11-10T11:00:00.000Z', amountMinor: 150 },
   ] });
 });
@@ -600,7 +600,7 @@ describe('refunds.rows (the Refunds panel)', () => {
     const input: ReportRefund[] = [
       { id: 'later', orderId: 'o1', at: '2026-11-10T15:00:00.000Z', amountMinor: 300, reason: 'Damaged' },
       { id: 'outside', orderId: 'o1', at: '2026-11-09T12:00:00.000Z', amountMinor: 500 },
-      { id: 'earlier', orderId: 'o2', at: '2026-11-10T09:00:00.000Z', amountMinor: -100 },
+      { id: 'earlier', orderId: 'o2', at: '2026-11-10T09:00:00.000Z', amountMinor: 100 },
     ];
     const { refunds } = salesFigures({ range, timezone: 'UTC', orders: [order()], refunds: input });
     expect(refunds.rows).toEqual([input[0], input[2]]);
@@ -609,5 +609,67 @@ describe('refunds.rows (the Refunds panel)', () => {
   it('P2 is [] on the embedded basis (refunds undefined)', () => {
     const { refunds } = salesFigures({ range, timezone: 'UTC', orders: [order({ refunds: [{ id: 'e', amountMinor: 200 }] })] });
     expect(refunds.rows).toEqual([]);
+  });
+});
+
+describe('dated refund corrections', () => {
+  const sale = order({ totalMinor: 10000 });
+  const refund = { id: 'r', orderId: sale.id, at: sale.at, amountMinor: 1000 };
+  const correction: ReportRefund = { ...refund, id: 'c', kind: 'correction', amountMinor: -1000 };
+  const invalid = { ...refund, id: 'bad', orderId: 'other', amountMinor: -1000 };
+  const period = { range, timezone: 'UTC', orders: [sale] };
+
+  it.each([
+    ['T1', [refund], 1, 1, 1000, 9000],
+    ['T2', [refund, correction], 1, 1, 0, 10000],
+    ['T3', [correction], 0, 0, -1000, 11000],
+    ['T4', [refund, { ...correction, amountMinor: -400 }], 1, 1, 600, 9400],
+    ['T5', [refund, { ...refund, id: 'r2', orderId: 'o2' }, correction], 2, 2, 1000, 9000],
+    ['T8', [], 0, 0, 0, 10000],
+  ] as const)('1 %s sums signed amounts and counts only refunds and their orders', (_, rows, count, orders, amountMinor, grossAfterRefundsMinor) => {
+    const result = salesFigures({ ...period, refunds: rows });
+    expect(result.refunds).toEqual({ count, orders, amountMinor, rows });
+    expect(result.totals).toMatchObject({ refundsMinor: amountMinor, grossAfterRefundsMinor });
+  });
+
+  it.each([
+    ['T6', [refund, invalid], 1, 1000],
+    ['T7', [invalid], 0, 0],
+  ] as const)('2 %s keeps an uncounted row in order but out of every figure', (_, rows, count, amountMinor) => {
+    const result = salesFigures({ ...period, refunds: rows, bucket: 'hour' });
+    expect(result.refunds).toEqual({ count, orders: count, amountMinor, rows });
+    expect(result.totals).toMatchObject({ refundsMinor: amountMinor, grossAfterRefundsMinor: 10000 - amountMinor, uncountedRefunds: 1 });
+    expect(result.series[0].refundsMinor).toBe(amountMinor);
+    expect(result.hourly?.[10].refundsMinor).toBe(amountMinor);
+  });
+
+  const day2 = { from: '2026-11-11', to: '2026-11-11' };
+  const later = { ...correction, at: '2026-11-11T14:00:00Z' };
+  const days = { range: day2, compare: range, timezone: 'UTC', orders: [sale, order({ id: 'o2', at: later.at, totalMinor: 10000 })],
+    refunds: [refund, later] };
+
+  it('3 T9 keeps the correction in day two and the refund in the comparison', () => {
+    const result = salesFigures(days);
+    expect(result.refunds).toMatchObject({ count: 0, orders: 0, amountMinor: -1000 });
+    expect(result.totals).toMatchObject({ refundsMinor: -1000, grossAfterRefundsMinor: 11000 });
+    expect(result.comparison?.totals).toMatchObject({ refundsMinor: 1000, grossAfterRefundsMinor: 9000 });
+    expect(salesFigures({ ...days, range }).refunds).toMatchObject({ count: 1, orders: 1, amountMinor: 1000 });
+  });
+
+  it('4 places the signed correction on its own day and hour', () => {
+    const both = salesFigures({ ...days, range: { from: range.from, to: day2.to } });
+    expect(both.series.map(point => point.refundsMinor)).toEqual([1000, -1000]);
+    const result = salesFigures({ ...days, bucket: 'hour' });
+    expect(result.hourly?.map(point => point.refundsMinor)).toEqual(Array.from({ length: 24 }, (_, i) => i === 14 ? -1000 : 0));
+    expect(result.comparison?.hourly?.[10].refundsMinor).toBe(1000);
+  });
+
+  it('5 omits uncountedRefunds when all rows count and tracks the comparison separately', () => {
+    const clean = salesFigures(days);
+    expect(clean.totals).not.toHaveProperty('uncountedRefunds');
+    expect(clean.comparison?.totals).not.toHaveProperty('uncountedRefunds');
+    const result = salesFigures({ ...days, refunds: [invalid, { ...correction, amountMinor: 1 }, { ...later, amountMinor: 10.5 }] });
+    expect(result.totals.uncountedRefunds).toBe(1);
+    expect(result.comparison?.totals.uncountedRefunds).toBe(2);
   });
 });

@@ -603,10 +603,56 @@ describe('refunds panel', () => {
   const refundOrders = [order('o1', 3000, { reference: '1042' }), order('o2', 2000)];
   const refunds: ReportRefund[] = [
     { id: 'r1', orderId: 'o1', at, amountMinor: 450, reason: 'Damaged' },
-    { id: 'r2', orderId: 'gone', at, amountMinor: -900 },
+    { id: 'r2', orderId: 'gone', at, amountMinor: 900 },
     { id: 'r3', orderId: 'o2', at, amountMinor: 100 },
   ];
   const figures = salesFigures({ orders: refundOrders, refunds, range: day, timezone: 'UTC' });
+
+  const refund = { id: 'r', orderId: 'o1', at, amountMinor: 1000 };
+  it.each([
+    [undefined, 'Refund reversed'],
+    ['Card declined', 'Refund reversed · Card declined'],
+  ] as const)('10 T2 shows signed rows and balances CSV and print with reason %s', async (reason, label) => {
+    const period = salesFigures({ orders: [order('o1', 10000)], range: day, timezone: 'UTC', refunds: [
+      refund, { ...refund, id: 'c', amountMinor: -1000, kind: 'correction', reason },
+    ] });
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    const { onExportCsv } = setup('refunds', period, { onPrint });
+    expect(cells('detail-panel-row-0')).toEqual(['#o1', 'Unknown', '—', money(1000)]);
+    expect(cells('detail-panel-row-1')).toEqual(['#o1', 'Unknown', label, money(-1000)]);
+    expect(screen.queryByTestId('detail-panel-row-2')).toBeNull();
+    expect(cells('detail-panel-total')).toEqual(['Refunded', '', '', money(0)]);
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    const lines: string[] = onExportCsv.mock.calls[0][0].split('\r\n');
+    expect(lines.slice(1)).toEqual([
+      csvFromCells([['#o1', 'Unknown', '—', money(1000)]]),
+      csvFromCells([['#o1', 'Unknown', label, money(-1000)]]),
+      csvFromCells([['Refunded', '', '', money(0)]]),
+    ]);
+    const amounts = lines.slice(1).map(line => Number(line.split('"').at(-2)!.replace(/[^0-9-]/g, '')));
+    expect(amounts[0] + amounts[1]).toBe(amounts[2]);
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.rows.map(row => row.raw[3])).toEqual([10, -10]);
+    expect(table.rows.reduce((sum, row) => sum + Number(row.raw[3]), 0)).toBe(table.totalRaw[3]);
+    expect(table.totalRaw[3]).toBe(0);
+  });
+
+  it.each([
+    ['11 T6', [refund, { ...refund, id: 'bad', amountMinor: -1000, reason: 'Bad amount' }], 1000],
+    ['12 unknown kind', [{ ...refund, kind: 'future' as 'correction' }], 0],
+  ] as const)('%s marks the amount unreadable on screen, in CSV and in print', async (_, rows, total) => {
+    const period = salesFigures({ orders: [order('o1', 10000)], range: day, timezone: 'UTC', refunds: rows });
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    const { onExportCsv } = setup('refunds', period, { onPrint });
+    const expected = ['#o1', 'Unknown', 'Not counted: the amount could not be read', '—'];
+    expect(cells(`detail-panel-row-${rows.length - 1}`)).toEqual(expected);
+    expect(cells('detail-panel-total')[3]).toBe(money(total));
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    expect(onExportCsv.mock.calls[0][0].split('\r\n').at(-2)).toBe(csvFromCells([expected]));
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    expect(onPrint.mock.calls[0][0].rows.at(-1)?.raw[3]).toBe('');
+  });
 
   it.each([
     ['S1', '$6.00', '$6.00', undefined, undefined],

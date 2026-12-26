@@ -259,13 +259,19 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
         )}
       </ReportCard>),
       shows('refunds') && (<ReportCard key="card-refunds" id="refunds" name={t('sales_cards.card_refunds')} figure={money(refunds.amountMinor)} {...card}>
-        {refunds.count === 0 ? <Empty testID="card-refunds-none">{t('sales_cards.none_in_period')}</Empty> : (
+        {refunds.count === 0 && refunds.amountMinor === 0 && !refunds.rows?.length && !totals.uncountedRefunds
+          ? <Empty testID="card-refunds-none">{t('sales_cards.none_in_period')}</Empty> : (
           <StatGrid stats={[
             { label: t('sales_cards.refunded'), value: money(refunds.amountMinor) },
             { label: t('sales_cards.card_orders'), value: t('sales_cards.refund_orders', { orders: refunds.orders, total: totals.orderCount }) },
             { label: t('sales_cards.kept'), testID: 'card-refunds-kept',
               value: totals.grossMinor === 0 ? UNKNOWN : percent((totals.grossMinor - refunds.amountMinor) / totals.grossMinor) },
           ]} />
+        )}
+        {!!totals.uncountedRefunds && (
+          <Text testID="card-refunds-uncounted" className="text-xs text-muted-foreground">
+            {t('sales_cards.refunds_uncounted', { count: totals.uncountedRefunds })}
+          </Text>
         )}
       </ReportCard>),
   ].filter((element): element is JSX.Element => !!element);

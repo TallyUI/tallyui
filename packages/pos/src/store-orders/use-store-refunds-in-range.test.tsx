@@ -4,6 +4,7 @@ import { act, renderHook, waitFor } from '@testing-library/react';
 import { StoreRefundsUnsupportedError } from '@tallyui/core';
 import type { StoreOrder, StoreRefund, StoreRefundOrphan, StoreRefundPage, SyncContext, TallyConnector } from '@tallyui/core';
 import { useStoreRefundsInRange, type StoreRefundsRangeQuery } from './use-store-refunds-in-range';
+import { salesFigures } from '../reports/sales-figures';
 
 const context: SyncContext = { connectorId: 'fake', baseUrl: 'https://store.test', headers: {} };
 const query: StoreRefundsRangeQuery = { range: { from: '2026-11-10', to: '2026-11-11' }, timezone: 'UTC', currency: 'USD' };
@@ -43,6 +44,60 @@ const render = (connector: TallyConnector, q: StoreRefundsRangeQuery = query) =>
   renderHook(() => useStoreRefundsInRange(connector, context, q));
 
 describe('useStoreRefundsInRange', () => {
+  it('7 carries the kind through to salesFigures for T2', async () => {
+    const { connector } = fakeConnector([Promise.resolve(page([
+      refund('r', 'A', 1000), { ...refund('c', 'A', -1000), kind: 'correction' },
+    ]))]);
+    const { result } = render(connector);
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    const figures = salesFigures({ ...query, orders: [
+      { id: 'A', at: AT, totalMinor: 10000, taxMinor: 0, discountMinor: 0, lines: [], payments: [], taxes: [], refunds: [] },
+    ], refunds: result.current.refunds });
+    expect(figures.refunds).toMatchObject({ count: 1, orders: 1, amountMinor: 0, rows: [{ id: 'r' }, { id: 'c', kind: 'correction' }] });
+    expect(figures.totals.grossAfterRefundsMinor).toBe(10000);
+    expect(figures.totals).not.toHaveProperty('uncountedRefunds');
+  });
+
+  it('8 counts a fresh minus without a kind once as unreadable and downloaded and continues paging', async () => {
+    const invalid = refund('bad', 'A', -1000);
+    const next = deferred<StoreRefundPage>();
+    const { connector, listRefunds } = fakeConnector([
+      Promise.resolve(page([invalid], { hasMore: true, total: 2 })), next.promise,
+    ]);
+    const { result } = render(connector);
+    await waitFor(() => expect(listRefunds).toHaveBeenCalledTimes(2));
+    expect(result.current).toEqual({ ...STARTING, unreadable: 1, progress: { downloaded: 1, total: 2 } });
+    await act(async () => next.resolve(page([invalid, refund('r')])));
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(result.current.unreadable).toBe(1);
+    expect(ids(result.current.refunds)).toEqual(['r']);
+  });
+
+  it('9 sums signed other currencies and counts refunds alone even when a currency has only a correction', async () => {
+    const { connector } = fakeConnector([Promise.resolve(page([
+      refund('r', 'A', 1000, 'EUR'), { ...refund('c1', 'A', -400, 'EUR'), kind: 'correction' },
+      { ...refund('c2', 'B', -400, 'GBP'), kind: 'correction' },
+    ]))]);
+    const { result } = render(connector);
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(result.current.otherCurrency).toEqual([
+      { currency: 'EUR', count: 1, amountMinor: 600 }, { currency: 'GBP', count: 0, amountMinor: -400 },
+    ]);
+  });
+
+  it('9 scopes each correction with the refund on the same order', async () => {
+    const rows = ['A', 'B', 'C'].flatMap(id => [
+      refund('r' + id, id), { ...refund('c' + id, id, -100), kind: 'correction' as const },
+    ]);
+    const { connector } = fakeConnector([Promise.resolve(page(rows))], [storeOrder('A', '5'), storeOrder('B', '6'), storeOrder('C')]);
+    const { result } = render(connector, { ...query, scope: { registerId: '5' } });
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(ids(result.current.refunds)).toEqual(['rA', 'cA']);
+    expect(result.current.unscoped).toEqual(rows.slice(4));
+    expect(result.current.otherCurrency).toEqual([]);
+    expect(result.current.unreadable).toBe(0);
+  });
+
   it("H1 reads page 1 over the report's store days as UTC bounds", async () => {
     const { listRefunds, connector } = fakeConnector([]);
     render(connector, { ...query, timezone: 'Europe/Berlin' });
