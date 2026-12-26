@@ -30,6 +30,7 @@ const CLOSURE_WAIT_TICK_MS = 60_000;
 const CLOSURE_WAIT_OFFLINE_MS = 5 * 60_000;
 // How long the wait may stand still because the store cannot be reached or wants a sign-in. A till that is really offline
 // sends nothing whatever this says; the limit is for a store where only the sales' requests fail, which looks the same from here.
+// Once it is over, a report often leaves first when the connection is back, before its sales.
 // Also the age from which a report needs only CLOSURE_WAIT_MS of both together, since the time waited is lost with the app.
 const CLOSURE_WAIT_STANDSTILL_MS = 24 * 60 * 60_000;
 
