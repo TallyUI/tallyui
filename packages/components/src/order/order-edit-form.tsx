@@ -29,7 +29,14 @@ export interface OrderEditRow<T> {
 }
 
 /** A null id is a guest. */
-export interface OrderEditCustomer { id: string | null; label: string }
+export interface OrderEditCustomer {
+  id: string | null;
+  label: string;
+  /** Set by the host's picker on a pick, so the order takes the picked customer's addresses with the customer; absent leaves the order's address as it is. */
+  billingAddress?: CustomerAddress;
+  /** As `billingAddress`, for the order's shipping address. */
+  shippingAddress?: CustomerAddress;
+}
 
 export interface OrderEditStatusOption { value: string; label: string }
 export interface OrderEditStatusUnavailable { value: string; label: string; reason: string }

@@ -175,6 +175,37 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     expect(error).not.toHaveBeenCalled();
   });
 
+  describe('a pick that carries addresses', () => {
+    const BRENDA = { id: '12', label: 'Brenda' };
+    const pickOf = (): OrderEditCustomer => ({ id: '7', label: 'Ann', billingAddress: { city: 'Leeds', email: 'ann@example.com' }, shippingAddress: { city: 'York' } });
+    async function change(result: OrderEditSaveResult<OrderEditCustomer>) {
+      const onSave = saver<OrderEditCustomer>(result);
+      const renderPicker = vi.fn((_props: PickerProps) => null);
+      render(<OrderEditForm customer={{ value: BRENDA, onSave, renderPicker }} />);
+      act(() => { renderPicker.mock.lastCall?.[0].onSelect(pickOf()); });
+      await press(`${ID}-customer-save`);
+      return { onSave, selected: () => renderPicker.mock.lastCall?.[0].selected };
+    }
+
+    it('(F1) Change customer sends the addresses with the customer', async () => {
+      const { onSave } = await change({ kind: 'saved' });
+      expect(onSave.mock.calls).toStrictEqual([[{ from: BRENDA, to: pickOf() }]]);
+    });
+
+    it('(F2) a conflict shows the fresh customer and drops the pick, addresses included', async () => {
+      const { selected } = await change({ kind: 'conflict', fresh: { id: '31', label: 'Cy' } });
+      expect(byId(`${ID}-customer-value`).textContent).toBe('Cy');
+      expect(selected()).toStrictEqual({ id: '31', label: 'Cy' });
+    });
+
+    it('(F3) a refusal keeps the pick with its addresses; pressing again sends the same', async () => {
+      const { onSave, selected } = await change({ kind: 'refused', message: 'No' });
+      expect(selected()).toStrictEqual(pickOf());
+      await press(`${ID}-customer-save`);
+      expect(onSave.mock.calls).toStrictEqual([[{ from: BRENDA, to: pickOf() }], [{ from: BRENDA, to: pickOf() }]]);
+    });
+  });
+
   it('(f11) customer: the picker stages, Change customer sends; a guest reads as Guest', async () => {
     const onSave = saver<OrderEditCustomer>();
     let picker: { selected: OrderEditCustomer; onSelect: (next: OrderEditCustomer) => void; disabled: boolean } | undefined;
