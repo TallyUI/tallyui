@@ -69,7 +69,10 @@ export interface ReportOrder {
   cashierId?: string;
 }
 
-/** A refund or correction counted on the store day it was recorded. */
+/**
+ * A refund or correction, counted on the store day it was recorded. A row from `useStoreRefundsInRange` can hold any
+ * amount or kind the store sent; `salesFigures` leaves one it cannot count out of every figure.
+ */
 export interface ReportRefund {
   id: string;
   orderId: string;

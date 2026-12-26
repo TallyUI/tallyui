@@ -20,7 +20,7 @@ import { DiscountChips } from '@tallyui/components';
 />
 ```
 
-Renders one removable badge per applied discount, using display amounts when supplied. Pressing a badge calls `onRemove` with its discount ID; an empty list renders nothing.
+Renders one removable badge per applied discount, using display amounts when supplied. Pressing a badge calls `onRemove` with its discount ID; without `onRemove` the badges only show, for a cashier who may not change discounts; an empty list renders nothing.
 
 ## Props
 
@@ -28,6 +28,6 @@ Renders one removable badge per applied discount, using display amounts when sup
 |------|------|---------|-------------|
 | `discounts` | `AppliedDiscount[]` | required | Applied discounts to render as badges |
 | `currency` | `string` | required | Currency used to format discount amounts |
-| `onRemove` | `(id: string) => void` | required | Called with the pressed discount's ID |
+| `onRemove` | `(id: string) => void` | --- | Called with the pressed discount's ID; left out, the badges only show and cannot be pressed |
 | `prefix` | `string` | --- | Text prepended to each label, such as “Order discount” |
 | `amounts` | `{ discountId: string; amountMinor: number }[]` | `[]` | Figures from `order.display` matched by discount ID; shown alongside percentages or as the fixed discount amount |

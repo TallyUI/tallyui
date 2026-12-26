@@ -24,6 +24,8 @@ const sale = useSale(settings, { registerId, cashierRef });
 
 Renders the sale's lines with quantity and removal controls, line and order discounts, totals, and cash or card terminal actions. Price editing appears when permitted, and the charge form appears when the sale's capabilities support it. The charge form takes a fee as a percent of the cart, whose Price cell then shows the percent, and a fee or shipping charge's own Amount Includes Tax choice, which starts at the order's tax mode.
 
+Pass the cashier's permissions as `canEditPrice`, `canDiscount`, `canEditChargeAmount` and `canEditTax`. As in WCPOS v2, a control the cashier may not use is left out, or shown read-only where its value still matters.
+
 Pass `orderActions={false}` when the app hosts the Order discount and Add charge controls in its own menu, as WCPOS v2's cart "+" menu does. Applied order discounts, fees and shipping still show with their own Remove controls.
 
 Pass `orderDiscountChips={false}` when the app draws the applied order discounts itself, for example as a removable Discount row in `afterSubtotal`, and add `order.display.orderDiscountMinor` to `couponDiscountMinor` so the totals' Discount row does not count them twice.
@@ -53,6 +55,9 @@ When a sale is opened again with a payment that was entered but never completed 
 | `taxDisplay` | `'itemized' \| 'single'` | `'itemized'` | `itemized` draws one row per rate under `taxLabel`; `single` draws one Total Tax row with the order's total tax, only when that is not 0 |
 | `taxClasses` | `ReadonlyArray<{ id: string; label: string }>` | --- | Tax class choices passed to the charge form |
 | `canEditPrice` | `boolean` | `false` | Shows a Price action on each line and Regular Price in a line's Edit form; pass the till's price-edit permission |
+| `canDiscount` | `boolean` | `true` | `false`: the Cart offers no discount: no Discount action on a line or in its popovers, no Order discount button or shortcut, no quick-discount keys. Discounts already on the sale show and count, and cannot be removed; an open discount form closes. The sale itself is not guarded: the app's own discount controls must check the permission too |
+| `canEditChargeAmount` | `boolean` | `true` | `false`: Edit on a fee or shipping line shows its amount and unit read-only and Save keeps them. Add charge still takes an amount. `canEditPrice` does not do this; pass the till's price-edit permission here too |
+| `canEditTax` | `boolean` | `true` | `false`: the tax controls of Add charge and of a fee's or shipping charge's Edit are read-only. An added charge is taxable in the store's mode with no tax class; an edited one keeps its own |
 | `onPriceChange` | `(change: { lineId: string; fromMinor: number; toMinor: number; reason?: string }) => void` | --- | Called after a price is applied for the app's audit log; the reason is kept only in this callback |
 | `quickDiscounts` | `readonly number[]` | --- | Quick-discount keys on each line's [PriceForm](/docs/components/price-form), e.g. the app's `cart.quickDiscounts` setting (default `[5, 10, 15]`); needs `canEditPrice` |
 | `skuMaxLength` | `{ custom?: number; product?: number }` | `custom` 64, `product` 100 | The store's SKU caps for the line record editor: `custom` for a custom line, `product` for any other. A key left out takes the order.create bound (`ORDER_CUSTOM_LINE_SKU_MAX`, `ORDER_LINE_SKU_MAX` from `@tallyui/core`). A changed SKU longer than its cap (trimmed) is refused in the form; an unchanged one never is. A changed name over 255 characters (`ORDER_NAME_MAX`) is refused the same way |

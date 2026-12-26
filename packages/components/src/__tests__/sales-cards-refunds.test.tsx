@@ -70,3 +70,12 @@ it.each([
   expect(card.getByText(`${count} of 1`)).toBeTruthy();
   expect(screen.getByTestId('detail-panel-total').lastElementChild?.textContent).toBe(money(amountMinor));
 });
+
+it('C1 a refund the read could not place takes None in this period away and changes no figure', () => {
+  const figures = salesFigures({ orders: [order], range: day, timezone: 'UTC', refunds: [], unreadableRefunds: 1 });
+  render(<SalesCards figures={figures} currency="EUR" />);
+  const card = within(screen.getByTestId('card-refunds'));
+  expect(card.queryByText('None in this period')).toBeNull();
+  expect(card.getByTestId('card-refunds-figure').textContent).toBe(money(0));
+  expect(card.getByTestId('card-refunds-uncounted').textContent).toBe('1 refund could not be read and is not counted');
+});
