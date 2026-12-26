@@ -124,6 +124,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'captureNotPaid',
   // the Sales room panels (v2 panels/export-csv.ts): the pure CSV the Export CSV button hands over, never a hook or the store.
   'csvFromCells',
+  'refundRowAmount',
   // the catalogue term pills (vendurepos gap 1.6): the pure term-group list and membership test Catalogue filters with, never a hook or the store.
   'listTermGroups', 'hasTerm',
   // Settings › Printing's Auto label (9.5b): the pure printer pick a template's Auto choice names, never a hook or the store.

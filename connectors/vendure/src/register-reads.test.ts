@@ -5,6 +5,14 @@ import { type VendureMoneyUnits, VendureRegisterPrecisionError, vendureRegisterI
 
 const active = { moneyUnits: 'store' } as const;
 const jpy = { precision: 2, currency: 'JPY', capabilities: active };
+it('17 preserves the correction kind and rounds -1005 as the negative of +1005 at precision 3', () => {
+  const units = { precision: 3, capabilities: active };
+  const row = { id: 'r', orderId: 'order', refundedAt: 'date', currency: 'EUR', amountMinor: 1005 };
+  const refund = vendureStoreRefundToIso(row, units);
+  const correction = vendureStoreRefundToIso({ ...row, kind: 'correction', amountMinor: -1005 }, units);
+  expect(refund.amountMinor).toBe(101);
+  expect(correction).toMatchObject({ kind: 'correction', amountMinor: -refund.amountMinor });
+});
 const request = { storeOrderId: 'order', clientOrderId: 'client', attemptId: 'attempt' };
 const closure = { id: 'closure', number: 4, registerId: 'register', sessionId: 'session', openedAt: 'open', closedAt: 'close',
   reason: 'reason', printCount: 1, unsyncedCount: 0 };

@@ -46,6 +46,7 @@ describe('wooStoreSettings', () => {
     const settings = await wooStoreSettings(context);
     expect(settings).toStrictEqual({
       currency: 'USD', pricesIncludeTax: false, taxRoundAtSubtotal: false, calcDiscountsSequentially: false, preventOverselling: false, shippingTaxClass: 'inherit',
+      timezone: 'America/Los_Angeles',
       moneyFormat: { position: 'left', thousandSeparator: ',', decimalSeparator: '.', decimals: 2, symbol: '$' },
       taxClassSlugs: ['standard', 'reduced-rate', 'zero-rate'],
       taxClasses: [
@@ -380,6 +381,58 @@ describe('wooStoreSettings', () => {
   it('wraps a network failure with its reason', async () => {
     fetchMock.mockRejectedValueOnce(new TypeError('Network unavailable'));
     await expect(wooStoreSettings(context)).rejects.toMatchObject({ code: 'failed', message: 'Network unavailable' });
+  });
+
+  const siteReads = () => fetchMock.mock.calls.filter(([url]) => String(url) === `${context.baseUrl}/site`);
+  const { timezone: _timezone, ...storeWithoutZone } = stores[0];
+
+  it('Z1: takes the store zone over the site zone and makes no /site request', async () => {
+    storesBody = [{ ...stores[0], timezone: 'Europe/Madrid' }];
+    siteBody = { timezone_string: 'America/New_York' };
+    expect((await wooStoreSettings(context)).timezone).toBe('Europe/Madrid');
+    expect(siteReads()).toHaveLength(0);
+  });
+
+  it('Z2: takes the site zone when the store zone is empty, with one /site request', async () => {
+    storesBody = [{ ...stores[0], timezone: '' }];
+    siteBody = { timezone_string: 'Australia/Sydney', gmt_offset: '2' };
+    expect((await wooStoreSettings(context)).timezone).toBe('Australia/Sydney');
+    expect(siteReads()).toEqual([[`${context.baseUrl}/site`, { method: 'GET', headers: context.headers, signal: context.signal }]]);
+  });
+
+  it('Z3: takes the site offset when the store sends no zone and the site has no zone name', async () => {
+    storesBody = [storeWithoutZone];
+    siteBody = { timezone_string: '', gmt_offset: '5.5' };
+    expect((await wooStoreSettings(context)).timezone).toBe('+05:30');
+  });
+
+  it('Z6: replaces an unusable store zone with the site zone, or leaves the field out', async () => {
+    storesBody = [{ ...stores[0], timezone: 'Mars/Base' }];
+    siteBody = { timezone_string: 'Europe/Paris' };
+    expect((await wooStoreSettings(context)).timezone).toBe('Europe/Paris');
+    siteBody = { timezone_string: 'Mars/Base' };
+    expect(await wooStoreSettings(context)).not.toHaveProperty('timezone');
+  });
+
+  it.each(['HTTP 500', 'network', 'null'])('Z7: a failed /site read (%s) only leaves the zone out', async (failure) => {
+    const { timezone: _zone, ...expected } = await wooStoreSettings(context);
+    storesBody = [{ ...stores[0], timezone: '' }];
+    const answer = fetchMock.getMockImplementation()!;
+    fetchMock.mockImplementation(async (input, init) => {
+      if (!String(input).endsWith('/site')) return answer(input, init);
+      if (failure === 'network') throw new TypeError('Network unavailable');
+      return failure === 'null' ? Response.json(null) : new Response(null, { status: 500 });
+    });
+    expect(await wooStoreSettings(context)).toStrictEqual(expected);
+    expect(siteReads()).toHaveLength(1);
+  });
+
+  it.each(['no', 'yes'])('Z9: carries the zone when calc_taxes is %s', async (calc_taxes) => {
+    storesBody = [{ ...stores[0], calc_taxes, timezone: 'Europe/Madrid' }];
+    expect((await wooStoreSettings(context)).timezone).toBe('Europe/Madrid');
+    storesBody = [{ ...stores[0], calc_taxes, timezone: '' }];
+    siteBody = { timezone_string: 'Australia/Sydney' };
+    expect((await wooStoreSettings(context)).timezone).toBe('Australia/Sydney');
   });
 });
 

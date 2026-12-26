@@ -1,8 +1,13 @@
 import { describe, expect, it } from 'vitest';
 import { addressLines } from '../customer/address-lines';
+import { addressLines as exported } from '../index';
 
 // The ES, DE, US, AU and NL cases are v2's own lines, read off docs/v2-parity/screens/v2/customers.jpg; the other cases are made up to pin behaviour.
 describe('addressLines', () => {
+  it('A1: the package index exports the same function', () => {
+    expect(exported).toBe(addressLines);
+  });
+
   it('ES: company and both street lines, postcode before city and province', () => {
     expect(addressLines({ firstName: 'Robert', lastName: 'Abarca', company: 'Cobalt Works', address1: 'Calle Cervantes 40', address2: 'Unit 16',
       postcode: '50818', city: 'Barcelona', state: 'B', country: 'ES' }, { showName: true }))

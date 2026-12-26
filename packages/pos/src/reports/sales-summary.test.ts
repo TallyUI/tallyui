@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { salesFigures } from './sales-figures';
+import { salesFigures, type SalesFigures } from './sales-figures';
 import { salesSummaryTable } from './sales-summary';
 import type { ReportLine, ReportOrder } from './types';
 
@@ -15,6 +15,48 @@ const order = (overrides: Partial<ReportOrder> = {}): ReportOrder => ({
 const options = { currency: 'NZD', formatMoney: (minor: number) => `money(${minor})` };
 
 describe('salesSummaryTable', () => {
+  const refund = { id: 'r', orderId: 'o1', at, amountMinor: 1000 };
+  const correction = { ...refund, id: 'c', kind: 'correction' as const, amountMinor: -1000 };
+
+  it('14 prints a positive Refunded line with count zero for T3 and for finished totals without rows', () => {
+    const dated = salesFigures({ ...period, orders: [order({ totalMinor: 10000 })], refunds: [correction] });
+    const amountMinor = -1000;
+    const count = 0;
+    const finished: SalesFigures = {
+      range: period.range, products: [], categories: [], brands: [], taxes: [], cashiers: [], series: [],
+      payments: { rows: [], takenMinor: 0 }, whereSold: { channel: [] },
+      refunds: { count, orders: count, amountMinor },
+      totals: {
+        grossMinor: 10000, netMinor: 10000, taxMinor: 0, discountMinor: 0, roundingMinor: 0, items: 1,
+        orderCount: 1, averageMinor: 10000, refundBasis: 'dated', embeddedRefundsMinor: 0,
+        refundsMinor: amountMinor, grossAfterRefundsMinor: 10000 - amountMinor,
+        margin: { costedNetMinor: 0, costMinor: 0, profitMinor: 0, marginPct: null, missingLines: 1, missingQuantity: 1 },
+      },
+    };
+    for (const figures of [dated, finished]) {
+      const rows = salesSummaryTable(figures, options).groups![0].rows;
+      expect(rows.find(row => row.key === 'refunded')).toEqual({
+        key: 'refunded', cells: ['Refunded', '0', 'money(1000)'], raw: ['Refunded', 0, 10],
+      });
+    }
+  });
+
+  it('15 T2 prints a fully reversed refund with count one and positive zero', () => {
+    const figures = salesFigures({ ...period, orders: [order({ totalMinor: 10000 })], refunds: [refund, correction] });
+    const row = salesSummaryTable(figures, options).groups![0].rows.find(item => item.key === 'refunded');
+    expect(row?.cells).toEqual(['Refunded', '1', 'money(0)']);
+    expect(row?.raw).toEqual(['Refunded', 1, 0]);
+    expect(Object.is(row?.raw[2], -0)).toBe(false);
+  });
+
+  it('16 T8 omits Refunded on an empty dated basis and keeps the embedded basis unchanged', () => {
+    const orders = [order({ refunds: [{ id: 'r', amountMinor: 1000 }] })];
+    const dated = salesSummaryTable(salesFigures({ ...period, orders, refunds: [] }), options);
+    expect(dated.groups![0].rows.find(row => row.key === 'refunded')).toBeUndefined();
+    const embedded = salesSummaryTable(salesFigures({ ...period, orders }), options);
+    expect(embedded.groups![0].rows.find(row => row.key === 'refunded')?.raw).toEqual(['Refunded', '', -10]);
+  });
+
   it('prints a dated refund as a negative row with its count', () => {
     const orders = [order({ refunds: [{ id: 'old', amountMinor: 100 }] })];
     const refunds = [

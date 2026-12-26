@@ -141,6 +141,7 @@ export {
   type AddressEditorProps,
   type AddressEditorValue,
 } from './customer';
+export { addressLines } from './customer/address-lines';
 
 // Checkout components
 export {

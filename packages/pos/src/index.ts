@@ -249,6 +249,7 @@ export { switchWarnings, handoverSlip } from './register';
 export type { SwitchKind, SwitchWarning, SwitchWarningInput, SwitchWarnings, HandoverSlipInput, HandoverSlipData } from './register';
 
 // Reports
+export { refundRowAmount } from './reports';
 export { salesFigures, marginOf, medianMinor, comparisonRange, daysOf, inRange, presetRange, DATE_PRESETS, reportOrderFromPosOrder, reportOrderFromStoreOrder, reportRefundFromPosRefund, buildReportDocument, salesSummaryTable } from './reports';
 export type { StoreDay, DayRange, ReportCategory, ReportLine, ReportPayment, ReportTax, ReportOrder, ReportRefund, LineJoin, Margin, SalesTotals, PaymentRow, GroupRow, WhereSoldView, WhereSoldRow, CashierRow, TaxRow, DayPoint, HourPoint, SalesFiguresInput, SalesFigures, DatePreset, ReportTable, ReportDocumentMeta, ReportDocument, SalesSummaryLabels } from './reports';
 export { HOLD_CANCEL_NOT_SAVED, HOLD_CANCEL_UNFINISHED, HOLD_RELEASE_UNCONFIRMED, HOLD_RELEASE_NOT_SAVED, type CancelReopenedHoldResult } from './sale/use-sale';
