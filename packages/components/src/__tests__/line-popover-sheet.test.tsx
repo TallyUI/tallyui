@@ -366,6 +366,15 @@ it('L5 the panel takes focus and immediate Enter closes without writing', async 
   expect(write).not.toHaveBeenCalled();
 });
 
+it.each([['quantity', 'Quantity for Shirt'], ['price', 'Price for Shirt'], ['count', 'Quantity for Shirt']] as const)(
+  'L10 the %s sheet is a named dialog and its scrim is hidden from Tab and screen readers', async (kind, name) => {
+    await open(kind);
+    expect(screen.getByRole('dialog', { name }).contains(document.activeElement)).toBe(true);
+    const scrim = id(kind, 'overlay');
+    expect(scrim.getAttribute('tabindex')).toBe('-1');
+    expect(scrim.getAttribute('aria-hidden')).toBe('true');
+  });
+
 it('L6 holding the opening Enter does not press Done', async () => {
   const { panel, write } = await open('quantity');
   fireEvent.keyDown(panel, { key: 'Enter', repeat: true });
