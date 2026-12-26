@@ -255,6 +255,8 @@ it.each([['wide', wide, phone], ['phone', phone, wide]] as const)('M24 opened %s
   dimensions = from;
   const { write, turn } = await open('quantity', {}, false);
   type('5');
+  // Animations end at once in jsdom: hold both looks' exits.
+  holdExit();
   dimensions = to;
   turn();
   click('quantity', 'done');
