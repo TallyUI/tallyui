@@ -7,10 +7,10 @@
 
 ### Not supported: a site with several stores
 
-WCPOS Pro can run several stores on one site. **Don't use this connector on such a site yet.** The till cannot say which store it is, so an order it sends names none ([#3339](https://github.com/TallyUI/tallyui/issues/3339)). As read in WCPOS 2.0.11, for those orders:
+WCPOS Pro can run several stores on one site. **Don't use this connector on such a site yet.** The till cannot say which store it is, so an order it sends names none ([#3339](https://github.com/TallyUI/tallyui/issues/3339)). For those orders, on WCPOS 2.0.11:
 
-- WCPOS works out tax at the site's base address instead of the store's. Where the two have different rates, the order's total differs from what the till charged.
-- The order is in no store's reports.
+- WCPOS works out tax at the site's base address instead of the store's. Where the two have different rates, the order's total differs from what the till charged. Run on a local test site, with tax at 10 % at the site's address and 20 % at the store: a sale of 100.00 plus tax is saved as 110.00 instead of 120.00.
+- The order is saved without a store, so it is in no store's reports. The report part is read from the plugin's code, not run.
 
 The connector also takes its currency and tax settings from the first store the site lists. A site with one store is not affected.
 
