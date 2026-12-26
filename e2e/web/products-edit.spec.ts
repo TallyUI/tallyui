@@ -1,4 +1,4 @@
-import { expect, test, type Page } from '@playwright/test';
+import { expect, test, type Locator, type Page } from '@playwright/test';
 
 test.use({ viewport: { width: 1280, height: 800 } });
 test.beforeEach(async ({ page }) => {
@@ -124,6 +124,151 @@ test('a 13-digit barcode fits its box at 1280', async ({ page }) => {
     await page.waitForFunction((w) => window.innerWidth === w, width);
     expect(await barcode.evaluate(spare), `wide font at ${width}`).toBeGreaterThanOrEqual(0);
   }
+});
+
+test.describe('the barcode shows every digit', () => {
+  // The one-line field of be847787b, measured in this page at 1280 px.
+  const TODAY = { height: 42, fontSize: '16px' };
+  const DIGITS_20 = '50123456789012345678';
+  const WIDE_FONT = 'Verdana, "DejaVu Sans", sans-serif';
+  const field = (row: Locator) => row.getByTestId('product-edit-barcode');
+  const beanie = (page: Page) => page.getByTestId('product-row-beanie');
+  const settled = (row: Locator) => expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+
+  // The demo's table keeps at least its content width (about 990 px) and scrolls, so a narrow window cannot test 900 px.
+  const setTableWidth = (page: Page, width: number) => page.getByTestId('products-edit-scroll').evaluate((el, px) => {
+    const parent = el.firstElementChild!.firstElementChild as HTMLElement;
+    parent.style.flex = 'none';
+    parent.style.width = px + 'px';
+  }, width);
+
+  /** Checks that no digit is cut off and that the hidden copy lies exactly under the field; returns the field's height. */
+  async function wholeHeight(row: Locator, font?: string) {
+    const [box, copy] = await field(row).evaluate((el, family) => {
+      const other = el.parentElement!.querySelector<HTMLElement>('[data-testid="product-barcode-measure"]')!;
+      if (family) for (const node of [el, other]) node.style.fontFamily = family;
+      return [el, other].map((node) => {
+        const { x, y, width, height } = node.getBoundingClientRect();
+        const { fontFamily, fontSize, lineHeight, padding, borderWidth } = getComputedStyle(node);
+        return { x, y, width, height, fontFamily, fontSize, lineHeight, padding, borderWidth,
+          cutRight: Math.max(0, node.scrollWidth - node.clientWidth), cutBelow: Math.max(0, node.scrollHeight - node.clientHeight) };
+      });
+    }, font);
+    expect(box).toEqual(copy);
+    expect(box).toMatchObject({ cutRight: 0, cutBelow: 0 });
+    return box.height;
+  }
+
+  test('W1 W3 W5 one line for 13 digits and for none at 1280, more for 20', async ({ page }) => {
+    const row = beanie(page);
+    expect(Math.abs(await wholeHeight(row) - TODAY.height)).toBeLessThanOrEqual(1);
+    await expect(field(row)).toHaveCSS('font-size', TODAY.fontSize);
+    await expect(field(row)).toHaveCSS('resize', 'none');
+    const empty = page.getByTestId('product-row-scarf');
+    await expect(field(empty)).toHaveValue('');
+    const oneLine = await wholeHeight(empty);
+    expect(Math.abs(oneLine - TODAY.height)).toBeLessThanOrEqual(1);
+    await setTableWidth(page, 1280);
+    await field(row).fill(DIGITS_20);
+    expect(await wholeHeight(row)).toBeGreaterThan(oneLine + 10);
+  });
+
+  test('W2 every digit in a 1180 px table, in the page font and a wide one', async ({ page }) => {
+    const row = beanie(page);
+    const oneLine = await wholeHeight(row);
+    await setTableWidth(page, 1180);
+    await wholeHeight(row);
+    await wholeHeight(row, WIDE_FONT);
+    await setTableWidth(page, 900);
+    expect(await wholeHeight(row, WIDE_FONT)).toBeGreaterThan(oneLine + 10);
+  });
+
+  test('W4 follows the width of its column without a render', async ({ page }) => {
+    const row = beanie(page);
+    const oneLine = await wholeHeight(row);
+    // Only the box's own style changes, so no onLayout runs and React does not render.
+    const setBox = (width: string) => field(row).evaluate((el, value) => { el.parentElement!.style.maxWidth = el.parentElement!.style.minWidth = value; }, width);
+    await setBox('90px');
+    expect(await wholeHeight(row)).toBeGreaterThan(oneLine + 10);
+    await setBox('');
+    expect(await wholeHeight(row)).toBe(oneLine);
+  });
+
+  test('W6 grows and shrinks with the typed text', async ({ page }) => {
+    const row = beanie(page);
+    const oneLine = await wholeHeight(row);
+    await setTableWidth(page, 1180);
+    await field(row).click();
+    await settled(row);
+    await page.keyboard.press('End');
+    await page.keyboard.type('1234567');
+    await expect(field(row)).toHaveValue('50123456789001234567');
+    expect(await wholeHeight(row)).toBeGreaterThan(oneLine + 10);
+    for (let i = 0; i < 12; i++) await page.keyboard.press('Backspace');
+    await expect(field(row)).toHaveValue('50123456');
+    expect(await wholeHeight(row)).toBe(oneLine);
+  });
+
+  test('W7 a read-only number wraps', async ({ page }) => {
+    const plain = page.getByTestId('product-row-tee').getByTestId('product-barcode');
+    const oneLine = (await plain.boundingBox())!.height;
+    await setTableWidth(page, 900);
+    // The demo has no read-only row with a barcode.
+    const cut = await plain.evaluate((el, text) => { el.textContent = text; return el.scrollWidth - el.clientWidth; }, DIGITS_20);
+    expect(cut).toBeLessThanOrEqual(0);
+    expect((await plain.boundingBox())!.height).toBeGreaterThan(oneLine + 10);
+  });
+
+  test('a scan right after Tab replaces the number and saves once, and Tab moves on', async ({ page }) => {
+    const row = beanie(page);
+    await row.getByTestId('product-edit-name').focus();
+    // Typed while the store is still read: Tab has selected the old number, as in a one-line field.
+    await page.keyboard.press('Tab');
+    await page.keyboard.type('4006381333931');
+    await settled(row);
+    const saves = await field(row).evaluateHandle(countSaves);
+    await page.keyboard.press('Enter');
+    await expect(field(row)).not.toBeFocused();
+    await settled(row);
+    await expect(field(row)).toHaveValue('4006381333931');
+    expect(await saves.evaluate((finish) => finish())).toBe(1);
+    await field(row).click();
+    await settled(row);
+    await page.keyboard.press('Tab');
+    await expect(row.getByTestId('product-edit-stockOnHand')).toBeFocused();
+  });
+
+  test('a click during the read keeps the caret where it landed', async ({ page }) => {
+    const input = field(beanie(page));
+    await input.evaluate((el: HTMLTextAreaElement) => el.addEventListener('mouseup', () => {
+      el.dataset.caret = el.selectionStart + ' ' + el.selectionEnd;
+    }));
+    await input.click({ position: { x: 14, y: 20 } });
+    await expect(input).toHaveAttribute('data-caret', '0 0');
+  });
+
+  test('typing does not widen a table that is as wide as its content', async ({ page }) => {
+    await page.setViewportSize({ width: 360, height: 800 });
+    const row = beanie(page);
+    const width = (await row.boundingBox())!.width;
+    await field(row).fill(DIGITS_20.repeat(2));
+    await wholeHeight(row);
+    expect((await row.boundingBox())!.width).toBe(width);
+  });
+
+  test('a paste loses its line breaks and Shift+Enter adds nothing', async ({ page }) => {
+    const row = beanie(page);
+    await field(row).click();
+    await settled(row);
+    await page.keyboard.press('ControlOrMeta+a');
+    await page.keyboard.insertText('50123\n45678901\n');
+    await expect(field(row)).toHaveValue('5012345678901');
+    await field(row).evaluate((el: HTMLTextAreaElement) => el.setSelectionRange(5, 5));
+    await page.keyboard.press('Shift+Enter');
+    await expect(field(row)).toHaveValue('5012345678901');
+    await page.keyboard.type('X');
+    await expect(field(row)).toHaveValue('50123X45678901');
+  });
 });
 
 test('saves a regular price and reads it back on focus', async ({ page }) => {
