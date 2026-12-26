@@ -1083,3 +1083,170 @@ it("R13 a run whose second read of a register's orders fails does not send its r
   await minutes(1);
   expect(sent()).toEqual(ids(first, closure));
 });
+
+it.each([
+  ['Q1', 0],
+  ['Q1', 1],
+  ['Q2', 2],
+])('%s parked by a 401, the report goes at ten minutes with %i failed reads of the commands', async (_row, failures) => {
+  const { before, closure, next } = await ledger(sale('s1'));
+  const { sent } = await started({ closureStandstillMs: 10 * 60_000 }, async () => unauthorized);
+  await tickThrough(2);
+  expect(state).toMatchObject({ authRequired: true, nextAttemptAt: undefined });
+  const query = vi.spyOn(collection.storageInstance, 'query');
+  for (let i = 0; i < failures; i++) query.mockRejectedValueOnce(new Error('disk'));
+  await tickThrough(7);
+  expect(sent()).toEqual(ids(before, before, before));
+  await tickThrough(1);
+  expect(sent().slice(3)).toEqual(ids(before, closure, next));
+});
+
+it('Q3 stopped during a failed read while parked by a 401, the outbox leaves no timer and sends nothing more', async () => {
+  const { before } = await ledger(sale('s1'));
+  const { sent } = await started({ closureStandstillMs: 10 * 60_000 }, async () => unauthorized);
+  await tickThrough(2);
+  expect(state.authRequired).toBe(true);
+  const { opened, release } = gate();
+  const query = vi.spyOn(collection.storageInstance, 'query').mockImplementationOnce(async () => {
+    await opened;
+    throw new Error('disk');
+  });
+  await tickThrough(1);
+  expect(query).toHaveBeenCalledOnce();
+  outbox.stop();
+  release();
+  await idle();
+  expect(vi.getTimerCount()).toBe(0);
+  expect(sent()).toEqual(ids(before, before, before));
+});
+
+it.each(['Q4 asleep', 'Q7 stopped', 'Q8 switched off'])('%s for 26 hours, the report and next opening wait for the sale', async gap => {
+  const { closure, next, held } = await report(at(0));
+  let enabled = true;
+  const { sent } = await started({ isEnabled: () => enabled });
+  await hearing(network, 31);
+  expect(sent()).toEqual([]);
+  if (gap === 'Q4 asleep') vi.setSystemTime(Date.now() + 26 * HOUR);
+  else if (gap === 'Q7 stopped') {
+    outbox.stop();
+    await minutes(26 * 60);
+    outbox.start();
+  } else {
+    enabled = false;
+    await tickThrough(26 * 60);
+    expect(state.closureWaitsForSales).toBe(1);
+    enabled = true;
+  }
+  tracker.record(results, Date.now());
+  await outbox.flush();
+  expect(sent()).toEqual([]);
+  await tickThrough(5);
+  expect(sent()).toEqual([]);
+  await answer(held);
+  expect(sent()).toEqual(ids(closure, next));
+}, 30_000);
+
+it('Q4 a sale answered before the first tick or flush after waking leaves the report waiting for the other sale', async () => {
+  const { closure, next, held } = await report(at(0));
+  const other = sale('s1');
+  await orders.insert(other);
+  const { sent } = await started();
+  await hearing(network, 31);
+  vi.setSystemTime(Date.now() + 26 * HOUR);
+  tracker.record(results, Date.now());
+  await answer(other);
+  expect(state.closureWaitsForSales).toBe(1);
+  expect(sent()).toEqual([]);
+  await answer(held);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it.each([false, true])('Q5 the wait starts again after sleep when the sale stays pending (flush on wake: %s)', async flush => {
+  const { closure, next } = await report(at(0));
+  const { sent } = await started();
+  await hearing(network, 31);
+  vi.setSystemTime(Date.now() + 26 * HOUR);
+  tracker.record(results, Date.now());
+  if (flush) await outbox.flush();
+  // The first count adds two ticks, either at wake or one minute later.
+  await tickThrough(flush ? 27 : 28);
+  expect(sent()).toEqual([]);
+  if (flush) {
+    await tickThrough(1);
+    expect(sent()).toEqual(ids(closure, next));
+  }
+  await tickThrough(3);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it('Q6 a ten-minute jump adds at most two ticks without restarting the wait of an old report', async () => {
+  const { closure, next } = await report(at(-72));
+  const { sent } = await started();
+  await hearing(network, 20);
+  vi.setSystemTime(Date.now() + 10 * 60_000);
+  await hearing(network, 8);
+  expect(sent()).toEqual([]);
+  await hearing(network, 1);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it('Q9 a report that waited 30 answered minutes and got a 503 goes on waking', async () => {
+  const { closure, next } = await report(at(0));
+  const { send, sent } = await started();
+  send.mockResolvedValueOnce(busy);
+  await tickThrough(30);
+  expect(sent()).toEqual(ids(closure, next));
+  expect(state.lastRetryReason).toBe('status_503');
+  vi.setSystemTime(Date.now() + 26 * HOUR);
+  await outbox.flush();
+  expect(sent()).toEqual(ids(closure, next, closure, next));
+});
+
+it('Q10 setting the clock forward 25 hours restarts the combined wait, setting it back an hour does not', async () => {
+  const { closure, next } = await report(at(0));
+  const { sent } = await started();
+  await hearing(network, 29);
+  vi.setSystemTime(Date.now() + 25 * HOUR);
+  await hearing(network, 1);
+  expect(sent()).toEqual([]);
+  await hearing(network, 27);
+  expect(sent()).toEqual([]);
+  vi.setSystemTime(Date.now() - HOUR);
+  await hearing(network, 1); // No time counted on the tick that went backwards.
+  expect(sent()).toEqual([]);
+  await hearing(network, 1);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it.each([
+  ['Z8 only the requests of the sales fail as network', network],
+  ['Z9 the store wants a sign-in all the time', unauthorized],
+])('Q11 %s: an unreadable creation time leaves the report waiting for the full standstill', async (_name, outcome) => {
+  const { closure, next } = await report('yesterday');
+  const { sent } = await started();
+  await hearing(outcome, 24 * 60 - 1);
+  expect(sent()).toEqual([]);
+  expect(state.closureWaitsForSales).toBe(1);
+  await hearing(outcome, 1);
+  expect(sent()).toEqual(ids(closure, next));
+}, 30_000);
+
+it('a report as old as the configured standstill goes after 30 minutes on the two clocks together', async () => {
+  const { closure, next } = await report(at(-1));
+  const { sent } = await started({ closureStandstillMs: HOUR });
+  await hearing(network, 29);
+  expect(sent()).toEqual([]);
+  await hearing(network, 1);
+  expect(sent()).toEqual(ids(closure, next));
+});
+
+it('a failed read of the commands after a 403 starts a run even when the sales need a sign-in', async () => {
+  const { before } = await ledger(sale('s1'));
+  const { sent } = await started({}, async () => refused);
+  expect(state.refused?.status).toBe(403);
+  expect(sent()).toEqual(ids(before));
+  tracker.record(unauthorized, Date.now());
+  vi.spyOn(collection.storageInstance, 'query').mockRejectedValueOnce(new Error('disk'));
+  await tickThrough(1);
+  expect(sent()).toEqual(ids(before, before));
+});
