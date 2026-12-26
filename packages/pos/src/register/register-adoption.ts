@@ -17,6 +17,27 @@ const counted = (number: unknown, sales: unknown, refunds: unknown): Counted | u
   return n === undefined || s === undefined || r === undefined ? undefined : { number: n, sales: s, refunds: r };
 };
 
+function renumberReferences(breakdowns: Closure['breakdowns'], numbers: Map<string, number>) {
+  let result = breakdowns;
+  for (const [group, key] of [[null, 'noted_late_refunds'], ['cards_to_check', 'carried'],
+    ['late_card_payments', 'lines'], ['late_card_payments', 'unknown']] as const) {
+    const section = (group ? result[group] : result) as Record<string, unknown> | null;
+    const rows = section?.[key];
+    if (!Array.isArray(rows)) continue;
+    let changed = false;
+    const updated = rows.map((item: unknown) => {
+      if (!item || typeof item !== 'object' || !('session_id' in item) || typeof item.session_id !== 'string'
+        || !('closure_number' in item)) return item;
+      const number = numbers.get(item.session_id);
+      if (number === undefined || number === item.closure_number) return item;
+      changed = true;
+      return { ...item, closure_number: number };
+    });
+    if (changed) result = group ? { ...result, [group]: { ...section, [key]: updated } } : { ...result, [key]: updated };
+  }
+  return result;
+}
+
 /**
  * The store takes a closure only as its last number plus one; it refuses any other `register_closure_number_invalid`
  * with its counters (ADR-068 d5). The register's first refused closure submit, past the outbox's non-blocking
@@ -27,6 +48,7 @@ const counted = (number: unknown, sales: unknown, refunds: unknown): Counted | u
  * refused closure's last, and each changed command is requeued under a new command id (ADR-068 d6). Any other
  * refusal, a second refusal of a renumbered closure, or malformed counters writes nothing. A closure with no store_key
  * counts as this store's (#665).
+ * References to renumbered closures in refund and card rows are updated across all closing reports on the till.
  */
 async function renumberRefused(commands: RegisterCommandCollection, closures: ClosureCollection, host: RegisterHost,
   storeKey: string, registerId: string) {
@@ -44,6 +66,7 @@ async function renumberRefused(commands: RegisterCommandCollection, closures: Cl
       || (submit.syncStatus === 'rejected' && submit.error?.code === 'register_closure_number_invalid'));
   };
   let queued = local.filter(unsent).sort((a, b) => a.closed_at.localeCompare(b.closed_at) || a.id.localeCompare(b.id));
+  const original = new Map(queued.map((closure) => [closure.id, closure]));
   if (!row.number_retried) {
     const store = (refused.error.data?.counters ?? {}) as Record<string, unknown>;
     const base = counted(store.lastClosureNumber, store.perpetualSalesTotalMinor, store.perpetualRefundsTotalMinor);
@@ -51,13 +74,22 @@ async function renumberRefused(commands: RegisterCommandCollection, closures: Cl
     let { number, sales, refunds } = base;
     queued = queued.map((closure) => ({ ...closure, number: ++number, perpetual_sales_total_minor: sales += closure.period_sales_total_minor,
       perpetual_refunds_total_minor: refunds += closure.period_refunds_total_minor, number_retried: closure.number_retried || closure.id === row.id }));
+    const numbers = new Map<string, number>();
+    for (const { id, number } of queued) if (original.get(id)!.number !== number) numbers.set(id, number);
+    queued = queued.map((closure) => ({ ...closure, breakdowns: renumberReferences(closure.breakdowns, numbers) }));
     await renumberClosures(host, storeKey, registerId, queued);
+    if (numbers.size) for (const other of await readFresh(closures, { selector: {} })) {
+      if (original.has(other.id)) continue;
+      const breakdowns = renumberReferences(other.breakdowns, numbers);
+      if (breakdowns !== other.breakdowns) await (await closures.findOne(other.id).exec(true)).incrementalPatch({ breakdowns });
+    }
   } else if (refused.payload.number === row.number) return;
   // The refused closure goes last, so a crash part way leaves it refused and unretried, or retried with a stale command.
   for (const closure of [...queued.filter(({ id }) => id !== row.id), ...queued.filter(({ id }) => id === row.id)]) {
     const { number, perpetual_sales_total_minor: sales, perpetual_refunds_total_minor: refunds, number_retried } = closure;
     if (!row.number_retried) await (await closures.findOne(closure.id).exec(true)).incrementalPatch({ number,
-      perpetual_sales_total_minor: sales, perpetual_refunds_total_minor: refunds, number_retried });
+      perpetual_sales_total_minor: sales, perpetual_refunds_total_minor: refunds, number_retried,
+      ...(closure.breakdowns !== original.get(closure.id)!.breakdowns ? { breakdowns: closure.breakdowns } : {}) });
     const submit = sent.get(closure.id);
     if (!submit || (submit.syncStatus === 'pending' && submit.payload.number === number
       && submit.payload.perpetualSalesTotalMinor === sales && submit.payload.perpetualRefundsTotalMinor === refunds)) continue;

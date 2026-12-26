@@ -44,7 +44,7 @@ export function notedLateRefundNote(rows: unknown): string {
   const note = 'These refunds were made in an earlier session and are in no figure of this report.';
   const cash = Array.isArray(rows) ? rows.filter(row => Number.isFinite(row?.by_method?.cash) && row.by_method.cash > 0) : [];
   if (!cash.length) return note;
-  const shortage = ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: ';
+  const shortage = ' Cash paid out before this session opened can show as a shortage where the drawer was next counted: ';
   return note + shortage + (cash.some(row => !Number.isFinite(row.closure_number))
     ? 'at an earlier close, at this opening, or on another till that took the register over.'
     : 'at an earlier close, or at this opening.');

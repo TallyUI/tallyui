@@ -1,5 +1,5 @@
 // @vitest-environment node
-import { afterEach, beforeEach, describe, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -515,6 +515,211 @@ describe('adoptRegisterResults', () => {
         session: { ...closed.toJSON(), closed_at_gmt: closedAt } as RegisterSession, counted: 10000 + salesMinor, otherTenders: {}, movements: [], orders: [sale], softwareVersion: '1.0.0' });
       return s.id;
     };
+
+    it('R1 updates only the noted refund number in the next queued report', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      expect((await closure(a)).number).toBe(1);
+      expect((await closure(b)).number).toBe(2);
+      const refund = { session_id: a, closure_number: 1, refund_id: 'r', amount_minor: 500, by_method: { cash: 500 },
+        answer: 'paid_out', answered_by: '7', answered_at: now };
+      const breakdowns = { ...(await closure(b)).breakdowns, noted_late_refunds: [refund] };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      await renumber();
+      expect((await closure(a)).number).toBe(42);
+      expect((await closure(b)).number).toBe(43);
+      expect((await closure(b)).breakdowns).toStrictEqual({ ...breakdowns, noted_late_refunds: [{ ...refund, closure_number: 42 }] });
+    });
+
+    it('R2 updates carried cards and keeps the count and amount', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      const card = { session_id: a, closure_number: 1, closed_at: (await closure(a)).closed_at,
+        order_id: 'o', payment_id: 'p', amount_minor: 700 };
+      const cards = { count: 1, amount_minor: 700, carried: [card] };
+      const breakdowns = { ...(await closure(b)).breakdowns, cards_to_check: cards };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      await renumber();
+      expect((await closure(a)).number).toBe(42);
+      expect((await closure(b)).number).toBe(43);
+      expect((await closure(b)).breakdowns).toStrictEqual({ ...breakdowns,
+        cards_to_check: { ...cards, carried: [{ ...card, closure_number: 42 }] } });
+    });
+
+    it('R3 updates both late card lists and keeps tax rates and sale count', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      const unknown = { session_id: a, closure_number: 1, closed_at: (await closure(a)).closed_at,
+        order_id: 'o', payment_id: 'p', method: 'card', state: 'captured', amount_minor: 700 };
+      const line = { ...unknown, payment_id: 'q', tax_rates: [{ rate: '20', tax_minor: 100 }], sale_count: 1 };
+      const breakdowns = { ...(await closure(b)).breakdowns, late_card_payments: { lines: [line], unknown: [unknown] } };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      await renumber();
+      expect((await closure(a)).number).toBe(42);
+      expect((await closure(b)).number).toBe(43);
+      expect((await closure(b)).breakdowns).toStrictEqual({ ...breakdowns,
+        late_card_payments: { lines: [{ ...line, closure_number: 42 }], unknown: [{ ...unknown, closure_number: 42 }] } });
+    });
+
+    it('R4 keeps the reference to an earlier accepted closure beside the renumbered one', async () => {
+      const z = await closeWith(1000, '2026-11-09T17:00:00.000Z');
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      await (await submit(z)).incrementalPatch({ syncStatus: 'applied' });
+      const kept = { session_id: z, closure_number: 1 };
+      const breakdowns = { ...(await closure(b)).breakdowns, noted_late_refunds: [{ session_id: a, closure_number: 2 }, kept] };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      await renumber();
+      expect((await closure(b)).breakdowns.noted_late_refunds).toStrictEqual([{ session_id: a, closure_number: 42 }, kept]);
+    });
+
+    it('R5 leaves absent closure numbers absent', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      const breakdowns = { ...(await closure(b)).breakdowns, noted_late_refunds: [{ session_id: a }],
+        cards_to_check: { carried: [{ session_id: a }] } };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      await renumber();
+      expect((await closure(a)).number).toBe(42);
+      expect((await closure(b)).breakdowns).toStrictEqual(breakdowns);
+    });
+
+    it('R6 updates only the carried reference on another register and store key', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      const card = { session_id: a, closure_number: 1, amount_minor: 700 };
+      const breakdowns = { ...(await closure(b)).breakdowns, cards_to_check: { carried: [card] } };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ register_id: 'other', store_key: 'elsewhere', breakdowns });
+      const row = await submit(b);
+      await row.incrementalPatch({ registerId: 'other', payload: { ...row.toJSON().payload, registerId: 'other' } });
+      const before = await closure(b);
+      const commandBefore = (await submit(b)).toJSON();
+      await refuse(a, counters(41, 500000, 2000));
+      await renumber();
+      expect(await closure(b)).toStrictEqual({ ...before, breakdowns: { ...breakdowns,
+        cards_to_check: { carried: [{ ...card, closure_number: 42 }] } } });
+      expect((await submit(b)).toJSON()).toStrictEqual(commandBefore);
+    });
+
+    it('R7 updates only the reference on an applied closure of this register', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      const breakdowns = { ...(await closure(b)).breakdowns, noted_late_refunds: [{ session_id: a, closure_number: 1 }] };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await (await submit(b)).incrementalPatch({ syncStatus: 'applied' });
+      const before = await closure(b);
+      const commandBefore = (await submit(b)).toJSON();
+      await refuse(a, counters(41, 500000, 2000));
+      await renumber();
+      expect(await closure(b)).toStrictEqual({ ...before, breakdowns: { ...breakdowns,
+        noted_late_refunds: [{ session_id: a, closure_number: 42 }] } });
+      expect((await submit(b)).toJSON()).toStrictEqual(commandBefore);
+    });
+
+    it('R8 the reference adds nothing to the renumbered submit command', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      const breakdowns = { ...(await closure(b)).breakdowns, noted_late_refunds: [{ session_id: a, closure_number: 1 }] };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      const before = (await submit(b)).toJSON();
+      await renumber();
+      const after = (await submit(b)).toJSON();
+      expect(after.commandId).not.toBe(before.commandId);
+      expect(after).toStrictEqual({ ...before, commandId: after.commandId, syncStatus: 'pending', updatedAt: after.updatedAt,
+        payload: { ...before.payload, number: 43, perpetualSalesTotalMinor: 507000, perpetualRefundsTotalMinor: 2000 } });
+    });
+
+    it('R9 leaves broken lists alone and completes the renumbering', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      const breakdowns = { noted_late_refunds: 'x', cards_to_check: null, late_card_payments: { lines: [null, 3], unknown: {} } };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      await renumber();
+      expect((await closure(a)).number).toBe(42);
+      expect((await closure(b)).number).toBe(43);
+      expect((await closure(b)).breakdowns).toStrictEqual(breakdowns);
+    });
+
+    it('R10 finishes with the right reference after the refused closure patch rejects once', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      const breakdowns = { ...(await closure(b)).breakdowns, noted_late_refunds: [{ session_id: a, closure_number: 1 }] };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      const doc = await db.closures.findOne(a).exec(true);
+      const patch = doc.incrementalPatch.bind(doc);
+      const crash = vi.spyOn(doc, 'incrementalPatch').mockImplementation(patch).mockRejectedValueOnce(new Error('interrupted'));
+      await renumber();
+      await expect(crash.mock.results[0].value).rejects.toThrow('interrupted');
+      expect(await closure(a)).toMatchObject({ number: 1, number_retried: false });
+      expect((await submit(a)).syncStatus).toBe('rejected');
+      expect((await closure(b)).number).toBe(43);
+      await renumber();
+      crash.mockRestore();
+      expect((await closure(a)).number).toBe(42);
+      expect((await closure(b)).number).toBe(43);
+      expect((await closure(b)).breakdowns.noted_late_refunds).toStrictEqual([{ session_id: a, closure_number: 42 }]);
+    });
+
+    it('R11 does not write an unrelated closure', async () => {
+      const z = await closeWith(1000, '2026-11-09T17:00:00.000Z');
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      await reconcile();
+      await (await submit(z)).incrementalPatch({ syncStatus: 'applied' });
+      await refuse(a, counters(41, 500000, 2000));
+      const [before] = await db.closures.storageInstance.findDocumentsById([z], false);
+      await renumber();
+      expect((await closure(a)).number).toBe(42);
+      const [after] = await db.closures.storageInstance.findDocumentsById([z], false);
+      expect(after._rev).toBe(before._rev);
+    });
+
+    it('R12 leaves reports and references alone when the retry is spent', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      await (await db.closures.findOne(a).exec(true)).incrementalPatch({ number_retried: true });
+      const breakdowns = { ...(await closure(b)).breakdowns, noted_late_refunds: [{ session_id: a, closure_number: 1 }] };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      const before = await db.closures.storageInstance.findDocumentsById([a, b], false);
+      const commands = [(await submit(a)).toJSON(), (await submit(b)).toJSON()];
+      const register = await bucket();
+      await renumber();
+      expect(await db.closures.storageInstance.findDocumentsById([a, b], false)).toStrictEqual(before);
+      expect([(await submit(a)).toJSON(), (await submit(b)).toJSON()]).toStrictEqual(commands);
+      expect(await bucket()).toStrictEqual(register);
+    });
+
+    it('R13 carries the updated reference into the register reservation', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      await reconcile();
+      const breakdowns = { ...(await closure(b)).breakdowns, noted_late_refunds: [{ session_id: a, closure_number: 1 }] };
+      await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
+      expect((await bucket())?.closure_reservation?.row.id).toBe(b);
+      await refuse(a, counters(41, 500000, 2000));
+      await renumber();
+      expect((await bucket())?.closure_reservation?.row).toMatchObject({ id: b, number: 43,
+        breakdowns: { noted_late_refunds: [{ session_id: a, closure_number: 42 }] } });
+    });
 
     it('an offline open: the refused #1 is renumbered from the counters, requeued under a new command id, and the next closure is #43', async () => {
       const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
