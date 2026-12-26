@@ -178,12 +178,12 @@ it.each(['gone', 'hidden'] as const)('K11 %s while open releases the place witho
   expect(onClose).not.toHaveBeenCalled();
 });
 
-it.each([true, false])('K12 minus toggles only on counts (price %s)', async (price) => {
+it.each([true, false])('K12 minus starts a new entry (price %s)', async (price) => {
   await setup({ initial: '5', price });
   key('-');
-  expect(value()).toBe(price ? '-' : '-5');
+  expect(value()).toBe('-');
   key('-');
-  expect(value()).toBe(price ? '--' : '5');
+  expect(value()).toBe('--');
 });
 
 it.each([wide, phone])('K13 named keypad at $width with the overlay outside the tab order', async (size) => {
@@ -238,14 +238,39 @@ it('R18 the focused step button keeps Space but a digit still types', async () =
   expect(value()).toBe('4');
   fireEvent.keyDown(up, { key: '2' });
   expect(value()).toBe('42');
+  // An enabled button stops its own Space before the document hears it; a disabled one does not.
+  key('.');
+  expect(disabled('up')).toBe(true);
+  fireEvent.keyDown(id('step-up'), { key: ' ' });
+  expect(value()).toBe('42.');
 });
 
-it.each(['-3', '5-'])('R19 minus toggles only on a fresh count when typing %s', async (text) => {
+it.each(['-3', '5-'])('R19 a count shows each key of %s as typed', async (text) => {
   await setup({ initial: '9' });
   key(text[0]);
-  expect(value()).toBe(text[0] === '-' ? '-9' : '5');
+  expect(value()).toBe(text[0]);
   key(text[1]);
   expect(value()).toBe(text);
+});
+
+it('N7 a lone minus disables both steps and Backspace blanks it', async () => {
+  await setup({ initial: '9' });
+  key('-');
+  expect(value()).toBe('-');
+  expect(disabled('up')).toBe(true);
+  expect(disabled('down')).toBe(true);
+  key('Backspace');
+  expect(value()).toBe('');
+});
+
+it('N8 a space on a blank count is not typed', async () => {
+  await setup();
+  key('4');
+  key('Backspace');
+  expect(value()).toBe('');
+  key(' ');
+  key('7');
+  expect(value()).toBe('7');
 });
 
 it('R20 blocks the checkout shortcut only while open', async () => {

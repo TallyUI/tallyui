@@ -32,7 +32,7 @@ const id = (name: string) => screen.getByTestId(name);
 const context: SyncContext = { connectorId: 'fake', baseUrl: 'https://store.test', headers: {} };
 const cashier: Cashier = { id: '1', name: 'Ana', permissions: ['editProducts'] };
 const target = { productId: 'mug' };
-const countChange = (to: number) => ({ field: 'stockOnHand', from: 9, to, locationId: null });
+const countChange = (to: number, from = 9) => ({ field: 'stockOnHand', from, to, locationId: null });
 
 function setup(sheet = false, format?: MoneyFormat, barcode = false) {
   let resolve!: (value: ProductEditSnapshot) => void, reject!: (error: Error) => void;
@@ -375,6 +375,54 @@ it.each(['1.5', '12a', 'SKU-1234', '12-34', '1,000'])('R1 stock refuses all of %
   key('Enter');
   expectRefused(stock, text, 'Enter a whole number.');
   expect(update).not.toHaveBeenCalled();
+});
+
+const stored = (quantity: number) => ({ ...snapshot, stockOnHand: { quantity } });
+
+it.each(['-3', '-12', '3'])('N1 %s over a stored -4 writes that number once', async (text) => {
+  const { update } = await ready(stock, stored(-4));
+  type(text);
+  key('Enter');
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, countChange(Number(text), -4));
+});
+
+it('N2 typing the stored -4 again does not write', async () => {
+  const { update } = await ready(stock, stored(-4));
+  type('-4');
+  key('Enter');
+  await closed(stock);
+  expect(id(stock).textContent).toBe('-4');
+  expect(screen.queryByTestId('product-edit-error')).toBeNull();
+  expect(update).not.toHaveBeenCalled();
+});
+
+it.each([
+  ['N3', -4, '-'], ['N3', 9, '-'], ['N4', 9, '--'], ['N4', 9, '--3'], ['N4', 9, '- 3'],
+] as const)('%s over a stored %s refuses all of "%s"', async (_, quantity, text) => {
+  const { update } = await ready(stock, stored(quantity));
+  type(text);
+  key('Enter');
+  expectRefused(stock, text, 'Enter a whole number.');
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('N5 -3 typed and entered before the read lands writes once after it', async () => {
+  const { land, update } = setup();
+  await open(stock);
+  type('-3');
+  key('Enter');
+  expect(update).not.toHaveBeenCalled();
+  await land(stored(-4));
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, countChange(-3, -4));
+});
+
+it('N6 -3 after a step up writes -3', async () => {
+  const { update } = await ready(stock);
+  click(stock + '-step-up');
+  expect(id(stock + '-value').textContent).toBe('10');
+  type('-3');
+  key('Enter');
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, countChange(-3));
 });
 
 const point = { decimalSeparator: '.', thousandSeparator: ',' };

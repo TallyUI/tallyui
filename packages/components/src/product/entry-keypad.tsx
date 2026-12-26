@@ -57,7 +57,7 @@ export function EntryKeypad({ kind, testID, label, text, rest, places, separator
   const overlayRef = useRef<View>(null);
   const closed = useRef(true);
   const latest = useRef(text);
-  // A new number starts with this prefix (possibly a typed minus). null continues the text.
+  // '' starts a new number with the next key. null continues the text.
   const prefix = useRef<string | null>('');
   useLayoutEffect(() => {
     if (text !== latest.current) {
@@ -116,10 +116,7 @@ export function EntryKeypad({ kind, testID, label, text, rest, places, separator
     else if (!price && key === 'ArrowUp') step(1);
     else if (!price && key === 'ArrowDown') step(-1);
     else if (key === 'Backspace') press('backspace');
-    else if (!price && key === '-' && fresh) {
-      const negative = latest.current.startsWith('-');
-      enter(negative ? latest.current.slice(1) : '-' + latest.current, negative ? '' : '-');
-    } else if (price && places && key === separator && !buffer.includes(separator)) press('decimal');
+    else if (price && places && key === separator && !buffer.includes(separator)) press('decimal');
     else if (key === ' ' && (fresh || !buffer)) return;
     else if ([...key].length === 1) enter(buffer === '0' && /^[0-9]$/.test(key) ? key : buffer + key, null);
   }
