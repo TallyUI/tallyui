@@ -6207,7 +6207,8 @@ interface OrderCreatePayload {
     know when the cash was handed over, so the Z doesn't name the count that was short. Its note says (front desk, 2026-12-25; "can show" instead
     of "shows" since 2026-12-26): "These refunds were made in an earlier session and are in no figure of this report. Cash paid out
     before this session opened can show as a shortage where the drawer was next counted: at an earlier close, or at this opening."
-    It can, and need not: when the drawer was topped up to a set float, no count was short. The second sentence is there only when a
+    It can, and need not: when the cash was paid out after the earlier close and the drawer was topped up to a set float before this
+    opening, no count was short. The second sentence is there only when a
     listed refund had cash. When a listed cash refund has no closure, it ends "at an earlier close, at this opening, or on another
     till that took the register over."
   - **Not yet.** The refund counts on the new session as in amendment 5.

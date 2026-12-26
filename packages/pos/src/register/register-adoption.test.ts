@@ -574,11 +574,13 @@ describe('adoptRegisterResults', () => {
       await reconcile();
       await (await submit(z)).incrementalPatch({ syncStatus: 'applied' });
       const kept = { session_id: z, closure_number: 1 };
-      const breakdowns = { ...(await closure(b)).breakdowns, noted_late_refunds: [{ session_id: a, closure_number: 2 }, kept] };
+      const breakdowns = { ...(await closure(b)).breakdowns,
+        noted_late_refunds: [{ session_id: a, closure_number: 2 }, kept, { session_id: a, closure_number: 2, refund_id: 'second' }] };
       await (await db.closures.findOne(b).exec(true)).incrementalPatch({ breakdowns });
       await refuse(a, counters(41, 500000, 2000));
       await renumber();
-      expect((await closure(b)).breakdowns.noted_late_refunds).toStrictEqual([{ session_id: a, closure_number: 42 }, kept]);
+      expect((await closure(b)).breakdowns.noted_late_refunds).toStrictEqual([
+        { session_id: a, closure_number: 42 }, kept, { session_id: a, closure_number: 42, refund_id: 'second' }]);
     });
 
     it('R5 leaves absent closure numbers absent', async () => {
