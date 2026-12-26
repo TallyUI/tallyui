@@ -49,6 +49,31 @@ function mount(rows: UnlistedRefund[] | null = [first], { heldCashMinor = 0, bli
   return { openSession, onOpened, update: (next: UnlistedRefund[]) => rerender(view(next)) };
 }
 
+const { closureNumber: _number, closedAt: _closed, ...withoutClosure } = first;
+const noClosureSentence = `A cash refund of €4.00 was made on ${date}, in a session that has no closure on this till.`;
+const noClosureHelp = "It stays out of this drawer's figures. This session's report lists it.";
+
+it('E20 asks about a refund without a closure and sends its answer', async () => {
+  const { openSession } = mount([withoutClosure]);
+  expect(block()?.textContent).toContain(noClosureSentence);
+  expect(screen.getByText(noClosureHelp)).toBeTruthy();
+  expect(screen.getByRole('radiogroup', { name: `${noClosureSentence} ${question}` })).toBeTruthy();
+  expect(document.body.textContent).not.toMatch(/closure \d|\{n\}|undefined/);
+  fireEvent.click(already());
+  await open();
+  expect(openSession.mock.calls[0]?.[0].lateRefunds).toStrictEqual([paid]);
+});
+
+it('E21 shows numbered and unnumbered questions with their own help on one card', () => {
+  mount([first, { ...withoutClosure, refundId: 's', sessionId: 'B' }]);
+  expect(screen.getAllByText(question)).toHaveLength(2);
+  expect(block()?.textContent).toContain(sentence);
+  expect(block()?.textContent).toContain("It stays out of this drawer's figures. This session's report lists it with the closure it belongs to.");
+  const other = screen.getByTestId('open-register-late-refund-s');
+  expect(other.textContent).toContain(noClosureSentence);
+  expect(other.textContent).toContain(noClosureHelp);
+});
+
 it.each([{ rows: null }, { rows: [] }])('A1 missing or empty refunds ($rows) leave the call unchanged', async ({ rows }) => {
   const { openSession } = mount(rows);
   expect(block()).toBeNull();

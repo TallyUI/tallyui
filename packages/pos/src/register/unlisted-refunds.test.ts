@@ -96,8 +96,8 @@ it('W18 waits for a conflict B that only stamped the refund', () => {
   expect(find({ refunds: [{ ...refund, appliedSessionId: 'B' }], sessions: [{ ...session, status: 'conflict' }] })).toEqual([]);
 });
 
-it('W4 another register can neither list the refund nor supply its origin', () => {
-  expect(find({ closures: [origin, { ...later, register_id: 'other', breakdowns: { refund_ids: ['r'] } }] })).toEqual([row]);
+it('W4 another register can list the refund but cannot supply its origin', () => {
+  expect(find({ closures: [origin, { ...later, register_id: 'other', breakdowns: { refund_ids: ['r'] } }] })).toEqual([]);
   expect(find({ closures: [{ ...origin, register_id: 'other' }] })).toEqual([]);
 });
 
@@ -124,4 +124,102 @@ it('U13 includes card, cash and escaped page method amounts', () => {
     pageMethods: { web: { methodId: 'my.gate', name: 'Page', cash: false } } };
   expect(find({ refunds: [{ ...refund, result }] })).toEqual([{ ...row, cashMinor: 100,
     byMethod: { cash: 100, card: 250, 'external:my%2Egate': 150 } }]);
+});
+
+const fromB = { ...refund, sessionId: 'B', envelope: { ...refund.envelope, payload: { ...refund.envelope.payload, sessionId: 'B' } } };
+const { closureNumber: _number, closedAt: _closed, ...withoutClosure } = row;
+const rowB = { ...withoutClosure, sessionId: 'B' };
+const ended = { ...session, status: 'superseded' } as const;
+const closureC = { ...later, id: 'C', session_id: 'C' };
+const countedInC = { ...fromB, appliedSessionId: 'C' };
+
+const otherSession = { ...session, id: 'X', register_id: 'other', status: 'closed' } as const;
+const otherClosure = { ...later, id: 'X', session_id: 'X', register_id: 'other' };
+for (const status of ['superseded', 'abandoned', 'closed'] as const) {
+  const sessions = status === 'closed' ? [] : [{ ...session, status }];
+  const closures = status === 'closed' ? [origin] : [];
+  const refunds = [{ ...(status === 'closed' ? refund : fromB), appliedSessionId: 'X' }];
+  const expected = status === 'closed' ? row : rowB;
+
+  it.each(['refund_ids', 'late_refunds', 'noted_late_refunds'])(`G1 excludes a refund from ${status} origin listed in X's %s`, (key) => {
+    const breakdowns = { refund_ids: [], [key]: key === 'refund_ids' ? ['r'] : [{ refund_id: 'r' }] };
+    expect(find({ refunds, sessions: [...sessions, otherSession], closures: [...closures, { ...otherClosure, breakdowns }] })).toEqual([]);
+  });
+
+  it.each(['open', 'counting', 'conflict', 'closed', 'superseded', 'abandoned'] as const)(
+    `G2 checks %s X without a closure for a refund from ${status} origin`, (state) => {
+      const input = { refunds, sessions: [...sessions, { ...otherSession, status: state }], closures };
+      expect(find(input)).toStrictEqual(state === 'superseded' || state === 'abandoned' ? [expected] : []);
+    },
+  );
+
+  it(`G3 lists a refund from ${status} origin missed by X's closure`, () => {
+    expect(find({ refunds, sessions: [...sessions, otherSession], closures: [...closures, otherClosure] })).toStrictEqual([expected]);
+  });
+}
+
+it.each(['superseded', 'abandoned'] as const)('G4 excludes %s B with a legacy counting or answering closure on X', (status) => {
+  const input = { sessions: [{ ...session, status }, otherSession], closures: [{ ...otherClosure, breakdowns: {} }] };
+  expect(find({ ...input, refunds: [{ ...fromB, appliedSessionId: 'X' }] })).toEqual([]);
+  expect(find({ ...input, refunds: [{ ...fromB, lateAnswer: { ...lateAnswer, sessionId: 'X' } }] })).toEqual([]);
+});
+
+it("G10 lists a refund whose own closure has refund ids when X's closure is a legacy one", () => {
+  const input = { sessions: [otherSession], closures: [origin, { ...otherClosure, breakdowns: {} }] };
+  expect(find({ ...input, refunds: [{ ...refund, appliedSessionId: 'X' }] })).toStrictEqual([row]);
+});
+
+it.each(['superseded', 'abandoned'] as const)('E1 lists %s B without either closure field', (status) => {
+  expect(find({ refunds: [fromB], sessions: [{ ...session, status }], closures: [] })).toStrictEqual([rowB]);
+});
+
+it.each(['refund_ids', 'late_refunds', 'noted_late_refunds'])('E3 excludes B already on C in %s', (key) => {
+  const breakdowns = { refund_ids: [], [key]: key === 'refund_ids' ? ['r'] : [{ refund_id: 'r' }] };
+  expect(find({ refunds: [countedInC], sessions: [ended], closures: [{ ...closureC, breakdowns }] })).toEqual([]);
+});
+
+it.each(['superseded', 'abandoned', 'open', 'counting', 'conflict'] as const)('E4 checks %s counting session C', (status) => {
+  const sessions = [ended, { ...session, id: 'C', status }];
+  expect(find({ refunds: [countedInC], sessions, closures: [] })).toEqual(status === 'superseded' || status === 'abandoned' ? [rowB] : []);
+});
+
+it('E5 lists a refund applied in B before B ended', () => {
+  const sessions = [{ ...ended, opened_at_gmt: origin.opened_at, status_at: '2026-12-21T11:10:00.000Z' }];
+  expect(find({ refunds: [fromB], sessions, closures: [] })).toStrictEqual([rowB]);
+});
+
+it.each(['open', 'counting', 'conflict', 'unknown'])('E6 waits for %s B', (status) => {
+  const sessions = [{ ...session, status: status as RegisterSession['status'] }];
+  expect(find({ refunds: [fromB], sessions, closures: [] })).toEqual([]);
+  expect(find({ refunds: [countedInC], sessions, closures: [] })).toEqual([]);
+});
+
+it('E7 ignores missing B and superseded B on another register', () => {
+  expect(find({ refunds: [fromB], sessions: [], closures: [] })).toEqual([]);
+  expect(find({ refunds: [fromB], sessions: [{ ...ended, register_id: 'other' }], closures: [] })).toEqual([]);
+});
+
+it('E8 uses the closure of superseded B when present', () => {
+  const input = { refunds: [fromB], sessions: [ended] };
+  expect(find({ ...input, closures: [later] })).toStrictEqual([{ ...rowB, closureNumber: 45, closedAt }]);
+  expect(find({ ...input, closures: [{ ...later, breakdowns: {} }] })).toEqual([]);
+});
+
+it.each([
+  { role: 'counting', entry: countedInC },
+  { role: 'answer', entry: { ...fromB, lateAnswer: { ...lateAnswer, sessionId: 'C' } } },
+])('E9 requires refund_ids on the closure of the $role session C', ({ entry }) => {
+  const input = { refunds: [entry], sessions: [ended] };
+  expect(find({ ...input, closures: [{ ...closureC, breakdowns: {} }] })).toEqual([]);
+  expect(find({ ...input, closures: [closureC] })).toStrictEqual([rowB]);
+});
+
+it('E10 excludes a refund from ended B that moved no money', () => {
+  const result = { byMethod: {}, ownPaymentMinor: 500, totalMinor: 500, refunds: [] };
+  expect(find({ refunds: [{ ...fromB, result }], sessions: [ended], closures: [] })).toEqual([]);
+});
+
+it('E11 sorts ended B and closed A by application time with a number only for A', () => {
+  const earlier = { ...fromB, id: 's', updatedAt: closedAt };
+  expect(find({ refunds: [refund, earlier], sessions: [ended] })).toStrictEqual([{ ...rowB, refundId: 's', appliedAt: closedAt }, row]);
 });

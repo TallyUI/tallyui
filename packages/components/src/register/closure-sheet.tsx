@@ -415,9 +415,13 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
               if (!row || typeof row !== 'object' || typeof row.refund_id !== 'string' || !Number.isFinite(row.amount_minor)
                 || (row.answer !== 'paid_out' && row.answer !== 'no_cash')) return null;
               const values = { n: row.closure_number, amount: formatMoney({ amount: row.amount_minor, currency }) };
+              const paid = row.answer === 'paid_out';
+              const line = Number.isFinite(row.closure_number)
+                ? (paid ? t('closure_sheet.late_refund_paid_out', values) : t('closure_sheet.late_refund_no_cash', values))
+                : (paid ? t('closure_sheet.late_refund_paid_out_no_closure', values) : t('closure_sheet.late_refund_no_cash_no_closure', values));
               return (
                 <Text key={row.refund_id} testID={`closure-noted-late-refund-${row.refund_id}`}>
-                  {row.answer === 'paid_out' ? t('closure_sheet.late_refund_paid_out', values) : t('closure_sheet.late_refund_no_cash', values)}
+                  {line}
                 </Text>
               );
             })}

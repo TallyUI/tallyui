@@ -31,13 +31,13 @@ const origin: Closure = {
   perpetual_sales_total_minor: 0, perpetual_refunds_total_minor: 0, unsynced_count: 0, unsynced_total_minor: 0,
   software_version: '1', order_ids: [], movement_ids: [], print_count: 0, breakdowns: { refund_ids: [], pending_refund_ids: ['r'] },
 };
-function refund(byMethod: Record<string, number> = { cash: 500 }, id = 'r'): PosRefund {
+function refund(byMethod: Record<string, number> = { cash: 500 }, id = 'r', sessionId = 'A'): PosRefund {
   const totalMinor = Object.values(byMethod).reduce((sum, amount) => sum + amount, 0);
   return {
-    id, commandId: id, orderId: 'sale', sessionId: 'A', registerId, status: 'applied', createdAt: at, updatedAt: at,
+    id, commandId: id, orderId: 'sale', sessionId, registerId, status: 'applied', createdAt: at, updatedAt: at,
     envelope: {
       id, type: 'order.refund', version: 2, createdAt: at, deviceId: 'till', attempt: 1,
-      payload: { clientRefundId: id, orderId: 'sale', sessionId: 'A', registerId, createdAt: at, lines: [],
+      payload: { clientRefundId: id, orderId: 'sale', sessionId, registerId, createdAt: at, lines: [],
         shippingMinor: totalMinor, adjustmentMinor: 0, totalMinor, destination: 'original_method', reason: 'Return',
         ...(byMethod.cash ? { cashRoundingMinor: 2 } : {}) },
     },
@@ -67,7 +67,10 @@ afterEach(async () => {
   await db.remove();
 });
 
-async function view(...rows: PosRefund[]) {
+function view(...rows: PosRefund[]) {
+  return viewRegister(registerId, ...rows);
+}
+async function viewRegister(registerId: string, ...rows: PosRefund[]) {
   for (const row of rows) await db.pos_refunds.insert(row);
   const { result } = renderHook(() => useRegisterSession({
     sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders,
@@ -115,6 +118,173 @@ async function close(result: View, counted: Record<string, number>, ids: string[
 }
 const stored = async (id = 'r') => (await db.pos_refunds.findOne(id).exec(true)).toMutableJSON();
 const noSession = async () => expect(await db.register_sessions.find().exec()).toHaveLength(0);
+
+const endedB = { id: 'B', register_id: registerId, status: 'superseded', opened_at_gmt: at, counted_float_minor: 0 } as const;
+const fromB = refund({ cash: 500 }, 'r', 'B');
+
+it('E12 paid_out from superseded B is noted once without a closure number or drawer change', async () => {
+  await db.register_sessions.insert(endedB);
+  const result = await view(fromB);
+  await open(result, [paid]);
+  const z = await close(result, { cash: 10000 }, []);
+  expect(z.breakdowns.noted_late_refunds).toMatchObject([{ refund_id: 'r', session_id: 'B', answer: 'paid_out' }]);
+  expect(z.breakdowns).not.toHaveProperty('noted_late_refunds.0.closure_number');
+  expect(z.breakdowns).not.toHaveProperty('late_refunds');
+  const doc = buildClosureDocument(z, createClosureContext({ currency: 'EUR', store: {} }));
+  expect(doc.closure.noted_late_refund_note).toMatch(/: at an earlier close, at this opening, or on another till that took the register over\.$/);
+  expect(result.current.unlistedRefunds).toEqual([]);
+});
+
+it('E13 not_yet from abandoned B comes out of C once', async () => {
+  await db.register_sessions.insert({ ...endedB, status: 'abandoned' });
+  const result = await view(fromB);
+  await open(result, [later]);
+  const z = await close(result, { cash: 9500 }, ['r']);
+  expect(z.breakdowns.late_refunds).toMatchObject([{ refund_id: 'r', session_id: 'B', by_method: { cash: 500 } }]);
+  expect(z.breakdowns).not.toHaveProperty('noted_late_refunds');
+  expect(result.current.unlistedRefunds).toEqual([]);
+});
+
+it.each([
+  { entry: paid, second: later }, { entry: later, second: later },
+  { entry: paid, second: paid }, { entry: later, second: paid },
+])('E14 asks again after C answered $entry.answer and was superseded, listing B only on D as $second.answer', async ({ entry, second }) => {
+  await db.register_sessions.insert(endedB);
+  const result = await view(fromB);
+  const c = await open(result, [entry]);
+  await act(async () => {
+    await (await db.register_sessions.findOne(c).exec(true)).incrementalPatch({ status: 'superseded' });
+  });
+  await waitFor(() => {
+    expect(result.current.session).toBeNull();
+    expect(result.current.unlistedRefunds).toMatchObject([{ refundId: 'r', sessionId: 'B' }]);
+  });
+  const d = await open(result, [second]);
+  if (second.answer === 'paid_out') {
+    const z = await close(result, { cash: 10000 }, []);
+    expect(z.breakdowns.noted_late_refunds).toMatchObject([{ refund_id: 'r', session_id: 'B', answer: 'paid_out' }]);
+    expect(z.breakdowns).not.toHaveProperty('late_refunds');
+  } else {
+    const z = await close(result, { cash: 9500 }, ['r']);
+    expect(z.breakdowns.late_refunds).toMatchObject([{ refund_id: 'r', session_id: 'B' }]);
+    expect(z.breakdowns).not.toHaveProperty('noted_late_refunds');
+  }
+  expect((await db.closures.find().exec()).filter(row => row.session_id !== d)
+    .map(row => [row.id, row.toMutableJSON().breakdowns])).toEqual([['A', origin.breakdowns]]);
+  expect(result.current.unlistedRefunds).toEqual([]);
+});
+
+const origins = ['superseded', 'abandoned', 'closed'] as const;
+async function applyOnX(status: typeof origins[number]) {
+  if (status !== 'closed') await db.register_sessions.insert({ ...endedB, status });
+  const x = await viewRegister('x');
+  const id = await open(x, []);
+  await act(async () => {
+    await db.pos_refunds.insert({ ...(status === 'closed' ? refund() : fromB), appliedSessionId: id });
+  });
+  await waitFor(() => expect(x.current.expected).toEqual({ cash: 9500 }));
+  return x;
+}
+
+it.each(origins)('G5 X closes with the refund from %s origin and A does not ask or count it again', async (status) => {
+  const x = await applyOnX(status);
+  await act(async () => { await x.current.actions.startCounting(); });
+  await waitFor(() => expect(x.current.session?.status).toBe('counting'));
+  const z = await close(x, { cash: 9500 }, ['r']);
+  expect(z.breakdowns.late_refunds).toMatchObject([{ refund_id: 'r', session_id: status === 'closed' ? 'A' : 'B' }]);
+  const a = await view();
+  await open(a, []);
+  await close(a, { cash: 10000 }, []);
+  const closures = await db.closures.find().exec();
+  expect(closures.flatMap(doc => {
+    const { refund_ids, late_refunds } = doc.toMutableJSON().breakdowns;
+    return [...(Array.isArray(refund_ids) ? refund_ids : []), ...(Array.isArray(late_refunds) ? late_refunds.map(row => row.refund_id) : [])];
+  })).toEqual(['r']);
+});
+
+it.each(origins)('G6 A cannot move the refund from %s origin out of open X', async (status) => {
+  const x = await applyOnX(status);
+  const id = x.current.session!.id;
+  const a = await view();
+  await expect(a.current.actions.openSession({ ...opening, lateRefunds: [later] })).rejects.toBeInstanceOf(RegisterLateRefundsChangedError);
+  expect((await stored()).appliedSessionId).toBe(id);
+  await open(a, []);
+});
+
+it.each(origins)('G7 A asks about the refund from %s origin as soon as X is superseded', async (status) => {
+  const x = await applyOnX(status);
+  const a = await view();
+  await act(async () => {
+    await (await db.register_sessions.findOne(x.current.session!.id).exec(true)).incrementalPatch({ status: 'superseded' });
+  });
+  await waitFor(() => expect(a.current.unlistedRefunds).toMatchObject([{ refundId: 'r' }]));
+  await open(a, [later]);
+  await close(a, { cash: 9500 }, ['r']);
+  expect(a.current.unlistedRefunds).toEqual([]);
+});
+
+it.each(origins)("G9 A asks about the refund from %s origin that X's closure missed", async (status) => {
+  if (status !== 'closed') await db.register_sessions.insert({ ...endedB, status });
+  const x = await viewRegister('x');
+  const id = await open(x, []);
+  await close(x, { cash: 10000 }, []);
+  const a = await view({ ...(status === 'closed' ? refund() : fromB), appliedSessionId: id });
+  await expect(a.current.actions.openSession({ ...opening, lateRefunds: [] })).rejects.toBeInstanceOf(RegisterLateRefundsChangedError);
+  await open(a, [later]);
+  await close(a, { cash: 9500 }, ['r']);
+  expect(a.current.unlistedRefunds).toEqual([]);
+});
+
+it('E15 a refund from B applied during C is listed on C and needs no answer next opening', async () => {
+  await db.register_sessions.insert(endedB);
+  const result = await view();
+  const c = await open(result, []);
+  await act(async () => {
+    await db.pos_refunds.insert({ ...fromB, appliedSessionId: c });
+  });
+  await waitFor(() => expect(result.current.expected).toEqual({ cash: 9500 }));
+  expect(result.current.unlistedRefunds).toEqual([]);
+  const z = await close(result, { cash: 9500 }, ['r']);
+  expect(z.breakdowns.late_refunds).toMatchObject([{ refund_id: 'r', session_id: 'B' }]);
+  expect(z.breakdowns).not.toHaveProperty('noted_late_refunds');
+  expect(result.current.unlistedRefunds).toEqual([]);
+  await open(result, []);
+});
+
+it('E16 card only from B opens without an answer and is noted without a number', async () => {
+  await db.register_sessions.insert(endedB);
+  const result = await view(refund({ card: 500 }, 'r', 'B'));
+  await open(result, []);
+  const z = await close(result, { cash: 10000 }, []);
+  expect(z.breakdowns.noted_late_refunds).toMatchObject([{ refund_id: 'r', session_id: 'B', answer: 'no_cash' }]);
+  expect(z.breakdowns).not.toHaveProperty('noted_late_refunds.0.closure_number');
+  expect(z.breakdowns).not.toHaveProperty('late_refunds');
+  expect(result.current.unlistedRefunds).toEqual([]);
+});
+
+it('E17 requires all three answers for closed A, superseded B and abandoned B2 before writing', async () => {
+  await db.register_sessions.insert(endedB);
+  await db.register_sessions.insert({ ...endedB, id: 'B2', status: 'abandoned' });
+  const rows = [refund({ cash: 500 }, 'a'), fromB, refund({ cash: 500 }, 's', 'B2')];
+  const result = await view(...rows);
+  const answers = [{ ...paid, refundId: 'a' }, later, { ...paid, refundId: 's' }];
+  await expect(result.current.actions.openSession({ ...opening, lateRefunds: answers.slice(0, 2) }))
+    .rejects.toBeInstanceOf(RegisterLateRefundsChangedError);
+  expect(await db.register_sessions.find().exec()).toHaveLength(2);
+  for (const row of rows) expect(await stored(row.id)).toEqual(row);
+  const id = await open(result, answers);
+  for (const { refundId, answer } of answers) expect((await stored(refundId)).lateAnswer).toMatchObject({ sessionId: id, answer });
+});
+
+it('E18 an open B refund appears when B becomes superseded while mounted', async () => {
+  const b = await db.register_sessions.insert({ ...endedB, status: 'open' });
+  await db.pos_refunds.insert(fromB);
+  const result = await view();
+  expect(result.current.session?.id).toBe('B');
+  expect(result.current.unlistedRefunds).toEqual([]);
+  await act(async () => { await b.incrementalPatch({ status: 'superseded' }); });
+  await waitFor(() => expect(result.current.unlistedRefunds).toMatchObject([{ refundId: 'r', sessionId: 'B' }]));
+});
 
 for (const [test, next] of [['W6', later], ['W7', paid]] as const) {
   it.each([

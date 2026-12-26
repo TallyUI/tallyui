@@ -42,8 +42,12 @@ export function lateCardUnknownNote(closureNumber: number): string {
 }
 export function notedLateRefundNote(rows: unknown): string {
   const note = 'These refunds were made in an earlier session and are in no figure of this report.';
-  const hasCash = Array.isArray(rows) && rows.some(row => Number.isFinite(row?.by_method?.cash) && row.by_method.cash > 0);
-  return hasCash ? note + ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, or at this opening.' : note;
+  const cash = Array.isArray(rows) ? rows.filter(row => Number.isFinite(row?.by_method?.cash) && row.by_method.cash > 0) : [];
+  if (!cash.length) return note;
+  const shortage = ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: ';
+  return note + shortage + (cash.some(row => !Number.isFinite(row.closure_number))
+    ? 'at an earlier close, at this opening, or on another till that took the register over.'
+    : 'at an earlier close, or at this opening.');
 }
 /** `writeClosure`'s own `breakdowns.movements` shape (session-store.ts): every entry carries at
  * least a string `id` and `reason`, so callers can read them without a cast. */

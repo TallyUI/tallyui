@@ -1055,6 +1055,18 @@ describe('noted late refunds', () => {
     await renderClosure({ blind });
   }
 
+  it('E22 shows paid and card refunds without closure numbers and mentions the other till', async () => {
+    const { closure_number: _paid, ...cashRow } = paid;
+    const { closure_number: _card, ...cardRow } = card;
+    await show({ noted_late_refunds: [cashRow, cardRow] });
+    expect(screen.getByTestId('closure-noted-late-refund-p').textContent)
+      .toBe('Refund paid out before this session, from a session without a closure: €10.00');
+    expect(screen.getByTestId('closure-noted-late-refund-c').textContent)
+      .toBe('Late refund, no cash, from a session without a closure: €7.00');
+    expect(note()?.textContent).toBe(first + ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, at this opening, or on another till that took the register over.');
+    expect(document.body.textContent).not.toContain('undefined');
+  });
+
   it('S1 shows both closures, whole refund amounts and the note', async () => {
     await show({ noted_late_refunds: [paid, card] });
     expect(screen.getByTestId('closure-noted-late-refund-p').textContent).toBe('Refund paid out before this session, closure 44: €10.00');
