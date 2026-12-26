@@ -721,6 +721,52 @@ describe('adoptRegisterResults', () => {
         breakdowns: { noted_late_refunds: [{ session_id: a, closure_number: 42 }] } });
     });
 
+    it('R15 corrects the reference to an already renumbered closure after the next patch rejects once', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      const c = await closeWith(5000, '2026-11-12T17:00:00.000Z');
+      await reconcile();
+      const breakdowns = { ...(await closure(c)).breakdowns, noted_late_refunds: [{ session_id: b, closure_number: 2 }] };
+      await (await db.closures.findOne(c).exec(true)).incrementalPatch({ breakdowns });
+      await refuse(a, counters(41, 500000, 2000));
+      const doc = await db.closures.findOne(c).exec(true);
+      const patch = doc.incrementalPatch.bind(doc);
+      const crash = vi.spyOn(doc, 'incrementalPatch').mockImplementation(patch).mockRejectedValueOnce(new Error('interrupted'));
+      await renumber();
+      await expect(crash.mock.results[0].value).rejects.toThrow('interrupted');
+      expect((await closure(b)).number).toBe(43);
+      expect((await closure(c)).number).toBe(3);
+      expect((await closure(c)).breakdowns.noted_late_refunds).toStrictEqual([{ session_id: b, closure_number: 2 }]);
+      await renumber();
+      crash.mockRestore();
+      expect((await closure(a)).number).toBe(42);
+      expect((await closure(b)).number).toBe(43);
+      expect((await closure(c)).number).toBe(44);
+      expect((await closure(c)).breakdowns.noted_late_refunds).toStrictEqual([{ session_id: b, closure_number: 43 }]);
+    });
+
+    it('R16 keeps the corrected reference on an applied closure after the refused patch rejects once', async () => {
+      const a = await closeWith(3000, '2026-11-10T17:00:00.000Z');
+      const b = await closeWith(4000, '2026-11-11T17:00:00.000Z');
+      const c = await closeWith(5000, '2026-11-12T17:00:00.000Z');
+      await reconcile();
+      const breakdowns = { ...(await closure(c)).breakdowns, noted_late_refunds: [{ session_id: b, closure_number: 2 }] };
+      await (await db.closures.findOne(c).exec(true)).incrementalPatch({ breakdowns });
+      await (await submit(c)).incrementalPatch({ syncStatus: 'applied' });
+      await refuse(a, counters(41, 500000, 2000));
+      const doc = await db.closures.findOne(a).exec(true);
+      const patch = doc.incrementalPatch.bind(doc);
+      const crash = vi.spyOn(doc, 'incrementalPatch').mockImplementation(patch).mockRejectedValueOnce(new Error('interrupted'));
+      await renumber();
+      await expect(crash.mock.results[0].value).rejects.toThrow('interrupted');
+      expect((await closure(b)).number).toBe(43);
+      expect((await closure(c)).breakdowns.noted_late_refunds).toStrictEqual([{ session_id: b, closure_number: 43 }]);
+      await renumber();
+      crash.mockRestore();
+      expect((await closure(a)).number).toBe(42);
+      expect((await closure(c)).breakdowns.noted_late_refunds).toStrictEqual([{ session_id: b, closure_number: 43 }]);
+    });
+
     it('an offline open: the refused #1 is renumbered from the counters, requeued under a new command id, and the next closure is #43', async () => {
       const id = await closeWith(3000, '2026-11-10T17:00:00.000Z');
       await reconcile();

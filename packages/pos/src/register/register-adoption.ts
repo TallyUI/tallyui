@@ -74,11 +74,10 @@ async function renumberRefused(commands: RegisterCommandCollection, closures: Cl
     let { number, sales, refunds } = base;
     queued = queued.map((closure) => ({ ...closure, number: ++number, perpetual_sales_total_minor: sales += closure.period_sales_total_minor,
       perpetual_refunds_total_minor: refunds += closure.period_refunds_total_minor, number_retried: closure.number_retried || closure.id === row.id }));
-    const numbers = new Map<string, number>();
-    for (const { id, number } of queued) if (original.get(id)!.number !== number) numbers.set(id, number);
+    const numbers = new Map(queued.map(({ id, number }) => [id, number]));
     queued = queued.map((closure) => ({ ...closure, breakdowns: renumberReferences(closure.breakdowns, numbers) }));
     await renumberClosures(host, storeKey, registerId, queued);
-    if (numbers.size) for (const other of await readFresh(closures, { selector: {} })) {
+    for (const other of await readFresh(closures, { selector: {} })) {
       if (original.has(other.id)) continue;
       const breakdowns = renumberReferences(other.breakdowns, numbers);
       if (breakdowns !== other.breakdowns) await (await closures.findOne(other.id).exec(true)).incrementalPatch({ breakdowns });
