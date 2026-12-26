@@ -221,17 +221,25 @@ await register.actions.openSession({
   on the Z without a question.
 
 `closureNumber` and `closedAt` are absent when the refund's session has no
-closure on this till, so don't print them unchecked.
+closure on this till, so don't print them unchecked. The same goes for the Z:
+`breakdowns.noted_late_refunds[].closure_number`, which a print template reads
+as `closure.noted_late_refunds[].closure_number`, is absent for such a refund.
+
+A refund that another register's session on this till counts is not in the
+list. It is on that register's Z, or will be when that session closes.
 
 A refund can come up again. When the session it was answered for is taken
 over or abandoned, that session has no closure, so the next opening asks
 again and the new answer replaces the old one.
 
 What this does not cover: the sales of a session that was taken over or
-abandoned are still on no Z of this till. A refund of an abandoned session
-comes up only when that register is opened on this till again. And if the
-customer was paid from the drawer after another till took the register
-over, that till shows the shortage; the answer here is "Already paid".
+abandoned are still on no Z of this till. A refund of either comes up only
+when that register is opened on this till again. A refund that was last
+counted on, or answered for, a session whose closure is older than
+`refund_ids` never comes up, because that closure can't say whether it
+counted it. And if the customer was paid from the drawer after another till
+took the register over, that till shows the shortage; the answer here is
+"Already paid".
 
 Leave `lateRefunds` out and the register opens as before, but the refunds
 stay on no report. The answers are stored on the refund record at schema

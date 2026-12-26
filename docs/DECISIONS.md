@@ -6187,12 +6187,14 @@ interface OrderCreatePayload {
   - **Why.** Amendment 5 counts a late refund on the session that is open when the answer lands. With no session open, the refund was on
     no report at all. Only a person knows whether its cash already left the drawer.
   - **Which refunds.** `register.unlistedRefunds`: an applied refund of this register that moved the till's money, whose session has a
-    closure, and which no closure of this register lists. A closure from before the till recorded refund ids (`refund_ids`) says nothing
+    closure, and which no closure on this till lists, whatever its register: a refund answered while another register was open is on
+    that register's Z. If the session that counts it can still close, it waits for that close, also on another register. A closure from before the till recorded refund ids (`refund_ids`) says nothing
     about its refunds, so a refund of such a session is not in the list.
     **Sessions that ended without a closure (front desk ruling, 2026-12-25, TallyUI#3283):** a refund made in a session of this
     register that was taken over or abandoned is in the list too, also when the store answered it before that session ended. It has no
     closure to name, so `closureNumber` and `closedAt` are absent. If it was last counted on a session, or answered for one, whose
-    closure is from before `refund_ids`, it stays out of the list: that closure can't say whether it counted the refund.
+    closure is from before `refund_ids`, it stays out of the list, whatever its own session: that closure can't say whether it
+    counted the refund, and a refund on no report is better than one counted twice.
   - **The question.** For each one with cash, the opening step asks "Was this refund paid out already?", with no answer picked, and the
     register does not open without an answer. A refund without cash gets no question.
   - **Already paid.** The refund is not in this session's expected cash, late refunds or totals. This session's Z lists it apart, in
@@ -6209,8 +6211,9 @@ interface OrderCreatePayload {
     again.
   - **A session that is taken over or abandoned** (`superseded`, `abandoned`) never gets a closure, so nothing answered for it is on a
     report. The refund is asked about again at the next opening, also after "Not yet", because its cash may have been paid out in
-    between. The new answer replaces the old one. It can't count twice: neither status ever changes again, so only the new session
-    can close with the refund. A session in `conflict` can still close, so its refunds wait for it.
+    between. The new answer replaces the old one. It can't count twice: neither status ever changes again, so of the
+    sessions answered for, only the new one can close with the refund, and a refund that another register's session on this till
+    counts is not asked about. A session in `conflict` can still close, so its refunds wait for it.
   - **Changed while opening.** The list is read again when the register opens. If a refund arrived, left or changed its cash,
     `openSession` throws `RegisterLateRefundsChangedError` and nothing is opened.
   - **Limits.**
