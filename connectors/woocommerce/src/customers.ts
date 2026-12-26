@@ -14,7 +14,6 @@ type WooCustomerRow = {
   date_modified_gmt?: string | null;
   billing?: WooAddressRow | null;
   shipping?: Omit<WooAddressRow, 'email'> | null;
-  tax_ids?: unknown;
   meta_data?: { key?: string; value?: unknown }[];
   _rxdb_revision?: unknown;
 };
@@ -47,16 +46,6 @@ function toWooAddress(address: CustomerAddress, kind: 'billing' | 'shipping'): R
 /** The non-empty fields of a Woo address, for a create: there is no stored value for a blank one to clear. */
 function filledWooAddress(address: CustomerAddress | undefined, kind: 'billing' | 'shipping'): Record<string, string> {
   return Object.fromEntries(Object.entries(toWooAddress(address ?? {}, kind)).filter(([, value]) => value));
-}
-
-/** The store's tax ids. An editor saves the list whole, so a usable entry is never left out, however many or long they are. */
-function fromWooTaxIds(raw: unknown): CustomerTaxId[] {
-  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
-  return (Array.isArray(raw) ? raw : []).flatMap((entry: Record<string, unknown> | null) => {
-    const [type, value, label] = [text(entry?.type), text(entry?.value), text(entry?.label)];
-    const country = typeof entry?.country === 'string' && /^[a-z]{2}$/i.test(entry.country) ? entry.country.toUpperCase() : '';
-    return type && value ? [{ type, value, ...(country ? { country } : {}), ...(label ? { label } : {}) }] : [];
-  });
 }
 
 function toWooTaxIds(taxIds: CustomerTaxId[]): CustomerTaxId[] {
@@ -105,8 +94,6 @@ export function toWooCustomer(raw: WooCustomerRow): Customer {
   if (billing) customer.billing = billing;
   const shipping = fromWooAddress(raw.shipping, 'shipping');
   if (shipping) customer.shipping = shipping;
-  const taxIds = fromWooTaxIds(raw.tax_ids);
-  if (taxIds.length > 0) customer.taxIds = taxIds;
   customer.name = [customer.firstName, customer.lastName].filter(Boolean).join(' ') || customer.company || customer.email || customer.id;
   return customer;
 }
