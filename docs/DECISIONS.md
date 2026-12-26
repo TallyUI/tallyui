@@ -6438,10 +6438,13 @@ interface OrderCreatePayload {
        correction's zero or less, and the total is the signed sum of the rows. The connector sets the kind on
        purpose; a minus alone never decides it, because WooCommerce's own rows are negative refunds. A correction
        counts on the day the store recorded it, so a closed day's figures do not change, and a period may have
-       refunds below zero. It is not counted as a refund. A row whose sign and kind disagree is left out of every
-       figure and shown as not counted. Finished totals an app passes in `SalesFigures` keep their sign: no absolute
-       value and no clamp at zero. TallyUI before this version adds a correction as a second refund, so a connector
-       sends one only in an app that knows the kind.
+       refunds below zero. It is not counted as a refund. A correction has an id of its own, because a repeated id is
+       dropped. A row whose sign and kind disagree, whose kind is not known or whose amount is not a whole number is
+       left out of every figure: the hook counts it in `unreadable`, which the app shows, and `salesFigures` counts
+       it in `totals.uncountedRefunds`, which the card shows. `StoreOrder.refunds` leaves out a failed refund and its
+       correction, because the refund form reads it. Finished totals an app passes in `SalesFigures` keep their sign:
+       no absolute value and no clamp at zero. TallyUI before this version adds a correction as a second refund, so a
+       connector sends one only in an app that knows the kind.
 - **Open:**
   - **Live confirmation.** The WooCommerce mapping is tested against the order document recorded from WCPOS
     1.10.20's push response (order 136), plus one order derived from it by hand. That `wcpos/v2/orders` returns the

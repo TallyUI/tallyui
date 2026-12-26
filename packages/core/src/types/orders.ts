@@ -222,6 +222,7 @@ export interface StoreRefund {
   /**
    * A correction takes back a previously recorded refund that failed. The connector sets it explicitly, never
    * from the sign alone, and only for apps that understand it. Older apps count it as a second refund.
+   * It needs an `id` of its own: a second row with an id already read is dropped.
    */
   kind?: 'correction';
   /** Zero or more for a refund (kind absent), zero or less for a correction. Gross, tax included, subtracted only from gross. */

@@ -85,6 +85,17 @@ describe('useStoreRefundsInRange', () => {
     ]);
   });
 
+  it('8 counts a bad row as unreadable whatever its register or currency', async () => {
+    const { connector } = fakeConnector([Promise.resolve(page([
+      refund('r', 'A'), refund('other-register', 'B', -1000), refund('other-currency', 'A', -1000, 'EUR'),
+    ]))], [storeOrder('A', '5'), storeOrder('B', '6')]);
+    const { result } = render(connector, { ...query, scope: { registerId: '5' } });
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(result.current.unreadable).toBe(2);
+    expect(ids(result.current.refunds)).toEqual(['r']);
+    expect(result.current.otherCurrency).toEqual([]);
+  });
+
   it('9 scopes each correction with the refund on the same order', async () => {
     const rows = ['A', 'B', 'C'].flatMap(id => [
       refund('r' + id, id), { ...refund('c' + id, id, -100), kind: 'correction' as const },
@@ -93,6 +104,7 @@ describe('useStoreRefundsInRange', () => {
     const { result } = render(connector, { ...query, scope: { registerId: '5' } });
     await waitFor(() => expect(result.current.complete).toBe(true));
     expect(ids(result.current.refunds)).toEqual(['rA', 'cA']);
+    expect(result.current.refunds?.map((row) => row.kind)).toEqual([undefined, 'correction']);
     expect(result.current.unscoped).toEqual(rows.slice(4));
     expect(result.current.otherCurrency).toEqual([]);
     expect(result.current.unreadable).toBe(0);

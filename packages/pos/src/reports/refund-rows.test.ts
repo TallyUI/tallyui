@@ -14,6 +14,8 @@ it.each([
   [10.5, undefined, undefined],
   [Number.MAX_SAFE_INTEGER + 1, undefined, undefined],
   [1000, 'unknown', undefined],
+  [-1000, 'unknown', undefined],
+  [0, 'unknown', undefined],
 ] as const)('6 refundRowAmount(%s, %s) returns %s', (amountMinor, kind, expected) => {
   expect(refundRowAmount({ amountMinor, kind: kind as 'correction' | undefined })).toBe(expected);
 });

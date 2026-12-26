@@ -696,7 +696,7 @@ describe('refunds panel', () => {
     expect(cells('detail-panel-row-2')[0]).toBe('#L7');
   });
 
-  it('C2: Time comes from refundTime, else Unknown; a missing reason reads —; Amount is the absolute money', () => {
+  it('C2: Time comes from refundTime, else Unknown; a missing reason reads —; Amount is the row\'s money', () => {
     setup('refunds', figures, { orders: refundOrders, refundTime: (refund) => (refund.id === 'r1' ? '10:00' : '') });
     expect(cells('detail-panel-row-0')).toEqual(['#1042', '10:00', 'Damaged', money(450)]);
     expect(cells('detail-panel-row-1')).toEqual(['#gone', 'Unknown', '—', money(900)]);
