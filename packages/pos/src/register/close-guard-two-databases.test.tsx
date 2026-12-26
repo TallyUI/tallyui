@@ -281,6 +281,27 @@ it('D17: a close waits for the cash work its own hook held before it had its col
   expect(facts(await act(() => closing))).toEqual({ session: sessionId, cash: 10100 });
 });
 
+it('D19: a hook with neither `orders` nor `sessions` cannot start cash work while a close waits or writes', async () => {
+  const { till, sessionId } = await openTill(a, 'ann', 10000);
+  const neither = mount(a, 'ann', NEITHER);
+  const { work, end } = heldWork(till);
+  const insert = holdInserts(a.closures);
+  const run = vi.fn(async () => 'done');
+  const refused = () => expect(neither.result.current.actions.holdClose(run)).rejects.toThrow(REGISTER_CLOSING);
+  const closing = close(till, 10100);
+  expect(await act(() => settles(closing))).toBe(false);
+  expect(insert.spy).not.toHaveBeenCalled();
+  await refused();
+  end();
+  await work;
+  await waitFor(() => expect(insert.spy).toHaveBeenCalledTimes(1));
+  await refused();
+  expect(run).not.toHaveBeenCalled();
+  insert.release();
+  expect(facts(await act(() => closing))).toEqual({ session: sessionId, cash: 10100 });
+  await expect(neither.result.current.actions.holdClose(run)).resolves.toBe('done');
+});
+
 it('D18: a hook that gets its collections later closes in their database, not in every one', async () => {
   const { till, sessionId } = await openTill(a, 'ann', 10000);
   const late = mount(a, 'ann', NEITHER), other = mount(b, 'bob');
