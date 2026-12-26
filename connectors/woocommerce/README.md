@@ -54,6 +54,11 @@ The incremental pull can miss an edit: a `modified_after` that over-excludes (in
 - **`storeSettings`** sets `timezone` from the store's own `timezone` in `GET wcpos/v2/stores`. Only when that is empty or unusable does it read `GET wcpos/v2/site` and take `timezone_string`, then `gmt_offset`. Without a usable zone the field is left out, and a failed `/site` read never fails the settings.
 - **`readWooSiteInfo(context)`** reads `GET wcpos/v2/site` and returns the versions the store runs (`wordpress`, `woocommerce`, `wcpos`, `wcposPro`) and the site's `timezone`, each only when the site sends a usable one. It returns `undefined` when the site cannot be read, and never throws.
 
+## Order list
+
+- **`orderSorts`** has every core sort key in both directions. `listOrders` sends `number` as `orderby=id`, `customer` as `orderby=customer_id` and `paymentMethod` as `orderby=payment_method`, so a store with custom order numbers sorts by the order's id, and customers sort by id, not by name. Without a sort the newest orders come first.
+- **`modifiedAt`, `completedAt` and `customerNote`** come from `date_modified_gmt`, `date_completed_gmt` and `customer_note`. Each is left out when the store sends none. The note is kept as the store holds it.
+
 ## Order push on WCPOS 2.0
 
 On a 2.0.x store (`ledgerPayments`, or `/site` `wcpos_version` 2 or later, read once per transport) the sale is pushed `pending` with no money keys, then paid with one `POST orders/<id>/payments` per payment (`pos_cash` with `tendered`, or `pos_card`), each sent with the revision the last answer gave; a free sale is closed with `POST orders/<id>/close`. The sale counts as applied only after the last of those calls succeeds. A retry replays the push by its mutation id and each payment by its id. A money call the store refuses is rejected with a message naming the order it created, since that order now exists unpaid. On 1.10.x and the fork, the push body is unchanged.
