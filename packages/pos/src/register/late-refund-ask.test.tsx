@@ -337,7 +337,7 @@ it('W8 cash paid between a correct close and a short opening changes only the no
     expect(z.breakdowns.opening_float).toMatchObject({ expected_minor: 10000, counted_minor: 9500, variance_minor: -500 });
     if (withRefund) {
       const doc = buildClosureDocument(z, createClosureContext({ currency: 'EUR', store: {} }));
-      expect(doc.closure.noted_late_refund_note).toBe('These refunds were made in an earlier session and are in no figure of this report. Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, or at this opening.');
+      expect(doc.closure.noted_late_refund_note).toBe('These refunds were made in an earlier session and are in no figure of this report. Cash paid out before this session opened can show as a shortage where the drawer was next counted: at an earlier close, or at this opening.');
     } else {
       expect(z.breakdowns).not.toHaveProperty('noted_late_refunds');
     }
