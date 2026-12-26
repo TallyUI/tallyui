@@ -4,7 +4,7 @@ import type * as store from './session-store';
 // RxDB object that holds the orders, not its name: a reopened database must not join a close that hangs in the old one.
 export type ByRegister<T> = Map<string, Map<object, T>>;
 type Database = object | null | undefined;
-const NO_DATABASE = {}; // The key of a hook with neither `orders` nor `sessions`; its open or close fails later, where it needs them.
+const NO_DATABASE = {}; // The key for cash work, and an opening until it fails, of a hook with neither `orders` nor `sessions`.
 export const entryOf = <T>(map: ByRegister<T>, registerId: string, database: Database) => map.get(registerId)?.get(database ?? NO_DATABASE);
 /** Returns the removal: of this entry only, and of the register once it has no entry left. */
 export function setEntry<T>(map: ByRegister<T>, registerId: string, database: Database, entry: T) {
@@ -47,7 +47,9 @@ export async function holdClose<T>(registerId: string, database: Database, run: 
   }
 }
 
+/** Settles once the cash work a close in this database waits for has ended, whatever its outcome; `undefined` when there is none.
+ * Work held without a database counts for every database, and without a database work held in any counts, as in `isRegisterClosing`. */
 export function waitForHolds(registerId: string, database: Database) {
-  const pending = entryOf(holds, registerId, database);
-  return pending && Promise.allSettled(pending);
+  const pending = [...(holds.get(registerId) ?? [])].flatMap(([key, work]) => (!database || key === database || key === NO_DATABASE ? [...work] : []));
+  return pending.length ? Promise.allSettled(pending) : undefined;
 }

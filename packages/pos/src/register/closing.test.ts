@@ -48,3 +48,38 @@ describe('isRegisterClosing (#1275)', () => {
     expect(waitForHolds('register-a', a)).toBeUndefined();
   });
 });
+
+describe('waitForHolds (#3326)', () => {
+  it('H1: with a database it waits for its own work and the work without one, without a database for all', async () => {
+    const a = {}, b = {}, settled: string[] = [];
+    const hold = (database: object | null) => {
+      let end!: () => void, fail!: (error: Error) => void;
+      const work = holdClose('register-a', database, () => new Promise<void>((resolve, reject) => { end = resolve; fail = reject; }));
+      return { work, end: () => end(), fail: (error: Error) => fail(error) };
+    };
+    const wait = (name: string, database: object | null) => { void waitForHolds('register-a', database)?.then(() => settled.push(name)); };
+    const tick = () => new Promise((resolve) => { setTimeout(resolve, 0); });
+    expect(waitForHolds('register-a', a)).toBeUndefined();
+    expect(waitForHolds('register-a', null)).toBeUndefined();
+
+    const inA = hold(a), inB = hold(b), without = hold(null);
+    expect(waitForHolds('register-b', a)).toBeUndefined();
+    wait('a', a);
+    wait('any', null);
+    await tick();
+    inA.end();
+    await inA.work;
+    await tick();
+    expect(settled).toEqual([]);
+    without.fail(new Error('failed')); // Work that fails has ended too.
+    await expect(without.work).rejects.toThrow('failed');
+    await tick();
+    expect(settled).toEqual(['a']);
+    expect(waitForHolds('register-a', a)).toBeUndefined();
+    inB.end();
+    await inB.work;
+    await tick();
+    expect(settled).toEqual(['a', 'any']);
+    expect(waitForHolds('register-a', null)).toBeUndefined();
+  });
+});

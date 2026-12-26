@@ -32,10 +32,13 @@ async function database(): Promise<Db> {
 beforeEach(async () => { registerId += 'x'; a = await database(); b = await database(); });
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await a.remove(); await b.remove(); });
 
-const mount = (db: Db, actor: string, missing: Partial<Pick<UseRegisterSessionOptions, 'orders' | 'sessions'>> = {}) => renderHook(() => useRegisterSession({
+type Missing = Partial<Pick<UseRegisterSessionOptions, 'orders' | 'sessions'>>;
+const NEITHER: Missing = { orders: null, sessions: null };
+/** `rerender()` keeps what is missing; `rerender({})` gives the hook its collections. */
+const mount = (db: Db, actor: string, missing: Missing = {}) => renderHook((now: Missing | undefined = missing) => useRegisterSession({
   sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders, register: db.register_sessions,
   storeKey: 'store', registerId, enabled: true, actor: { id: actor, name: actor }, timezone: 'UTC', softwareVersion: '1.0.0',
-  tenderInProgress: false, drafts: null, liveSale: null, ...missing,
+  tenderInProgress: false, drafts: null, liveSale: null, ...now,
 }));
 type Till = ReturnType<typeof mount>;
 const open = (till: Till, float: number) => till.result.current.actions.openSession({ expectedFloatMinor: null, countedFloatMinor: float });
@@ -198,9 +201,12 @@ function heldWork(till: Till) {
   return { work, end: () => end() };
 }
 
-it('D11: a close waits for cash work held on its database by a hook without `orders`', async () => {
+it.each<[string, Missing]>([
+  ['D11: a close waits for cash work held on its database by a hook without `orders`', { orders: null }],
+  ['D16: a close waits for cash work held by a hook with neither `orders` nor `sessions`', NEITHER],
+])('%s', async (_name, missing) => {
   const { till, sessionId } = await openTill(a, 'ann', 10000);
-  const { work, end } = heldWork(mount(a, 'ann', { orders: null }));
+  const { work, end } = heldWork(mount(a, 'ann', missing));
   const closing = close(till, 10100);
   expect(await act(() => settles(closing))).toBe(false);
   expect(await a.closures.find().exec()).toHaveLength(0);
@@ -249,7 +255,7 @@ it('D14: without `orders`, `closing` is that of the database of `sessions`', asy
 
 it('D15: without `orders` and `sessions`, `closing` is true while any database closes the register', async () => {
   const one = await openTill(a, 'ann', 10000), two = await openTill(b, 'bob', 20000);
-  const neither = mount(a, 'ann', { orders: null, sessions: null });
+  const neither = mount(a, 'ann', NEITHER);
   expect(neither.result.current.closing).toBe(false);
   for (const [db, till, cash] of [[a, one.till, 10100], [b, two.till, 20500]] as const) {
     const held = await heldClose(db, till, cash);
@@ -258,4 +264,36 @@ it('D15: without `orders` and `sessions`, `closing` is true while any database c
     await act(() => held.closing);
     expect(neither.result.current.closing).toBe(false);
   }
+});
+
+it('D17: a close waits for the cash work its own hook held before it had its collections', async () => {
+  const { till, sessionId } = await openTill(a, 'ann', 10000);
+  till.unmount();
+  const late = mount(a, 'ann', NEITHER);
+  const { work, end } = heldWork(late);
+  late.rerender({});
+  await waitFor(() => expect(late.result.current.session?.id).toBe(sessionId));
+  const closing = close(late, 10100);
+  expect(await act(() => settles(closing))).toBe(false);
+  expect(await a.closures.find().exec()).toHaveLength(0);
+  end();
+  await work;
+  expect(facts(await act(() => closing))).toEqual({ session: sessionId, cash: 10100 });
+});
+
+it('D18: a hook that gets its collections later closes in their database, not in every one', async () => {
+  const { till, sessionId } = await openTill(a, 'ann', 10000);
+  const late = mount(a, 'ann', NEITHER), other = mount(b, 'bob');
+  late.rerender({});
+  await waitFor(() => expect(late.result.current.session?.id).toBe(sessionId));
+  const first = await heldClose(a, late, 10100);
+  await waitFor(() => expect(till.result.current.closing).toBe(true));
+  other.rerender();
+  expect(other.result.current.closing).toBe(false);
+  const joined = close(till, 1);
+  first.release();
+  const [closure, same] = await act(() => Promise.all([first.closing, joined]));
+  expect(same === closure).toBe(true);
+  expect(facts(closure)).toEqual({ session: sessionId, cash: 10100 });
+  expect(await a.closures.find().exec()).toHaveLength(1);
 });

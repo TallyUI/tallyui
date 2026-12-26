@@ -674,7 +674,7 @@ take over and supersede are ADR-078.
 
 Collected from a real app's first integration:
 
-- **Same database.** Add the register collections in the **same** per-backend database as `pos_orders`, after `addPosOrderCollection`, and call `ensureRegister` once per open. They share one instance, one close and one storage watchdog with the rest of that database.
+- **Same database.** Add the register collections in the **same** per-backend database as `pos_orders`, after `addPosOrderCollection`, and call `ensureRegister` once per open. They share one instance, one close and one storage watchdog with the rest of that database. A close waits for held cash work, and refuses sales, only in the database of the `orders` and `sessions` it was given: with those two from different databases it can miss some.
 - **One hook instance.** Run one `useRegisterSession` per backend connection, high enough (in a provider, say) that the sale screen and the count screen share it. `tenderInProgress` has to be reported up from wherever tender actually starts and ends.
 - **Same `storeKey`.** Use the same `storeKey` for the register as for everything else scoped to that backend connection.
 - **`registerId` means the drawer.** `useRegisterSession`'s `registerId` is the cash drawer. If the app already has a device or till id (for example the value it passes as `PosOrder.registerId`), give the drawer a distinct name in app code, such as `boundRegisterId`.
