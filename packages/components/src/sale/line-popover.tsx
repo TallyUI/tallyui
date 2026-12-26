@@ -11,6 +11,9 @@ import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { useShortcutBlock } from '../shell/shortcuts';
+import { Button } from '../ui/button';
+import { SHEET_OVERLAY_PROPS, SHEET_PANEL_CLASS, SheetPanel, SheetScrim, useSheet } from '../ui/sheet';
+import { Text as ButtonText } from '../ui/text';
 import { POPOVER_MOTION, useOverlayMotion } from '../ui/dialog/motion';
 import { CheckIcon } from '../ui/icon/check-icon';
 import { MinusIcon } from '../ui/icon/minus-icon';
@@ -94,7 +97,13 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   const t = useT();
   const [open, setOpen] = useState(false);
   useShortcutBlock(open);
-  const { mounted, panel } = useOverlayMotion(open, true, POPOVER_MOTION);
+  const sheet = useSheet(open);
+  const { phone } = sheet;
+  const { mounted: anchored, panel } = useOverlayMotion(open && !phone, true, POPOVER_MOTION);
+  // Only the look that was open can leave, even after a turn mid-animation.
+  const lastPhone = useRef(phone);
+  useLayoutEffect(() => { if (open) lastPhone.current = phone; }, [open, phone]);
+  const mounted = open || (phone === lastPhone.current && (phone ? sheet.mounted : anchored));
   // v2's entry: the typed buffer (`.` as its separator), or the lit quick key, a percentage off `value`.
   const [entry, setEntry] = useState<{ buffer: string; percent?: number }>({ buffer: '' });
   const [error, setError] = useState<string | null>(null);
@@ -261,26 +270,71 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   };
 
   // Growing up, the stepper row comes last and still lands on the trigger (v2's GrowKeypad), its hairline above it.
-  const stepRow = (last: boolean) => steppers ? <View testID={`${kind}-popover-steppers`} className={cn('flex-row items-center border-border', last ? 'border-t' : 'border-b')}>
+  const cell = phone ? `h-12 w-14 items-center justify-center web:hover:bg-accent active:bg-accent ${insetFocus}` : stepCell;
+  const box = 'overflow-hidden rounded-lg border border-border';
+  const stepRow = (last: boolean) => steppers ? <View testID={`${kind}-popover-steppers`} className={phone ? `flex-row items-center ${box}` : cn('flex-row items-center border-border', last ? 'border-t' : 'border-b')}>
     {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
-      onPress={remove} className={stepCell}><TrashIcon size={20} className="text-destructive" /></Pressable>
+      onPress={remove} className={cell}><TrashIcon size={20} className="text-destructive" /></Pressable>
       : <Pressable testID={`${kind}-popover-step-down`} accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
         disabled={downDisabled} accessibilityState={{ disabled: downDisabled }} onPress={() => { if (!downDisabled) step(shown - 1); }}
-        className={cn(stepCell, downDisabled && 'opacity-50')}><MinusIcon size={20} className="text-popover-foreground" /></Pressable>}
+        className={cn(cell, downDisabled && 'opacity-50')}><MinusIcon size={20} className="text-popover-foreground" /></Pressable>}
     {/* The quantity shows only between − and + (v2 line-quantity.jpg has no value line). */}
     <View testID={`${kind}-popover-qty`} className="h-12 min-w-0 flex-1 items-center justify-center overflow-hidden px-0">
       <Text testID={`${kind}-popover-qty-value`} numberOfLines={1}
         className={cn('max-w-full font-semibold tabular-nums text-popover-foreground', qtySize(text))}>{text}</Text>
     </View>
     <Pressable testID={`${kind}-popover-step-up`} accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
-      onPress={() => step(shown + 1)} className={stepCell}><PlusIcon size={20} className="text-popover-foreground" /></Pressable>
+      onPress={() => step(shown + 1)} className={cell}><PlusIcon size={20} className="text-popover-foreground" /></Pressable>
   </View> : null;
   // The price's value row lands the same way (v2's price keypad: the display row over the price's text).
   const valueRow = (last: boolean) => compact && price ? <View testID="price-popover-value-row"
-    className={cn('h-12 items-end justify-center border-border px-1', last ? 'border-t' : 'border-b')}>
+    className={phone ? `min-h-11 items-end justify-center px-3 ${box}` : cn('h-12 items-end justify-center border-border px-1', last ? 'border-t' : 'border-b')}>
     <Text testID="price-popover-value" numberOfLines={1}
-      className="max-w-full text-base font-semibold tabular-nums text-popover-foreground">{text}</Text>
+      className={`max-w-full ${phone ? 'text-xl' : 'text-base'} font-semibold tabular-nums text-popover-foreground`}>{text}</Text>
   </View> : null;
+
+  const dialog = {
+    'aria-label': title, 'aria-labelledby': undefined, 'aria-describedby': undefined,
+    onEscapeKeyDown: () => { discard.current = true; },
+  };
+  const content = (grow?: string) =>
+    <Panel testID={phone ? `${kind}-popover-panel` : undefined} panel={panelRef} overlay={overlayRef} onKey={onKey} onEnter={apply} onLeave={() => openChange(false)} active={open}
+      grow={grow} className={compact ? (phone ? 'gap-2' : 'gap-0') : undefined}>
+      {!compact ? <View className="items-end">
+        {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
+          className="text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
+        {percent !== undefined ? <Text className="text-sm text-muted-foreground">{`${format(value)} −${percent}%`}</Text> : null}
+        <Text testID={`${kind}-popover-value`} numberOfLines={1} className="max-w-full text-2xl font-semibold tabular-nums text-popover-foreground">
+          {text}</Text>
+      </View> : null}
+      {grow === 'up' ? null : stepRow(false)}
+      {grow === 'up' ? null : valueRow(false)}
+      {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} flush={compact && !phone} sheet={compact && phone} /> : null}
+      <Keypad testID={`${kind}-popover-keypad`} face={phone ? 'key' : 'cell'} flush={compact && !phone} rows={rows} onPress={press} />
+      {error ? <Text accessibilityRole="alert" className={cn('text-destructive', compact && 'px-2 py-1')}>{saleErrorText(t, error)}</Text> : null}
+      {actions?.length ? <View className={cn('flex-row flex-wrap gap-2', compact && 'p-2')}>
+        {actions.map((action) => <Pressable key={action.id} testID={`${kind}-popover-action-${action.id}`}
+          accessibilityRole="button" accessibilityLabel={t('pos_cart.line_action', { action: action.label, name: lineName })}
+          onPress={() => { shut(); action.onPress(); }} className={`${button} bg-card`}>
+          <Text className={action.destructive ? 'text-destructive' : 'text-foreground'}>{action.label}</Text>
+        </Pressable>)}
+      </View> : null}
+      {close && phone ? <Button testID={`${kind}-popover-done`} className="w-full" onPress={apply}>
+        <ButtonText>{t('common.done')}</ButtonText>
+      </Button> : close ? <View className="flex-row">
+        <Pressable testID={`${kind}-popover-done`} accessibilityRole="button" accessibilityLabel={t('common.done')}
+          onPress={apply} className={compact ? stepCell
+            : 'min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2 web:hover:bg-accent active:bg-accent'}>
+          <CheckIcon size={20} className="text-primary" /></Pressable>
+      </View> : <View className="flex-row gap-2">
+        <Pressable testID={`${kind}-popover-apply`} accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
+          <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>
+        <Pressable testID={`${kind}-popover-cancel`} accessibilityRole="button" onPress={shut} className={`${button} bg-card`}>
+          <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
+      </View>}
+      {grow === 'up' ? stepRow(true) : null}
+      {grow === 'up' ? valueRow(true) : null}
+    </Panel>;
 
   return <Popover.Root open={open} onOpenChange={openChange}>
     {/* The price rests borderless as v2's quiet price cell and the quantity rests in v2's field box. */}
@@ -296,7 +350,14 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
           ? cn('text-sm tabular-nums text-foreground', textClassName, 'max-w-full')
           : cn('tabular-nums text-foreground font-semibold text-center', qtySize(format(value)), textClassName, 'max-w-full')}>{format(value)}</Text>
     </Popover.Trigger>
-    {mounted ? <Popover.Portal forceMount>
+    {mounted && phone ? <Popover.Portal forceMount>
+      <SheetScrim sheet={sheet}>
+        <Popover.Overlay {...SHEET_OVERLAY_PROPS} ref={overlayRef} testID={`${kind}-popover-overlay`} />
+      </SheetScrim>
+      <Popover.Content forceMount asChild disablePositioningStyle className={SHEET_PANEL_CLASS} testID={`${kind}-popover`} {...dialog}>
+        <SheetPanel sheet={sheet} content="scroll">{content()}</SheetPanel>
+      </Popover.Content>
+    </Popover.Portal> : mounted ? <Popover.Portal forceMount>
       {/* Hidden from keyboard and screen readers as the menu overlays (#2178): RN-web drops accessibilityElementsHidden, so aria-hidden; focusable={false} for Android. */}
       <Popover.Overlay ref={overlayRef} testID={`${kind}-popover-overlay`} style={overlayStyle}
         tabIndex={-1} focusable={false} accessible={false} importantForAccessibility="no" aria-hidden accessibilityElementsHidden />
@@ -304,47 +365,14 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
       <GrowFrame active={compact}>{(frame) =>
       <Popover.Content forceMount testID={`${kind}-popover`} align={frame ? (price ? 'end' : 'center') : price ? 'end' : 'start'}
         side={frame?.grow === 'up' ? 'top' : 'bottom'} sideOffset={frame?.offset ?? 4} avoidCollisions={!frame}
-        aria-label={title} aria-labelledby={undefined} aria-describedby={undefined} onEscapeKeyDown={() => { discard.current = true; }}
+        {...dialog}
         pointerEvents={open ? 'auto' : 'none'} className="z-50">
         <Animated.View testID={`${kind}-popover-panel`}
           className={compact ? cn('overflow-hidden rounded-lg border border-border bg-popover', price ? 'w-[194px]' : 'w-[146px]')
             : 'w-64 rounded-lg border border-border bg-popover p-4'}
           style={{ opacity: panel, transform: Platform.OS === 'web' ? [{ translateY: panel.interpolate({ inputRange: [0, 1], outputRange: [frame?.grow === 'up' ? 6 : -6, 0] }) }] : undefined }}
           pointerEvents={open ? 'auto' : 'none'}>
-        <Panel panel={panelRef} overlay={overlayRef} onKey={onKey} onEnter={apply} onLeave={() => openChange(false)} active={open} grow={frame?.grow} className={compact ? 'gap-0' : undefined}>
-          {!compact ? <View className="items-end">
-            {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
-              className="text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
-            {percent !== undefined ? <Text className="text-sm text-muted-foreground">{`${format(value)} −${percent}%`}</Text> : null}
-            <Text testID={`${kind}-popover-value`} numberOfLines={1} className="max-w-full text-2xl font-semibold tabular-nums text-popover-foreground">
-              {text}</Text>
-          </View> : null}
-          {frame?.grow === 'up' ? null : stepRow(false)}
-          {frame?.grow === 'up' ? null : valueRow(false)}
-          {keys.length ? <QuickDiscountKeys keys={keys} percent={percent} onPress={quick} flush={compact} /> : null}
-          <Keypad testID={`${kind}-popover-keypad`} face="cell" flush={compact} rows={rows} onPress={press} />
-          {error ? <Text accessibilityRole="alert" className={cn('text-destructive', compact && 'px-2 py-1')}>{saleErrorText(t, error)}</Text> : null}
-          {actions?.length ? <View className={cn('flex-row flex-wrap gap-2', compact && 'p-2')}>
-            {actions.map((action) => <Pressable key={action.id} testID={`${kind}-popover-action-${action.id}`}
-              accessibilityRole="button" accessibilityLabel={t('pos_cart.line_action', { action: action.label, name: lineName })}
-              onPress={() => { shut(); action.onPress(); }} className={`${button} bg-card`}>
-              <Text className={action.destructive ? 'text-destructive' : 'text-foreground'}>{action.label}</Text>
-            </Pressable>)}
-          </View> : null}
-          {close ? <View className="flex-row">
-            <Pressable testID={`${kind}-popover-done`} accessibilityRole="button" accessibilityLabel={t('common.done')}
-              onPress={apply} className={compact ? stepCell
-                : 'min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2 web:hover:bg-accent active:bg-accent'}>
-              <CheckIcon size={20} className="text-primary" /></Pressable>
-          </View> : <View className="flex-row gap-2">
-            <Pressable testID={`${kind}-popover-apply`} accessibilityRole="button" onPress={apply} className={`${button} bg-primary`}>
-              <Text className="font-semibold text-primary-foreground">{t('common.apply')}</Text></Pressable>
-            <Pressable testID={`${kind}-popover-cancel`} accessibilityRole="button" onPress={shut} className={`${button} bg-card`}>
-              <Text className="text-foreground">{t('common.cancel')}</Text></Pressable>
-          </View>}
-          {frame?.grow === 'up' ? stepRow(true) : null}
-          {frame?.grow === 'up' ? valueRow(true) : null}
-        </Panel>
+          {content(frame?.grow)}
         </Animated.View>
       </Popover.Content>}</GrowFrame>
     </Popover.Portal> : null}
@@ -384,9 +412,9 @@ interface PanelKeys {
 }
 
 /** The open panel. Web: it takes the focus and gives it back on close, unless the focus left by itself; keys go to `onKey`. */
-function Panel({ className, children, ...keys }: PanelKeys & { className?: string; children: ReactNode }) {
+function Panel({ testID, className, children, ...keys }: PanelKeys & { testID?: string; className?: string; children: ReactNode }) {
   useKeys(keys);
-  return <View ref={keys.panel} tabIndex={-1} className={cn('gap-3 web:outline-none', className)}>{children}</View>;
+  return <View testID={testID} ref={keys.panel} tabIndex={-1} className={cn('gap-3 web:outline-none', className)}>{children}</View>;
 }
 
 function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {

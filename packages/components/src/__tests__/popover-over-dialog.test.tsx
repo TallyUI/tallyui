@@ -12,6 +12,11 @@ import { QuantityKeypad } from '../sale/quantity-keypad';
 import { TaxBasedOn } from '../tax';
 import { findFiber } from './fiber';
 
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
 afterEach(cleanup);
 
 // A Dialog's scrim and panel wrapper are fixed z-50 siblings in the same portal host, so a popover opened from inside

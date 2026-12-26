@@ -23,6 +23,8 @@ import { QuantityKeypad } from '@tallyui/components';
 
 The box shows `value`. Press it to open the same keypad as [LinePopover](/docs/components/line-popover). The app needs a `PortalHost` from `@tallyui/primitives`. Opening another keypad closes the current one.
 
+On a phone the keypad opens in a full-width bottom sheet with the count and steppers first and a Done button below the keys.
+
 Press + or − to write immediately and keep the panel open. On the web, ArrowUp and ArrowDown do the same. At zero or below, only + can step the count. The panel shows each step while the stored count catches up. Once writes finish, a change to `value` sets the count.
 
 Type a whole number, including zero, and press Done or outside the panel to save a changed count and close immediately. On the web, Enter does the same, and so does moving the keyboard focus out of the panel; a key reached with Tab keeps its own Enter. Escape discards the typed number. Steps already sent to the store still count.

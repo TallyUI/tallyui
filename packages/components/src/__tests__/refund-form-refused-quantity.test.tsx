@@ -9,6 +9,11 @@ import { RefundForm, type RefundFormProps } from '../order/refund-form';
 import type { Button } from '../ui/button';
 import { quantityBox } from './refund-quantity';
 
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
 // The Confirm press guard (refund-form-confirm-guard.test.tsx) reads this clock; here it moves 1 s per read so every Confirm press lands after the guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
 

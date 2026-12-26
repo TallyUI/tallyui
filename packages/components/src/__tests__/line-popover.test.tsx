@@ -7,6 +7,11 @@ import { I18nProvider } from '../i18n';
 import { LinePopover, type LinePopoverProps } from '../sale/line-popover';
 import { findFiber, renderedClasses } from './fiber';
 
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
 afterEach(cleanup);
 
 function open(props: Partial<LinePopoverProps> & Pick<LinePopoverProps, 'kind'>) {

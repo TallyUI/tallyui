@@ -182,13 +182,20 @@ test.describe('Line quantity keypad, commit="close"', () => {
       await page.keyboard.type('1234567890123');
       const value = page.getByTestId('quantity-popover-qty-value');
       await expect(value).toHaveText('1234567890123');
-      // The popover mounts at x = 0 and moves beside its trigger a few frames later: measure once it has (centred on
-      // it, or at the window's left edge when centring would cross it).
-      const trigger = (await page.getByTestId('quantity-popover-trigger').first().boundingBox())!;
-      await expect.poll(async () => {
-        const panel = (await page.getByTestId('quantity-popover').boundingBox())!;
-        return trigger.x + trigger.width / 2 - panel.width / 2 < 0 ? Math.abs(panel.x) : Math.abs(midX(panel) - midX(trigger));
-      }).toBeLessThanOrEqual(SUBPIXEL);
+      if (width === 390) {
+        await expect.poll(async () => {
+          const sheet = (await page.getByTestId('quantity-popover').boundingBox())!;
+          return Math.abs(sheet.y + sheet.height - height);
+        }).toBeLessThanOrEqual(SUBPIXEL);
+      } else {
+        // The popover mounts at x = 0 and moves beside its trigger a few frames later: measure once it has (centred on
+        // it, or at the window's left edge when centring would cross it).
+        const trigger = (await page.getByTestId('quantity-popover-trigger').first().boundingBox())!;
+        await expect.poll(async () => {
+          const panel = (await page.getByTestId('quantity-popover').boundingBox())!;
+          return trigger.x + trigger.width / 2 - panel.width / 2 < 0 ? Math.abs(panel.x) : Math.abs(midX(panel) - midX(trigger));
+        }).toBeLessThanOrEqual(SUBPIXEL);
+      }
       const text = (await value.boundingBox())!;
       const cell = (await page.getByTestId('quantity-popover-qty').boundingBox())!;
       // Over the limit the row stays the stored quantity's: at 1 its left key is Remove.
@@ -205,9 +212,9 @@ test.describe('Line quantity keypad, commit="close"', () => {
   // spans the window, its qty a few px from the left edge, so the centring is shown on product-table's right-hand cart.
   const growCases = [
     { name: 'grows down centred on the trigger at 1280x800', width: 1280, height: 800, line: 0, grow: 'down' },
-    { name: 'stays in the window at the left edge at 360x740', width: 360, height: 740, line: 0, grow: 'down' },
-    // Two lines cannot put a trigger low enough at 740 px: a shorter window leaves no room below the second.
-    { name: 'grows up, the stepper row last, when it does not fit below at 360x600', width: 360, height: 600, line: 1, grow: 'up' },
+    { name: 'stays in the window at the left edge at 800x600', width: 800, height: 600, line: 0, grow: 'down' },
+    // With Price visible the quantity panel has no actions. A third line leaves too little room below.
+    { name: 'grows up, the stepper row last, when it does not fit below at 800x600', width: 800, height: 600, line: 2, grow: 'up' },
   ] as const;
   for (const { name, width, height, line, grow } of growCases) {
     test(`the quantity keypad ${name}`, async ({ page }) => {
@@ -216,9 +223,10 @@ test.describe('Line quantity keypad, commit="close"', () => {
         await page.goto('/pos/product-table');
         await page.getByTestId('product-row-shirt').getByRole('button', { name: 'Add to cart' }).click();
       } else {
-        await page.goto('/pos/sale-charges?editor=popover&commit=close');
+        await page.goto('/pos/sale-charges?editor=popover&commit=close&dense=1');
         await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
         await page.getByRole('button', { name: 'Add Mug', exact: true }).click();
+        if (line === 2) await page.getByRole('button', { name: 'Add Ajax Full-Zip Sweatshirt', exact: true }).click();
       }
       const trigger = page.getByTestId('quantity-popover-trigger').nth(line);
       await trigger.click();

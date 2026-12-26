@@ -9,6 +9,7 @@ vi.mock('react-native', async (importOriginal) => {
   const withClass = (Base: React.ElementType) =>
     React.forwardRef((props: { className?: string }, ref) => <Base ref={ref} {...props} dataSet={{ class: props.className }} />);
   return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable),
+    useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
     Animated: { ...rn.Animated, View: withClass(rn.Animated.View) } };
 });
 
