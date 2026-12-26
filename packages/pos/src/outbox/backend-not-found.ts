@@ -10,6 +10,8 @@ export interface BackendNotFound {
   record(outcome: TransportOutcome, at: number): void;
   /** When the last recorded outcome came, if it was `network`; undefined after any other outcome and before the first. */
   networkFailedAt(): number | undefined;
+  /** Whether the last recorded outcome was `unauthorized`, whatever its age; false after any other outcome and before the first. */
+  signInNeeded(): boolean;
   backendMissing$: Observable<OutboxState['backendMissing']>;
 }
 
@@ -17,11 +19,14 @@ export function createBackendNotFound(): BackendNotFound {
   let count = 0;
   let since = 0; // when the first of the consecutive 404s arrived
   let networkFailedAt: number | undefined;
+  let signInNeeded = false;
   const backendMissing$ = new BehaviorSubject<OutboxState['backendMissing']>(undefined);
   return {
     backendMissing$,
     networkFailedAt: () => networkFailedAt,
+    signInNeeded: () => signInNeeded,
     record(outcome, at) {
+      signInNeeded = outcome.kind === 'unauthorized';
       networkFailedAt = outcome.kind === 'retry' && outcome.reason === 'network' ? at : undefined;
       if (outcome.kind === 'retry' && outcome.reason === 'network') return;
       if (outcome.kind === 'retry' && outcome.reason === 'status_404') { if (count++ === 0) since = at; } else count = 0;

@@ -17,6 +17,8 @@ const unsendable = { code: UPDATE_UNSENDABLE, message: UPDATE_UNSENDABLE_MESSAGE
 const network = { kind: 'retry', reason: 'network' } as const;
 const busy = { kind: 'retry', reason: 'status_503' } as const;
 const results: TransportOutcome = { kind: 'results', results: [] };
+const unauthorized: TransportOutcome = { kind: 'unauthorized' };
+const refused: TransportOutcome = { kind: 'refused', status: 403, reason: 'status_403' };
 
 function command(type: RegisterCommand['type'], registerId: string, seq: number, session: string, patch: Partial<RegisterCommand> = {}): RegisterCommand {
   return { key: `${type}:${registerId}-${seq}`, registerId, seq, commandId: uuidv7(), type, version: 1,
@@ -485,4 +487,118 @@ it("W30 without its own tracker the outbox counts 404s on the option's", async (
   expect(send.mock.calls.length).toBeGreaterThanOrEqual(3);
   expect(missing).toEqual({ since: epoch });
   expect(state.backendMissing).toEqual({ since: epoch });
+});
+
+/** Ticks through `count` minutes one by one, so the two-tick clamp hides nothing. */
+const tickThrough = async (count: number) => { for (let i = 0; i < count; i++) await minutes(1); };
+
+it('W31 the wait stands still while the store asks for a sign-in, however long ago it did', async () => {
+  const { before, closure, next } = await ledger(sale('s1'));
+  const { sent } = await started();
+  tracker.record(unauthorized, Date.now());
+  await tickThrough(600);
+  expect(sent()).toEqual(ids(before));
+  tracker.record(results, Date.now());
+  await minutes(29);
+  expect(sent()).toEqual(ids(before));
+  await minutes(1);
+  expect(sent()).toEqual(ids(before, closure, next));
+});
+
+it('W32 after the sign-in the wait runs on from the time already counted', async () => {
+  const { before, closure, next } = await ledger(sale('s1'));
+  const { sent } = await started();
+  await minutes(20);
+  tracker.record(unauthorized, Date.now());
+  await tickThrough(180);
+  tracker.record(results, Date.now());
+  await idle();
+  expect(sent()).toEqual(ids(before));
+  await minutes(9);
+  expect(sent()).toEqual(ids(before));
+  await minutes(1);
+  expect(sent()).toEqual(ids(before, closure, next));
+});
+
+it('W33 a network failure after the sign-in was asked for stops the wait for 5 minutes only', async () => {
+  const { before, closure, next } = await ledger(sale('s1'));
+  const { sent } = await started();
+  tracker.record(unauthorized, Date.now());
+  tracker.record(network, Date.now());
+  await minutes(33);
+  expect(sent()).toEqual(ids(before));
+  await minutes(3);
+  expect(sent()).toEqual(ids(before, closure, next));
+});
+
+it('W34 signed out, the last holding sale answered still lets the closing report go at once', async () => {
+  const held = sale('s1');
+  const { before, closure, next } = await ledger(held);
+  const { sent } = await started();
+  tracker.record(unauthorized, Date.now());
+  await tickThrough(40);
+  expect(sent()).toEqual(ids(before));
+  expect(tracker.signInNeeded()).toBe(true);
+  await answer(held);
+  expect(sent()).toEqual(ids(before, closure, next));
+});
+
+it('W35 the wait runs while the last outcome is a refusal', async () => {
+  const { before, closure, next } = await ledger(sale('s1'));
+  const { sent } = await started();
+  tracker.record(refused, Date.now());
+  await minutes(28);
+  expect(sent()).toEqual(ids(before));
+  await minutes(2);
+  expect(sent()).toEqual(ids(before, closure, next));
+});
+
+it('W36 the tracker knows whether the last outcome asked for a sign-in', () => {
+  expect(tracker.signInNeeded()).toBe(false);
+  for (const other of [results, refused, network, { kind: 'retry', reason: 'status_404' }, { kind: 'retry', reason: 'timeout' }] as TransportOutcome[]) {
+    tracker.record(unauthorized, epoch);
+    expect(tracker.signInNeeded()).toBe(true);
+    tracker.record(other, epoch);
+    expect(tracker.signInNeeded()).toBe(false);
+  }
+});
+
+const refusedCommand = () => command('register.session.transition', 'a', 1, 's1', { syncStatus: 'rejected', error: { code: 'invalid_payload', message: 'Refused' } });
+
+it('W37 a requeue whose own read of the orders fails once still counts its command and sends it', async () => {
+  const command = refusedCommand();
+  await collection.bulkInsert([command, closing('b', 1, 's9')]);
+  await orders.insert(sale('s9'));
+  // Not started: no subscription starts a run beside the requeue, so the one failing read is the requeue's.
+  const { sent } = setup();
+  await idle();
+  vi.spyOn(orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk'));
+  await expect(outbox.requeue()).resolves.toBe(1);
+  await idle();
+  expect(sent()).toEqual(ids(command));
+  expect(state).toMatchObject({ pending: 1, rejected: 0, closureWaitsForSales: 1 });
+});
+
+it('W37b a requeue counts its command while the orders cannot be read, and the usual backoff sends it', async () => {
+  const command = refusedCommand();
+  await collection.bulkInsert([command, closing('b', 1, 's9')]);
+  await orders.insert(sale('s9'));
+  const { sent } = await started();
+  const query = vi.spyOn(orders.storageInstance, 'query').mockRejectedValue(new Error('disk'));
+  await expect(outbox.requeue()).resolves.toBe(1);
+  await idle();
+  query.mockRestore();
+  expect(sent()).toEqual([]);
+  expect(state.lastRetryReason).toMatch(/^error: /);
+  expect(state.nextAttemptAt).toBeGreaterThan(Date.now());
+  await minutes(1);
+  expect(sent()).toEqual(ids(command));
+});
+
+it('W38 a requeue with nothing to put back rejects when the read of the orders fails', async () => {
+  await collection.insert(closing('b', 1, 's9'));
+  await orders.insert(sale('s9'));
+  await started();
+  vi.spyOn(orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk'));
+  await expect(outbox.requeue()).rejects.toThrow('disk');
 });

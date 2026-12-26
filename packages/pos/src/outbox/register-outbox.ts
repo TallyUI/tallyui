@@ -72,7 +72,7 @@ export interface RegisterOutboxOptions {
   closureWaitsForSales?: {
     /** The till's `pos_orders`. */
     orders: RxCollection<PosOrder>;
-    /** The tracker the order outbox was given too: it tells this outbox when the store cannot be reached. */
+    /** The tracker the order outbox was given too: it tells this outbox when the store cannot be reached or wants a sign-in. */
     backendNotFound: BackendNotFound;
   };
   /** Tests only: overrides CLOSURE_WAIT_MS. */
@@ -196,12 +196,14 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     else waiting.delete(registerId);
     return entry.sales > 0;
   }
+  /** Signed out, neither the sales nor the report can go, so that time is not waited: else the report would go at the sign-in, before its sales. */
   function countWaits() {
     const at = now();
     const failedAgo = at - (salesWait?.backendNotFound.networkFailedAt() ?? -Infinity); // below 0 after a clock change
     const offline = failedAgo >= 0 && failedAgo < CLOSURE_WAIT_OFFLINE_MS;
+    const standsStill = offline || salesWait?.backendNotFound.signInNeeded();
     for (const entry of waiting.values()) {
-      if (!offline) waited.set(entry.commandId, (waited.get(entry.commandId) ?? 0) + Math.min(Math.max(at - entry.at, 0), 2 * CLOSURE_WAIT_TICK_MS));
+      if (!standsStill) waited.set(entry.commandId, (waited.get(entry.commandId) ?? 0) + Math.min(Math.max(at - entry.at, 0), 2 * CLOSURE_WAIT_TICK_MS));
       entry.at = at;
     }
   }
@@ -421,7 +423,8 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         // Without start() no subscription reports this change to a run that has already read its rows.
         if (changed) { count++; insertedDuringRun = true; }
       }
-      await updateState();
+      // The rows are pending again, whatever this read does: the caller gets their count, and the run reads again.
+      try { await updateState(); } catch (error) { if (!count) throw error; }
       if (count && !stopped) flush().catch(() => {});
       return count;
     },
