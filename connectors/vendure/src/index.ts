@@ -16,6 +16,7 @@ import { searchVendureCustomers, createVendureCustomer, getVendureCustomer, upda
 import { createVendureOrders, vendureOrderFilters } from './store-orders';
 import { vendureOrderEdit } from './order-edit';
 import { createVendureProductEdit } from './product-edit';
+import { vendurePaymentOutcomes } from './payment-outcomes';
 
 /** Ids per fetchByIds request: it sends the reconcile feed's whole chunk (at most 1,000 ids, ADR-060) in one query. */
 const VENDURE_IDS_PER_REQUEST = 1000;
@@ -112,6 +113,8 @@ export const createVendureConnector = (options: {
     orderEdit: vendureOrderEdit,
     // Through the Vendure POS plugin's /tally/v1/products/:id/edit; a till role without UpdateCatalog or UpdateProduct reads null and is refused forbidden.
     productEdit: createVendureProductEdit(moneyPrecision),
+    // Needs the Vendure POS plugin's /tally/v1/payment-outcomes; expected to take TallyPosSell or CreateOrder.
+    paymentOutcomes: vendurePaymentOutcomes,
 
     // Order history (ADR-081): needs the administrator's ReadOrder permission.
     orderFilters: vendureOrderFilters(options.tallyFields),
