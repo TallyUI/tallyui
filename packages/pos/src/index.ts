@@ -246,6 +246,7 @@ export { cashVoidRefusal, type CashVoidRefusal, nearestPayableCash, roundedPickT
 export type { TenderRounding } from './tender';
 export { suggestFloat, type FloatSuggestion } from './register';
 export { switchWarnings, handoverSlip } from './register';
+export { takenOverSessions, markTakenOverHandled, type TakenOverSession } from './register';
 export type { SwitchKind, SwitchWarning, SwitchWarningInput, SwitchWarnings, HandoverSlipInput, HandoverSlipData } from './register';
 
 // Reports

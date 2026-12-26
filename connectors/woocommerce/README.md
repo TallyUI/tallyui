@@ -44,6 +44,7 @@ The incremental pull can miss an edit: a `modified_after` that over-excludes (in
   - `order_payments_list` sets `multiplePayments`.
   - `order_create_v5` also sets `cashRounding` (ADR-094): only the fork was shown to take a tax-none signed `Rounding` fee line, with tax off and on, exclusive and inclusive. Stock stores and a failed `/status` leave the key out.
 - **`GET wcpos/v2/site`.** Its `wcpos_version` decides `coupons` (ADR-077, ruling R3). It is true only for woocommerce-pos 1.9.0 or later; a 1.9.0 pre-release does not count. Any failed or unclear read gives false, and the till then refuses to apply a coupon. On a store with no `capabilities` list it also decides `orderCreate` (above).
+- **`register`** is 5 when the store's own `register_sessions` is on, and left out otherwise. **`registerTakeOver`** is then `false`: the sessions route takes no `supersedes`, so an opening the store refused can't take the register over.
 - **`lineTax`** is always `{ none: true, classes: true }`.
 - **Unauthorised reads.** A 401 or 403 from `/stores` or `/status` throws `ConnectorUnauthorizedError`. A 401 or 403 from `/site` only closes the coupon gate.
 - **`products_id_fast_path`** is read by the reconcile pass, not here (see Reconciliation).
@@ -52,6 +53,11 @@ The incremental pull can miss an edit: a `modified_after` that over-excludes (in
 
 - **`storeSettings`** sets `timezone` from the store's own `timezone` in `GET wcpos/v2/stores`. Only when that is empty or unusable does it read `GET wcpos/v2/site` and take `timezone_string`, then `gmt_offset`. Without a usable zone the field is left out, and a failed `/site` read never fails the settings.
 - **`readWooSiteInfo(context)`** reads `GET wcpos/v2/site` and returns the versions the store runs (`wordpress`, `woocommerce`, `wcpos`, `wcposPro`) and the site's `timezone`, each only when the site sends a usable one. It returns `undefined` when the site cannot be read, and never throws.
+
+## Order list
+
+- **`orderSorts`** has every core sort key in both directions. `listOrders` sends `number` as `orderby=id`, `customer` as `orderby=customer_id` and `paymentMethod` as `orderby=payment_method`, so a store with custom order numbers sorts by the order's id, and customers sort by id, not by name. Without a sort the newest orders come first.
+- **`modifiedAt`, `completedAt` and `customerNote`** come from `date_modified_gmt`, `date_completed_gmt` and `customer_note`. Each is left out when the store sends none. The note is kept as the store holds it.
 
 ## Order push on WCPOS 2.0
 

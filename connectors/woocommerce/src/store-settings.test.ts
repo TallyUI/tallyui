@@ -914,20 +914,23 @@ describe('readWooCapabilities', () => {
   });
 
   // Woo 23: WCPOS 2.0.4's per-store register_sessions setting (Abstracts/Store.php:76,179).
-  it('T9: reads register_sessions true as register 5 from the one /stores read', async () => {
+  it('T9, N1: reads register_sessions true as register 5 without take over from the one /stores read', async () => {
     storesBody = [{ ...stores[0], register_sessions: true }];
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 8, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments: false,
       coupons: true,
       lineTax: { none: true, classes: true }, cashRounding: true,
-      register: 5,
+      register: 5, registerTakeOver: false,
     });
     expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/stores'))).toHaveLength(1);
   });
 
-  it.each([[false], ['yes'], [undefined]])('T9: leaves register out for register_sessions %j', async (register_sessions) => {
+  it.each([[false], ['yes'], [undefined]])('T9, N2: leaves register and registerTakeOver out for register_sessions %j', async (register_sessions) => {
     storesBody = [{ ...stores[0], register_sessions }];
-    expect(await readWooCapabilities(context)).not.toHaveProperty('register');
+    const capabilities = await readWooCapabilities(context);
+    expect(capabilities).toHaveProperty('orderCreate');
+    expect(capabilities).not.toHaveProperty('register');
+    expect(capabilities).not.toHaveProperty('registerTakeOver');
   });
 
   // ADR-094 PR B: only the fork's order_create_v5 store was proven to take a tax-none Rounding fee line (22 Nov fork proofs).

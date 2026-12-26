@@ -27,6 +27,7 @@ import { deriveDrawerTerms, deriveExpected, paymentLedgerRows, terminalRefundsOw
 import { ensureRegister, readRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type RegisterSession } from './schemas';
 import { serverClose as closeOnServer } from './server-close.test-helper';
+import { takenOverSessions } from './taken-over-sessions';
 import { writeOffLeg } from '../tender/cash-rounding';
 import {
   backToSelling,
@@ -246,6 +247,20 @@ it.each(['abandoned', 'superseded'] as const)('G8 %s session refuses transitions
   const withoutRevisionMetadata = ({ _rev, _meta, ...data }: (typeof before)[number]) => data;
   expect(after.map(withoutRevisionMetadata)).toEqual(before.map(withoutRevisionMetadata));
   expect(await db.cash_movements.find().exec()).toHaveLength(status === 'abandoned' ? 0 : 1);
+});
+
+it('G8b a complete sale stamped with a superseded session is in the taken-over entry', async () => {
+  const session = await db.register_sessions.insert({
+    id: 'superseded-session', register_id: 'register', status: 'superseded',
+    opened_at_gmt: '2026-09-16T08:00:00.000Z', counted_float_minor: 10000,
+  });
+  const { pos_orders } = await db.addCollections({ pos_orders: posOrderCollection() });
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+  builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1200, currency: 'EUR' } });
+  builder.addPayment({ method: 'cash', amountMinor: 1200 });
+  await pos_orders.insert(await stampSession(finalizeOrder(builder.getSnapshot()), session.id, db.register_sessions));
+  expect(takenOverSessions({ sessions: [session.toJSON()], orders: (await pos_orders.find().exec()).map((row) => row.toJSON()) }))
+    .toEqual([{ sessionId: session.id, registerId: 'register', count: 1, totals: [{ currency: 'EUR', count: 1, totalMinor: 1200 }], markable: [] }]);
 });
 
 it('isKnownSessionStatus knows abandoned', () => {

@@ -1,6 +1,6 @@
 import {
   assertOrderFiltersSupported, CustomerServiceError, minorUnitDigits,
-  type OrderFilterField, type PaymentMethodKind, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector,
+  type OrderFilterField, type OrderSort, type OrderSortKey, type PaymentMethodKind, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector,
 } from '@tallyui/core';
 import { customerRequest } from './customers';
 import { wooMinorFromDecimal } from './commands/transport';
@@ -98,6 +98,13 @@ function storePayments(raw: Row, currency: string, totalMinor: number): StoreOrd
 /** Reads a WooCommerce `*_gmt` date: a value with no zone suffix is UTC. */
 export const gmtDate = (text: string) => new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(text) ? text : `${text}Z`);
 
+/** A `*_gmt` field as an ISO instant; undefined when it is null, empty or unreadable. */
+function gmtInstant(value: unknown): string | undefined {
+  const text = nonEmpty(value);
+  const date = text ? gmtDate(text) : undefined;
+  return date && !Number.isNaN(date.getTime()) ? date.toISOString() : undefined;
+}
+
 /** Maps a WooCommerce order resource (as WCPOS `wcpos/v2/orders` serves it) to a `StoreOrder` (ADR-081). */
 export function toWooStoreOrder(raw: unknown): StoreOrder {
   if (!isRow(raw) || raw.id === undefined || raw.id === null || typeof raw.currency !== 'string' || typeof raw.date_created_gmt !== 'string') {
@@ -106,9 +113,10 @@ export function toWooStoreOrder(raw: unknown): StoreOrder {
   const currency = raw.currency;
   const placed = gmtDate(raw.date_created_gmt);
   if (Number.isNaN(placed.getTime())) throw unexpected();
-  const paidText = nonEmpty(raw.date_paid_gmt);
-  const paid = paidText ? gmtDate(paidText) : undefined;
-  const paidAt = paid && !Number.isNaN(paid.getTime()) ? paid.toISOString() : undefined;
+  const paidAt = gmtInstant(raw.date_paid_gmt);
+  const modifiedAt = gmtInstant(raw.date_modified_gmt);
+  const completedAt = gmtInstant(raw.date_completed_gmt);
+  const customerNote = nonEmpty(raw.customer_note);
 
   const billing = isRow(raw.billing) ? raw.billing : {};
   const customerId = positiveId(raw.customer_id);
@@ -139,6 +147,9 @@ export function toWooStoreOrder(raw: unknown): StoreOrder {
     status: String(raw.status),
     placedAt: placed.toISOString(),
     ...(paidAt ? { paidAt } : {}),
+    ...(modifiedAt ? { modifiedAt } : {}),
+    ...(completedAt ? { completedAt } : {}),
+    ...(customerNote ? { customerNote } : {}),
     currency,
     pricesIncludeTax: raw.prices_include_tax === true,
     ...(metaText(raw.meta_data, 'is_vat_exempt') === 'yes' ? { taxExempt: true as const } : {}),
@@ -213,6 +224,15 @@ const wholeNumber = (value: number | undefined, fallback: number) => (value === 
  */
 export const WOO_ORDER_FILTERS: readonly OrderFilterField[] = ['status', 'customerId', 'cashierId', 'storeId', 'createdVia', 'paymentMethod', 'dateRange', 'modifiedAfter'];
 
+/** Each core sort key as the `orderby` that `wcpos/v2/orders` takes. */
+const WOO_ORDER_BY: Record<OrderSortKey, string> = {
+  date: 'date', modified: 'modified', number: 'id', status: 'status', customer: 'customer_id', total: 'total', paymentMethod: 'payment_method',
+};
+
+/** The ListOrdersQuery sorts this connector sends to `wcpos/v2/orders`: every key of `WOO_ORDER_BY`, both directions. */
+export const WOO_ORDER_SORTS: readonly OrderSort[] = (Object.keys(WOO_ORDER_BY) as OrderSortKey[])
+  .flatMap((key): OrderSort[] => [{ key, direction: 'asc' }, { key, direction: 'desc' }]);
+
 /** A validated UTC instant, rounded up to the whole second and shifted by `shiftSeconds`, as `YYYY-MM-DDTHH:MM:SS` in UTC. */
 export const wooGmtSecond = (instant: string, shiftSeconds: number) =>
   new Date((Math.ceil(Date.parse(instant) / 1000) + shiftSeconds) * 1000).toISOString().slice(0, 19);
@@ -226,14 +246,16 @@ export function createWooOrders(): Required<Pick<TallyConnector, 'listOrders' | 
      * all digits, or an empty status, createdVia or paymentMethod, matches no order, so it resolves an empty page without a request. dateRange is sent in GMT (dates_are_gmt): WooCommerce compares
      * whole seconds strictly, so the inclusive `after` goes as its instant rounded up to the second minus one second,
      * and the exclusive `before` as its instant rounded up to the second. modifiedAfter is inclusive too, so it is sent
-     * rounded as `after` is.
+     * rounded as `after` is. It sorts by date, modified, number (the order id), status, customer (the customer id),
+     * total and paymentMethod, each ascending or descending, and newest first by date without a sort.
      */
     async listOrders(context: SyncContext, query = {}) {
-      assertOrderFiltersSupported(query, WOO_ORDER_FILTERS);
+      assertOrderFiltersSupported(query, WOO_ORDER_FILTERS, WOO_ORDER_SORTS);
       if (query.status === '' || query.createdVia === '' || query.paymentMethod === '') return { orders: [], hasMore: false };
       const page = Math.max(1, wholeNumber(query.page, 1));
       const perPage = Math.max(1, Math.min(MAX_PER_PAGE, wholeNumber(query.perPage, 25)));
-      const params = new URLSearchParams({ page: String(page), per_page: String(perPage), orderby: 'date', order: 'desc' });
+      const { key, direction }: OrderSort = query.sort ?? { key: 'date', direction: 'desc' };
+      const params = new URLSearchParams({ page: String(page), per_page: String(perPage), orderby: WOO_ORDER_BY[key], order: direction });
       const search = query.search?.trim();
       if (search) params.set('search', search);
       if (query.status !== undefined) params.set('status', query.status);

@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, CustomerServiceError, UnsupportedOrderFilterError, UnsupportedOrderSortError } from '@tallyui/core';
-import { createWooOrders, toWooStoreOrder } from './orders';
+import { ConnectorUnauthorizedError, CustomerServiceError, ORDER_SORT_KEYS, UnsupportedOrderFilterError, type ListOrdersQuery } from '@tallyui/core';
+import { createWooOrders, toWooStoreOrder, WOO_ORDER_SORTS } from './orders';
 import { createWooCommerceConnector } from './index';
 // Order 136 recorded from WCPOS 1.10.20's push response; order 137 derived from it by hand.
 import list from './__tests__/fixtures/orders-1.10.20/list.json';
@@ -109,6 +109,34 @@ describe('WooCommerce orders', () => {
       expect(() => toWooStoreOrder({ ...raw, ...paid })).not.toThrow();
       expect(toWooStoreOrder({ ...raw, ...paid })).not.toHaveProperty('paidAt');
     }
+  });
+
+  it('F1 reads the note, the last change and the completion date', () => {
+    expect(toWooStoreOrder({
+      ...list[0], customer_note: 'Ring twice', date_modified_gmt: '2026-10-08T01:02:03', date_completed_gmt: '2026-10-07T04:05:06',
+    })).toMatchObject({ customerNote: 'Ring twice', modifiedAt: '2026-10-08T01:02:03.000Z', completedAt: '2026-10-07T04:05:06.000Z' });
+  });
+
+  describe.each([['date_modified_gmt', 'modifiedAt'], ['date_completed_gmt', 'completedAt']] as const)('%s', (field, key) => {
+    it.each([null, '', 'not a date'])('F2 is left out for %j and the order is still read', (value) => {
+      const order = toWooStoreOrder({ ...list[0], [field]: value });
+      expect(order.id).toBe('136');
+      expect(order).not.toHaveProperty(key);
+    });
+
+    it.each(['2026-10-06T04:54:03Z', '2026-10-06T06:54:03+02:00'])('F5 reads %s as its UTC instant', (value) => {
+      expect(toWooStoreOrder({ ...list[0], [field]: value })[key]).toBe('2026-10-06T04:54:03.000Z');
+    });
+  });
+
+  it.each([null, '', undefined, 7])('F3 leaves out the note for %j', (customer_note) => {
+    const { customer_note: _omitted, ...withoutNote } = list[0]!;
+    const raw = customer_note === undefined ? withoutNote : { ...withoutNote, customer_note };
+    expect(toWooStoreOrder(raw)).not.toHaveProperty('customerNote');
+  });
+
+  it.each(['  Leave at the door\nRing twice \n', '   '])('F4 keeps the note %j as the store holds it', (customer_note) => {
+    expect(toWooStoreOrder({ ...list[0], customer_note }).customerNote).toBe(customer_note);
   });
 
   it('reads needs_payment only when it is a boolean', () => {
@@ -657,11 +685,52 @@ describe('WooCommerce orders', () => {
       expect(filterParams(spy.mock.calls[0]![0])).toStrictEqual([['payment_method', 'Stripe_CC']]);
     });
 
-    it('refuses a sort before any request', async () => {
+    it.each(([
+      ['date', 'date'], ['modified', 'modified'], ['number', 'id'], ['status', 'status'],
+      ['customer', 'customer_id'], ['total', 'total'], ['paymentMethod', 'payment_method'],
+    ] as const).flatMap(([key, orderby]) => [[key, 'asc', orderby], [key, 'desc', orderby]] as const))('S1 sends the sort %s %s as orderby %s', async (key, direction, orderby) => {
       const spy = emptyList();
-      const result = orders.listOrders(context, { sort: { key: 'date', direction: 'asc' } });
-      await expect(result).rejects.toBeInstanceOf(UnsupportedOrderSortError);
+      await orders.listOrders(context, { sort: { key, direction } });
+      expect(spy).toHaveBeenCalledExactlyOnceWith(`${context.baseUrl}/orders?page=1&per_page=25&orderby=${orderby}&order=${direction}`, request);
+    });
+
+    it('S2 sends newest first by date without a sort', async () => {
+      const spy = emptyList();
+      await orders.listOrders(context);
+      expect(spy).toHaveBeenCalledExactlyOnceWith(`${context.baseUrl}/orders?page=1&per_page=25&orderby=date&order=desc`, request);
+    });
+
+    it('S3 sends a sort with the search, the filters and the page', async () => {
+      const spy = emptyList();
+      await orders.listOrders(context, {
+        sort: { key: 'total', direction: 'asc' }, search: 'ada', status: 'completed', customerId: '3', page: 3, perPage: 10,
+        dateRange: { after: '2026-11-10T00:00:00.000Z', before: '2026-11-11T00:00:00.000Z' },
+      });
+      expect(spy).toHaveBeenCalledExactlyOnceWith(
+        `${context.baseUrl}/orders?page=3&per_page=10&orderby=total&order=asc&search=ada&status=completed&customer=3`
+          + '&dates_are_gmt=true&after=2026-11-09T23%3A59%3A59&before=2026-11-11T00%3A00%3A00',
+        request,
+      );
+    });
+
+    it('S4 resolves no orders without a request for a sort with an empty status', async () => {
+      const spy = emptyList();
+      await expect(orders.listOrders(context, { status: '', sort: { key: 'total', direction: 'asc' } })).resolves.toStrictEqual({ orders: [], hasMore: false });
       expect(spy).not.toHaveBeenCalled();
+    });
+
+    it.each([{ key: 'cashier', direction: 'asc' }, { key: 'date', direction: 'up' }, 'date'])('S5 refuses the malformed sort %j before any request', async (sort) => {
+      const spy = emptyList();
+      // An empty status too: the sort is checked before the early empty page.
+      for (const query of [{ sort }, { sort, status: '' }]) {
+        await expect(orders.listOrders(context, query as unknown as ListOrdersQuery)).rejects.toBeInstanceOf(TypeError);
+      }
+      expect(spy).not.toHaveBeenCalled();
+    });
+
+    it('S6 lists every core sort key once in each direction', () => {
+      const pairs = WOO_ORDER_SORTS.map(({ key, direction }) => `${key} ${direction}`);
+      expect(pairs.sort()).toStrictEqual(ORDER_SORT_KEYS.flatMap((key) => [`${key} asc`, `${key} desc`]).sort());
     });
 
     it.each(['registerId'] as const)('refuses %s before any request', async (field) => {
@@ -731,6 +800,10 @@ describe('WooCommerce orders', () => {
       await expect(orders.listOrders(context, { modifiedAfter: '2026-11-10T09:36:28' })).rejects.toBeInstanceOf(TypeError);
       expect(spy).not.toHaveBeenCalled();
     });
+  });
+
+  it('S7 createWooCommerceConnector lists the order sorts', () => {
+    expect(createWooCommerceConnector().orderSorts).toBe(WOO_ORDER_SORTS);
   });
 
   it('createWooCommerceConnector exposes listOrders, getOrders and its order filters', async () => {

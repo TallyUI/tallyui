@@ -35,6 +35,31 @@ Both cancellation actions require `openSessionId` to match every till payment's 
 
 `OrderSyncNotices` renders one sale's sync notices on their own, for an app's own order screen: `<OrderSyncNotices order={order} stuck={outbox.state.stuck}>{retry}</OrderSyncNotices>`. Its `children` go where OrdersList puts Retry, between the notes and the store's warnings.
 
+## Sessions another till took over
+
+When another till takes over a register, the session of the first till ends without a closing report, so its sales are on none. Pass `takenOver` to say so: Needs attention then starts with one card per such session, also when no order needs attention. The card names the register, when and by which till it was taken over (as far as the store said), how many sales are on no closing report and their total, per currency.
+
+```tsx
+import { markTakenOverHandled, takenOverSessions } from '@tallyui/pos';
+
+const takenOver = takenOverSessions({ sessions, orders, registerCommands });
+
+<OrdersList
+  orders={orders}
+  onRetry={(orderIds) => outbox.requeue(orderIds)}
+  takenOver={takenOver}
+  registerName={(registerId) => registers.find((register) => register.id === registerId)?.name}
+  onTakenOverHandled={(entry) => markTakenOverHandled(db.pos_orders, entry)}
+/>
+```
+
+- **Every order.** Pass `takenOverSessions` all orders of the till, and the same `discountsAreTaxedRows` as the list; with only the recent ones the count is too low.
+- **Sales as made.** The total is what the sales came to; refunds are not taken off. A refused sale counts too, but not once its reopened copy is in `orders`. An order reopened from the store counts without the money the store already had.
+- **Mark as handled** marks the sales that are synced or refused and have no row of their own in Needs attention. The others stay on the card, and a line says how many. The card goes when every sale is marked.
+- **Marked before.** Sales that were marked as handled earlier, one by one or with this button, are named on a line of their own. When all of a session's sales were, there is no card.
+- **By the sale's session.** A closing report goes by the session each payment was taken in, this card by the session the sale belongs to. A payment taken in the session that was taken over, on a sale that another session finished or that is still parked, is on no closing report and not on the card. The other way round, a part payment another session took on a sale finished in this one is on the card and also on that session's closing report.
+- **Not covered:** a session that was abandoned, not taken over.
+
 ## Server order history
 
 Pass the store's order history as `history` to show it in Recent with the till's own sales. Each row is platform-neutral, and the app maps its own store's orders into it:
@@ -84,3 +109,6 @@ Without `history`, the list renders exactly as before, with `orders` in the give
 | `onPayRestOnStore` | `(order: PosOrder) => Promise<SettleOutcome \| { kind: 'not_offered' }>` | --- | Adds Pay the rest on store to a Needs attention row whose refused sale left a part-paid order on the store; the app wires `useOrderOutbox`'s `payRestOnStore` |
 | `onReverseOnStore` | `(order: PosOrder) => Promise<SettleOutcome \| { kind: 'not_offered' }>` | --- | Adds Give back and cancel for a refused part-paid order; wire `useOrderOutbox`'s `reverseOnStore` |
 | `openSessionId` | `string` | --- | The open register session's id; Cancel order on store and Give back and cancel are offered only while it took every till payment of the row |
+| `takenOver` | `readonly TakenOverSession[]` | --- | The sessions another till took over, from `takenOverSessions`; one card each on top of Needs attention |
+| `registerName` | `(registerId: string) => string \| undefined` | --- | The register's name for a `takenOver` card; without one the card says "A register" |
+| `onTakenOverHandled` | `(entry: TakenOverSession) => Promise<void>` | --- | Adds Mark as handled to a `takenOver` card; the app wires `markTakenOverHandled`. A rejection shows on the card |
