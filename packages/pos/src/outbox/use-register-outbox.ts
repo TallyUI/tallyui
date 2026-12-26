@@ -1,7 +1,10 @@
 import type { RegisterCommandEnvelope } from '@tallyui/core';
 import { useEffect, useRef, useState } from 'react';
+import type { RxCollection } from 'rxdb';
+import type { PosOrder } from '../pos-order';
 import type { RegisterCommandCollection } from '../register/register-commands';
 import type { RegisterSessionCollection } from '../register/session-store';
+import type { BackendNotFound } from './backend-not-found';
 import { createRegisterOutbox, type RegisterOutboxOptions } from './register-outbox';
 import type { CommandTransport, OutboxState } from './types';
 
@@ -21,6 +24,10 @@ export interface UseRegisterOutboxOptions {
   /** Called with each result. The latest function is called each time; a new one does not restart the outbox. */
   onResult?: RegisterOutboxOptions['onResult'];
   backendNotFound?: RegisterOutboxOptions['backendNotFound'];
+  /** Passed through to createRegisterOutbox (same meaning). While `orders` is `null` (still opening) no outbox runs, so no closing
+   * report goes out unguarded. Another `orders` collection restarts the outbox; a new object with the same one does not.
+   * Keep the same `backendNotFound` for the life of the hook: a new one is only taken up together with a new outbox. */
+  closureWaitsForSales?: { orders: RxCollection<PosOrder> | null; backendNotFound: BackendNotFound };
 }
 export interface UseRegisterOutboxResult {
   /** The outbox state, or idle ({ pending: 0, sending: false }) while there is no collection. */
@@ -33,33 +40,35 @@ export interface UseRegisterOutboxResult {
 
 export function useRegisterOutbox(options: UseRegisterOutboxOptions): UseRegisterOutboxResult {
   const { commands, sessions, deviceId } = options;
+  const orders = options.closureWaitsForSales?.orders; // undefined without the option, null while it opens
   const latest = useRef(options);
   latest.current = options;
-  const current = useRef<{ commands: RegisterCommandCollection; deviceId: string; outbox: ReturnType<typeof createRegisterOutbox> } | null>(null);
+  const current = useRef<{ commands: RegisterCommandCollection; deviceId: string; orders?: RxCollection<PosOrder>; outbox: ReturnType<typeof createRegisterOutbox> } | null>(null);
   const [state, setState] = useState<OutboxState>(idle);
 
   useEffect(() => {
     setState(idle);
-    if (!commands) return;
+    if (!commands || orders === null) return;
     const outbox = createRegisterOutbox({ collection: commands, deviceId, transport: latest.current.transport(),
       sessions: sessions ?? undefined,
       isEnabled: latest.current.isEnabled ? () => latest.current.isEnabled?.() ?? true : undefined,
       onResult: latest.current.onResult ? async (command, result) => { await latest.current.onResult?.(command, result); } : undefined,
-      backendNotFound: latest.current.backendNotFound });
-    current.current = { commands, deviceId, outbox };
+      backendNotFound: latest.current.backendNotFound,
+      closureWaitsForSales: orders && { orders, backendNotFound: latest.current.closureWaitsForSales!.backendNotFound } });
+    current.current = { commands, deviceId, orders, outbox };
     const status = outbox.state$.subscribe(setState);
     outbox.start();
     return () => { outbox.stop(); status.unsubscribe(); current.current = null; setState(idle); };
-  }, [commands, sessions, deviceId]);
+  }, [commands, sessions, deviceId, orders]);
 
-  const opened = current.current;
-  return { state: opened?.commands === commands && opened.deviceId === deviceId ? state : idle,
+  const isCurrent = (active: typeof current.current) => active?.commands === commands && active?.deviceId === deviceId && active.orders === orders;
+  return { state: isCurrent(current.current) ? state : idle,
     async flush() {
       const active = current.current;
-      if (active?.commands === commands && active.deviceId === deviceId) await active.outbox.flush();
+      if (isCurrent(active)) await active!.outbox.flush();
     },
     async requeue(commandIds) {
       const active = current.current;
-      return active?.commands === commands && active.deviceId === deviceId ? active.outbox.requeue(commandIds) : 0;
+      return isCurrent(active) ? active!.outbox.requeue(commandIds) : 0;
     } };
 }

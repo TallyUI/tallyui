@@ -9071,3 +9071,54 @@ Limits of this amendment:
 - A parked cash payment that names no session (saved by an old version) is voided as before, with no movement.
 - A cash payment saved without its tendered amount (an old build, or an app that adds the payment itself) is counted by a close at the full
   amount handed over, so that session's expected cash is too high by the change, with or without this amendment. The pay-out is less the change.
+
+## ADR-108 A closing report waits for its sales, on a store that counts them itself
+
+- **Date:** 2026-12-26 · **Status:** Accepted · **Relates to:** ADR-068 (the ledger's strict order), ADR-078, ADR-082, ADR-077 (sales the
+  store refused)
+
+**Context.** The till sends sales and register facts through two outboxes that do not wait for each other. A store that keeps the till's own
+figures (Medusa, Vendure) is not hurt by that. WCPOS works the closing report out itself, from the orders it holds when the report arrives. A
+report that overtakes the sales of its session is short, and WCPOS puts the late sales on it as corrections. WCPOS v2 holds the report back for
+this reason (`closure-wait.ts`).
+
+**Decision.**
+
+1. **A host option.** `closureWaitsForSales: { orders, backendNotFound }` on `createRegisterOutbox` and `useRegisterOutbox`. Without it nothing
+   changes. A host for WooCommerce gives it; hosts for Medusa and Vendure leave it out.
+2. **What holds the report.** The sales of its session that are still to be sent (`syncStatus: 'pending'`) and are not already counted in
+   another session's closing report. A sale the store refused does not hold it, and neither does a sale whose recorded update the store cannot
+   take. Refunds do not hold it.
+3. **How long.** Until the last of those sales is answered, or for 30 minutes (`CLOSURE_WAIT_MS`). Time in which the store cannot be reached or
+   asks for a sign-in is not part of the 30 minutes: then neither the sales nor the report can go, and a report let go in that time would leave
+   first at the sign-in, before its sales. That time has its own limit of 24 hours (`CLOSURE_WAIT_STANDSTILL_MS`), because it can be that only the
+   sales' requests fail: a browser reports an error page without CORS headers as a network failure. "Cannot be reached" means the 5 minutes
+   after a request that got no answer at all (`network`); a timeout counts as an answer here, and so does a 403 that is not a sign-in (on the
+   order-pay and register routes WordPress' `rest_forbidden` is one). Sales sent by the order-pay push count like the others. While the outbox
+   is switched off neither time runs. Both are kept in memory only, so a restart starts them again. That alone would hold the report for ever at
+   a till that is closed every night, so a report made 24 hours ago or more needs only 30 minutes of the two times together,
+   in one go: the app stays open for them. A report's age counts from when the till stored it, which is normally the close.
+4. **What waits behind it.** Everything later in that register's ledger, so the next opening never reaches the store before the closing report.
+   Other registers' reports go on, also when this register's sales cannot be read. The till does not wait: the cashier opens the drawer and sells. Those sales go through the order outbox, so
+   they can reach the store before their opening. That was possible before; now it can last as long as the wait.
+5. **The report itself does not change.** It is printed at the close, so `unsyncedCount` stays what it was then, also when the sales went first.
+6. **What the cashier sees.** `OutboxState.closureWaitsForSales` counts the sales waited for, and `SyncStatus` says so when it has nothing more
+   urgent to say.
+
+**Consequences.**
+
+- Until the report goes, the store still has the session open, so another till cannot open that register there.
+- A refused sale is counted in the till's report, because its money was taken, and the report does not name it. The store's figures lack it, and
+  the unsent count covers only sales that had no answer at the close. The manager finds it under Needs attention. Holding the report for it would
+  not help: it is not sent again until someone acts.
+- After 30 minutes, or 24 hours out of reach, the report goes and WCPOS adds the late sales as corrections, as before this decision. From a
+  day after the close, 30 minutes with the app open in one go are enough, whatever the reason. A till that was offline that long often sends the
+  report first when the connection is back, before its sales. A device that only slept keeps the time it had counted, so its report can leave
+  as soon as it wakes.
+- The report's age is read from the till's clock. A clock set forward by a day makes a new report count as old; a report dated in the future is
+  not old, so it gets the longer limits until the clock has caught up.
+- A sale holds the report of the session it is bound to. When part of its money was taken in another session, or it is carried to another
+  session's check, that session's report does not wait for it.
+- A report the store refused and that is put back later waits for its sales again, up to a new 30 minutes.
+- The order outbox and the register outbox must be given the same `createBackendNotFound()` tracker. Without that this outbox cannot see that the
+  sales fail for want of a connection or a sign-in, and the 30 minutes run on.
