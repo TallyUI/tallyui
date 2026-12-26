@@ -60,12 +60,13 @@ async function readPages(
  * - `progress` is `{ downloaded, total }` while pages are fetched: `{ downloaded: 0, total: null }` until the first
  *   page lands, then `total` is that page's `total` (`null` when the store gives no count) and stays fixed for the
  *   read. `downloaded` is always `orders.length + unreadable`.
- * - Orders are deduplicated by id as pages land; the first copy stays. `unreadable` sums the `unreadable` of the first
- *   page and of each later page that adds a new order id; a later page that adds none adds nothing to it.
+ * - Orders are deduplicated by id as pages land; the first copy stays. `unreadable` sums the whole `unreadable` of the
+ *   first page, of each page that adds a new order id, and of a last page with no order at all. A last page with orders
+ *   but no new id adds only what it reports above that sum: up to it, its unreadable orders may be repeats too.
  * - A page with `hasMore: false` finishes: `complete: true`, `progress: null`, `orders` in `listOrders`' own order.
  * - A rejection stops the read: `error` is what was thrown, `progress` is `null`, the orders read so far stay.
  * - A page with `hasMore: true` that adds no new order id also stops the read, with an `Error`, even when it reports
- *   unreadable orders, so a store that keeps repeating a page stops.
+ *   unreadable orders (they are not counted), so a store that keeps repeating a page stops.
  * - A `query` that differs by value, or a new `connector` or `context`, abandons the read and starts again from
  *   page 1, showing none of the old orders; an equal new object changes nothing. Unmounting abandons the read.
  *   So keep `connector` and `context` the same objects across renders: a new object each render restarts the read on
@@ -98,10 +99,11 @@ export function useStoreOrdersInRange(
         return true;
       });
       if (page.hasMore && fresh.length === 0) throw new Error(STALLED);
+      const repeats = fresh.length === 0 && page.orders.length > 0;
       publish({
         ...current,
         orders: [...current.orders, ...fresh],
-        unreadable: current.unreadable + (first || fresh.length > 0 ? (page.unreadable ?? 0) : 0),
+        unreadable: current.unreadable + Math.max(0, (page.unreadable ?? 0) - (repeats ? current.unreadable : 0)),
         total: first ? (page.total ?? null) : current.total,
         status: page.hasMore ? 'reading' : 'complete',
       });

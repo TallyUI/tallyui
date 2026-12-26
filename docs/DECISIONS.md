@@ -6441,8 +6441,9 @@ interface OrderCreatePayload {
        refunds below zero. It is not counted as a refund. A correction has an id of its own, because a repeated id is
        dropped. A row whose sign and kind disagree, whose kind is not known or whose amount is not a whole number is
        left out of every figure, and `salesFigures` counts it in `totals.uncountedRefunds`, which the card shows. The
-       hook leaves such a row of the report in `refunds`; one in another currency or of an unknown register adds to
-       `unreadable`, and one of another register is counted nowhere. The app passes `unreadable` to `salesFigures`
+       hook leaves such a row of the report in `refunds`; one in another currency, with a date that cannot be read,
+       or whose register, cashier or store is not known adds to `unreadable`, and one of another register, cashier
+       or store is counted nowhere. The app passes `unreadable` to `salesFigures`
        as `unreadableRefunds`, which adds it to the report period's `uncountedRefunds` only, because the count does
        not say which day a row is from. `StoreOrder.refunds` leaves out a failed refund and its
        correction, because the refund form reads it. Finished totals an app passes in `SalesFigures` keep their sign:

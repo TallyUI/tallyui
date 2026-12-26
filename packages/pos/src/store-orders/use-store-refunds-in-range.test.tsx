@@ -272,14 +272,14 @@ describe('useStoreRefundsInRange', () => {
     expect(listRefunds).toHaveBeenCalledTimes(3);
   });
 
-  it("H9b ignores a last page's unreadable when it adds no new id", async () => {
+  it.each([[2, 2], [5, 5], [1, 2]])("H9b W3 a last page that only repeats and reports %i after page 1's 2 gives %i", async (onLast, unreadable) => {
     const { connector } = fakeConnector([
       Promise.resolve(page([refund('r1')], { unreadable: 2, hasMore: true })),
-      Promise.resolve(page([refund('r1')], { unreadable: 5, hasMore: false })),
+      Promise.resolve(page([refund('r1')], { unreadable: onLast, hasMore: false })),
     ]);
     const { result } = render(connector);
     await waitFor(() => expect(result.current.complete).toBe(true));
-    expect(result.current).toMatchObject({ unreadable: 2, complete: true, error: null });
+    expect(result.current).toMatchObject({ unreadable, complete: true, error: null });
     expect(ids(result.current.refunds)).toEqual(['r1']);
   });
 
@@ -537,5 +537,59 @@ describe('useStoreRefundsInRange rows that cannot be counted', () => {
   it.each([{ cashierId: '7' }, { storeId: '1' }])('V10 counts a bad row whose order lacks the scope field as unreadable: %j', async (scope) => {
     const { read } = await report([page([bad()])], { ...query, scope }, [storeOrder('A', '5')]);
     expect(read).toMatchObject({ refunds: [], unreadable: 1, unscoped: [] });
+  });
+
+  it('W1 counts an unreadable row next to a repeated refund on the last page', async () => {
+    const { read, passed } = await report([page([refund('r1')], { unreadable: 0, hasMore: true }), page([refund('r1')], { unreadable: 1 })]);
+    expect(read).toMatchObject({ unreadable: 1, complete: true, error: null });
+    expect(ids(read.refunds)).toEqual(['r1']);
+    expect(passed.refunds).toMatchObject({ count: 1, amountMinor: 100 });
+    expect(passed.totals.uncountedRefunds).toBe(1);
+  });
+
+  it.each([[0, 1, 1], [1, 2, 2]])('W2 counts it next to a repeated orphan: page 1 reports %i, the last page %i, together %i', async (onPage1, onLast, unreadable) => {
+    const { read } = await report([
+      page([], { orphans: [orphan('o1')], unreadable: onPage1, hasMore: true }), page([], { orphans: [orphan('o1')], unreadable: onLast }),
+    ]);
+    expect(read).toMatchObject({ unreadable, complete: true, error: null });
+    expect(ids(read.orphans)).toEqual(['o1']);
+  });
+
+  it('W4 does not take a bad row the hook counted itself for one the store reported', async () => {
+    const { read } = await report([
+      page([refund('r1'), { ...bad(), refundedAt: 'garbage' }], { unreadable: 0, hasMore: true }), page([refund('r1')], { unreadable: 1 }),
+    ]);
+    expect(read).toMatchObject({ unreadable: 2, complete: true, error: null });
+    expect(ids(read.refunds)).toEqual(['r1']);
+  });
+
+  it('W5 counts every unreadable row of a last page with no row at all', async () => {
+    const { read } = await report([page([refund('r1')], { hasMore: true }), page([], { unreadable: 3 })]);
+    expect(read).toMatchObject({ unreadable: 3, complete: true, error: null });
+  });
+
+  it('W6 keeps a good amount whose date cannot be read in refunds', async () => {
+    const { connector } = fakeConnector([Promise.resolve(page([{ ...refund('r1'), refundedAt: 'garbage' }]))]);
+    const { result } = render(connector);
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(result.current.refunds).toEqual([{ id: 'r1', orderId: 'A', at: 'garbage', amountMinor: 100 }]);
+    expect(result.current).toMatchObject({ otherCurrency: [], unreadable: 0 });
+  });
+
+  it('W7 keeps a bad row whose date has a space instead of T in refunds', async () => {
+    const { read, figures } = await report([page([{ ...bad(), refundedAt: '2026-11-11 09:00:00' }])]);
+    expect(ids(read.refunds)).toEqual(['bad']);
+    expect(read.unreadable).toBe(0);
+    expect(figures.totals.uncountedRefunds).toBe(1);
+  });
+
+  it('W8 takes away what every page before the last one added, not page 1 alone', async () => {
+    const { read } = await report([
+      page([refund('r1')], { unreadable: 1, hasMore: true }),
+      page([refund('r2')], { unreadable: 1, hasMore: true }),
+      page([refund('r2')], { unreadable: 3 }),
+    ]);
+    expect(read).toMatchObject({ unreadable: 3, complete: true, error: null });
+    expect(ids(read.refunds)).toEqual(['r1', 'r2']);
   });
 });

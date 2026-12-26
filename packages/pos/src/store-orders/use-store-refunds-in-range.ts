@@ -18,7 +18,11 @@ export interface StoreRefundsRangeQuery {
 }
 export interface OtherCurrencyRefunds { currency: string; count: number; amountMinor: number }
 export interface StoreRefundsInRange {
-  /** The report's refunds as report rows, with any whose amount cannot be counted. undefined when the store has no dated refunds: the report then uses its orders' embedded refunds. */
+  /**
+   * The report's refunds as report rows, with any whose amount cannot be counted, unless the date of such a bad row
+   * cannot be read either: that one is in `unreadable`, not here. undefined when the store has no dated refunds: the
+   * report then uses its orders' embedded refunds.
+   */
   refunds: ReportRefund[] | undefined;
   orphans: StoreRefundOrphan[];
   /** Rows that could not be read, and bad rows that could not be placed. Pass it to `salesFigures` as `unreadableRefunds`. */
@@ -83,9 +87,11 @@ async function readPages(
  *   `complete: true`, so `salesFigures` uses the orders' embedded refunds.
  * - The read's `dateRange` is the store days' UTC bounds (`orderFiltersQuery`). While reading, `progress` is
  *   `{ downloaded, total }`: distinct refund and orphan ids plus connector-reported unreadables, and page 1's `total` or `null`.
- * - One id set covers refunds and orphans. The first copy stays. `unreadable` holds page 1's unreadables and those of
- *   each later page that adds a new id or, as the last page, holds no refund and no orphan row at all, so repeats none.
- *   A `hasMore: true` page that adds no new id stops the read with an `Error`, its unreadables not counted.
+ * - One id set covers refunds and orphans. The first copy stays. Page 1, a page that adds a new id, and a last page with
+ *   no refund and no orphan row at all each add their whole `unreadable`. A last page with rows but no new id adds only
+ *   what it reports above the sum the pages before it added: up to that sum its unreadables may be repeats too. Bad rows
+ *   counted here (below) are not in that sum. A `hasMore: true` page that adds no new id stops the read with an `Error`,
+ *   its unreadables not counted.
  * - Each fresh refund is sorted into exactly one place, so none is in two of `refunds`, `unscoped`, `otherCurrency`
  *   and `orphans`. When `getOrders` exists, each page fetches its not-yet-asked parent orders for their numbers.
  *   Without a set `scope` field, a failed fetch only leaves the numbers out. With a set field,
@@ -127,6 +133,8 @@ export function useStoreRefundsInRange(
     const seen = new Set<string>();
     const asked = new Set<string>();
     const orders = new Map<string, StoreOrder>();
+    /** What the pages so far added to `unreadable`, without the bad rows counted here. */
+    let reported = 0;
     let current: Read = { connector, context, key, ...EMPTY, refunds: [], downloaded: 0, total: null, status: 'reading' };
     const take = (row: { id: string }) => !seen.has(row.id) && seen.add(row.id).has(row.id);
     const dateRange = orderFiltersQuery({ dateRange: q.range }, q.timezone).dateRange;
@@ -147,7 +155,8 @@ export function useStoreRefundsInRange(
       const unscoped = [...current.unscoped];
       const other = new Map(current.otherCurrency.map((row) => [row.currency, row]));
       const repeats = !first && fresh.length + orphans.length === 0 && page.refunds.length + page.orphans.length > 0;
-      const pageUnreadable = repeats ? 0 : (page.unreadable ?? 0);
+      const pageUnreadable = Math.max(0, (page.unreadable ?? 0) - (repeats ? reported : 0));
+      reported += pageUnreadable;
       let unreadable = current.unreadable + pageUnreadable;
       for (const refund of fresh) {
         const amountMinor = refundRowAmount(refund);
