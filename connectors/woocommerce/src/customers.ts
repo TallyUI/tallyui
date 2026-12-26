@@ -1,5 +1,5 @@
 import {
-  CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPage, type CustomerPatch, type SyncContext,
+  CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPage, type CustomerPatch, type CustomerTaxId, type SyncContext,
 } from '@tallyui/core';
 import { checkResponse, WCPOS_UUID_META_KEY } from './replication/products';
 
@@ -8,7 +8,10 @@ type WooCustomerRow = {
   first_name?: string | null;
   last_name?: string | null;
   email?: string | null;
+  username?: string | null;
+  role?: string | null;
   date_created_gmt?: string | null;
+  date_modified_gmt?: string | null;
   billing?: WooAddressRow | null;
   shipping?: Omit<WooAddressRow, 'email'> | null;
   meta_data?: { key?: string; value?: unknown }[];
@@ -40,6 +43,26 @@ function toWooAddress(address: CustomerAddress, kind: 'billing' | 'shipping'): R
     .map(([key, field]) => [key, address[field] ?? '']));
 }
 
+/** The non-empty fields of a Woo address, for a create: there is no stored value for a blank one to clear. */
+function filledWooAddress(address: CustomerAddress | undefined, kind: 'billing' | 'shipping'): Record<string, string> {
+  return Object.fromEntries(Object.entries(toWooAddress(address ?? {}, kind)).filter(([, value]) => value));
+}
+
+function toWooTaxIds(taxIds: CustomerTaxId[]): CustomerTaxId[] {
+  return taxIds.map(({ type, value, country, label }) => ({
+    type, value, ...(country !== undefined ? { country } : {}), ...(label !== undefined ? { label } : {}),
+  }));
+}
+
+function refuseShippingEmail({ shipping }: CustomerPatch): void {
+  if (shipping?.email) throw new CustomerServiceError('invalid', 'WooCommerce shipping addresses have no email');
+}
+
+/** Woo's `*_gmt` dates are UTC without a zone suffix (the ones without `_gmt` are site-local); undefined for any other form. */
+function fromWooGmt(date: unknown): string | undefined {
+  return typeof date === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(date) ? `${date}Z` : undefined;
+}
+
 function toWooPatch(patch: CustomerPatch): Record<string, unknown> {
   const contact = {
     ...(patch.phone !== undefined ? { phone: patch.phone } : {}), ...(patch.company !== undefined ? { company: patch.company } : {}),
@@ -51,9 +74,7 @@ function toWooPatch(patch: CustomerPatch): Record<string, unknown> {
     ...(patch.email !== undefined ? { email: patch.email } : {}),
     ...(Object.keys(billing).length > 0 ? { billing } : {}),
     ...(patch.shipping ? { shipping: toWooAddress(patch.shipping, 'shipping') } : {}),
-    ...(patch.taxIds ? { tax_ids: patch.taxIds.map(({ type, value, country, label }) => ({
-      type, value, ...(country !== undefined ? { country } : {}), ...(label !== undefined ? { label } : {}),
-    })) } : {}),
+    ...(patch.taxIds ? { tax_ids: toWooTaxIds(patch.taxIds) } : {}),
   };
 }
 
@@ -64,6 +85,8 @@ export function toWooCustomer(raw: WooCustomerRow): Customer {
     ['lastName', raw.last_name || raw.billing?.last_name],
     ['email', raw.email || raw.billing?.email],
     ['phone', raw.billing?.phone], ['company', raw.billing?.company],
+    ['username', raw.username], ['role', raw.role],
+    ['createdAt', fromWooGmt(raw.date_created_gmt)], ['modifiedAt', fromWooGmt(raw.date_modified_gmt)],
   ] as const) {
     if (typeof value === 'string' && value.length > 0) customer[key] = value;
   }
@@ -71,8 +94,6 @@ export function toWooCustomer(raw: WooCustomerRow): Customer {
   if (billing) customer.billing = billing;
   const shipping = fromWooAddress(raw.shipping, 'shipping');
   if (shipping) customer.shipping = shipping;
-  const created = raw.date_created_gmt; // UTC without a zone suffix; `date_created` is site-local
-  if (typeof created === 'string' && /^\d{4}-\d{2}-\d{2}T\d{2}:\d{2}:\d{2}$/.test(created)) customer.createdAt = `${created}Z`;
   customer.name = [customer.firstName, customer.lastName].filter(Boolean).join(' ') || customer.company || customer.email || customer.id;
   return customer;
 }
@@ -143,6 +164,7 @@ export function createWooCustomers(options?: { newId?: () => string }) {
     },
 
     async createCustomer(context: SyncContext, input: CustomerInput): Promise<Customer> {
+      refuseShippingEmail(input);
       const mutationId = newId();
       const recordId = newId();
       const fields = {
@@ -150,13 +172,17 @@ export function createWooCustomers(options?: { newId?: () => string }) {
         ...(input.firstName ? { first_name: input.firstName } : {}),
         ...(input.lastName ? { last_name: input.lastName } : {}),
       };
+      const shipping = filledWooAddress(input.shipping, 'shipping');
       const { status, body } = await customerRequest(context, 'push/customers', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
           mutationId, operation: 'create', collection: 'customers', recordId, baseRevision: null,
           payload: { ...fields, billing: {
-            ...fields, ...(input.phone ? { phone: input.phone } : {}), ...(input.company ? { company: input.company } : {}),
-          } },
+            ...fields, ...filledWooAddress(input.billing, 'billing'),
+            ...(input.phone ? { phone: input.phone } : {}), ...(input.company ? { company: input.company } : {}),
+          },
+          ...(Object.keys(shipping).length > 0 ? { shipping } : {}),
+          ...(input.taxIds?.length ? { tax_ids: toWooTaxIds(input.taxIds) } : {}) },
         }),
       });
       if ((status !== 200 && status !== 201) || !body?.document) throw new CustomerServiceError('server', 'unexpected response');
@@ -167,7 +193,7 @@ export function createWooCustomers(options?: { newId?: () => string }) {
     // keyed by the record's uuid and current revision, which only the customer read carries.
     async updateCustomer(context: SyncContext, id: string, patch: CustomerPatch): Promise<Customer> {
       if (!/^\d+$/.test(id)) throw new CustomerServiceError('invalid', 'Unknown customer');
-      if (patch.shipping?.email) throw new CustomerServiceError('invalid', 'WooCommerce shipping addresses have no email');
+      refuseShippingEmail(patch);
       const row = await readCustomerRow(context, id);
       if (!row) throw new CustomerServiceError('invalid', 'Unknown customer');
       const uuid = row.meta_data?.find((entry) => entry.key === WCPOS_UUID_META_KEY)?.value;

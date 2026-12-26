@@ -273,3 +273,25 @@ it('copies only changed paths and skips nonnumeric leaves and non-object branche
   expect(result.session.movements[0]).toBe(unchanged);
   expect(result.counters).toBe(register.counters);
 });
+
+const counted = { id: 'r', name: 'Till', counters: { lastClosureNumber: 250, perpetualSalesTotalMinor: 123450, perpetualRefundsTotalMinor: 1000 } };
+it("V1 (register counters): converts a register's totals with its float, never the closure number", () => {
+  expect(vendureRegisterInfoToIso({ ...counted, defaultFloatMinor: 15000 }, jpy)).toStrictEqual({ id: 'r', name: 'Till', defaultFloatMinor: 150,
+    counters: { lastClosureNumber: 250, perpetualSalesTotalMinor: 1235, perpetualRefundsTotalMinor: 10 } });
+});
+
+it('V2 (register counters): converts the totals of a register without a float', () => {
+  expect(vendureRegisterInfoToIso(counted, kwd)).toStrictEqual({ id: 'r', name: 'Till',
+    counters: { lastClosureNumber: 250, perpetualSalesTotalMinor: 1234500, perpetualRefundsTotalMinor: 10000 } });
+});
+
+it('V3 (register counters): a register without counters converts as before', () => {
+  expect(vendureRegisterInfoToIso({ id: 'r', name: 'Till', defaultFloatMinor: 15000 }, jpy)).toStrictEqual({ id: 'r', name: 'Till', defaultFloatMinor: 150 });
+  const bare = { id: 'r', name: 'Till' };
+  expect(vendureRegisterInfoToIso(bare, jpy)).toBe(bare);
+});
+
+it('V4 (register counters): gives the same object back when there is nothing to scale', () => {
+  expect(vendureRegisterInfoToIso(counted, { ...jpy, currency: 'EUR' })).toBe(counted);
+  expect(vendureRegisterInfoToIso(counted, { ...jpy, capabilities: undefined })).toBe(counted);
+});

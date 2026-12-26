@@ -18,6 +18,8 @@ const counted = (number: unknown, sales: unknown, refunds: unknown): Counted | u
 };
 
 function renumberReferences(breakdowns: Closure['breakdowns'], numbers: Map<string, number>) {
+  // A stored row can lack breakdowns; it has no references, and must not stop the renumbering (#3292 item 10).
+  if (breakdowns == null) return breakdowns;
   let result = breakdowns;
   for (const [group, key] of [[null, 'noted_late_refunds'], ['cards_to_check', 'carried'],
     ['late_card_payments', 'lines'], ['late_card_payments', 'unknown']] as const) {
