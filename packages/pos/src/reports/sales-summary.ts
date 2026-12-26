@@ -4,7 +4,7 @@ import type { SalesFigures } from './sales-figures';
 
 export type SalesSummaryLabels = {
   count: string; amount: string;
-  sales: string; orders: string; netSales: string; tax: string; refunded: string; discounts: string; totalSales: string;
+  sales: string; orders: string; netSales: string; tax: string; refunded: string; refundsNotCounted: string; discounts: string; totalSales: string;
   paymentMethods: string; taken: string; unpaid: string; unknown: string;
   taxes: string; taxFallback: string; taxCollected: string;
 };
@@ -12,7 +12,7 @@ export type SalesSummaryLabels = {
 // Ports v2's summarySpec English strings.
 const ENGLISH: SalesSummaryLabels = {
   count: 'Count', amount: 'Amount', sales: 'Sales', orders: 'Orders', netSales: 'Net sales', tax: 'Tax',
-  refunded: 'Refunded', discounts: 'Discounts', totalSales: 'Total sales', paymentMethods: 'Payment methods',
+  refunded: 'Refunded', refundsNotCounted: 'Refunds not counted', discounts: 'Discounts', totalSales: 'Total sales', paymentMethods: 'Payment methods',
   taken: 'Taken', unpaid: 'Unpaid', unknown: 'Unknown', taxes: 'Taxes', taxFallback: 'Tax', taxCollected: 'Tax collected',
 };
 
@@ -43,6 +43,7 @@ export function salesSummaryTable(
         row('tax', labels.tax, '', totals.taxMinor),
         ...(refunded !== 0 || (dated && figures.refunds.count > 0)
           ? [row('refunded', labels.refunded, dated ? figures.refunds.count : '', refunded === 0 ? 0 : -refunded)] : []),
+        ...(totals.uncountedRefunds ? [row('refunds_not_counted', labels.refundsNotCounted, totals.uncountedRefunds, '')] : []),
         row('discounts', labels.discounts, '', totals.discountMinor),
       ] },
       { key: 'payments', label: labels.paymentMethods, ...total(labels.taken, payments.takenMinor),

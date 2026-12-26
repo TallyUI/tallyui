@@ -16,7 +16,10 @@ export interface Margin {
 export interface SalesTotals {
   grossMinor: number; netMinor: number; taxMinor: number; discountMinor: number;
   refundsMinor: number; embeddedRefundsMinor: number;
-  /** Dated rows whose amounts could not be counted, absent when all counted. */
+  /**
+   * The period's dated rows whose amounts could not be counted, plus `SalesFiguresInput.unreadableRefunds` on the report
+   * period (never on `comparison`). In no figure; absent when nothing is uncounted.
+   */
   uncountedRefunds?: number;
   /**
    * Σ cash roundings in gross; gross = net + tax + rounding (front desk, 22 Nov, Q3).
@@ -56,8 +59,15 @@ export interface SalesFiguresInput {
    * Dated refunds, for every period the report shows. Pass `undefined` (not `[]`) when the store has no dated refunds
    * (no `listRefunds`, or the store does not support it), so the report uses its orders' embedded refunds.
    * `useStoreRefundsInRange().refunds` is already in that shape; pass it only once the read is `complete`.
+   * A row whose amount cannot be counted is in no figure and adds one to its period's `totals.uncountedRefunds`.
    */
   refunds?: readonly ReportRefund[];
+  /**
+   * Refund rows the read could not place or read (`useStoreRefundsInRange().unreadable`). They have no known day, so
+   * they are added to `totals.uncountedRefunds` of the report period only, never to `comparison` and never to a figure.
+   * Anything but a safe integer above zero is ignored.
+   */
+  unreadableRefunds?: number;
   range: DayRange;
   compare?: DayRange;
   /**
@@ -229,6 +239,8 @@ function periodFigures(input: SalesFiguresInput, range: DayRange) {
 
 export function salesFigures(input: SalesFiguresInput): SalesFigures {
   const { orders, refunds, totals, series, hourly } = periodFigures(input, input.range);
+  const unreadable = input.unreadableRefunds ?? 0;
+  if (Number.isSafeInteger(unreadable) && unreadable > 0) totals.uncountedRefunds = (totals.uncountedRefunds ?? 0) + unreadable;
   const payments = new Map<string, PaymentRow>();
   const products = new Map<string, { name: string; lines: ReportLine[] }>();
   const categories = new Map<string, { name: string; lines: ReportLine[] }>();

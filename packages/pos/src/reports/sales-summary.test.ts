@@ -57,6 +57,33 @@ describe('salesSummaryTable', () => {
     expect(embedded.groups![0].rows.find(row => row.key === 'refunded')?.raw).toEqual(['Refunded', '', -10]);
   });
 
+  const invalid = { ...refund, id: 'bad', amountMinor: -1000 };
+  const salesRows = (figures: SalesFigures, labels?: { refundsNotCounted: string }) =>
+    salesSummaryTable(figures, { ...options, labels }).groups![0].rows;
+
+  it('P1 names an uncounted refund on its own row, with no Refunded row and no amount', () => {
+    const rows = salesRows(salesFigures({ ...period, orders: [order()], refunds: [invalid] }));
+    expect(rows.map((row) => row.key)).toEqual(['orders', 'net', 'tax', 'refunds_not_counted', 'discounts']);
+    expect(rows[3]).toEqual({ key: 'refunds_not_counted', cells: ['Refunds not counted', '1', ''], raw: ['Refunds not counted', 1, ''] });
+  });
+
+  it('P2 prints the uncounted row after Refunded, whose amount leaves the bad row out', () => {
+    const rows = salesRows(salesFigures({ ...period, orders: [order()], refunds: [refund, invalid] }));
+    expect(rows.map((row) => row.key)).toEqual(['orders', 'net', 'tax', 'refunded', 'refunds_not_counted', 'discounts']);
+    expect(rows[3].raw).toEqual(['Refunded', 1, -10]);
+    expect(rows[4].raw).toEqual(['Refunds not counted', 1, '']);
+  });
+
+  it('P3 has no uncounted row when every refund counts', () => {
+    const rows = salesRows(salesFigures({ ...period, orders: [order()], refunds: [refund], unreadableRefunds: 0 }));
+    expect(rows.map((row) => row.key)).toEqual(['orders', 'net', 'tax', 'refunded', 'discounts']);
+  });
+
+  it('P4 uses the host label for the uncounted row', () => {
+    const rows = salesRows(salesFigures({ ...period, orders: [order()], refunds: [], unreadableRefunds: 2 }), { refundsNotCounted: 'Unread' });
+    expect(rows[3].cells).toEqual(['Unread', '2', '']);
+  });
+
   it('prints a dated refund as a negative row with its count', () => {
     const orders = [order({ refunds: [{ id: 'old', amountMinor: 100 }] })];
     const refunds = [

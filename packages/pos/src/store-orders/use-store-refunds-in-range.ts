@@ -18,9 +18,10 @@ export interface StoreRefundsRangeQuery {
 }
 export interface OtherCurrencyRefunds { currency: string; count: number; amountMinor: number }
 export interface StoreRefundsInRange {
-  /** The counted refunds as report rows. undefined when the store has no dated refunds: the report then uses its orders' embedded refunds. */
+  /** The report's refunds as report rows, with any whose amount cannot be counted. undefined when the store has no dated refunds: the report then uses its orders' embedded refunds. */
   refunds: ReportRefund[] | undefined;
   orphans: StoreRefundOrphan[];
+  /** Rows the read could not place or read. Pass it to `salesFigures` as `unreadableRefunds`. */
   unreadable: number;
   unscoped: StoreRefund[];
   otherCurrency: OtherCurrencyRefunds[];
@@ -78,9 +79,8 @@ async function readPages(
  *   `complete: true`, so `salesFigures` uses the orders' embedded refunds.
  * - The read's `dateRange` is the store days' UTC bounds (`orderFiltersQuery`). While reading, `progress` is
  *   `{ downloaded, total }`: distinct refund and orphan ids plus connector-reported unreadables, and page 1's `total` or `null`.
- * - One id set covers refunds and orphans. The first copy stays. A fresh row with an invalid amount adds only to
- *   `unreadable`, alongside page 1's unreadables and each later page's that adds a new id.
- *   A `hasMore: true` page that adds no new id stops the read with an `Error`.
+ * - One id set covers refunds and orphans. The first copy stays. `unreadable` holds page 1's unreadables and each
+ *   later page's that adds a new id. A `hasMore: true` page that adds no new id stops the read with an `Error`.
  * - Each fresh refund is sorted into exactly one place, so none is in two of `refunds`, `unscoped`, `otherCurrency`
  *   and `orphans`. When `getOrders` exists, each page fetches its not-yet-asked parent orders for their numbers.
  *   Without a set `scope` field, a failed fetch only leaves the numbers out. With a set field,
@@ -88,6 +88,9 @@ async function readPages(
  *   field puts it outside the report, in no list; else an order missing a set field makes it `unscoped`. Then a
  *   refund in `query.currency` is counted in `refunds`, in the store's order; any other goes to `otherCurrency`, one
  *   row per currency, sorted by code. `orphans` are kept as they come. Only `refunds` is ever summed.
+ * - A fresh row whose amount `refundRowAmount` cannot count is sorted the same way. One of this report stays in
+ *   `refunds` with its amount and kind as sent, so `salesFigures` names it in `uncountedRefunds` and sums nothing.
+ *   One outside the report is in no list. One that would be `unscoped` or `otherCurrency` only adds to `unreadable`.
  * - A page with `hasMore: false`, its orders resolved, finishes: `complete: true`, `progress: null`. Any other
  *   rejection, from `listRefunds` or a scoped `getOrders`, stops the read: `error` is it, `progress` is `null`, what was
  *   counted stays.
@@ -141,19 +144,23 @@ export function useStoreRefundsInRange(
       let unreadable = current.unreadable + pageUnreadable;
       for (const refund of fresh) {
         const amountMinor = refundRowAmount(refund);
-        if (amountMinor === undefined) { unreadable += 1; continue; }
         const order = orders.get(refund.orderId);
         if (scope.length) {
           if (order && scope.some((field) => order[field] !== undefined && order[field] !== q.scope![field])) continue;
-          if (!order || scope.some((field) => order[field] === undefined)) { unscoped.push(refund); continue; }
+          if (!order || scope.some((field) => order[field] === undefined)) {
+            if (amountMinor === undefined) unreadable += 1;
+            else unscoped.push(refund);
+            continue;
+          }
         }
         if (refund.currency === q.currency) {
-          refunds.push({ id: refund.id, orderId: refund.orderId, at: refund.refundedAt, amountMinor,
-            ...(refund.kind ? { kind: refund.kind } : {}),
+          refunds.push({ id: refund.id, orderId: refund.orderId, at: refund.refundedAt, amountMinor: amountMinor ?? refund.amountMinor,
+            ...(refund.kind !== undefined ? { kind: refund.kind } : {}),
             ...(typeof order?.reference === 'string' && order.reference !== '' ? { orderReference: order.reference } : {}),
             ...(typeof refund.reason === 'string' && refund.reason.trim() ? { reason: refund.reason } : {}) });
           continue;
         }
+        if (amountMinor === undefined) { unreadable += 1; continue; }
         const row = other.get(refund.currency) ?? { currency: refund.currency, count: 0, amountMinor: 0 };
         other.set(refund.currency, { ...row, count: row.count + (refund.kind ? 0 : 1), amountMinor: row.amountMinor + amountMinor });
       }

@@ -795,4 +795,27 @@ describe('refunds panel', () => {
     expect(screen.getByTestId('detail-panel-table')).toBeTruthy();
     expect(screen.getByTestId('detail-panel-export')).toBeTruthy();
   });
+
+  const bad = { ...refund, id: 'bad', amountMinor: -1000 };
+  it.each([
+    ['C2 unreadableRefunds 1 and no rows', [], 1, '1 refund could not be read and is not counted'],
+    ['C3 one bad row, which says so itself', [bad], 0, undefined],
+    ['C4 one bad row and unreadableRefunds 2', [bad], 2, '2 refunds could not be read and are not counted'],
+    ['C6 a refund that counts and unreadableRefunds 1', [refund], 1, '1 refund could not be read and is not counted'],
+  ] as const)('%s: the line counts only what the table cannot show', (_, rows, unreadableRefunds, line) => {
+    setup('refunds', salesFigures({ orders: refundOrders, range: day, timezone: 'UTC', refunds: rows, unreadableRefunds }));
+    expect(screen.queryByTestId('refunds-panel-uncounted')?.textContent).toBe(line);
+  });
+
+  it('C5: the uncounted line stays hidden while refunds load and on the Orders panel', () => {
+    const period = salesFigures({ orders: refundOrders, range: day, timezone: 'UTC', refunds: [], unreadableRefunds: 1 });
+    setup('refunds', period, { refundsLoading: true });
+    expect(screen.queryByTestId('refunds-panel-uncounted')).toBeNull();
+    cleanup();
+    setup('orders', period, { orders: refundOrders });
+    expect(screen.queryByTestId('refunds-panel-uncounted')).toBeNull();
+    cleanup();
+    setup('refunds', period);
+    expect(screen.getByTestId('refunds-panel-uncounted')).toBeTruthy();
+  });
 });

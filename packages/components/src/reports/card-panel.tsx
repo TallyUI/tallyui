@@ -230,6 +230,9 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
   const panel = card === null ? null : panelCells(card, props, money, t);
   const cells = panel?.table;
   const waiting = (card === 'orders' && props.loading) || (card === 'refunds' && props.refundsLoading);
+  // A bad row in the table says so itself; this counts the ones the table cannot show.
+  const uncounted = card === 'refunds' && !waiting
+    ? (totals.uncountedRefunds ?? 0) - (figures.refunds.rows ?? []).filter((row) => refundRowAmount(row) === undefined).length : 0;
   let owedMinor = 0;
   let unconfirmedMinor = 0;
   if (card === 'refunds' && !waiting && props.refunds) {
@@ -272,6 +275,8 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
             </ScrollView>
             <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} align={cells.align} /></TableRow></TableFooter>
           </Table>}
+          {uncounted > 0 && <Text testID="refunds-panel-uncounted" className="text-sm text-muted-foreground">
+            {t('sales_cards.refunds_uncounted', { count: uncounted })}</Text>}
           {owedMinor > 0 && <Text testID="refunds-panel-owed" className="text-sm text-muted-foreground">
             {t('orders.refund_owed_amount', { amount: money(owedMinor) })}</Text>}
           {unconfirmedMinor > 0 && <Text testID="refunds-panel-unconfirmed" className="text-sm text-muted-foreground">
