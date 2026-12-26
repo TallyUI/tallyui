@@ -498,7 +498,9 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   const taxIds = order.customer?.taxIds && cleanTaxIds(order.customer.taxIds);
   if (taxIds === null) throw new Error(TAX_IDS_INVALID);
   // Only a store that copies the customer's ids to a new order: any other gets the list as an unmarked sale sends it.
-  const taxIdSource = options.capabilities?.customerTaxIdsCopied === true && !order.storeOrder ? order.customer?.taxIdSource : undefined;
+  // A removal keeps its mark without the capability too (it could not be read just now): the ids were removed at such a store.
+  const mark = order.storeOrder ? undefined : order.customer?.taxIdSource;
+  const taxIdSource = options.capabilities?.customerTaxIdsCopied === true || (mark === 'sale' && !taxIds?.length) ? mark : undefined;
   const now = (options.now ?? new Date()).toISOString();
   const posOrder = freezeSentForm({
     id, saleId: order.id, createdAt: afterClose?.createdAt ?? now, updatedAt: now, commandId: newId(), syncStatus: 'pending',

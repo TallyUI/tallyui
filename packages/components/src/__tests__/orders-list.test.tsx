@@ -174,6 +174,15 @@ describe('OrdersList sale note (ADR-083 condition 2)', () => {
       .toBe(shown === 'removal' ? "The tax IDs removed from this sale couldn't be removed at the store." : null);
   });
 
+  it('V8 says removed ids were not removed at the store when a code-only coupon kept them out of a part-quantity sale sent at 16', () => {
+    const base = order('o1');
+    render(<OrdersList orders={[{ ...base, customer: { id: '9', taxIdSource: 'sale' }, lines: [{ ...base.lines[0], quantity: 1.5 }],
+      coupons: [{ code: 'ten', couponId: '303', discountMinor: 50, discountTaxMinor: 0 }], sentVersion: 16 }]} onRetry={async () => 0} />);
+    expect(screen.queryByTestId('order-tax-ids-not-sent-o1')).toBeNull();
+    expect(screen.queryByTestId('order-tax-ids-removal-not-sent-o1')?.textContent)
+      .toBe("The tax IDs removed from this sale couldn't be removed at the store.");
+  });
+
   it('shows the note in the expanded order', () => {
     render(<OrdersList orders={[order('o1', { note: 'Deliver after 5' }), order('o2')]} onRetry={async () => 0} />);
     expect(screen.queryByTestId('order-note-o1')).toBeNull();

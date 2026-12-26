@@ -9090,10 +9090,13 @@ removes on a sale would come back: a sale without ids sends no field, which WCPO
    customer and has no `taxIds`. A connector sets it in code. WooCommerce does; no other connector here does.
 2. **A mark on the sale.** At such a store the sale's customer carries `taxIdSource`. `'customer'`: the list is the customer's own and was not
    touched on this sale. `'sale'`: the list was set on this sale, also when it is empty or was changed back. Setting the same list again does
-   not count as touching it. The order keeps the mark, and so does a refused sale that is reopened.
+   not count as touching it. The order keeps the mark, and so does a refused sale that is reopened. When the capability cannot be read at
+   payment, a removal keeps its mark and any other mark is dropped. A customer picked before the capability is known gets no mark.
 3. **What is sent.** With `'customer'`: no `taxIds`, and the ids do not lift the version. With `'sale'`: the list, and an empty list when the
    ids were removed. Without a mark: as before. The mark counts only when the order names the customer.
-4. **Below version 12** a removal cannot be sent. The orders list then says that the removed tax ids could not be removed at the store.
+4. **When the extras do not go** a removal cannot be sent: below version 12, and in a part-quantity sale (version 16) with a coupon that has
+   only its code. The orders list then says that the removed tax ids could not be removed at the store. A changed list does not go either; the
+   store copies the customer's own ids, the ones the cashier replaced, and the list says that the tax ids couldn't be sent.
 5. **A list the till cannot take** (more than 10, a number over 64 characters, the same id twice) no longer blocks the customer at such a
    store. The customer is picked without ids, and the store copies its own list.
 6. **Storage.** Orders go to schema version 36 with `customer.taxIdSource`. The migration changes no order.
@@ -9106,7 +9109,13 @@ without the field has both of its customer's, with country and label. The two re
 - When the cashier changes one id on a sale, the whole list goes without labels and verification, as ADR-092 1a sends it.
 - When the till cannot take a customer's list (5), the sale and the till's own receipt show no ids, while the store's order has them all. Ids
   the cashier types then go in place of the whole list (#3325).
-- A copy of a customer that a till synced before this version has no ids. The sale shows none, and the store still copies them.
+- A copy of a customer that a till synced before this version has no ids. The sale shows none, and the store still copies them. The cashier
+  cannot remove them, because an empty list on a customer without ids changes nothing. This lasts until the till reads that customer again. It
+  is the same in an app that gives `setCustomer` a customer without `taxIds`; both screens of the demo do.
+- A list without a mark goes as the sale's own, without labels and verification.
+- An app that parks carts itself must keep `taxIds` and `taxIdSource`. Without them ids the cashier removed come back on the order.
+- The order-pay route stores no version for a sale, so there the till cannot say that a removal did not go.
+- A customer whose id is not a number gets no customer and no tax ids on a WooCommerce order, and no notice. WooCommerce ids are numbers.
 - A reopened store order carries no mark, and is saved as before.
 - The schema step is one-way. After an app rollback the older app does not see orders stored at version 36. They are still there, and an
   upgrade shows them again.

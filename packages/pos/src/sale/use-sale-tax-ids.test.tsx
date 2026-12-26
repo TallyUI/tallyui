@@ -392,6 +392,34 @@ describe('useSale at a store that copies its customer\'s tax ids (customerTaxIds
     expect(sent).toStrictEqual(wire);
   });
 
+  it('V6 ids removed before the capability is gone at complete() keep the mark: an empty list at 12, and said when it did not go', async () => {
+    const till = mount(own);
+    till.set([]);
+    till.rerender({ capabilities: plain });
+    const { order, customer, sent, version } = await till.sold();
+    expect(customer).toStrictEqual({ id: '9', name: 'Matt', taxIdSource: 'sale' });
+    expect({ sent, version }).toStrictEqual({ sent: [], version: 12 });
+    const at6 = toOrderCreateEnvelope(order, 'device_1', 1, { maxVersion: 6 });
+    expect(at6.payload.customer).not.toHaveProperty('taxIds');
+    expect(extrasNotSent({ ...order, sentVersion: 6 })).toMatchObject({ taxIds: false, taxIdsRemoval: true });
+  });
+
+  it('V7 a changed list with the capability gone at complete() stores no mark, and the list is sent', async () => {
+    const till = mount(own);
+    till.set(other);
+    till.rerender({ capabilities: plain });
+    expect(till.customer()?.taxIdSource).toBe('sale');
+    const { customer, sent } = await till.sold();
+    expect(customer).toStrictEqual({ id: '9', name: 'Matt', taxIds: other });
+    expect(sent).toStrictEqual(other);
+  });
+
+  it("V7 a customer's own list the till could not take, with the capability gone at complete(), stores no mark", async () => {
+    const till = mount(uncleanable);
+    till.rerender({ capabilities: plain });
+    expect((await till.sold()).customer).toStrictEqual({ id: '9', name: 'Matt' });
+  });
+
   it("TI-U15 a customer without ids, picked after another's ids were edited, has no mark and no ids", async () => {
     const till = mount(own);
     till.set(other);
@@ -446,5 +474,7 @@ describe('useSale at a store that copies its customer\'s tax ids (customerTaxIds
     builder.setCustomer({ id: '9', name: 'Matt', taxIds: stored, taxIdSource: 'customer' });
     builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
     expect(finalizeOrder(builder.getSnapshot(), { capabilities: { ...copied, orderUpdate: 1 } }).customer).toStrictEqual({ id: '9', name: 'Matt', taxIds: stored });
+    builder.setCustomer({ id: '9', name: 'Matt', taxIdSource: 'sale' });
+    expect(finalizeOrder(builder.getSnapshot(), { capabilities: { ...plain, orderUpdate: 1 } }).customer).toStrictEqual({ id: '9', name: 'Matt' });
   });
 });
