@@ -1,5 +1,34 @@
 # @tallyui/pos
 
+## 6.58.0
+
+### Minor Changes
+
+- 37c28ab: `createBrowserReceiptDrawer` lets web tills supply `drawReceipt` to `createEscPosTransport` so receipts can use the browser's fonts when printed as images.
+- cc5ae99: The till can now learn what became of a card payment the store had not confirmed (#1810). It asks a store that advertises `payment.outcomes`, when `useOrderOutbox` is given `paymentOutcomes`; call `askPaymentOutcomes()` when the till comes back online. A payment that is decided after its session closed is listed on the register's next Z, under "Card payments decided after their session closed", with its own totals. The closed Z does not change, and the new Z's own sales, takings and tax do not include it. The orders list and the closure sheet show the latest answer, and a card payment to check that came from an earlier session now names that session.
+
+  Register contract 8 sends the store which sales and card payments a closure left out (`leftOut`) and which earlier ones were decided since (`latePayments`). Orders move to schema version 35. That step is one-way: an older version of the app does not see orders stored by this one.
+
+  A Z template of your own has to print `late_card_payments` to show the list on paper.
+
+- 25f3090: A refund made in a register session that another till took over, or that was abandoned, is no longer lost: the next opening of that register on this till asks whether it was paid out, and that session's Z lists it. Type change for apps: `closureNumber` and `closedAt` of an `UnlistedRefund` are now optional, because such a session has no closure on this till. An app with its own opening screen must not print them unchecked. For the same reason `closure_number` can be missing in a row of the Z's `noted_late_refunds`: check your print templates. Also fixed: a refund that was answered while another register was open on the same till is on that register's Z, and the opening no longer asks about it, where "Not yet" counted it a second time.
+- 439b27f: The new Print receipts as an image switch lets shops turn on image printing for individual printers. Pass the `receiptAsImage` prop to `PrinterForm` when the transport has `drawReceipt`. The `printer_profiles` collection moves to schema version 1 and keeps existing profiles unchanged. Open it with `addPrinterProfileCollection(db)`, which now refuses a `multiInstance` database, so create the database with `multiInstance: false`. An app that adds only `{ schema: printerProfileSchema }` now fails with RxDB error `DM4` on a till that already has printers saved, while a new till opens normally. After the upgrade, an older version of the app no longer sees the saved printers. Image printing is not yet proven on a real printer.
+- 37c28ab: `createEscPosTransport` can print a receipt as one picture when the app gives it a `drawReceipt` function and the profile says `receiptAsImage`; `encodeReceiptImage` turns drawn pixels into printer bytes.
+- 68ef256: A dated refund row with a negative amount and no kind is no longer counted, so apps that pass these rows directly must use their connector's mapper or send positive amounts. A row with `kind: 'correction'` and a zero or negative amount takes back a failed refund on the day the store records the correction. The correction needs an id of its own, and a store must send it only to apps on this version or later, because an older one counts it as a second refund.
+- 6d92ae1: The Refunds card can now say that a refund could not be read instead of "None in this period". Pass the hook's `unreadable` to `salesFigures` as the new `unreadableRefunds`: the card, its panel and the printed summary then count the rows the connector could not read, and bad rows that could not be placed. Without it only bad rows of the report itself with a readable date are named. `useStoreRefundsInRange` now leaves a row of the report whose amount cannot be counted in `refunds` (when its date can be read), so take sums from `salesFigures`, not from that list. `useStoreRefundsInRange` and `useStoreOrdersInRange` also count unreadable rows on a last page that brings no new row, which they dropped before; next to repeated rows, only the number above what the pages before it reported. `SalesSummaryLabels` has a new field `refundsNotCounted`: add it where an app builds the whole object, and translate it, since the printed row is in English otherwise.
+- d240f52: A parked sale whose store settings changed names only a way out that is there. Once its payment is cancelled or found taken, the cart and the payment screen say to park the sale, and no longer to check or cancel the payment. A refused sale that can be discarded without a manager is no longer said to need one.
+
+  New in `@tallyui/pos`: `SALE_SETTLE_ONLY_PARK`, `settleOnlySentence(order)` and `PARKED_SALE_SETTINGS_CHANGED_DISCARD`. An app that compares a refusal with `SALE_SETTLE_ONLY` or `PARKED_SALE_SETTINGS_CHANGED` should also expect the new sentences.
+
+### Patch Changes
+
+- c5da8fa: After the store refuses a closure for its number, other closing reports on the till that name a renumbered closure now show its new number, and the note about refunds paid out before the session opened says the cash can show as a shortage.
+- cc3340c: A thermal receipt printed through the browser's print dialog fits the paper, so its amounts are no longer cut off at the right. A control character in a product or customer name, such as a pasted vertical tab, no longer stops a thermal receipt from printing.
+- Updated dependencies [cc5ae99]
+- Updated dependencies [68ef256]
+- Updated dependencies [27b0e88]
+  - @tallyui/core@6.58.0
+
 ## 6.57.0
 
 ### Minor Changes
