@@ -572,8 +572,9 @@ take over and supersede are ADR-078.
   reopened from the store counts without the money the store already had. The
   entry goes by the session a sale belongs to: a payment taken in the session
   that was taken over, on a sale that another session finished or still holds
-  parked, is on no Z and not in the entry either. A session whose sales were
-  all marked as handled gives no entry.
+  parked, is on no Z and not in the entry either; a payment another session
+  took on a sale finished in this one is in the entry and on that session's Z.
+  A session whose sales were all marked as handled gives no entry.
 - **Choose another register** abandons the conflict session (`abandonSession`).
 - **Same device, same register:** an open from the live session's own device
   resumes it. The local row keeps its own id and records `server_session_id`.

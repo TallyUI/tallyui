@@ -168,6 +168,8 @@ describe('takenOverSessions (#3302)', () => {
     ['D changed down, with money owed back', [reopened('new', 9000, 10000, 0, { refundDueMinor: 1000 })], 1, 0],
     ['E the rest paid on the pay page', [reopened('new', 11000, 10000, 0, { payments: [{ id: 'e', method: 'cash', amountMinor: 10000, storePaymentId: 'sp-1' },
       { id: 'page', method: 'cash', amountMinor: 1000, storePaymentId: 'sp-2', orderPayAttemptId: 'attempt' }] })], 1, 1000],
+    ['G two earlier store payments', [reopened('new', 12000, 0, 0, { payments: [{ id: 'e1', method: 'cash', amountMinor: 10000, storePaymentId: 'sp-1' },
+      { id: 'e2', method: 'cash', amountMinor: 1000, storePaymentId: 'sp-2' }, { id: 'p', method: 'cash', amountMinor: 1000 }] })], 1, 1000],
     ['F an ordinary sale with two payments', [sale('a', 5000, { payments: [{ id: 'p1', method: 'cash', amountMinor: 3000 }, { id: 'p2', method: 'external', amountMinor: 2000 }] })], 1, 5000],
   ])('T21 counts store money once: %s', (_name, orders, count, totalMinor) => {
     expect(entriesOf(orders)).toMatchObject([{ count, totals: eur(count, totalMinor) }]);

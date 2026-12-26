@@ -28,7 +28,7 @@ export interface TakenOverSession {
 
 const amountOf = (payments: PosOrder['payments']) => payments.reduce((sum, { amountMinor }) => sum + amountMinor, 0);
 
-/** The sale's total, less what the store already had on an order reopened from it: that money counted with the original sale. */
+/** The sale's total, less what the store already had on an order reopened from it: that money is not made again. */
 function madeMinor({ storeOrderId, totalMinor, payments }: PosOrder): number {
   if (storeOrderId === undefined) return totalMinor;
   const earlierMinor = amountOf(payments) - amountOf(salePayments(payments));
@@ -63,7 +63,8 @@ function takeOverOf(refusals: readonly DeepReadonly<Pick<RegisterCommand, 'paylo
  * `orders`, a sale a Z leaves out too (`excludedSale`) and a sale another session's closure counted (`countedInClosureOf`).
  *
  * It goes by the session a sale belongs to, not by the session each payment was taken in as a Z does: a payment taken in
- * this session on a sale that another session finished, or that is still parked, is not in it.
+ * this session on a sale that another session finished, or that is still parked, is not in it, and a payment another
+ * session took on a sale finished in this one is, though that session's Z has it.
  *
  * A sale marked as handled moves from `count` and `totals` to `handled`; a session with no other sale gives no entry.
  * A sale that has its own row in `needsAttention` is never taken as marked and is not `markable`: marking it would hide

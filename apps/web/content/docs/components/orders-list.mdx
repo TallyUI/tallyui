@@ -57,7 +57,7 @@ const takenOver = takenOverSessions({ sessions, orders, registerCommands });
 - **Sales as made.** The total is what the sales came to; refunds are not taken off. A refused sale counts too, but not once its reopened copy is in `orders`. An order reopened from the store counts without the money the store already had.
 - **Mark as handled** marks the sales that are synced or refused and have no row of their own in Needs attention. The others stay on the card, and a line says how many. The card goes when every sale is marked.
 - **Marked before.** Sales that were marked as handled earlier, one by one or with this button, are named on a line of their own. When all of a session's sales were, there is no card.
-- **By the sale's session.** A closing report goes by the session each payment was taken in, this card by the session the sale belongs to. A payment taken in the session that was taken over, on a sale that another session finished or that is still parked, is on no closing report and not on the card.
+- **By the sale's session.** A closing report goes by the session each payment was taken in, this card by the session the sale belongs to. A payment taken in the session that was taken over, on a sale that another session finished or that is still parked, is on no closing report and not on the card. The other way round, a part payment another session took on a sale finished in this one is on the card and also on that session's closing report.
 - **Not covered:** a session that was abandoned, not taken over.
 
 ## Server order history
