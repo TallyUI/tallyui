@@ -98,14 +98,14 @@ The query-cache bug above is one instance of a wider trap: a decision made from 
   - or through `readFresh`/`countFresh`.
   - It never uses a hook's rendered value or a cached query's last result.
 - It **writes conditionally on what it read**: the guard re-runs inside `incrementalModify` on the stored document (`transition` in `session-store.ts`), or the write is keyed so a repeat is idempotent.
-- **Work in flight is state too.** A decision that depends on "is something already happening" (a close, an open) uses an explicit in-flight guard (`openingByRegister`, `closingByRegister`), not an inference from half-written records.
+- **Work in flight is state too.** A decision that depends on "is something already happening" (a close, an open) uses an explicit in-flight guard (`openingByRegister`, `closingByRegister`, keyed by register and database: two cashiers' databases on one device can share a store register, #3326), not an inference from half-written records.
 - **Rendered values are for display.** A UI may show a stale figure for a frame; it must never act on one.
 
 ### Cases
 
 - **#168, the approval gate:** `closeSession` (the `useRegisterSession` action) read `open.status` and `expected.cash` off the rendered snapshot, while `writeClosure` froze figures it read fresh. A stale action could close an unapproved over-threshold Z, or refuse a legitimate retry. Fixed by reading the stored session with `readSession` and deriving `expected` from `readFresh` rows, before deciding whether the close needs approval.
 - **#172, the tender pin (a race in #170):** `startTender` pinned the **rendered** `saleSession`. Open, then Cash in the same tick, pinned `undefined` even though `requireOpen()` had already confirmed the session from storage, and the sale saved with no stamp, outside every closure. Fixed by passing `startTender` the session `requireSaleSession()` confirmed.
-- **#174 and #175, the Finish-closing flash:** `RegisterColumn` decided "unfinished close" from the rendered session, which was already stored `closed` while its closure was still being written by `closeSession`. An enabled Finish-closing card could start an overlapping close. Fixed with a per-register close-in-flight guard (`closingByRegister`, exposed to the hook's callers as `closing`) that a second `closeSession` call joins instead of racing.
+- **#174 and #175, the Finish-closing flash:** `RegisterColumn` decided "unfinished close" from the rendered session, which was already stored `closed` while its closure was still being written by `closeSession`. An enabled Finish-closing card could start an overlapping close. Fixed with a close-in-flight guard per register, since #3326 per register and database (`closingByRegister`, exposed to the hook's callers as `closing`) that a second `closeSession` call joins instead of racing.
 
 ### A reviewer's checklist
 
