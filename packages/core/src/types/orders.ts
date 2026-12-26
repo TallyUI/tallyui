@@ -137,6 +137,7 @@ export interface StoreOrder {
   needsPayment?: boolean;
   /** Where the order was created, in the platform's own words, as `ListOrdersQuery.createdVia` filters it (WooCommerce: `woocommerce-pos`, `checkout`, `admin`); absent when the store records none. */
   createdVia?: string;
+  /** The order's current refunds determine what can still be refunded, so omit failed refunds and their corrections. */
   refunds: StoreOrderRefund[];
 }
 
@@ -209,16 +210,22 @@ export interface StoreOrderPage {
   total?: number;
 }
 
-/** A refund the store recorded, dated by when it was made (ADR-081 decision 7). */
+/** A refund or correction counted on the store day it was recorded (ADR-081 decision 7). */
 export interface StoreRefund {
   id: string;
   /** The refunded order's `StoreOrder.id`. */
   orderId: string;
-  /** When the refund was made: ISO 8601, UTC, with a `Z`. */
+  /** When the store recorded this row, in ISO 8601 UTC with a `Z`. */
   refundedAt: string;
   /** The refunded order's currency. A store's refund row carries none, so the connector reads it from the order. */
   currency: string;
-  /** Zero or more. Gross: the refunded total, tax included (WooCommerce: the refund's `amount`). It comes off a tax-inclusive sales figure only, never a net-of-tax one. */
+  /**
+   * A correction takes back a previously recorded refund that failed. The connector sets it explicitly, never
+   * from the sign alone, and only for apps that understand it. Older apps count it as a second refund.
+   * It needs an `id` of its own: a second row with an id already read is dropped.
+   */
+  kind?: 'correction';
+  /** Zero or more for a refund (kind absent), zero or less for a correction. Gross, tax included, subtracted only from gross. */
   amountMinor: number;
   reason?: string;
 }

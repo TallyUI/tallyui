@@ -7,7 +7,7 @@ import { useState, type JSX } from 'react';
 import { ScrollView } from 'react-native';
 import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
 import type { PosRefund, ReportOrder, ReportRefund, ReportTable } from '@tallyui/pos';
-import { csvFromCells, refundPartsOf, type GroupRow, type Margin, type SalesFigures } from '@tallyui/pos';
+import { csvFromCells, refundPartsOf, refundRowAmount, type GroupRow, type Margin, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -171,9 +171,13 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
         keys: ['order', 'time', 'reason', 'amount'], source: refunds,
         rows: refunds.map((refund) => {
           const order = orders?.find(({ id }) => id === refund.orderId);
+          const amount = refundRowAmount(refund);
+          const reason = amount === undefined ? t('card_panel.refund_uncounted')
+            : refund.kind === 'correction' ? t('card_panel.refund_reversed') + (refund.reason ? t('common.detail_separator') + refund.reason : '')
+            : refund.reason || UNKNOWN;
           return [(order && (order.reference ? `#${order.reference}` : orderReference?.(order)))
             || `#${typeof refund.orderReference === 'string' && refund.orderReference !== '' ? refund.orderReference : refund.orderId}`,
-            refundTime?.(refund) || t('sales_cards.unknown'), refund.reason || UNKNOWN, money(Math.abs(refund.amountMinor))];
+            refundTime?.(refund) || t('sales_cards.unknown'), reason, amount === undefined ? UNKNOWN : money(amount)];
         }),
         total: [t('sales_cards.refunded'), '', '', money(figures.refunds.amountMinor)],
       };

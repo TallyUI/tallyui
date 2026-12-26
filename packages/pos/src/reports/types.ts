@@ -69,15 +69,20 @@ export interface ReportOrder {
   cashierId?: string;
 }
 
-/** A refund dated by when it was made, counted on that store day. */
+/** A refund or correction counted on the store day it was recorded. */
 export interface ReportRefund {
   id: string;
   orderId: string;
   /** The parent order's store number (`StoreOrder.reference`), set by `useStoreRefundsInRange` when it fetched the parent; absent otherwise. */
   orderReference?: string;
-  /** ISO 8601 UTC instant the refund was made. */
+  /** ISO 8601 UTC instant the store recorded this row. */
   at: string;
-  /** Zero or more. Gross, tax included. */
+  /**
+   * A correction takes back a previously recorded refund that failed. The connector sets it explicitly, never
+   * from the sign alone, and only for apps that understand it. Older apps count it as a second refund.
+   */
+  kind?: 'correction';
+  /** Zero or more for a refund (kind absent), zero or less for a correction. Gross, tax included. */
   amountMinor: number;
   /** The store's reason for the refund, when it gave one. */
   reason?: string;

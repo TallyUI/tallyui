@@ -6379,7 +6379,8 @@ interface OrderCreatePayload {
      - **`StoreRefund` is `{ id, orderId, refundedAt, currency, amountMinor, reason? }`.** `orderId` is the refunded
        order's `StoreOrder.id`. `currency` is that order's: a store's refund row carries none, so the connector reads
        it from the order. `amountMinor` is zero or more and gross, tax included: WooCommerce's refund `amount` is
-       the refunded total with its tax.
+       the refunded total with its tax. (Since 2026-12-26 a row can also be a correction, zero or less: see the
+       amendment at the end of this decision.)
      - **An orphan is a refund whose order the store did not return:** `{ id, orderId, refundedAt }`, with no amount,
        because there is no currency to read it in. Orphans are returned, never dropped and never counted. A refund
        of a trashed WooCommerce order is one: the order read does not return trashed orders.
@@ -6432,6 +6433,18 @@ interface OrderCreatePayload {
          the error state when it wires the hook (G3c).
      - **Other connectors.** Medusa and Vendure do not change: their refunds sit under payments, and whether those
        rows carry a date is not checked. Adopting the member is a separate job for each platform.
+     - **Amended 2026-12-26: a refund row can take a refund back.** A card refund can fail after the store recorded
+       it. `StoreRefund.kind: 'correction'` marks the row that says so. A refund's `amountMinor` is zero or more, a
+       correction's zero or less, and the total is the signed sum of the rows. The connector sets the kind on
+       purpose; a minus alone never decides it, because WooCommerce's own rows are negative refunds. A correction
+       counts on the day the store recorded it, so a closed day's figures do not change, and a period may have
+       refunds below zero. It is not counted as a refund. A correction has an id of its own, because a repeated id is
+       dropped. A row whose sign and kind disagree, whose kind is not known or whose amount is not a whole number is
+       left out of every figure: the hook counts it in `unreadable`, which the app shows, and `salesFigures` counts
+       it in `totals.uncountedRefunds`, which the card shows. `StoreOrder.refunds` leaves out a failed refund and its
+       correction, because the refund form reads it. Finished totals an app passes in `SalesFigures` keep their sign:
+       no absolute value and no clamp at zero. TallyUI before this version adds a correction as a second refund, so a
+       connector sends one only in an app that knows the kind.
 - **Open:**
   - **Live confirmation.** The WooCommerce mapping is tested against the order document recorded from WCPOS
     1.10.20's push response (order 136), plus one order derived from it by hand. That `wcpos/v2/orders` returns the

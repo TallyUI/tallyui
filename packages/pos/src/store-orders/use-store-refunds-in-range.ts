@@ -2,6 +2,7 @@ import { useEffect, useMemo, useState } from 'react';
 import { StoreRefundsUnsupportedError } from '@tallyui/core';
 import type { ListRefundsQuery, StoreOrder, StoreRefund, StoreRefundOrphan, StoreRefundPage, SyncContext, TallyConnector } from '@tallyui/core';
 import type { DayRange, ReportRefund } from '../reports/types';
+import { refundRowAmount } from '../reports/refund-rows';
 import { orderFiltersQuery } from '../sale/order-filters-query';
 import type { OrderDownloadProgress } from './use-store-orders-in-range';
 
@@ -39,8 +40,8 @@ type Read = Sorted & {
   connector: TallyConnector;
   context: SyncContext;
   key: string;
-  /** Distinct refund and orphan ids seen. */
-  seen: number;
+  /** Distinct refund and orphan ids plus unreadable rows reported by the connector. */
+  downloaded: number;
   total: number | null;
 } & ({ status: 'reading' | 'complete' | 'unsupported' } | { status: 'error'; error: unknown });
 
@@ -76,9 +77,10 @@ async function readPages(
  * - No `connector.listRefunds`, or a page rejecting with `StoreRefundsUnsupportedError`: `refunds: undefined`,
  *   `complete: true`, so `salesFigures` uses the orders' embedded refunds.
  * - The read's `dateRange` is the store days' UTC bounds (`orderFiltersQuery`). While reading, `progress` is
- *   `{ downloaded, total }`: distinct refund and orphan ids plus `unreadable`, and page 1's `total` or `null`.
- * - One id set covers refunds and orphans; the first copy stays. `unreadable` sums page 1's and each later page's
- *   that adds a new id. A `hasMore: true` page that adds no new id stops the read with an `Error`.
+ *   `{ downloaded, total }`: distinct refund and orphan ids plus connector-reported unreadables, and page 1's `total` or `null`.
+ * - One id set covers refunds and orphans. The first copy stays. A fresh row with an invalid amount adds only to
+ *   `unreadable`, alongside page 1's unreadables and each later page's that adds a new id.
+ *   A `hasMore: true` page that adds no new id stops the read with an `Error`.
  * - Each fresh refund is sorted into exactly one place, so none is in two of `refunds`, `unscoped`, `otherCurrency`
  *   and `orphans`. When `getOrders` exists, each page fetches its not-yet-asked parent orders for their numbers.
  *   Without a set `scope` field, a failed fetch only leaves the numbers out. With a set field,
@@ -116,7 +118,7 @@ export function useStoreRefundsInRange(
     const seen = new Set<string>();
     const asked = new Set<string>();
     const orders = new Map<string, StoreOrder>();
-    let current: Read = { connector, context, key, ...EMPTY, refunds: [], seen: 0, total: null, status: 'reading' };
+    let current: Read = { connector, context, key, ...EMPTY, refunds: [], downloaded: 0, total: null, status: 'reading' };
     const take = (row: { id: string }) => !seen.has(row.id) && seen.add(row.id).has(row.id);
     const dateRange = orderFiltersQuery({ dateRange: q.range }, q.timezone).dateRange;
     readPages(connector, context, dateRange, () => live, async (page, first) => {
@@ -135,26 +137,31 @@ export function useStoreRefundsInRange(
       const refunds = [...current.refunds];
       const unscoped = [...current.unscoped];
       const other = new Map(current.otherCurrency.map((row) => [row.currency, row]));
+      const pageUnreadable = first || fresh.length + orphans.length > 0 ? (page.unreadable ?? 0) : 0;
+      let unreadable = current.unreadable + pageUnreadable;
       for (const refund of fresh) {
+        const amountMinor = refundRowAmount(refund);
+        if (amountMinor === undefined) { unreadable += 1; continue; }
         const order = orders.get(refund.orderId);
         if (scope.length) {
           if (order && scope.some((field) => order[field] !== undefined && order[field] !== q.scope![field])) continue;
           if (!order || scope.some((field) => order[field] === undefined)) { unscoped.push(refund); continue; }
         }
         if (refund.currency === q.currency) {
-          refunds.push({ id: refund.id, orderId: refund.orderId, at: refund.refundedAt, amountMinor: refund.amountMinor,
+          refunds.push({ id: refund.id, orderId: refund.orderId, at: refund.refundedAt, amountMinor,
+            ...(refund.kind ? { kind: refund.kind } : {}),
             ...(typeof order?.reference === 'string' && order.reference !== '' ? { orderReference: order.reference } : {}),
             ...(typeof refund.reason === 'string' && refund.reason.trim() ? { reason: refund.reason } : {}) });
           continue;
         }
         const row = other.get(refund.currency) ?? { currency: refund.currency, count: 0, amountMinor: 0 };
-        other.set(refund.currency, { ...row, count: row.count + 1, amountMinor: row.amountMinor + refund.amountMinor });
+        other.set(refund.currency, { ...row, count: row.count + (refund.kind ? 0 : 1), amountMinor: row.amountMinor + amountMinor });
       }
       current = {
         ...current, refunds, unscoped, orphans: [...current.orphans, ...orphans],
         otherCurrency: [...other.values()].sort((a, b) => (a.currency < b.currency ? -1 : a.currency > b.currency ? 1 : 0)),
-        unreadable: current.unreadable + (first || fresh.length + orphans.length > 0 ? (page.unreadable ?? 0) : 0),
-        seen: seen.size, total: first ? (page.total ?? null) : current.total,
+        unreadable, downloaded: current.downloaded + fresh.length + orphans.length + pageUnreadable,
+        total: first ? (page.total ?? null) : current.total,
         status: page.hasMore ? 'reading' : 'complete',
       };
       setRead(current);
@@ -177,8 +184,8 @@ export function useStoreRefundsInRange(
     // A read for another connector, context or query is stale: the current one is only starting.
     if (!read || read.connector !== connector || read.context !== context || read.key !== key) return STARTING;
     if (read.status === 'unsupported') return NO_DATED;
-    const { refunds, orphans, unreadable, unscoped, otherCurrency, seen, total } = read;
-    const progress = read.status === 'reading' ? { downloaded: seen + unreadable, total } : null;
+    const { refunds, orphans, unreadable, unscoped, otherCurrency, downloaded, total } = read;
+    const progress = read.status === 'reading' ? { downloaded, total } : null;
     const error = read.status === 'error' ? read.error : null;
     return { refunds, orphans, unreadable, unscoped, otherCurrency, progress, error, complete: read.status === 'complete' };
   }, [connector, context, key, read]);

@@ -1,5 +1,6 @@
 import { businessDayOf } from '../register/session-store';
 import type { DatePreset } from './presets';
+import { refundRowAmount } from './refund-rows';
 import type { DayRange, ReportLine, ReportOrder, ReportRefund, StoreDay } from './types';
 
 const DAY_MS = 86_400_000;
@@ -15,6 +16,8 @@ export interface Margin {
 export interface SalesTotals {
   grossMinor: number; netMinor: number; taxMinor: number; discountMinor: number;
   refundsMinor: number; embeddedRefundsMinor: number;
+  /** Dated rows whose amounts could not be counted, absent when all counted. */
+  uncountedRefunds?: number;
   /**
    * Σ cash roundings in gross; gross = net + tax + rounding (front desk, 22 Nov, Q3).
    * A till order carries it from `cashRoundings`; a store-sourced order only when its connector sets `StoreOrder.cashRoundingMinor` (#1527).
@@ -200,17 +203,28 @@ function periodFigures(input: SalesFiguresInput, range: DayRange) {
       hour.orderCount += 1;
     }
   }
+  let refundCount = 0;
+  const refundedOrders = new Set<string>();
   for (const refund of refunds) {
-    totals.refundsMinor += Math.abs(refund.amountMinor);
-    byDay.get(businessDayOf(refund.at, input.timezone))!.refundsMinor += Math.abs(refund.amountMinor);
-    if (hourly) hourly[hourOf(refund.at, input.timezone)].refundsMinor += Math.abs(refund.amountMinor);
+    const amount = refundRowAmount(refund);
+    if (amount === undefined) {
+      totals.uncountedRefunds = (totals.uncountedRefunds ?? 0) + 1;
+      continue;
+    }
+    if (refund.kind === undefined) {
+      refundCount += 1;
+      refundedOrders.add(refund.orderId);
+    }
+    totals.refundsMinor += amount;
+    byDay.get(businessDayOf(refund.at, input.timezone))!.refundsMinor += amount;
+    if (hourly) hourly[hourOf(refund.at, input.timezone)].refundsMinor += amount;
   }
   totals.netMinor = totals.grossMinor - totals.taxMinor - totals.roundingMinor;
   totals.grossAfterRefundsMinor =
     totals.grossMinor - (totals.refundBasis === 'dated' ? totals.refundsMinor : totals.embeddedRefundsMinor);
   totals.averageMinor = orders.length ? Math.round(totals.grossMinor / orders.length) : 0;
   Object.assign(totals, orderSpread(orders.map((order) => order.totalMinor)));
-  return { orders, refunds, totals, series, hourly };
+  return { orders, refunds: { count: refundCount, orders: refundedOrders.size, amountMinor: totals.refundsMinor, rows: refunds }, totals, series, hourly };
 }
 
 export function salesFigures(input: SalesFiguresInput): SalesFigures {
@@ -283,7 +297,7 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
     cashiers: [...cashiers]
       .map(([key, row]) => ({ key, ...row, share: totals.grossMinor !== 0 ? row.amountMinor / totals.grossMinor : 0 }))
       .sort((first, second) => second.amountMinor - first.amountMinor || (first.key < second.key ? -1 : first.key > second.key ? 1 : 0)),
-    refunds: { count: refunds.length, amountMinor: totals.refundsMinor, orders: new Set(refunds.map((refund) => refund.orderId)).size, rows: refunds },
+    refunds,
     series,
   };
   if (hourly) result.hourly = hourly;

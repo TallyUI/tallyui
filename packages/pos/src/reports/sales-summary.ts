@@ -41,7 +41,8 @@ export function salesSummaryTable(
         row('orders', labels.orders, totals.orderCount, ''),
         row('net', labels.netSales, '', totals.netMinor),
         row('tax', labels.tax, '', totals.taxMinor),
-        ...(refunded > 0 ? [row('refunded', labels.refunded, dated ? figures.refunds.count : '', -refunded)] : []),
+        ...(refunded !== 0 || (dated && figures.refunds.count > 0)
+          ? [row('refunded', labels.refunded, dated ? figures.refunds.count : '', refunded === 0 ? 0 : -refunded)] : []),
         row('discounts', labels.discounts, '', totals.discountMinor),
       ] },
       { key: 'payments', label: labels.paymentMethods, ...total(labels.taken, payments.takenMinor),
