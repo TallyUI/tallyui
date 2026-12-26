@@ -32,6 +32,8 @@ export interface StoreSettings {
   preventOverselling?: boolean;
   /** The store's own money format, for `@tallyui/pos`'s `CurrencyProvider` `format`, and how typed amounts are read (#672); rounding and orders never read it. Absent: the connector did not read one; money reads through Intl as before. */
   moneyFormat?: MoneyFormat;
+  /** The store's own time zone: a zone name `Intl.DateTimeFormat` accepts. Absent when the connector did not read one or this device cannot use it; the app then uses the device's own zone. */
+  timezone?: string;
   shippingTaxClass?: string;
   taxClassSlugs?: string[];
   /** The tax classes with their display names, in the store's order. Display only. Absent when the connector did not read them. */
