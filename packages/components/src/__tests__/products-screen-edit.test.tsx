@@ -10,6 +10,8 @@ import { productEditNoticeText } from '../product/products-screen-edit-cells';
 import { VStack } from '../ui';
 import { findFiber, renderedClasses } from './fiber';
 
+vi.mock('../product/keypad-cells', () => ({ KEYPAD_CELLS: false }));
+
 const doc = { id: 'tracked', title: 'Tracked', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY',
   prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
 const untracked = { ...doc, variants: [{ ...doc.variants[0], manage_inventory: false, inventory_quantity: undefined }] };

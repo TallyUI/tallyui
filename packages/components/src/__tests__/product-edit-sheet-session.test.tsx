@@ -7,6 +7,8 @@ import { useProductEdit } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { ProductEditSheet } from '../product/product-edit-sheet';
 
+vi.mock('../product/keypad-cells', () => ({ KEYPAD_CELLS: false }));
+
 vi.mock('react-native', async (importOriginal) => ({
   ...(await importOriginal<typeof import('react-native')>()),
   useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
