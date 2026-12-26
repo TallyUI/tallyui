@@ -192,4 +192,50 @@ describe('Products screen inline barcode editing', () => {
     setCell({ phase: 'open', snapshot, notice: null });
     expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'barcode', '5012345678901');
   });
+
+  it('B15 the hidden copy that sizes the field holds the same text in every phase', () => {
+    const { setCell } = renderEditable();
+    const expectCopy = (value: string) => {
+      const copy = row().getByTestId('product-barcode-measure');
+      expect(input().value).toBe(value);
+      expect(copy.textContent).toBe(value || ' ');
+      expect(copy.getAttribute('aria-hidden')).toBe('true');
+    };
+    expectCopy('5012345678900');
+    fireEvent.focus(input());
+    setCell({ ...idle, phase: 'reading' });
+    expectCopy('5012345678900');
+    change(input(), '50123456789012345678');
+    expectCopy('50123456789012345678');
+    setCell({ phase: 'open', snapshot, notice: null });
+    expectCopy('50123456789012345678');
+    change(input(), '');
+    expectCopy('');
+    change(input(), '4006381333931');
+    setCell({ phase: 'saving', snapshot, notice: null });
+    expectCopy('4006381333931');
+  });
+
+  it('B16 drops the line breaks of a paste and saves the clean number once', () => {
+    const { edit } = renderEditable({ barcode: { value: '4006381333931' } });
+    fireEvent.focus(input());
+    change(input(), '50123\n45678900\r\n');
+    expect(input().value).toBe('5012345678900');
+    fireEvent.blur(input());
+    expect(edit.commit).toHaveBeenCalledExactlyOnceWith(target, 'barcode', '5012345678900');
+  });
+
+  it('B17 sends nothing when only a line break was typed', () => {
+    const { edit } = renderEditable(snapshot);
+    fireEvent.focus(input());
+    change(input(), '50123\n45678900');
+    expect(input().value).toBe('5012345678900');
+    fireEvent.blur(input());
+    expect(edit.commit).not.toHaveBeenCalled();
+  });
+
+  it('B18 the read-only barcode has no line limit', () => {
+    render(table());
+    expect(getComputedStyle(row().getByTestId('product-barcode')).whiteSpace).toBe('pre-wrap');
+  });
 });

@@ -39,7 +39,7 @@ function ProductsScreen({ products }) {
 | `currencySymbol` | `string` | — | Passed to the price column's `ProductPrice` |
 | `edit` | `ProductEditController` | — | The `ProductEditController` from `useProductEdit` (`@tallyui/pos`). Without it the table is read-only and unchanged. |
 | `nameEdit` | `ProductEditController` | — | A controller whose `targetOf` returns the product record that carries the name. With it the Product cell's name is v2's outline button; a press turns it into a growing text field and reads the store, and blur or Enter saves a changed, non-blank name. Without it the name is plain text. |
-| `barcode` | `{ readOnly?: boolean }` | — | Adds the Barcode column after Product. With `edit`, focusing a barcode reads the store; blur or Enter saves the trimmed value, and an empty one clears it. A refusal shows the store's message and puts the old barcode back. `readOnly: true` keeps every row plain text. |
+| `barcode` | `{ readOnly?: boolean }` | — | Adds the Barcode column after Product. With `edit`, focusing a barcode reads the store; blur or Enter saves the trimmed value, and an empty one clears it. A refusal shows the store's message and puts the old barcode back. The field wraps and grows with its text, so no digit is cut off at any column width; a line break in a paste is dropped. `readOnly: true` keeps every row plain text. |
 
 ## Editing
 
