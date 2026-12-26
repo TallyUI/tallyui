@@ -3696,6 +3696,11 @@ interface OrderCreatePayload {
        resent through the same command: its key and bytes are fixed, and a
        new payload under the same command id gets `idempotency_mismatch`.
        The resend path is c2c's to define.
+     - Other closures on the till can name a renumbered closure: in
+       `breakdowns.noted_late_refunds`, `cards_to_check.carried` and
+       `late_card_payments`. Those rows get the new number too, matched by
+       session id (2026-12-26). The numbers in those rows are never sent to
+       the store. A report that was already printed keeps the old number (TallyUI#660).
   6a. **The payloads (version 1),** byte for byte on both tracks. They use
       camelCase and integer minor units. An optional field is **omitted**
       when the till's value is `null` or missing, never sent as `null`.
@@ -6199,9 +6204,11 @@ interface OrderCreatePayload {
     register does not open without an answer. A refund without cash gets no question.
   - **Already paid.** The refund is not in this session's expected cash, late refunds or totals. This session's Z lists it apart, in
     `breakdowns.noted_late_refunds`, with its amount, the closure of the session it was made in, who answered and when. The till can't
-    know when the cash was handed over, so the Z doesn't name the count that was short. Its note says (front desk, 2026-12-25): "These
-    refunds were made in an earlier session and are in no figure of this report. Cash paid out before this session opened shows as a
-    shortage where the drawer was next counted: at an earlier close, or at this opening." The second sentence is there only when a
+    know when the cash was handed over, so the Z doesn't name the count that was short. Its note says (front desk, 2026-12-25; "can show" instead
+    of "shows" since 2026-12-26): "These refunds were made in an earlier session and are in no figure of this report. Cash paid out
+    before this session opened can show as a shortage where the drawer was next counted: at an earlier close, or at this opening."
+    It can, and need not: when the cash was paid out after the earlier close and the drawer was topped up to a set float before this
+    opening, no count was short. The second sentence is there only when a
     listed refund had cash. When a listed cash refund has no closure, it ends "at an earlier close, at this opening, or on another
     till that took the register over."
   - **Not yet.** The refund counts on the new session as in amendment 5.

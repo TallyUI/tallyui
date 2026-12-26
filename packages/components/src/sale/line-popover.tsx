@@ -251,6 +251,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   }
   // A cart step follows `value` immediately. A stock step holds its number while the store catches up.
   const step = (to: number) => {
+    if (closed.current) return;
     if (typeof draft === 'string') return refuse(draft);
     focusPanel(panelRef);
     // Refused at once (a promise's refusal comes after this step has ended): + leaves the typed number and − takes one off it, still unsaved.
@@ -261,6 +262,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     setEntry(refused !== null && typeof draft === 'number' ? { buffer: String(Math.min(draft, to)), percent: 0 } : { buffer: '' });
   };
   const remove = () => {
+    if (closed.current) return;
     discard.current = true;
     shut();
     onRemove?.();
@@ -320,7 +322,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
       {actions?.length ? <View className={cn('flex-row flex-wrap gap-2', compact && 'p-2')}>
         {actions.map((action) => <Pressable key={action.id} testID={`${kind}-popover-action-${action.id}`}
           accessibilityRole="button" accessibilityLabel={t('pos_cart.line_action', { action: action.label, name: lineName })}
-          onPress={() => { shut(); action.onPress(); }} className={`${button} bg-card`}>
+          onPress={() => { if (closed.current) return; shut(); action.onPress(); }} className={`${button} bg-card`}>
           <Text className={action.destructive ? 'text-destructive' : 'text-foreground'}>{action.label}</Text>
         </Pressable>)}
       </View> : null}

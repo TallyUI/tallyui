@@ -224,6 +224,8 @@ await register.actions.openSession({
 closure on this till, so don't print them unchecked. The same goes for the Z:
 `breakdowns.noted_late_refunds[].closure_number`, which a print template reads
 as `closure.noted_late_refunds[].closure_number`, is absent for such a refund.
+If the till renumbers the closure a row names after the store refused its
+number, the number in the row follows; a report printed before that keeps the old one.
 
 A refund that another register's session on this till counts is not in the
 list. It is on that register's Z, or will be when that session closes.

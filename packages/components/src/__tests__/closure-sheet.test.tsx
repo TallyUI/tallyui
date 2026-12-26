@@ -1047,7 +1047,7 @@ describe('noted late refunds', () => {
   const card = { refund_id: 'c', amount_minor: 700, closure_number: 45, answer: 'no_cash', by_method: { card: 700 } };
   const note = () => screen.queryByTestId('closure-noted-late-refund-note');
   const first = 'These refunds were made in an earlier session and are in no figure of this report.';
-  const both = first + ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, or at this opening.';
+  const both = first + ' Cash paid out before this session opened can show as a shortage where the drawer was next counted: at an earlier close, or at this opening.';
   const lines = () => screen.queryAllByTestId(/^closure-noted-late-refund-(?!note$)/);
   async function show(breakdowns: Record<string, unknown>, blind = false) {
     const closure = await closeWithCount(10000);
@@ -1063,7 +1063,7 @@ describe('noted late refunds', () => {
       .toBe('Refund paid out before this session, from a session without a closure: €10.00');
     expect(screen.getByTestId('closure-noted-late-refund-c').textContent)
       .toBe('Late refund, no cash, from a session without a closure: €7.00');
-    expect(note()?.textContent).toBe(first + ' Cash paid out before this session opened shows as a shortage where the drawer was next counted: at an earlier close, at this opening, or on another till that took the register over.');
+    expect(note()?.textContent).toBe(first + ' Cash paid out before this session opened can show as a shortage where the drawer was next counted: at an earlier close, at this opening, or on another till that took the register over.');
     expect(document.body.textContent).not.toContain('undefined');
   });
 
