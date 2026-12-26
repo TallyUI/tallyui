@@ -178,7 +178,7 @@ it('X9: Back after Complete sale fails opens the cancel view without retrying', 
 it('X10: after a refused Back, voiding and paying again gives Back a new try', async () => {
   start();
   cash();
-  closingByRegister.set('register-1', new Promise(() => {}) as never);
+  closingByRegister.set('register-1', new Map([[{}, new Promise(() => {}) as never]]));
   await back();
   expect(complete).toHaveBeenCalledTimes(1);
   expect(sale.error).toBe(REGISTER_CLOSING);
@@ -277,7 +277,7 @@ it('X18: Back completes a paid sale once after a refused extra payment', async (
 it('X19: Back completes after the register stops blocking Complete sale', async () => {
   start();
   cash();
-  closingByRegister.set('register-1', new Promise(() => {}) as never);
+  closingByRegister.set('register-1', new Map([[{}, new Promise(() => {}) as never]]));
   await press('tender-complete');
   expect(complete).toHaveBeenCalledTimes(1);
   expect(sale.error).toBe(REGISTER_CLOSING);
@@ -291,7 +291,7 @@ it('X19: Back completes after the register stops blocking Complete sale', async 
 it('X20: a second Back while the register is still closing opens the cancel view without retrying', async () => {
   start();
   cash();
-  closingByRegister.set('register-1', new Promise(() => {}) as never);
+  closingByRegister.set('register-1', new Map([[{}, new Promise(() => {}) as never]]));
   await back();
   expect(complete).toHaveBeenCalledTimes(1);
   expect(sale.error).toBe(REGISTER_CLOSING);

@@ -254,7 +254,7 @@ function delayReply(amountMinor = 1000) {
 
 it('R20: closing after lookup starts permits the intent write but not the capture', async () => {
   const finish = delayReply(), { id, result, leg, reply } = await restored();
-  closingByRegister.set(registerId, Promise.resolve() as never);
+  closingByRegister.set(registerId, new Map([[db, Promise.resolve() as never]]));
   await act(async () => { finish(); expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'register_closing' }); });
   expect(leg()).toMatchObject({ status: 'pending', paymentIntentId: 'pi_9' });
   expect(result.current.error).toBe(REGISTER_CLOSING); expect(facts()).toEqual([]);
@@ -454,7 +454,7 @@ it.each([['R30', 'Check payment'], ['R32', 'park and resume']] as const)('T11 T1
 
 it('T11 T13 R31: Check payment applies the server amount once register closing ends', async () => {
   const finish = delayReply(800), { id, result, leg, reply, check } = await restored();
-  closingByRegister.set(registerId, Promise.resolve() as never);
+  closingByRegister.set(registerId, new Map([[db, Promise.resolve() as never]]));
   await act(async () => { finish(); expect(await reply()).toMatchObject({ outcome: 'held', failureReason: 'register_closing' }); });
   expect(leg().providerTaken).toBe(true);
   expect(leg()).toMatchObject({ status: 'pending', amountMinor: 1000, paymentIntentId: 'pi_9' });

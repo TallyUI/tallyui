@@ -30,7 +30,7 @@ import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
 import { carryUncheckedCards } from './carry-to-check';
 import { isCashReturnId } from './cash-return-id';
-import { closingByRegister, holdClose, notifyClosing, subscribeClosing, waitForHolds } from './closing';
+import { closingByRegister, entryOf, holdClose, isRegisterClosing, notifyClosing, setEntry, subscribeClosing, waitForHolds, type ByRegister } from './closing';
 import { closureFigures } from './closure-figures';
 import { closureRefunds, paymentMethodTotals } from './closure-payment-methods';
 import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, heldPaymentsOf, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
@@ -101,8 +101,8 @@ export class RegisterApprovalRequiredError extends Error {
   }
 }
 
-// Module-wide, so two hook instances for one register can't both open (keyed by `registerId`).
-const openingByRegister = new Map<string, Promise<unknown>>();
+// Module-wide, so two hook instances for one register can't both open in one database.
+const openingByRegister: ByRegister<Promise<unknown>> = new Map();
 // Closures whose `session-closed` fact is logged, so a double-tapped close logs it once.
 const closedFacts = new Set<string>();
 
@@ -426,7 +426,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // A latest-value ref: an `actions` object from an earlier render still sees the current flag.
   const tender = useRef(tenderInProgress);
   tender.current = tenderInProgress;
-  const closing = useSyncExternalStore(subscribeClosing, () => closingByRegister.has(registerId ?? ''));
+  const closing = useSyncExternalStore(subscribeClosing, () => isRegisterClosing(registerId ?? '', orders?.database));
   const [observed, setObserved] = useState<{ source: typeof source; snapshot: Snapshot } | null>(null);
   const [failedSource, setFailedSource] = useState<typeof source>(null);
   useEffect(() => {
@@ -669,7 +669,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     /** `requireOpen()`, returning `{ id, sessions }`: pass it to useSale's `startTender`, which pins it (the rendered `saleSession` can lag). */
     requireSaleSession,
     actions: {
-      holdClose: <T>(run: () => Promise<T>) => holdClose(registerId ?? '', run),
+      holdClose: <T>(run: () => Promise<T>) => holdClose(registerId ?? '', orders?.database, run),
       takeOver: async () => {
         const { target, sessionId } = await freshConflict();
         await takeOverSession({ ...target, sessionId, registerContract: options.capabilities?.register,
@@ -701,9 +701,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         /** The cashier confirmed a count below the held cash, so the float is zero. */
         acceptBelowHeld?: boolean;
       }) => {
-        // A double tap: the second call sees the first's promise, set before its first await.
+        // A double tap in one database: the second call sees the first's promise, set before its first await.
         const key = registerId ?? '';
-        if (openingByRegister.has(key)) throw new RegisterSessionAlreadyOpenError();
+        if (entryOf(openingByRegister, key, orders?.database)) throw new RegisterSessionAlreadyOpenError();
         const run = (async () => {
           const { sessions, closures, orders, registerId, register } = live();
           await sweep(true);
@@ -785,11 +785,11 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           });
           return row;
         })();
-        openingByRegister.set(key, run);
+        const remove = setEntry(openingByRegister, key, orders?.database, run);
         try {
           return await run;
         } finally {
-          openingByRegister.delete(key);
+          remove();
           reconcile();
         }
       },
@@ -833,15 +833,16 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * `approvedVariance` (the variance the app sent to its approval route), a close whose `closureVariance` differs
        * throws `RegisterApprovalRequiredError` before any write. At version 7, `approvedRefundIds` and `approvedHeldPayments`
        * must each match the fresh list in any order if supplied. A resumed close skips these checks.
-       * One close per register runs at a time, in any hook instance: a call while one is in flight joins
+       * One close per register and database runs at a time, in any hook instance: a call while one is in flight joins
        * it, getting its closure or error, and its own `counted`, `approvedBy` and `approvedByName` are ignored.
        */
       closeSession: async (input: { counted: Record<string, number>; approvedBy?: string; approvedByName?: string; approval?: string; approvedVariance?: Record<string, number>; approvedRefundIds?: string[]; approvedHeldPayments?: RegisterHeldPayment[]; storeUnreachable?: unknown; note?: string; leaveOut?: LeaveOut }) => {
         refuseDuringTender();
-        const key = registerId ?? '';
-        if (closingByRegister.has(key)) return closingByRegister.get(key)!;
+        const key = registerId ?? '', database = orders?.database;
+        const inFlight = entryOf(closingByRegister, key, database);
+        if (inFlight) return inFlight;
         const run = (async () => {
-        const pending = waitForHolds(key);
+        const pending = waitForHolds(key, database);
         if (pending) await pending;
         const { sessions, movements, closures, orders, register, refunds, registerId } = live();
         const open = current();
@@ -919,12 +920,12 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         }
         return closure;
         })();
-        closingByRegister.set(key, run); // Before this call's first await, so a second call sees it.
+        const remove = setEntry(closingByRegister, key, database, run); // Before this call's first await, so a second call sees it.
         notifyClosing();
         try {
           return await run;
         } finally {
-          closingByRegister.delete(key);
+          remove();
           notifyClosing();
           reconcile();
         }
