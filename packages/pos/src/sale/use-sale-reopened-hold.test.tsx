@@ -175,7 +175,7 @@ it('H13: completing a mixed sale carries the original cash and only adds replace
 it('H14: cancelling a reopened hold refuses during a register close and succeeds afterward', async () => {
   const { sale, reverse, cancel, original } = await reopened(), before = await original();
   try {
-    closingByRegister.set(registerId, new Promise(() => {}) as never);
+    closingByRegister.set(registerId, new Map([[db, new Promise(() => {}) as never]]));
     expect(await cancel()).toEqual({ outcome: 'refused', error: REGISTER_CLOSING });
     expect(reverse).not.toHaveBeenCalled();
     expect(await original()).toStrictEqual(before);
@@ -369,7 +369,7 @@ it('H27: a register close refuses release without disarming it', async () => {
   const { cancelUnknown, release, original } = await reopened();
   await cancelUnknown();
   const before = await original();
-  closingByRegister.set(registerId, new Promise(() => {}) as never);
+  closingByRegister.set(registerId, new Map([[db, new Promise(() => {}) as never]]));
   try {
     expect(await release()).toEqual({ outcome: 'refused', error: REGISTER_CLOSING });
     expect(await original()).toStrictEqual(before);

@@ -142,7 +142,7 @@ it('SS7: a refusal during register close preserves the original save timer', { t
   await take();
   await act(async () => { press('tender-complete'); });
   await advance(2000);
-  closingByRegister.set('register-1', new Promise(() => {}) as never);
+  closingByRegister.set('register-1', new Map([[{}, new Promise(() => {}) as never]]));
   await act(async () => { press('tender-complete'); });
   expect(complete).toHaveBeenCalledTimes(2);
   expect(screen.getByRole('alert').textContent).toBe('The register is closing. Wait for the close to finish, then try again.');
@@ -171,7 +171,7 @@ it('SS9: a hanging save that fails after a refused press clears the notice and o
   await take();
   await act(async () => { press('tender-complete'); });
   await advance(2000);
-  closingByRegister.set('register-1', new Promise(() => {}) as never);
+  closingByRegister.set('register-1', new Map([[{}, new Promise(() => {}) as never]]));
   await act(async () => { press('tender-complete'); });
   expect(screen.getByRole('alert').textContent).toBe('The register is closing. Wait for the close to finish, then try again.');
   closingByRegister.delete('register-1');

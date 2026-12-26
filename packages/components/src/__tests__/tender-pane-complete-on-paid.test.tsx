@@ -202,7 +202,7 @@ it('C7 (the pin): a failed save keeps the one leg and offers Retry, which comple
 });
 
 it('C8: a refused complete (register closing) keeps the leg and offers Retry; Retry completes once the close ends', { timeout: 20_000 }, async () => {
-  closingByRegister.set('register-1', new Promise(() => {}) as never);
+  closingByRegister.set('register-1', new Map([[{}, new Promise(() => {}) as never]]));
   start({ completeOnPaid: true });
   await take();
   expect(complete).toHaveBeenCalledTimes(1);

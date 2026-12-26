@@ -139,7 +139,7 @@ it.each([0, -5, 12.5, Number.NaN])('A7: invalid amount %s leaves the leg in rech
 });
 it('A8: closing refuses an amount change without a fact', async () => {
   const { result, expectCard, check } = await restored();
-  closingByRegister.set(registerId, Promise.resolve() as never);
+  closingByRegister.set(registerId, new Map([[db, Promise.resolve() as never]]));
   expect(await check(1200)).toMatchObject({ outcome: 'held', failureReason: 'register_closing' });
   expect(result.current.error).toBe(REGISTER_CLOSING);
   expectCard(1000, 'captured', true);
@@ -237,7 +237,7 @@ it.each(['saving', 'closing'] as const)('A17: refuses release while %s without a
     expect(result.current.error).toBe(SALE_SAVING);
     await act(() => parking);
   } else {
-    closingByRegister.set(registerId, Promise.resolve() as never);
+    closingByRegister.set(registerId, new Map([[db, Promise.resolve() as never]]));
     expect(await release()).toBe(false);
     expect(result.current.error).toBe(REGISTER_CLOSING);
   }

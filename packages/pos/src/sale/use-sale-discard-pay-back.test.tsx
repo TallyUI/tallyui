@@ -298,7 +298,7 @@ it('D20: only a successful discard publishes the total and terminal refunds', as
 
 it('D21: a close in flight refuses the discard; after it ends the discard goes through', async () => {
   const { sale } = await reopened();
-  closingByRegister.set(registerId, new Promise(() => {}) as never);
+  closingByRegister.set(registerId, new Map([[db, new Promise(() => {}) as never]]));
   try {
     await expectRefused(sale, REGISTER_CLOSING);
     expect(sale.current.paidBack).toBeNull();

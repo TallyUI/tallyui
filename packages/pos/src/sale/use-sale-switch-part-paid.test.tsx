@@ -329,7 +329,7 @@ describe('switchSale from a part-paid sale', () => {
     const result = sale();
     cash(result);
     at_(result, stage);
-    closingByRegister.set('register-1', new Promise(() => {}) as never);
+    closingByRegister.set('register-1', new Map([[{}, new Promise(() => {}) as never]]));
     await stays(result, REGISTER_CLOSING);
     closingByRegister.clear();
     let release!: () => void;

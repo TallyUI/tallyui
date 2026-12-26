@@ -197,7 +197,7 @@ describe('while the answer is outstanding', () => {
 
   it('(C10) register closing keeps its own refusals', async () => {
     const { result } = await open();
-    closingByRegister.set(registerId, Promise.resolve() as never);
+    closingByRegister.set(registerId, new Map([[db, Promise.resolve() as never]]));
     try {
       await act(() => result.current.complete());
       expect(result.current.error).toBe(REGISTER_CLOSING);
