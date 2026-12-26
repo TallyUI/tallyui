@@ -4,6 +4,7 @@ import { AccessibilityInfo, Animated } from 'react-native';
 import { afterEach, expect, it, vi } from 'vitest';
 import { PortalHost } from '@tallyui/primitives';
 import { EntryKeypad } from '../product/entry-keypad';
+import { ShortcutProvider, useShortcut } from '../shell/shortcuts';
 import { SheetPanel } from '../ui/sheet';
 import { findFiber } from './fiber';
 
@@ -91,7 +92,7 @@ it.each(['.', ','])('K3 price backspace and %s in a comma format', async (decima
   await screen.findByTestId('entry-panel');
   key(decimal);
   key('5');
-  expect(value()).toBe('0,5');
+  expect(value()).toBe(decimal === ',' ? '0,5' : '.5');
 });
 
 it('K4 a third decimal reaches the cell', async () => {
@@ -180,9 +181,9 @@ it.each(['gone', 'hidden'] as const)('K11 %s while open releases the place witho
 it.each([true, false])('K12 minus toggles only on counts (price %s)', async (price) => {
   await setup({ initial: '5', price });
   key('-');
-  expect(value()).toBe(price ? '5' : '-5');
+  expect(value()).toBe(price ? '-' : '-5');
   key('-');
-  expect(value()).toBe('5');
+  expect(value()).toBe(price ? '--' : '5');
 });
 
 it.each([wide, phone])('K13 named keypad at $width with the overlay outside the tab order', async (size) => {
@@ -217,4 +218,65 @@ it('K15 both keys count before the render', async () => {
   await setup();
   act(() => { key('4'); key('2'); });
   expect(value()).toBe('42');
+});
+
+it('R17 a keyboard digit replaces a lone zero', async () => {
+  await setup();
+  key('0');
+  expect(value()).toBe('0');
+  key('5');
+  expect(value()).toBe('5');
+});
+
+it('R18 the focused step button keeps Space but a digit still types', async () => {
+  await setup();
+  key('4');
+  const up = id('step-up');
+  act(() => up.focus());
+  expect(document.activeElement).toBe(up);
+  fireEvent.keyDown(up, { key: ' ' });
+  expect(value()).toBe('4');
+  fireEvent.keyDown(up, { key: '2' });
+  expect(value()).toBe('42');
+});
+
+it.each(['-3', '5-'])('R19 minus toggles only on a fresh count when typing %s', async (text) => {
+  await setup({ initial: '9' });
+  key(text[0]);
+  expect(value()).toBe(text[0] === '-' ? '-9' : '5');
+  key(text[1]);
+  expect(value()).toBe(text);
+});
+
+it('R20 blocks the checkout shortcut only while open', async () => {
+  const checkout = vi.fn();
+  const shortcut = () => fireEvent.keyDown(window, { code: 'KeyP', key: 'p', altKey: true });
+  function Probe() {
+    useShortcut('sale.checkout', checkout);
+    return <EntryKeypad kind="count" testID="entry" label="Amount" text="9" rest="9" places={0} busy={false}
+      onOpen={vi.fn()} onText={() => true} onClose={vi.fn()} />;
+  }
+  render(<ShortcutProvider><Probe /><PortalHost /></ShortcutProvider>);
+  fireEvent.click(screen.getByTestId('entry'));
+  await screen.findByTestId('entry-panel');
+  shortcut();
+  expect(checkout).not.toHaveBeenCalled();
+  click('done');
+  await closed();
+  shortcut();
+  expect(checkout).toHaveBeenCalledTimes(1);
+});
+
+it('R23 AltGraph types a character even with Ctrl and Alt set', async () => {
+  await setup({ price: true });
+  key('4');
+  fireEvent.keyDown(document, { key: '@', ctrlKey: true, altKey: true, modifierAltGraph: true });
+  expect(value()).toBe('4@');
+});
+
+it('ignores composing keys and key code 229', async () => {
+  await setup();
+  fireEvent.keyDown(document, { key: '4', isComposing: true });
+  fireEvent.keyDown(document, { key: '2', keyCode: 229 });
+  expect(value()).toBe('12');
 });

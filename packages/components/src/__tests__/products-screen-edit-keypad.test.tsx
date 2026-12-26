@@ -1,13 +1,14 @@
 import { useState } from 'react';
-import { act, cleanup, fireEvent, render, screen, waitFor } from '@testing-library/react';
+import { act, cleanup, fireEvent, render, screen, waitFor, within } from '@testing-library/react';
 import { afterEach, expect, it, vi } from 'vitest';
-import { ConnectorProvider, formatMoney, type Cashier, type ProductEdit, type ProductEditResult, type ProductEditSnapshot, type SyncContext } from '@tallyui/core';
+import { ConnectorProvider, formatMoney, MoneyFormatProvider, type Cashier, type MoneyFormat, type ProductEdit, type ProductEditResult, type ProductEditSnapshot, type SyncContext } from '@tallyui/core';
 import { medusaConnector, medusaProductTraits } from '@tallyui/connector-medusa';
 import { useProductEdit } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { ProductEditSheet } from '../product/product-edit-sheet';
 import { ProductTable } from '../product/product-table';
 import { useProductsScreenColumns } from '../product/products-screen-columns';
+import { renderedClasses } from './fiber';
 
 const mode = vi.hoisted(() => ({ typed: false }));
 vi.mock('../product/keypad-cells', async (importOriginal) => {
@@ -33,7 +34,7 @@ const cashier: Cashier = { id: '1', name: 'Ana', permissions: ['editProducts'] }
 const target = { productId: 'mug' };
 const countChange = (to: number) => ({ field: 'stockOnHand', from: 9, to, locationId: null });
 
-function setup(sheet = false) {
+function setup(sheet = false, format?: MoneyFormat, barcode = false) {
   let resolve!: (value: ProductEditSnapshot) => void, reject!: (error: Error) => void;
   const reading = new Promise<ProductEditSnapshot>((accept, fail) => { resolve = accept; reject = fail; });
   const read = vi.fn<ProductEdit['read']>().mockReturnValue(reading);
@@ -46,12 +47,12 @@ function setup(sheet = false) {
       prices: [{ amount: 20, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 5 }] };
     const [open, setOpen] = useState(true);
     const edit = useProductEdit({ productEdit, context, cashier, targetOf: () => ({ productId }) })!;
-    const columns = useProductsScreenColumns({ edit });
+    const columns = useProductsScreenColumns({ edit, barcode: barcode ? {} : undefined });
     return sheet ? <ProductEditSheet doc={doc} edit={edit} traits={medusaProductTraits} open={open} onOpenChange={setOpen} />
       : <ProductTable items={[doc]} columns={columns} />;
   }
   const tree = (productId: string) => <ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
-    <Host productId={productId} /><PortalHost />
+    <MoneyFormatProvider format={format}><Host productId={productId} /><PortalHost /></MoneyFormatProvider>
   </ConnectorProvider>;
   const { rerender } = render(tree(target.productId));
   return {
@@ -99,8 +100,8 @@ async function open(field: string) {
   click(field);
   await screen.findByTestId(field + '-panel');
 }
-async function ready(field: string, value: ProductEditSnapshot = snapshot) {
-  const world = setup();
+async function ready(field: string, value: ProductEditSnapshot = snapshot, format?: MoneyFormat) {
+  const world = setup(false, format, !!value.barcode);
   await open(field);
   await world.land(value);
   return world;
@@ -360,4 +361,121 @@ it('P18 sheet keypads take focus, Escape leaves the sheet open, Save and Close s
   await finish({ status: 'saved', snapshot: { ...snapshot, name: { value: 'Cup' } } });
   click('product-edit-sheet-close');
   await waitFor(() => expect(screen.queryByTestId('product-edit-sheet')).toBeNull());
+});
+
+function expectRefused(field: string, text: string, message: string) {
+  const cell = within(id(field).closest<HTMLElement>('[role="cell"]')!);
+  expect(cell.getByTestId('product-edit-error').textContent).toBe(message);
+  expect(id(field).textContent).toBe(text);
+}
+
+it.each(['1.5', '12a', 'SKU-1234', '12-34', '1,000'])('R1 stock refuses all of %s', async (text) => {
+  const { update } = await ready(stock);
+  type(text);
+  key('Enter');
+  expectRefused(stock, text, 'Enter a whole number.');
+  expect(update).not.toHaveBeenCalled();
+});
+
+const point = { decimalSeparator: '.', thousandSeparator: ',' };
+const comma = { decimalSeparator: ',', thousandSeparator: '.' };
+const priceReady = (currency: string, format?: MoneyFormat) =>
+  ready(regular, { basePrice: { ...snapshot.basePrice, currency } }, format);
+
+it.each([
+  ['R2', 'EUR', '-5', 'Enter a price of 0 or more.'],
+  ['R3', 'JPY', '12.5', 'Use a whole amount.'],
+  ['R10', 'EUR', '1.2.3', 'Enter a number.'],
+])('%s %s refuses all of %s', async (_, currency, text, message) => {
+  const { update } = await priceReady(currency);
+  type(text);
+  key('Enter');
+  expectRefused(regular, text, message);
+  expect(update).not.toHaveBeenCalled();
+});
+
+it.each([
+  { row: 'R4', currency: 'KWD', format: point, text: '1,000', to: 1000000 },
+  { row: 'R5', currency: 'KWD', format: comma, text: '1.000', to: 1000000 },
+  { row: 'R6', currency: 'EUR', format: point, text: '1,000.50', to: 100050 },
+  { row: 'R7', currency: 'EUR', format: comma, text: '12,5', to: 1250 },
+])('$row keyboard entry of $text in $currency', async ({ currency, format, text, to }) => {
+  const { update } = await priceReady(currency, format);
+  type(text);
+  key('Enter');
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'basePrice', from: 1750, to, basis: { ...basis, currency } });
+});
+
+it.each([
+  { row: 'R7', currency: 'EUR', format: comma, keys: ['1', '2', 'decimal', '5'], to: 1250 },
+  { row: 'R8', currency: 'JPY', format: point, keys: ['1', '2', '5'], to: 125 },
+  { row: 'R9', currency: 'KWD', format: point, keys: ['1', 'decimal', '2', '5', '0'], to: 1250 },
+])('$row on-screen price keys for $currency', async ({ currency, format, keys, to }) => {
+  const { update } = await priceReady(currency, format);
+  const keypad = regular + '-keypad-key-';
+  if (currency === 'JPY') expect(screen.queryByTestId(keypad + 'decimal')).toBeNull();
+  else expect(id(keypad + 'decimal').textContent).toBe(format.decimalSeparator);
+  for (const name of keys) click(keypad + name);
+  key('Enter');
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'basePrice', from: 1750, to, basis: { ...basis, currency } });
+});
+
+it.each([
+  ['R11', stock, '9'],
+  ['R12', sale, formatMoney(snapshot.salePrice)],
+] as const)('%s a leading space leaves %s unchanged', async (_, field, rest) => {
+  const { update } = await ready(field);
+  key(' ');
+  key('Enter');
+  await closed(field);
+  expect(id(field).textContent).toBe(rest);
+  expect(screen.queryByTestId('product-edit-error')).toBeNull();
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('R13 Backspace down to empty and Enter clears a sale price', async () => {
+  const { update } = await ready(sale);
+  clear(sale);
+  key('Enter');
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, { field: 'salePrice', from: 1500, to: null, basis });
+});
+
+it('R14 shortcuts followed by an outside press leave stock alone', async () => {
+  const { update } = await ready(stock);
+  fireEvent.keyDown(document, { key: '0', metaKey: true });
+  fireEvent.keyDown(document, { key: '0', ctrlKey: true });
+  fireEvent.keyDown(document, { key: '5', altKey: true });
+  fireEvent.keyDown(document, { key: '-', metaKey: true });
+  click(stock + '-overlay');
+  await closed(stock);
+  expect(id(stock).textContent).toBe('9');
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('R15 focusing Barcode in the same row saves stock once', async () => {
+  const { update } = await ready(stock, { ...snapshot, barcode: { value: '5012345678900' } });
+  type('42');
+  const barcode = screen.getByRole('textbox', { name: 'Barcode' });
+  act(() => barcode.focus());
+  expect(document.activeElement).toBe(barcode);
+  expect(update).toHaveBeenCalledExactlyOnceWith(context, target, countChange(42));
+});
+
+it('R16 the on-screen digit after a typed point reaches the stock check on Done', async () => {
+  const { update } = await ready(stock);
+  type('1.');
+  click(stock + '-keypad-key-5');
+  expect(id(stock + '-value').textContent).toBe('1.5');
+  click(stock + '-done');
+  expectRefused(stock, '1.5', 'Enter a whole number.');
+  expect(update).not.toHaveBeenCalled();
+});
+
+it('R21 ProductEditSheet gives both web price buttons the field height and border', async () => {
+  const { land } = setup(true);
+  await land();
+  for (const field of [regular, sale]) {
+    expect(id(field).getAttribute('role')).toBe('button');
+    expect(renderedClasses(id(field))).toEqual(expect.arrayContaining(['h-11', 'border']));
+  }
 });

@@ -102,7 +102,7 @@ export function EntryKeypad({ kind, testID, label, text, rest, places, separator
   }
   function press(key: string) {
     const buffer = key === 'backspace' ? latest.current : prefix.current ?? latest.current;
-    enter(typeDecimal(buffer, key, places ? Infinity : 0, separator), null);
+    enter(typeDecimal(buffer, key, key === 'decimal' ? places : Infinity, separator), null);
   }
   function step(delta: number) {
     const count = countOf(latest.current);
@@ -110,15 +110,18 @@ export function EntryKeypad({ kind, testID, label, text, rest, places, separator
     enter(String(count + delta), '');
   }
   function onKey(key: string) {
+    const fresh = prefix.current !== null;
+    const buffer = prefix.current ?? latest.current;
     if (key === 'Escape') close(true);
     else if (!price && key === 'ArrowUp') step(1);
     else if (!price && key === 'ArrowDown') step(-1);
-    else if (!price && key === '-') {
-      const negative = latest.current.startsWith('-');
-      enter(negative ? latest.current.slice(1) : '-' + latest.current, prefix.current === null ? null : negative ? '' : '-');
-    } else if (/^[0-9]$/.test(key)) press(key);
     else if (key === 'Backspace') press('backspace');
-    else if ((key === '.' || key === ',') && places) press('decimal');
+    else if (!price && key === '-' && fresh) {
+      const negative = latest.current.startsWith('-');
+      enter(negative ? latest.current.slice(1) : '-' + latest.current, negative ? '' : '-');
+    } else if (price && places && key === separator && !buffer.includes(separator)) press('decimal');
+    else if (key === ' ' && (fresh || !buffer)) return;
+    else if ([...key].length === 1) enter(buffer === '0' && /^[0-9]$/.test(key) ? key : buffer + key, null);
   }
 
   const count = countOf(text);

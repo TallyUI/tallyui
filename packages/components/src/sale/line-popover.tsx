@@ -436,9 +436,13 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
     let left = false;
     focusPanel(panel);
     const onKeyDown = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return;
+      if ((event.ctrlKey || event.metaKey || event.altKey) && [...event.key].length === 1 && !event.getModifierState?.('AltGraph')) return;
+      // A focused control keeps its own Space and Enter.
+      if ((event.key === ' ' || event.key === 'Enter') && ![element, document.body, document].includes(event.target as HTMLElement)) return;
       if (event.key !== 'Enter') return latest.current.onKey(event.key);
-      // A focused control keeps its own Enter; a held Enter (the one that opened the keypad) is no second press.
-      if (event.repeat || ![element, document.body, document].includes(event.target as HTMLElement)) return;
+      // A held Enter (the one that opened the keypad) is no second press.
+      if (event.repeat) return;
       // The focus goes back to the trigger with the key still down, and the browser would press it.
       event.preventDefault();
       latest.current.onEnter();
@@ -450,10 +454,10 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       if (left) latest.current.onLeave();
     };
     document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('focusin', onFocusIn);
+    document.addEventListener('focusin', onFocusIn, true);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
-      document.removeEventListener('focusin', onFocusIn);
+      document.removeEventListener('focusin', onFocusIn, true);
       if (!left && (!closeOpenPopover || closeOpenPopover === owner)) previous?.focus?.();
     };
   }, [panel, overlay, active]);
