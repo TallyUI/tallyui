@@ -215,19 +215,22 @@ export function startReplication<RxDocType, CheckpointType = any>({
         setRetryTime(Math.min(Math.max(backoff, retryAfter(error)), MAX_RETRY_AFTER_MS));
         throw error;
       }
+      // The hold goes on before the notice goes out: a notice$ subscriber may call resume() at once, and that must clear it.
+      if (kind === 'till') {
+        tillHeld$.next(true);
+      } else {
+        const delay = Math.min(Math.max(maxRetryTimeMs, retryAfter(error)), MAX_RETRY_AFTER_MS);
+        storeError = error;
+        storeRetryAt = Date.now() + delay;
+        setRetryTime(delay);
+      }
       const code = (error as { code: string }).code;
       const current = notice$.getValue();
       // One notice per cause: a repeat keeps the first `since`; another cause replaces it.
       if (current?.code !== code || current.fixedBy !== kind) notice$.next(noticeFor(error, kind));
-      if (kind === 'till') {
-        tillHeld$.next(true);
-        return { documents: [], checkpoint };
-      }
-      const delay = Math.min(Math.max(maxRetryTimeMs, retryAfter(error)), MAX_RETRY_AFTER_MS);
-      storeError = error;
-      storeRetryAt = Date.now() + delay;
-      setRetryTime(delay);
-      throw error;
+      // Thrown for a store error, and for a till one that a subscriber answered with resume(): pullHandler asks again.
+      if (kind === 'store' || round !== asked) throw error;
+      return { documents: [], checkpoint };
     }
   };
   // Retries here, as the push does. A direct call, with no replication running, rejects instead.

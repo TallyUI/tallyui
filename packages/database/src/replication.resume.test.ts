@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { ConnectorUnauthorizedError, neutralFailureClass, type SyncContext, type SyncNotice } from '@tallyui/core';
 
-import { createConnectivityTracker } from './connectivity';
+import { createConnectivityTracker, FAILURE_CONFIRMATION_MS } from './connectivity';
 import { startReplication, type StartReplicationOptions } from './replication';
 
 addRxPlugin(RxDBDevModePlugin);
@@ -225,6 +225,24 @@ describe('the wait after a failed pull', () => {
     expect(errors).toHaveLength(1);
   });
 
+  it('C5 a transient wait ends when another part of the till reaches the store', async () => {
+    let clock = 0;
+    const connectivity = createConnectivityTracker({ now: () => clock });
+    const { calls, errors, written } = await setup(
+      call => (call === 1 ? unreachable() : call === 2 ? page('1') : undefined),
+      { connectivity, retryTime: LONG, maxRetryTimeMs: LONG, linkProbeMs: LONG });
+    await until(() => errors.length === 1);
+    // One failure is not offline yet: a second one, from outside, after the confirmation window.
+    clock = FAILURE_CONFIRMATION_MS;
+    connectivity.recordFailure(unreachable());
+    expect(connectivity.current().state).toBe('offline');
+    await sleep(50);
+    expect(calls).toHaveLength(1);
+    connectivity.recordSuccess();
+    await until(() => calls.length >= 2, PROMPT);
+    await written('1');
+  });
+
   it.each([['store', forbidden], ['transient', unreachable]])('B5 a cancel ends a %s wait, with no further call', async (_kind, failure) => {
     const { state, calls, errors } = await setup(() => failure(), { retryTime: LONG, maxRetryTimeMs: LONG });
     await until(() => errors.length === 1);
@@ -237,10 +255,10 @@ describe('the wait after a failed pull', () => {
 
   it('B6 a wait that ends while paused asks nothing until start()', async () => {
     const { state, calls, errors, written } = await setup(
-      call => (call === 1 ? unreachable() : call === 2 ? page('1') : undefined), { retryTime: 100 });
+      call => (call === 1 ? unreachable() : call === 2 ? page('1') : undefined), { retryTime: 1000 });
     await until(() => errors.length === 1);
     await state.pause();
-    await sleep(250);
+    await sleep(1300);
     expect(calls).toHaveLength(1);
     await state.start();
     await until(() => calls.length >= 2, PROMPT);
@@ -304,6 +322,51 @@ describe('the wait after a failed pull', () => {
       .toEqual(Array(3).fill(['RC_PULL', 'pull', { id: '1' }]));
     expect(errors[0].parameters.errors).toEqual([expect.objectContaining({ message: 'fetch failed' })]);
     expect(delays).toEqual([10, 20, 40]);
+  });
+});
+
+describe('a sign-in answered inside the notice', () => {
+  /** The first pull fails with `answer`, and a notice$ subscriber calls resume() synchronously on the first notice. */
+  async function insideNotice(answer: Error, next: (call: number) => unknown) {
+    const first = request();
+    const run = await setup(call => (call === 1 ? first.held : next(call)), { maxRetryTimeMs: LONG });
+    let resumed = false;
+    run.state.notice$.subscribe((notice) => {
+      if (!notice || resumed) return;
+      resumed = true;
+      void run.state.resume();
+    });
+    await until(() => run.calls.length === 1);
+    first.answer(answer);
+    return run;
+  }
+
+  it.each([
+    ['C1', 401, unauthorized, tillNotice],
+    ['C2', 403, forbidden, storeNotice],
+  ])('%s on a %i asks again at once, with no notice and no hold left', async (_row, _status, failure, notice) => {
+    let offered = false;
+    const { state, calls, notices, errors, ids, written } = await insideNotice(failure(),
+      call => (call === 2 ? page('1') : offered ? page('2') : undefined));
+    await until(() => calls.length >= 2, PROMPT);
+    await written('1');
+    expect(notices).toEqual([undefined, notice, undefined]);
+    expect(errors).toEqual([]);
+    offered = true;
+    state.reSync();
+    await vi.waitFor(async () => expect(await ids()).toEqual(['1', '2']), { timeout: PROMPT });
+  });
+
+  it.each([
+    ['C3', 401, unauthorized, tillNotice, 0],
+    ['C4', 403, forbidden, storeNotice, 1],
+  ])('%s on a %i refused again stops there, with one new notice', async (_row, _status, failure, notice, emitted) => {
+    const { calls, notices, errors } = await insideNotice(failure(), () => failure());
+    await until(() => calls.length >= 2, PROMPT);
+    await sleep(300);
+    expect(calls).toHaveLength(2);
+    expect(notices).toEqual([undefined, notice, undefined, notice]);
+    expect(errors).toHaveLength(emitted);
   });
 });
 
