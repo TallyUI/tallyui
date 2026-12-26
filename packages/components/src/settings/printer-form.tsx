@@ -100,6 +100,8 @@ export interface PrinterFormProps {
   initialVendor?: NonNullable<PrinterProfile['vendor']>;
   /** Whether a new printer starts as the default. Defaults to false. */
   initialIsDefault?: boolean;
+  /** Offer the image switch when the app can draw receipts. Pass this when the transport is given `drawReceipt`. Defaults to false. */
+  receiptAsImage?: boolean;
   /** Given, Find Printers searches the chosen connection; called synchronously in the press so Web Bluetooth and WebUSB see the gesture.
    * A Stop button shows while it runs. Passing `search.signal` on and calling `search.onProgress` are both optional. */
   onDiscover?: (connection: Exclude<PrinterConnection, 'system'>, search: PrinterSearch) => Promise<readonly DiscoveredPrinter[]>;
@@ -119,11 +121,14 @@ export function PrinterForm(props: PrinterFormProps): JSX.Element {
 
 function PrinterFormFields({
   printer, onSave, onAutosave, onCancel, onTest, testLoading = false, onOpenDrawer, drawerLoading = false,
-  connections = DEFAULT_CONNECTIONS, vendors, initialVendor, initialIsDefault = false, onDiscover, webEndpoint, layout = 'inline', className,
+  connections = DEFAULT_CONNECTIONS, vendors, initialVendor, initialIsDefault = false, receiptAsImage: canDrawReceipt = false,
+  onDiscover, webEndpoint, layout = 'inline', className,
 }: PrinterFormProps): JSX.Element {
   const t = useT();
   /** What an edited printer had when the form opened; it stays offered after an autosave changes the prop. */
-  const [opened] = useState(printer && { connectionType: printer.connectionType, vendor: printer.vendor ?? 'generic' });
+  const [opened] = useState(printer && {
+    connectionType: printer.connectionType, vendor: printer.vendor ?? 'generic', receiptAsImage: printer.receiptAsImage,
+  });
   const [name, setName] = useState(printer?.name ?? '');
   const [connectionType, setConnectionType] = useState<PrinterConnection>(
     printer?.connectionType ?? CONNECTION_LABELS.find(([kind]) => connections.includes(kind))?.[0] ?? 'network');
@@ -156,6 +161,7 @@ function PrinterFormFields({
   const [autoOpenDrawer, setAutoOpenDrawer] = useState(printer?.autoOpenDrawer ?? false);
   const [drawerConnector, setDrawerConnector] = useState(printer?.drawerConnector ?? 'pin2');
   const [isDefault, setIsDefault] = useState(printer ? printer.isDefault ?? false : initialIsDefault);
+  const [receiptAsImage, setReceiptAsImage] = useState(printer?.receiptAsImage);
   const [error, setError] = useState<FormError | null>(null);
   const [saving, setSaving] = useState(false);
   const [refusal, setRefusal] = useState<FormError | null>(null);
@@ -176,6 +182,7 @@ function PrinterFormFields({
     return {
       name: name.trim(), connectionType, vendor, language, columns: Number(columns),
       autoCut, autoOpenDrawer, drawerConnector, isDefault,
+      ...(receiptAsImage !== undefined ? { receiptAsImage } : {}),
       ...(connectionType !== 'system' ? { address: address.trim() } : {}),
       ...(connectionType === 'network' ? { port: Number(port) } : {}),
       ...(codePage !== undefined ? { codePage } : {}),
@@ -196,7 +203,7 @@ function PrinterFormFields({
     } else setError(result === null ? null : { text: result });
   };
 
-  const choices = JSON.stringify([connectionType, vendor, language, codePage, autoCut, autoOpenDrawer, drawerConnector, isDefault]);
+  const choices = JSON.stringify([connectionType, vendor, language, codePage, autoCut, autoOpenDrawer, drawerConnector, isDefault, receiptAsImage]);
   const key = JSON.stringify([choices, name, address, port, columns]);
   const handled = useRef({ key, choices, columns });
   useEffect(() => {
@@ -469,6 +476,16 @@ function PrinterFormFields({
         <Text>{t('printer_form.set_as_default')}</Text>
         <Switch testID="printer-form-default" accessibilityLabel={t('printer_form.set_as_default')} checked={isDefault} onCheckedChange={setIsDefault} />
       </View>
+      {connectionType !== 'system' && (canDrawReceipt || receiptAsImage || opened?.receiptAsImage) && (
+        <View className="flex-row items-center justify-between gap-2">
+          <View className="min-w-0 flex-1">
+            <Text>{t('printer_form.receipt_as_image')}</Text>
+            <Text testID="printer-form-receipt-image-help" className="text-muted-foreground text-xs">{t('printer_form.receipt_as_image_help')}</Text>
+          </View>
+          <Switch testID="printer-form-receipt-image" accessibilityLabel={t('printer_form.receipt_as_image')}
+            checked={receiptAsImage ?? false} onCheckedChange={setReceiptAsImage} />
+        </View>
+      )}
     </>
   );
   const buttons = (

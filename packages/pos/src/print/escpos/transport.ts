@@ -22,8 +22,7 @@ export interface EscPosSink {
 
 export interface EscPosTransportOptions {
   sink: EscPosSink;
-  // receiptAsImage moves into PrinterProfile when the setting is stored.
-  profile: PrinterProfile & { receiptAsImage?: boolean };
+  profile: PrinterProfile;
   drawReceipt?: DrawReceipt;
   format?: Pick<ReceiptTemplateOptions, 'formatMoney' | 'formatDate' | 'paymentLabel' | 'locale'>;
 }

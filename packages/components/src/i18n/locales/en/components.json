@@ -1353,6 +1353,8 @@
 	"printer_form.drawer_pin2": "Pin 2 / Drawer 1",
 	"printer_form.drawer_pin5": "Pin 5 / Drawer 2",
 	"printer_form.set_as_default": "Set as Default",
+	"printer_form.receipt_as_image": "Print receipts as an image",
+	"printer_form.receipt_as_image_help": "For scripts the printer cannot render (Arabic, Hebrew, Thai). Slower and larger than text.",
 	"printer_form.open_drawer_now": "Open drawer",
 	"printer_form.test_print": "Test Print",
 	"printer_form.not_saved": "Not saved",

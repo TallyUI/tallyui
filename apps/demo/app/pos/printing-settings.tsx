@@ -1,5 +1,5 @@
 import { useEffect, useState } from 'react';
-import { useWindowDimensions } from 'react-native';
+import { Platform, useWindowDimensions } from 'react-native';
 import { Stack, useLocalSearchParams, useNavigation } from 'expo-router';
 import { Dialog, DialogContent, DialogHeader, DialogTitle, PrinterForm, PrintingSettings } from '@tallyui/components';
 import type { PrinterProfile } from '@tallyui/pos';
@@ -68,6 +68,7 @@ export default function PrintingSettingsScreen() {
           <DialogHeader><DialogTitle>{editing === 'new' ? 'Add printer' : 'Edit printer'}</DialogTitle></DialogHeader>
           {editing !== null && (
             <PrinterForm layout="dialog" key={editing === 'new' ? 'new' : editing.id} printer={editing === 'new' ? undefined : editing}
+              receiptAsImage={Platform.OS === 'web'}
               onCancel={() => setEditing(null)} onSave={(draft) => {
                 setPrinters((list) => {
                   const id = editing === 'new' ? `printer-${list.length}` : editing.id;

@@ -108,7 +108,7 @@ for (const viewport of [{ width: 1280, height: 500 }, { width: 360, height: 640 
   test.describe(`printer form at ${viewport.width}x${viewport.height}`, () => {
     test.use({ viewport });
 
-    test('P6: Save stays in place while the fields scroll to Set as Default', async ({ page }) => {
+    test('P6: Save stays in place while the fields scroll to the last row', async ({ page }) => {
       await page.goto(ROUTE);
       await page.getByTestId('printing-add-printer-button').click();
       await expect(page.getByTestId('printer-form-dialog')).toHaveCSS('opacity', '1');
@@ -123,7 +123,7 @@ for (const viewport of [{ width: 1280, height: 500 }, { width: 360, height: 640 
 
       await body.evaluate((el) => { el.scrollTop = el.scrollHeight; });
       expect(await body.evaluate((el) => el.scrollTop)).toBeGreaterThan(0);
-      const last = body.getByTestId('printer-form-default');
+      const last = body.getByTestId('printer-form-receipt-image');
       await expect(last).toBeInViewport();
       const field = (await last.boundingBox())!;
       const bounds = (await body.boundingBox())!;
