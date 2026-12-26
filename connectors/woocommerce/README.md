@@ -5,6 +5,15 @@
 - **WooCommerce 5.8 or later.** The product pull filters by modification date with `modified_after`, added in WooCommerce 5.8, and compares it in GMT with `dates_are_gmt`, added in 5.4.
 - **The WCPOS Free plugin, 1.10.0 or later.** The connector reads through its `wcpos/v2` routes, which add each product's `uuid`. Set `SyncContext.baseUrl` to `<site>/wp-json/wcpos/v2`.
 
+### Not supported: a site with several stores
+
+WCPOS Pro can run several stores on one site. **Don't use this connector on such a site yet.** The till cannot say which store it is, so an order it sends names none ([#3339](https://github.com/TallyUI/tallyui/issues/3339)). As read in WCPOS 2.0.11, for those orders:
+
+- WCPOS works out tax at the site's base address instead of the store's. Where the two have different rates, the order's total differs from what the till charged.
+- The order is in no store's reports.
+
+The connector also takes its currency and tax settings from the first store the site lists. A site with one store is not affected.
+
 ## Authentication
 
 `auth.getHeaders({ token })` sends the WCPOS access token as `Authorization: Bearer <token>`, together with the POS marker `X-WCPOS: 1`. Without a token it throws `WooMissingTokenError`. WooCommerce consumer keys are not supported.
@@ -28,7 +37,7 @@ Dates are sent as GMT digits **without** a timezone offset, together with `dates
 
 The incremental pull can miss an edit: a `modified_after` that over-excludes (including a bound in the site's spring-forward hour), an edit in the same second as the last mark, a removal mid-pass on a store that hides `X-WP-Total`, a trashed product, or a stock change written without a modified-time bump. `reconcile.catalogue` is the daily safety net for all of them. Run it with `@tallyui/database`'s `startCatalogueReconcile`, beside the product replication, on the same collection.
 - It reads `wcpos/v2/status` once per pass, then lists every published product (`status=publish`, `_fields=id,uuid,date_modified_gmt,stock_quantity,stock_status`, 100 per page) with no date filter. A failed status read only means no capability is known; a rejected token (401, 403) or a till that needs updating (426) stops the pass.
-- A product whose `(date_modified_gmt, stock_quantity, stock_status)` differs from the till's copy, or that the till lacks, is refetched by id through the product pull (`replication.products` combines the product feed with a reconcile feed). Nothing is written locally.
+- A product whose `(date_modified_gmt, stock_quantity, stock_status)` differs from the till's copy, or that the till lacks, is refetched by id through the product pull (`replication.products` combines the product feed with a reconcile feed). Nothing is written locally. A variable product read this way gets its variations from `/variations`, as in the pull; when that request fails, the product waits for the next try. A variable product that an earlier version left without its variations is read again once.
 - A product the till holds but the listing omits is removed only when a by-id re-read (`include=`, `status=any`) finds it gone, trashed or unpublished, and within the runner's mass-delete brake.
 - A product hidden from the POS after it synced (WCPOS "online only" visibility, with POS-only products turned on) is removed from the till by the pass; hiding many at once is held by the mass-delete brake.
 - An existing install keeps its pull checkpoint: the combined pull reads it under `legacyKey: 'products'`.

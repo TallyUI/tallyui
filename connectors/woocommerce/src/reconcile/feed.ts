@@ -1,5 +1,5 @@
 import { createReconcileFeed, noResponse, type ReconcileFeed, type ReconcileFetchEntry, type SyncContext } from '@tallyui/core';
-import { checkResponse, toProductDocument } from '../replication/products';
+import { checkResponse, hydrateVariations, toProductDocument } from '../replication/products';
 
 /** WordPress caps per_page at 100, so at most this many ids per include= request. */
 export const MAX_IDS_PER_REQUEST = 100;
@@ -7,7 +7,9 @@ export const MAX_IDS_PER_REQUEST = 100;
 /**
  * `fetchByIds` for the reconcile feed (#248): full products by numeric id (the till's own `id`, else the
  * listing's `remote`), with `status=any` so that an unpublished product comes back and arrives deleted.
- * The pull's rules apply through `toProductDocument`.
+ * The pull's rules apply through `toProductDocument`, and variable products get their variations as in the pull
+ * (`hydrateVariations`). Those requests are not counted in the check's request budget: `refetchBatchSize` counts
+ * the product requests only.
  */
 export async function wooFetchByIds(entries: Array<ReconcileFetchEntry<any>>, context: SyncContext): Promise<any[]> {
   const ids = entries.map((e) => e.local?.id ?? e.remote).filter((id): id is number => Number.isInteger(id));
@@ -22,6 +24,7 @@ export async function wooFetchByIds(entries: Array<ReconcileFetchEntry<any>>, co
     await checkResponse(response);
     documents.push(...(await response.json()).map(toProductDocument));
   }
+  await hydrateVariations(documents, context);
   return documents;
 }
 

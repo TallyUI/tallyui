@@ -1023,15 +1023,20 @@ it('D2: retrying a rejected drawer request opens the drawer without a second rec
   const onOpenChange = vi.fn();
   const onDone = vi.fn();
   const onOpenDrawer = vi.fn().mockRejectedValueOnce(new Error('Printer offline')).mockResolvedValueOnce(undefined);
-  render(
+  const ui = (
     <RegisterHarness db={db}>
       {(register) => <MovementSheet register={register} type="no_sale" currency="EUR"
         onOpenChange={onOpenChange} onDone={onDone} onOpenDrawer={onOpenDrawer} />}
-    </RegisterHarness>,
+    </RegisterHarness>
   );
+  const { rerender } = render(ui);
   fireEvent.click(screen.getByTestId('movement-reason-change'));
   fireEvent.click(confirmButton());
   await screen.findByTestId('movement-drawer-error');
+  // The refusal is drawn when the drawer answers, outside act, so the new press handler can still be
+  // waiting for its passive effect, and a press would run the one from before it (#3338). React
+  // flushes pending effects before it renders again, so the rerender puts the new handler in.
+  rerender(ui);
   fireEvent.click(confirmButton());
   await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   await act(async () => {});
@@ -1066,12 +1071,13 @@ it('D3: confirm stays disabled and the sheet waits for the drawer before closing
 it('D4: a synchronous drawer error leaves only the drawer to retry', async () => {
   const onOpenDrawer = vi.fn().mockImplementationOnce(() => { throw new Error('No printer'); });
   const onOpenChange = vi.fn();
-  render(
+  const ui = (
     <RegisterHarness db={db}>
       {(register) => <MovementSheet register={register} type="no_sale" currency="EUR"
         onOpenChange={onOpenChange} onOpenDrawer={onOpenDrawer} />}
-    </RegisterHarness>,
+    </RegisterHarness>
   );
+  const { rerender } = render(ui);
   fireEvent.click(screen.getByTestId('movement-reason-change'));
   fireEvent.click(confirmButton());
   const alert = await screen.findByTestId('movement-drawer-error');
@@ -1080,6 +1086,7 @@ it('D4: a synchronous drawer error leaves only the drawer to retry', async () =>
   expect(screen.getByText('No printer')).toBeTruthy();
   await act(async () => {});
   expect(onOpenChange).not.toHaveBeenCalled();
+  rerender(ui); // the new press handler is in place (#3338)
   fireEvent.click(confirmButton());
   await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   expect(onOpenChange).toHaveBeenCalledTimes(1);
@@ -1154,7 +1161,7 @@ it('D8: a failed record shows no drawer error and the next press records before 
   let first = true;
   const onOpenDrawer = vi.fn();
   const onOpenChange = vi.fn();
-  render(
+  const ui = (
     <RegisterHarness db={db}>
       {(register) => <MovementSheet type="no_sale" currency="EUR"
         register={{ ...register, actions: { ...register.actions, recordMovement: (movement) => {
@@ -1163,14 +1170,16 @@ it('D8: a failed record shows no drawer error and the next press records before 
           return Promise.reject(new Error('Offline'));
         } } }}
         onOpenChange={onOpenChange} onOpenDrawer={onOpenDrawer} />}
-    </RegisterHarness>,
+    </RegisterHarness>
   );
+  const { rerender } = render(ui);
   fireEvent.click(screen.getByTestId('movement-reason-change'));
   fireEvent.click(confirmButton());
   await screen.findByText('Offline');
   await act(async () => {});
   expect(screen.queryByTestId('movement-drawer-error')).toBeNull();
   expect(onOpenDrawer).not.toHaveBeenCalled();
+  rerender(ui); // the new press handler is in place (#3338)
   fireEvent.click(confirmButton());
   await waitFor(() => expect(onOpenChange).toHaveBeenCalledWith(false));
   expect(onOpenDrawer).toHaveBeenCalledTimes(1);

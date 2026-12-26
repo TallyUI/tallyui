@@ -43,6 +43,7 @@ async function store(input: RequestInfo | URL): Promise<Response> {
     case '/products':
       if (params.get('orderby') === 'modified') return Response.json([{ id: 10, date_modified_gmt: MODIFIED }]);
       if (params.get('orderby') === 'id' && params.has('offset')) return Response.json([variable], { headers: { 'X-WP-Total': '1' } });
+      if (params.get('include') === '10') return Response.json([variable]);
       return Response.json([]);
     default: throw new Error(`Unexpected request: ${url}`);
   }
@@ -72,6 +73,7 @@ const cases: Array<{ name: string; run: (context: SyncContext) => Promise<unknow
   { name: 'wooCatalogueReconcile.confirmGone', run: (context) => wooCatalogueReconcile({ enqueue: vi.fn() }).confirmGone([{ id: 1, uuid: 'u1' }], context), failAt: 0 },
   { name: 'wooFetchCouponsByIds', run: (context) => wooFetchCouponsByIds([{ key: '1', remote: 1 }], context), failAt: 0 },
   { name: 'wooFetchByIds', run: (context) => wooFetchByIds([{ key: '1', remote: 1 }], context), failAt: 0 },
+  { name: 'wooFetchByIds variations', run: (context) => wooFetchByIds([{ key: '10', remote: 10 }], context), failAt: 1 },
   { name: 'wooStoreCurrency', run: wooStoreCurrency, failAt: 0 },
   { name: 'wooListRegisters', run: wooListRegisters, failAt: 0 },
   { name: 'product pull mark', run: (context) => wooProductReplication.pull.handler(undefined, 10, context), failAt: 0 },
