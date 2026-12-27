@@ -1,6 +1,6 @@
 import {
   CustomerTaxIdsChangedError, sameOrderEditTaxIds,
-  CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPage, type CustomerPatch, type CustomerTaxId, type SyncContext,
+  CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPage, type CustomerPatch, type CustomerSort, type CustomerSortField, type CustomerTaxId, type SyncContext,
 } from '@tallyui/core';
 import { checkResponse, WCPOS_UUID_META_KEY } from './replication/products';
 
@@ -170,6 +170,12 @@ export async function customerRequest(context: SyncContext, route: string, init:
   return { status: response.status, body, headers: response.headers };
 }
 
+// WooCommerce calls the creation date `registered_date` and returns HTTP 400 for `orderby=date_created`.
+const WOO_CUSTOMER_ORDER_BY: Record<CustomerSortField, string> = {
+  first_name: 'first_name', last_name: 'last_name', email: 'email', date_created: 'registered_date',
+};
+export const WOO_CUSTOMER_SORTS: readonly CustomerSortField[] = Object.keys(WOO_CUSTOMER_ORDER_BY) as CustomerSortField[];
+
 export function createWooCustomers(options?: { newId?: () => string }) {
   const newId = options?.newId ?? newWooId;
   /** The one customer row with this numeric id (any role), or undefined when the store has none. */
@@ -180,18 +186,22 @@ export function createWooCustomers(options?: { newId?: () => string }) {
     return body.find((row: WooCustomerRow) => String(row.id) === id);
   };
   const api = {
-    async searchCustomers(context: SyncContext, query: string, options?: { limit?: number }): Promise<Customer[]> {
-      return (await api.searchCustomersPage(context, query, { limit: options?.limit })).customers;
+    async searchCustomers(context: SyncContext, query: string, options?: { limit?: number; sort?: CustomerSort }): Promise<Customer[]> {
+      return (await api.searchCustomersPage(context, query, { limit: options?.limit, sort: options?.sort })).customers;
     },
 
-    async searchCustomersPage(context: SyncContext, query: string, options?: { limit?: number; page?: number }): Promise<CustomerPage> {
+    async searchCustomersPage(context: SyncContext, query: string, options?: { limit?: number; page?: number; sort?: CustomerSort }): Promise<CustomerPage> {
       const q = query.trim();
       const perPage = String(Math.max(1, Math.min(50, options?.limit ?? 20)));
-      // An empty query lists the first page in WCPOS v2's customer-picker order, last name ascending; the wcpos/v2
+      // An empty query defaults to WCPOS v2's customer-picker order, last name ascending. The wcpos/v2
       // customers proxy applies `orderby=last_name` (woocommerce-pos Collection_Rules customer sorts).
       const params = q
         ? new URLSearchParams({ search: q, role: 'customer', per_page: perPage })
         : new URLSearchParams({ role: 'customer', per_page: perPage, orderby: 'last_name', order: 'asc' });
+      if (options?.sort) {
+        params.set('orderby', WOO_CUSTOMER_ORDER_BY[options.sort.field]);
+        params.set('order', options.sort.dir);
+      }
       const requested = options?.page ?? 1;
       const page = Number.isFinite(requested) ? Math.max(1, Math.floor(requested)) : 1;
       if (page > 1) params.append('page', String(page));

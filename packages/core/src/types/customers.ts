@@ -40,6 +40,11 @@ export interface CustomerPage {
   total?: number;
 }
 
+export type CustomerSortField = 'first_name' | 'last_name' | 'email' | 'date_created';
+
+/** The shape `CustomersList` reports from its column heads, so an app can pass it straight to customer search. */
+export interface CustomerSort { field: CustomerSortField; dir: 'asc' | 'desc' }
+
 /** What the till collects to create a customer. v1 requires an email; addresses and tax ids are optional. */
 export interface CustomerInput {
   email: string; firstName?: string; lastName?: string; phone?: string; company?: string;
