@@ -151,7 +151,10 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
     } catch (error) {
       next = { kind: 'read_failed', error };
     }
-    if (live.current === run && snapSeq.current === mine) setState({ run, snapshot: next });
+    if (live.current !== run || snapSeq.current !== mine) return;
+    // The re-read after a save that threw never closes an open form: what the cashier typed is still in it.
+    setState((current) => (!phase && next.kind === 'read_failed' && current?.run === run && current.snapshot.kind === 'open'
+      ? current : { run, snapshot: next }));
   }, []);
 
   // The newest order read wins: a save's re-read starts after every earlier read, so an older answer never replaces it.
@@ -225,6 +228,11 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
         throw error;
       }
       if (answer.status === 'refused') {
+        // The order is gone at the store: as new as any saved answer, so a read started before it cannot reopen the form.
+        if (answer.code === 'not_found' && live.current === run) {
+          ++snapSeq.current;
+          setState({ run, snapshot: { kind: 'not_found' } });
+        }
         return answer.message === undefined ? { kind: 'refused' } : { kind: 'refused', message: answer.message };
       }
       // The newest snapshot wins: a save's answer is newer than any read started before it.

@@ -218,16 +218,18 @@ export function createWooOrderEdit(options?: { newId?: () => string }): OrderEdi
     const get = (path: string) => (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/${path}`, {
       method: 'GET', headers: context.headers, signal: context.signal,
     });
+    const readFailed = (status: number) => new Error(`connector-woocommerce: order edit read failed (HTTP ${status})`);
+    // `undefined` only for a store that answered without a version; no answer says nothing about the store, so it throws.
     const readVersion = async (): Promise<unknown> => {
       let site: Response;
       try {
         site = await get('site');
       } catch {
-        return undefined;
+        throw readFailed(0);
       }
       throwIfUnauthorized(site, 'site');
-      if (!site.ok) return undefined;
-      const body = await site.json().catch(() => undefined);
+      if (!site.ok) throw readFailed(site.status);
+      const body: unknown = await site.json().catch(() => { throw readFailed(site.status); });
       return isRow(body) ? body.wcpos_version : undefined;
     };
     const readOrders = async (): Promise<unknown> => {
@@ -235,13 +237,19 @@ export function createWooOrderEdit(options?: { newId?: () => string }): OrderEdi
       try {
         response = await get(`orders?include=${orderId}&per_page=1`);
       } catch {
-        throw new Error('connector-woocommerce: order edit read failed (HTTP 0)');
+        throw readFailed(0);
       }
       throwIfUnauthorized(response, 'orders');
-      if (!response.ok) throw new Error(`connector-woocommerce: order edit read failed (HTTP ${response.status})`);
-      return response.json().catch(() => { throw new Error(`connector-woocommerce: order edit read failed (HTTP ${response.status})`); });
+      if (!response.ok) throw readFailed(response.status);
+      return response.json().catch(() => { throw readFailed(response.status); });
     };
-    const [version, body] = await Promise.all([readVersion(), readOrders()]);
+    const [site, orders] = await Promise.allSettled([readVersion(), readOrders()]);
+    if (site.status === 'rejected' || orders.status === 'rejected') {
+      // Both have ended, so the error does not depend on which came first: a refused sign-in, else the orders' own, else the site's.
+      const errors: unknown[] = [orders, site].flatMap((read) => (read.status === 'rejected' ? [read.reason] : []));
+      throw errors.find((error) => error instanceof ConnectorUnauthorizedError) ?? errors[0];
+    }
+    const [version, body] = [site.value, orders.value];
     const row = Array.isArray(body) ? body.find((entry): entry is Row => isRow(entry) && String(entry.id) === orderId) : undefined;
     if (!row) return null;
     return { snapshot: toSnapshot(row, row._rxdb_revision, version), uuid: posUuid(row), version };
