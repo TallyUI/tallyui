@@ -8502,6 +8502,8 @@ interface OrderCreatePayload {
      - The row shows the store's fresh value under "Changed in the store since you opened it; nothing was saved."
      - For text and address rows, the cashier's draft stays in the input. Saving again sends the fresh value as `from`, so it is a new, deliberate write, never an automatic one.
      - Status and customer rows reset to the fresh value.
+     - A value can also arrive with no conflict answer: the order is read again after a failed save, or a customer change brings new addresses. A changed draft never takes it unseen (#3356). Text and address rows show it, keep the draft and hold Save until the cashier picks "Use the store's" or "Keep mine". Status and customer rows drop the pick and show it.
+     - A customer change that writes an address drops what was typed in that address row: it was meant for the previous customer. v2 resets its whole form there. Ours keeps the note's draft, because the change does not touch the note.
      - Woo's revision conflict is narrowed to the field, as in ADR-095's Woo C2. On a 409 the connector builds a snapshot from the answer's `current` and runs `decideOrderEdit` on it again. Only when that decision is still `write` does it retry, once, with `currentRevision` and a new `mutationId`; otherwise it returns that decision. Comparing the field alone is not enough: a capture that lands between read and write moves the revision but not the status, and would let a cancel through over captured money. v2's blind rebase is not copied.
   5. **Offline: refused, never queued.**
      - The Edit tab's inputs are disabled while offline or while storage is degraded, with the reason shown. The rule is the same as `isReopenOffered` (`packages/pos/src/reopen/send-order-reopen.ts:57-60`).

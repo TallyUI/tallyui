@@ -50,13 +50,22 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 
 **An explicit verb on every row.** Picking a status or a customer only stages it: Update status and Change customer send it, because those writes have effects in the store. The customer note and each address have their own Save. A verb stays disabled until its draft differs from the row's base.
 
-**A customer's addresses.** Your picker can hand `onSelect` a customer with `billingAddress` and `shippingAddress`. They go to `onSave` in `to`, with the customer. With `useOrderEdit` the order then takes them in the same change. Without them the order keeps the address it has, which is the previous customer's.
+**A customer's addresses.** Your picker can hand `onSelect` a customer with `billingAddress` and `shippingAddress`. They go to `onSave` in `to`, with the customer. With `useOrderEdit` the order then takes them in the same change. Once that change is `saved` or `already`, an address typed in the form for the previous customer is dropped, and the row shows the new one. Without them the order keeps the address it has, which is the previous customer's.
 
 **One call at a time.** While any row's call is pending, every verb in the form is disabled, and a double press sends once.
 
-**What `from` is.** Each call is `{ from, to }`, and `from` is the row's base. The base starts as the row's `value`, becomes the store's fresh value after a conflict, and becomes the sent `to` after `saved` or `already`. When the host passes a new `value` (it re-read the order), the base follows it; a draft the cashier has not touched follows too, and a changed draft is kept.
+**What `from` is.** Each call is `{ from, to }`, and `from` is the row's base. The base starts as the row's `value`, becomes the store's fresh value after a conflict, and becomes the sent `to` after `saved` or `already`. When the host passes a new `value` (it re-read the order), the base follows it, and a draft the cashier has not touched follows too. What happens to a changed draft is the next paragraph.
 
-**Conflict.** The row shows the store's fresh value under "Changed in the store since you opened it; nothing was saved." The note and address rows keep the cashier's draft in the input; the status and customer rows reset their pick to the fresh value. Saving again sends the fresh value as `from`, so the next write is a deliberate one. A conflict is announced (`role="alert"`) like a refusal.
+**The order changed while the cashier was editing.** A changed draft never follows a new `value` unseen. The row shows the store's value under "Changed in the store while you were editing."
+
+- The note and address rows keep the draft, and Save stays disabled until the cashier presses one of two buttons. "Use the store's" puts the store's value in the input. "Keep mine" keeps the draft, and the next Save sends the store's value as `from`.
+- The status and customer rows reset their pick to the store's value and have no buttons.
+- When the new `value` equals the draft, there is nothing to ask. This is the case when a save looked failed but had landed.
+- A `value` that arrives while the row's own save is under way waits for the answer. Only a refused or failed save shows it then.
+
+So pass the order's current value on every render, also after a failed save. `useOrderEdit` does.
+
+**Conflict.** The row shows the store's fresh value under "Changed in the store since you opened it; nothing was saved." The note and address rows keep the cashier's draft in the input; the status and customer rows reset their pick to the fresh value. Saving again sends the fresh value as `from`, so the next write is a deliberate one. An address row names each part in which the store's address differs from the draft, since Save sends the whole address. A conflict is announced (`role="alert"`) like a refusal.
 
 **Refused.** The store's message, or "The store refused this change." when there is none, shows under the row as an alert. The draft and the base are kept.
 
