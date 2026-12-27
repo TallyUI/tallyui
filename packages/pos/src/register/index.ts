@@ -12,7 +12,7 @@ export { addRegisterSessionCollection, RegisterSessionOpenClosedError, registerS
 export type { RegisterSession, CashMovement, Closure } from './schemas';
 export {
   mintUuid, readRegister, ensureRegister, observeRegister$, getBoundRegisterId, readBoundRegister, bindRegister,
-  unbindRegister, nextSaleCounter, mintClosureNumber, advancePerpetual, adoptStoreCounters, RegisterIdInvalidError,
+  unbindRegister, nextSaleCounter, mintClosureNumber, advancePerpetual, adoptStoreCounters, RegisterIdInvalidError, RegisterOtherCurrencyError,
 } from './register-document';
 export type { RegisterHost, StoreCounters, RegisterCounters, RegisterBucket, RegisterStore, RegisterDocument } from './register-document';
 export {

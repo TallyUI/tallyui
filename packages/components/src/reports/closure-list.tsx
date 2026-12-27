@@ -60,7 +60,7 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
 
   const groups = new Map<string, { row: ClosureRow; figures: ReturnType<typeof settledOf> }[]>();
   for (const row of [...rows].sort((first, second) => second.day.localeCompare(first.day))) {
-    const entry = { row, figures: settledOf(row.closure) };
+    const entry = { row, figures: row.closure.currencyMismatch ? null : settledOf(row.closure) };
     const group = groups.get(row.day);
     if (group) group.push(entry);
     else groups.set(row.day, [entry]);
@@ -70,10 +70,12 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
   const dayHeading = (day: string) => {
     const parsed = new Date(`${day}T00:00:00Z`);
     const longDate = !Number.isNaN(parsed.valueOf()) && parsed.toISOString().slice(0, 10) === day ? date.format(parsed) : day;
-    const dayFigures = groups.get(day)?.map(({ figures }) => figures);
+    const entries = groups.get(day) ?? [];
+    const dayFigures = entries.filter(({ row }) => !row.closure.currencyMismatch).map(({ figures }) => figures);
+    const left = entries.length - dayFigures.length;
     let counted = 0, diff = 0;
     let summary: string | undefined;
-    if (dayFigures?.every((figures) => figures !== null)) {
+    if (dayFigures.length > 0 && dayFigures.every((figures) => figures !== null)) {
       for (const figures of dayFigures) {
         counted += figures.counted.cash ?? 0;
         diff += cashDifference(figures);
@@ -83,7 +85,8 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
     return (
       <View testID={`closure-day-${day}`} className="flex-row items-center justify-between bg-muted px-3 py-2">
         <Text>{day === today ? t('closures.today') : day === yesterday ? t('closures.yesterday') : longDate}</Text>
-        {summary && <Text className="text-muted-foreground tabular-nums">{`${t('closures.day_counted', { amount: money(counted) })}${t('common.detail_separator')}`}<Text className={dayTone(diff)}>{summary}</Text></Text>}
+        {summary && <Text className="text-muted-foreground tabular-nums">{`${t('closures.day_counted', { amount: money(counted) })}${t('common.detail_separator')}`}<Text className={dayTone(diff)}>{summary}</Text>{left > 0 && t('common.detail_separator')}{left > 0 && t('closures.left_out', { count: left })}</Text>}
+        {!summary && left > 0 && <Text className="text-muted-foreground">{t('closures.left_out', { count: left })}</Text>}
       </View>
     );
   };
@@ -153,6 +156,9 @@ export function ClosureList({ rows, currency, timezone, now = () => new Date(), 
                 <Text>{t('closures.row_title', { number: closure.number, register: row.registerName ?? closure.registerId.slice(0, 8) })}</Text>
                 <Text className="text-muted-foreground">{t('closures.row_times', { opened: time.format(new Date(closure.openedAt)), closed: time.format(new Date(closure.closedAt)), closer: row.closerName ?? t('closures.unknown_cashier') })}</Text>
                 {!wide && <Text testID={`closure-figures-${id}`} className="text-muted-foreground tabular-nums">{`${t('closures.row_figures', { expected: expectedText, counted: countedText })} `}<Text className={tone}>{signed}</Text></Text>}
+                {closure.currencyMismatch && <Text testID={`closure-currency-${id}`} className="text-muted-foreground">
+                  {t(closure.currencyMismatch === 'other' ? 'common.other_currency' : 'common.unknown_currency')}
+                </Text>}
                 {row.unavailable && <Text testID={`closure-unavailable-${id}`} className="text-muted-foreground">{t('closures.status_unavailable')}</Text>}
                 {(badge || (!wide && result)) && <View className="flex-row items-center gap-2">
                   {!wide && result}

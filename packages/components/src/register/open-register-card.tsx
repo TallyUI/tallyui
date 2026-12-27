@@ -39,6 +39,8 @@ export interface OpenRegisterCardProps {
   onLastClosure?: () => void;
   /** Called after `openSession` resolves with the float in minor units (zero if short). */
   onOpened?: (countedFloatMinor: number) => void;
+  /** Shows "Choose another register" when `register.registerRefused` (its store has another currency); the app opens its picker. */
+  onChooseRegister?: () => void;
   className?: string;
 }
 
@@ -51,7 +53,7 @@ export interface OpenRegisterCardProps {
  * `configuredFloatMinor` or `register.lastClosure` never overwrites what the cashier already
  * typed, because `enteredAmount` only ever starts from it, never re-derives from it.
  */
-export function OpenRegisterCard({ register, currency, configuredFloatMinor, keypad, onLastClosure, onOpened, className }: OpenRegisterCardProps) {
+export function OpenRegisterCard({ register, currency, configuredFloatMinor, keypad, onLastClosure, onOpened, onChooseRegister, className }: OpenRegisterCardProps) {
   const t = useT();
   const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
@@ -163,9 +165,27 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
     </>
   );
   const closureRowProps = { testID: 'open-register-last-closure', className: 'flex-row items-center gap-2 border-t border-border pt-3' };
+  const closureRow = lastClosure && (onLastClosure ? (
+    <Pressable {...closureRowProps} accessibilityRole="button" onPress={onLastClosure}>
+      <ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" />
+      {closureTexts}
+    </Pressable>
+  ) : <View {...closureRowProps}>{closureTexts}</View>);
+  const cardProps = { testID: 'open-register-card', className: cn('bg-card gap-3 rounded-md p-4', className) };
+  const title = <Text className="text-lg font-semibold">{t('register.open_register')}</Text>;
+  if (register.registerRefused) return (
+    <View {...cardProps}>
+      {title}
+      <Text testID="open-register-refused">{t('register.refused_other_currency')}</Text>
+      {onChooseRegister && (
+        <Button testID="open-register-choose" size="lg" onPress={onChooseRegister}><Text>{t('register.choose_another')}</Text></Button>
+      )}
+      {closureRow}
+    </View>
+  );
   return (
-    <View testID="open-register-card" className={cn('bg-card gap-3 rounded-md p-4', className)}>
-      <Text className="text-lg font-semibold">{t('register.open_register')}</Text>
+    <View {...cardProps}>
+      {title}
       {heldCashMinor > 0 && (
         <Text testID="open-register-held-cash">{t('register.held_cash', { amount: heldAmount })}</Text>
       )}
@@ -264,15 +284,13 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       {valid && missing && (
         <Text testID="open-register-late-refund-needed">{t('register.late_refund_needed')}</Text>
       )}
+      {register.storeTotalsUnused && (
+        <Text testID="open-register-totals-unused" className="text-muted-foreground">{t('register.store_totals_unused')}</Text>
+      )}
       <Button testID="open-register-button" size="lg" disabled={busy || !valid || missing} onPress={open} {...ignoreHeldEnterProps()}>
         <Text>{busy ? t('register.opening') : refusal?.label ?? t('register.open_register')}</Text>
       </Button>
-      {lastClosure && (onLastClosure ? (
-        <Pressable {...closureRowProps} accessibilityRole="button" onPress={onLastClosure}>
-          <ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" />
-          {closureTexts}
-        </Pressable>
-      ) : <View {...closureRowProps}>{closureTexts}</View>)}
+      {closureRow}
     </View>
   );
 }

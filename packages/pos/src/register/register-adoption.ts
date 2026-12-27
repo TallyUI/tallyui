@@ -47,8 +47,8 @@ function renumberReferences(breakdowns: Closure['breakdowns'], numbers: Map<stri
  * with its counters (ADR-068 d5). The register's first refused closure submit, past the outbox's non-blocking
  * refusals, is the one: when the store refused it for its number, every unsent closure of this register and store
  * (closed since, its submit missing, pending or refused for its number) is renumbered in one pass, in closed order,
- * consecutively from the store's counter, the truth, with chained totals: from the store's, or, when it gives the number
- * alone (#3335), from this till's own before the refused closure. Only the refused closure spends its retry
+ * consecutively from the store's counter, the truth, with totals chained from the store's, or, when it gives the number
+ * alone (#3335), with the totals each was closed with. Only the refused closure spends its retry
  * (`number_retried`). The register document, the closure rows and the command rows are rewritten in that order, the
  * refused closure's last, and each changed command is requeued under a new command id (ADR-068 d6). Any other
  * refusal, a second refusal of a renumbered closure, or malformed counters writes nothing. A closure with no store_key
@@ -74,17 +74,17 @@ async function renumberRefused(commands: RegisterCommandCollection, closures: Cl
   const original = new Map(queued.map((closure) => [closure.id, closure]));
   if (!row.number_retried) {
     const store = (refused.error.data?.counters ?? {}) as Record<string, unknown>;
-    const base = store.perpetualSalesTotalMinor === undefined && store.perpetualRefundsTotalMinor === undefined
-      ? counted(store.lastClosureNumber, row.perpetual_sales_total_minor - row.period_sales_total_minor,
-        row.perpetual_refunds_total_minor - row.period_refunds_total_minor)
+    const numbersOnly = store.perpetualSalesTotalMinor === undefined && store.perpetualRefundsTotalMinor === undefined;
+    const base = numbersOnly ? counted(store.lastClosureNumber, 0, 0)
       : counted(store.lastClosureNumber, store.perpetualSalesTotalMinor, store.perpetualRefundsTotalMinor);
     if (!base) return;
     let { number, sales, refunds } = base;
-    queued = queued.map((closure) => ({ ...closure, number: ++number, perpetual_sales_total_minor: sales += closure.period_sales_total_minor,
-      perpetual_refunds_total_minor: refunds += closure.period_refunds_total_minor, number_retried: closure.number_retried || closure.id === row.id }));
+    queued = queued.map((closure) => ({ ...closure, number: ++number, number_retried: closure.number_retried || closure.id === row.id,
+      ...(numbersOnly ? {} : { perpetual_sales_total_minor: sales += closure.period_sales_total_minor,
+        perpetual_refunds_total_minor: refunds += closure.period_refunds_total_minor }) }));
     const numbers = new Map(queued.map(({ id, number }) => [id, number]));
     queued = queued.map((closure) => ({ ...closure, breakdowns: renumberReferences(closure.breakdowns, numbers) }));
-    await renumberClosures(host, storeKey, registerId, queued);
+    await renumberClosures(host, storeKey, registerId, queued, numbersOnly);
     for (const other of await readFresh(closures, { selector: {} })) {
       if (original.has(other.id)) continue;
       const breakdowns = renumberReferences(other.breakdowns, numbers);
@@ -226,17 +226,19 @@ const OVER = ['closed', 'superseded', 'abandoned'];
 /**
  * Raises a register's counters to the store's running totals, for a row `listRegisters` gave without them (#3335): `read`
  * is the connector's `registerTotals`, asked only for such a row. Nothing is written when it fails or gives none, nor when
- * the register's live session has an order by the time it answers. A host may leave it running; the till sells meanwhile.
+ * a session that was live when it was asked, or has been since, has an order by the time it answers. A host may leave it
+ * running; the till sells meanwhile.
  */
 export async function adoptStoreTotals({ host, storeKey, row, read, sessions, orders }: {
   host: RegisterHost; storeKey: string; row: RegisterInfo; read: () => Promise<RegisterInfo['counters'] | undefined>;
   sessions: RegisterSessionCollection; orders: RxCollection<PosOrder>;
 }): Promise<void> {
   if (row.currencyMismatch || !row.counters || row.counters.perpetualSalesTotalMinor !== undefined) return;
+  const over = new Set((await readFresh(sessions, { selector: { register_id: row.id, status: { $in: OVER } } })).map(({ id }) => id));
   let counters: RegisterInfo['counters'];
   try { counters = await read(); } catch { return; }
   if (!counters) return;
-  const live = await readFresh(sessions, { selector: { register_id: row.id, status: { $nin: OVER } } });
+  const live = (await readFresh(sessions, { selector: { register_id: row.id } })).filter(({ id }) => !over.has(id));
   if (live.length && (await readFresh(orders, { selector: { sessionId: { $in: live.map(({ id }) => id) } }, limit: 1 })).length) return;
   await adoptStoreCounters(host, storeKey, row.id, [counters]);
 }

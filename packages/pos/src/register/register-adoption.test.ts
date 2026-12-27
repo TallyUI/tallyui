@@ -1570,6 +1570,41 @@ describe('adoptRegisterResults', () => {
         expect(await closure(await closeWith(500, day(5)))).toMatchObject({ number: 12, perpetual_sales_total_minor: 13500, perpetual_refunds_total_minor: 800 });
       });
 
+      /** 100.00 sales and 5.00 refunds applied, then report 4 (10.00, 1.00), a store total of 500.00 and 30.00 taken over, and report 5 (20.00, 2.00). */
+      const takenOver = async () => {
+        const id = await closeWith(10000, day(0), 'store', 500);
+        await reconcile();
+        await (await submit(id)).incrementalPatch({ syncStatus: 'applied' });
+        await adoptStoreCounters(db.register_sessions, 'store', 'register', [{ lastClosureNumber: 3 }]);
+        const four = await closeWith(1000, day(1), 'store', 100);
+        await adoptStoreCounters(db.register_sessions, 'store', 'register', [{ perpetualSalesTotalMinor: 50000, perpetualRefundsTotalMinor: 3000 }]);
+        const five = await closeWith(2000, day(2), 'store', 200);
+        await reconcile();
+        expect(await report(four)).toMatchObject({ number: 4, sales: 11000, refunds: 600 });
+        expect(await report(five)).toMatchObject({ number: 5, sales: 52000, refunds: 3200 });
+        return [four, five];
+      };
+
+      it.each([
+        ['the last report is the highest', undefined, { perpetual_sales_total_minor: 52000, perpetual_refunds_total_minor: 3200 }],
+        ['a higher store total came after it', { perpetualSalesTotalMinor: 60000, perpetualRefundsTotalMinor: 4000 },
+          { perpetual_sales_total_minor: 60000, perpetual_refunds_total_minor: 4000 }],
+      ])('C1: refused with the number alone after a store total was taken over, every report keeps its totals (%s)', async (_, later, totals) => {
+        const [four, five] = await takenOver();
+        if (later) await adoptStoreCounters(db.register_sessions, 'store', 'register', [later]);
+        const before = [(await report(four)).commandId, (await report(five)).commandId];
+        await refuse(four, 'register_closure_number_invalid', { counters: { lastClosureNumber: 9 } });
+        await settle();
+        const after = [await report(four), await report(five)];
+        expect(after).toMatchObject([{ number: 10, sales: 11000, refunds: 600, syncStatus: 'pending' }, { number: 11, sales: 52000, refunds: 3200, syncStatus: 'pending' }]);
+        for (const [index, { commandId }] of after.entries()) expect(commandId).not.toBe(before[index]);
+        expect(await bucket()).toMatchObject({ last_closure_number: 11, ...totals });
+        await settle();
+        expect([await report(four), await report(five)]).toStrictEqual(after);
+        expect(await closure(await closeWith(500, day(3)))).toMatchObject({ number: 12, perpetual_sales_total_minor: totals.perpetual_sales_total_minor + 500,
+          perpetual_refunds_total_minor: totals.perpetual_refunds_total_minor });
+      });
+
       it("T1: refused with all three counters, the reports chain from the store's as before", async () => {
         const [four, five] = await fiveReports();
         await refuse(four, 'register_closure_number_invalid', { counters: counters(9, 50000, 3000) });
@@ -1629,6 +1664,29 @@ describe('adoptRegisterResults', () => {
       expect(await readRegister(db.register_sessions)).toStrictEqual(before);
       await startCounting(db.register_sessions, id);
       await take(async () => totals);
+      expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+    });
+
+    it.each([[true, 'writes nothing'], [false, 'is raised']])('C2: the session closes while the store answers, with an order %s: the register %s', async (sold) => {
+      const { id } = await open();
+      const before = await readRegister(db.register_sessions);
+      await take(async () => {
+        if (sold) await sell(id);
+        await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
+        return totals;
+      });
+      if (sold) expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+      else expect(await bucket()).toMatchObject(raised);
+    });
+
+    it('C2: a session opened, sold at and closed while the store answers counts too', async () => {
+      const before = await readRegister(db.register_sessions);
+      await take(async () => {
+        const { id } = await open();
+        await sell(id);
+        await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
+        return totals;
+      });
       expect(await readRegister(db.register_sessions)).toStrictEqual(before);
     });
 

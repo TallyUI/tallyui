@@ -85,6 +85,9 @@ export async function wooListRegisters(context: SyncContext): Promise<RegisterIn
   const stores = await wooStores(context);
   const rows = await response.json();
   if (!Array.isArray(rows)) throw new Error('WooCommerce registers: expected an array');
+  // Settled for the whole answer first, so a register without a store reads the same wherever it stands in the list.
+  const pro = rows.some((row) => stores.pro(row?.store_id));
+  if (pro) noteProStores(context.baseUrl);
   // Every register, whatever its store: multi-store selection (AUDIT 213) is out of scope.
   const registers: RegisterInfo[] = [];
   for (const row of rows) {
@@ -94,8 +97,6 @@ export async function wooListRegisters(context: SyncContext): Promise<RegisterIn
     }
     const { store, mismatch } = await stores.of(row.store_id);
     const float = !mismatch && typeof row.default_float === 'string' ? wooMinorFromDecimal(row.default_float, stores.currency) : undefined;
-    const pro = stores.pro(row.store_id);
-    if (pro) noteProStores(context.baseUrl);
     const counters = mismatch === 'other' ? undefined : wooRegisterCounters(row, mismatch || pro ? undefined : stores.currency);
     // WCPOS sets the close time per store; core reads it per register.
     const closeTime = store?.expected_close_time;

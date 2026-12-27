@@ -251,8 +251,24 @@ describe('wooListRegisters', () => {
         storeById = answer;
         expect(await listed(one, till('a', 18, '150.0000'), till('b', 0, '80.0000'))).toStrictEqual([
           { id: 'a', name: 'Till a', storeId: '18', counters: { lastClosureNumber: 6 }, currencyMismatch: 'unknown' },
+          { id: 'b', name: 'Till b', expectedCloseTime: '17:30', ...numbered(8000) },
+        ]);
+      });
+
+      it('C3: a register without a store gives its number only, before and after one at store 18', async () => {
+        storeById = (id) => Response.json(shop(Number(id), 'USD', '20:15'));
+        const none = { id: 'a', name: 'Till a', expectedCloseTime: '17:30', ...numbered(15000) };
+        const other = { id: 'b', name: 'Till b', storeId: '18', expectedCloseTime: '20:15', ...numbered(8000) };
+        expect(await listed(one, till('a', null, '150.0000'), till('b', 18, '80.0000'))).toStrictEqual([none, other]);
+        expect(await listed(one, till('b', 18, '80.0000'), till('a', null, '150.0000'))).toStrictEqual([other, none]);
+      });
+
+      it('C3: only registers without a store give both totals, with the same two requests', async () => {
+        expect(await listed(one, till('a', null, '150.0000'), till('b', 0, '80.0000'))).toStrictEqual([
+          { id: 'a', name: 'Till a', expectedCloseTime: '17:30', ...money(15000) },
           { id: 'b', name: 'Till b', expectedCloseTime: '17:30', ...money(8000) },
         ]);
+        expect(asked()).toStrictEqual(['registers', 'stores']);
       });
 
       it('T4: stores/<id> answering 401 is the unauthorized error', async () => {
