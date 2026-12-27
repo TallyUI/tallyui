@@ -455,7 +455,8 @@ it('commit="close": the quantity sits as plain text between − and +', () => {
 
 it('commit="close": a 13-digit quantity stays one clipped line in its cell, and Done writes none of it', () => {
   const onApply = open({ kind: 'quantity', value: 3, commit: 'close' });
-  physical(...'1234567890123'.split(''));
+  for (const digit of '1234567890123') { vi.setSystemTime(Date.now() + 40); physical(digit); }
+  vi.useRealTimers();
   const text = screen.getByTestId('quantity-popover-qty-value');
   expect(text.textContent).toBe('1234567890123');
   expect(getComputedStyle(text).whiteSpace).toBe('nowrap');

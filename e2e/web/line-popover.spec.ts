@@ -179,7 +179,7 @@ test.describe('Line quantity keypad, commit="close"', () => {
       await page.getByRole('button', { name: 'Add Shirt' }).click();
       await page.getByTestId('quantity-popover-trigger').first().click();
       await expect(page.getByTestId('quantity-popover')).toBeVisible();
-      await page.keyboard.type('1234567890123');
+      await page.keyboard.type('1234567890123', { delay: 40 });
       const value = page.getByTestId('quantity-popover-qty-value');
       await expect(value).toHaveText('1234567890123');
       if (width === 390) {

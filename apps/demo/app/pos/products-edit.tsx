@@ -6,6 +6,7 @@ import { Button, ChevronRightIcon, IconButton, ProductEditSheet, ProductTable, T
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { ConnectorProvider, decideProductEdit, type Cashier, type ProductEdit, type ProductEditSnapshot } from '@tallyui/core';
 import { useProductEdit } from '@tallyui/pos';
+import { ScannedCodes } from './sale-charges';
 
 const price = (amount: number) => [{ amount, currency_code: 'eur' }];
 const tracked = (quantity: number) => ({ manage_inventory: true, inventory_quantity: quantity });
@@ -139,5 +140,5 @@ function Table() {
 }
 
 export default function ProductsEditScreen() {
-  return <ConnectorProvider connector={medusaConnector}><Table /></ConnectorProvider>;
+  return <ConnectorProvider connector={medusaConnector}><ScannedCodes /><Table /></ConnectorProvider>;
 }

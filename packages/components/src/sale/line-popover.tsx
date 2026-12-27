@@ -4,6 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, Dimensions, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
+import { createWedgeState, foldWedgeKey, wedgeRule, WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
@@ -424,6 +425,22 @@ export function Panel({ testID, className, children, ...keys }: PanelKeys & { te
   return <View testID={testID} ref={keys.panel} tabIndex={-1} className={cn('gap-3 web:outline-none', className)}>{children}</View>;
 }
 
+let endBurst = () => {};
+/** Keeps the rest of a scanner's burst from the trigger the focus went back to, until no key came for the settle time or a keypad opens. */
+function swallowBurst(ofBurst: (key: string) => boolean = () => true) {
+  const end = () => { clearTimeout(timer); window.removeEventListener('keydown', onBurstKey, true); };
+  let timer = setTimeout(end, WEDGE_END_OF_SCAN_MS);
+  function onBurstKey(event: KeyboardEvent) {
+    clearTimeout(timer);
+    timer = setTimeout(end, WEDGE_END_OF_SCAN_MS);
+    if (!ofBurst(event.key)) return;
+    event.preventDefault();
+    event.stopPropagation();
+  }
+  window.addEventListener('keydown', onBurstKey, true);
+  endBurst = end;
+}
+
 function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
   const latest = useRef(handlers);
   latest.current = handlers;
@@ -453,12 +470,37 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       left = !content?.contains(target) && !(overlay.current as unknown as Node | null)?.contains(target);
       if (left) latest.current.onLeave();
     };
+    // v2's use-scanner-burst-dismiss.ts: a barcode scanned into the keypad closes it and writes nothing. On window, where
+    // useBarcodeScanner stops the keys it takes: that does not keep them from another listener there.
+    endBurst();
+    let run = createWedgeState();
+    let typedAt = 0; // 0 after a key that types nothing
+    const isScanning = (key: string) => {
+      const { threshold, gapRule } = wedgeRule();
+      const now = Date.now();
+      if (now - (run.lastTimeMs ?? now) >= Math.max(WEDGE_END_OF_SCAN_MS, threshold)) run = createWedgeState();
+      return foldWedgeKey(run, key, now, threshold, gapRule).detecting;
+    };
+    const onScanKey = (event: KeyboardEvent) => {
+      typedAt = event.key.length === 1 ? Date.now() : 0;
+      if (!isScanning(event.key) || run.stack.length < wedgeRule().minChars) return;
+      typedAt = 0;
+      event.preventDefault();
+      event.stopPropagation();
+      window.removeEventListener('keydown', onScanKey, true);
+      swallowBurst();
+      latest.current.onKey('Escape');
+    };
+    window.addEventListener('keydown', onScanKey, true);
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('focusin', onFocusIn, true);
     return () => {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('focusin', onFocusIn, true);
-      if (!left && (!closeOpenPopover || closeOpenPopover === owner)) previous?.focus?.();
+      window.removeEventListener('keydown', onScanKey, true);
+      if (left || (closeOpenPopover && closeOpenPopover !== owner)) return;
+      if (Date.now() - typedAt < WEDGE_END_OF_SCAN_MS) swallowBurst(isScanning); // closed by a scan's first keys, e.g. a refused digit
+      previous?.focus?.();
     };
   }, [panel, overlay, active]);
   // Settling to grow up remounts the stepper row, which drops the focus of a key in it.

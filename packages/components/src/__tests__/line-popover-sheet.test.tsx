@@ -27,7 +27,8 @@ type Kind = 'quantity' | 'price' | 'count';
 const id = (kind: Kind, part: string) => screen.getByTestId(`${kind}-popover-${part}`);
 const click = (kind: Kind, part: string) => fireEvent.click(id(kind, part));
 function type(text: string) {
-  for (const key of text) fireEvent.keyDown(document, { key });
+  for (const key of text) { vi.setSystemTime(Date.now() + 40); fireEvent.keyDown(document, { key }); }
+  vi.useRealTimers();
 }
 async function closed(kind: Kind) {
   await waitFor(() => expect(screen.queryByTestId(`${kind}-popover`)).toBeNull());
@@ -406,7 +407,13 @@ it.each(['Escape', 'overlay'])('L7 %s closes only the keypad inside a dialog', a
 
 it('L8 silences checkout only while open', async () => {
   const checkout = vi.fn();
-  const shortcut = () => fireEvent.keyDown(window, { code: 'KeyP', key: 'p', altKey: true });
+  let presses = 0;
+  // 40 ms apart: two keys closer than 24 ms are a scan, and its rest is kept from the next test's trigger too.
+  const shortcut = () => {
+    vi.setSystemTime(Date.now() + 40 * ++presses);
+    fireEvent.keyDown(window, { code: 'KeyP', key: 'p', altKey: true });
+    vi.useRealTimers();
+  };
   function Probe() {
     useShortcut('sale.checkout', checkout);
     return <LinePopover kind="quantity" commit="close" lineName="Shirt" currency="EUR" value={2} onApply={() => null} />;

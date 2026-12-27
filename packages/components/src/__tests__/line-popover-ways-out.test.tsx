@@ -85,8 +85,9 @@ for (const { kind, commit, stored, typed, ways } of surfaces) {
           const panel = await screen.findByTestId(`${kind}-popover-panel`);
           for (const key of digits[entry]) {
             if (way === 'back') click(`keypad-key-${key}`);
-            else fireEvent.keyDown(document, { key });
+            else { vi.setSystemTime(Date.now() + 40); fireEvent.keyDown(document, { key }); }
           }
+          vi.useRealTimers();
           if (entry !== 'none') {
             const value = kind !== 'price' && commit === 'close' ? 'qty-value' : 'value';
             expect(screen.getByTestId(`${kind}-popover-${value}`).textContent).toBe(digits[entry]);
