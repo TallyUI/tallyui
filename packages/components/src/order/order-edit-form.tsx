@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import type { CustomerAddress } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
-import { conflictOf as sharedConflictOf, ConflictBox, follow, offers, setDraft, startRow, type RowHandle as SharedHandle, type RowKind, type RowState as SharedState } from '../lib/edit-row';
+import { conflictOf as sharedConflictOf, ConflictBox, dirty, follow, offers, setDraft, startRow, type RowHandle as SharedHandle, type RowKind, type RowState as SharedState } from '../lib/edit-row';
 import { ADDRESS_LABELS, AddressFields } from '../customer/address-fields';
 import { Button } from '../ui/button';
 import { Notice } from '../ui/notice';
@@ -42,7 +42,11 @@ export interface OrderEditCustomer {
 export interface OrderEditStatusOption { value: string; label: string }
 export interface OrderEditStatusUnavailable { value: string; label: string; reason: string }
 
+export type OrderEditRowName = 'customer' | 'status' | 'note' | 'billingAddress' | 'shippingAddress';
+
 export interface OrderEditFormProps {
+  /** Rows whose text or pick differs from the store's value, shown or not. Called when the list changes and with [] when the form goes if any remain. */
+  onUnsavedChange?: (rows: readonly OrderEditRowName[]) => void;
   note?: OrderEditRow<string>;
   customer?: OrderEditRow<OrderEditCustomer> & {
     /** The host's picker (its CustomerDropdown, say). The form stages the pick; Change customer sends it. */
@@ -112,7 +116,7 @@ function Row({ id, title, reason, verb, conflict, error, children }: {
   </View>;
 }
 
-export function OrderEditForm({ note, customer, billingAddress, shippingAddress, status, locked, testID = 'order-edit-form', className }: OrderEditFormProps) {
+export function OrderEditForm({ note, customer, billingAddress, shippingAddress, status, onUnsavedChange, locked, testID = 'order-edit-form', className }: OrderEditFormProps) {
   const t = useT();
   const [pending, setPending] = useState(false);
   // E3: the ref stops a second press in the same frame, before `pending` has re-rendered the verbs disabled.
@@ -125,6 +129,28 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
   const billingRow = useRowState(billingAddress?.value, NO_ADDRESS, ADDRESS);
   const shippingRow = useRowState(shippingAddress?.value, NO_ADDRESS, ADDRESS);
   const blocked = !!locked || pending;
+
+  const unsaved: OrderEditRowName[] = [];
+  if (dirty(customerRow)) unsaved.push('customer');
+  if (dirty(statusRow)) unsaved.push('status');
+  if (dirty(noteRow)) unsaved.push('note');
+  if (dirty(billingRow)) unsaved.push('billingAddress');
+  if (dirty(shippingRow)) unsaved.push('shippingAddress');
+
+  const previous = useRef<readonly OrderEditRowName[]>([]);
+  const latest = useRef(onUnsavedChange);
+  useEffect(() => {
+    latest.current = onUnsavedChange;
+    const last = previous.current;
+    if (last.length === unsaved.length && last.every((name, i) => name === unsaved[i])) return;
+    previous.current = unsaved;
+    onUnsavedChange?.(unsaved);
+  });
+  useEffect(() => () => {
+    if (!previous.current.length) return;
+    previous.current = [];
+    latest.current?.([]);
+  }, []);
 
   /** `carried`: the address rows a customer change writes too. */
   async function send<T>(row: OrderEditRow<T> | undefined, handle: RowHandle<T>, to: T, carried: readonly RowHandle<CustomerAddress>[]) {
