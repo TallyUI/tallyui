@@ -68,6 +68,17 @@ describe('customer tax IDs', () => {
     expect(sameOrderEditTaxIds(to, [...from, ...to])).toBe(false);
     expect(sameOrderEditTaxIds([], [])).toBe(true);
   });
+
+  it('C5 clears unchanged IDs, conflicts on moved IDs and requires an empty list for already', () => {
+    const clear: OrderEditChange = { field: 'customer', from: change.from, to: change.to, taxIds: { from, to: [] } };
+    expect(decideOrderEdit(clear, current)).toEqual(write);
+    const cleared = { ...fresh, customer: change.to, taxIds: [] };
+    expect(decideOrderEdit(clear, cleared)).toEqual(already(cleared));
+    const moved = { ...fresh, taxIds: to };
+    expect(decideOrderEdit(clear, moved)).toEqual(conflict(moved));
+    const partial = { ...current, customer: change.to };
+    expect(decideOrderEdit(clear, partial)).toEqual(conflict(partial));
+  });
 });
 
 describe('decideOrderEdit', () => {

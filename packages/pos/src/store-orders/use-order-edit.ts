@@ -114,8 +114,19 @@ function customerChange(from: CustomerPick, to: CustomerPick, snapshot: OrderEdi
     if (key === 'shippingAddress') delete address.email;
     change[key] = { from: current, to: address };
   }
-  if (to.taxIds?.length && snapshot.taxIds) change.taxIds = { from: snapshot.taxIds, to: to.taxIds };
+  const pickedIds = to.taxIds ?? (to.id === null ? [] : undefined);
+  if (pickedIds && snapshot.taxIds) change.taxIds = { from: snapshot.taxIds, to: pickedIds };
   return change;
+}
+
+type SentTaxIds = Map<string | null, { exact: CustomerTaxId[] } | { stray: CustomerTaxId[] }>;
+
+function taxIdsInDoubt({ customer, taxIds }: OrderEditSnapshot, sent: SentTaxIds): boolean {
+  if (!customer || !taxIds) return false;
+  const entry = sent.get(customer.id);
+  if (!entry) return false;
+  if ('exact' in entry) return !sameOrderEditTaxIds(taxIds, entry.exact);
+  return entry.stray.some((a) => taxIds.some((b) => sameOrderEditTaxIds([a], [b])));
 }
 
 /**
@@ -126,7 +137,7 @@ function customerChange(from: CustomerPick, to: CustomerPick, snapshot: OrderEdi
 export function useOrderEdit({ connector, context, orderId, order: given, lock }: UseOrderEditOptions): UseOrderEditResult {
   const active = !!(connector?.orderEdit && connector.getOrders && context);
   const live = useRef<Run | null>(null);
-  const sentTaxIds = useRef(new Map<string | null, CustomerTaxId[]>());
+  const taxIds = useRef<{ sent: SentTaxIds; known: Map<string | null, CustomerTaxId[]> }>({ sent: new Map(), known: new Map() });
   const givenRef = useRef(given);
   givenRef.current = given;
   const shown = useRef(orderId);
@@ -195,7 +206,7 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
     if (!givenRef.current) void readOrder(run);
     return () => {
       live.current = null;
-      sentTaxIds.current = new Map();
+      taxIds.current = { sent: new Map(), known: new Map() };
       // A read cut short by the run's end did not land: `order` is the one before it.
       setViewed((current) => (current.orderId === run.orderId && current.read === 'reading' ? { ...current, read: 'failed' } : current));
     };
@@ -222,13 +233,24 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
       const change = field === 'customer'
         ? customerChange(from as CustomerPick, to as CustomerPick, snapshot, run.orderEdit.fields)
         : { field, from, to } as OrderEditChange;
-      const sent = sentTaxIds.current;
+      const { sent, known } = taxIds.current;
       const customer = change.field === 'customer' && live.current === run ? change : undefined;
       const previous = customer && sent.get(customer.to.id);
-      if (customer) {
-        if (customer.taxIds) sent.set(customer.to.id, customer.taxIds.to);
-        else sent.delete(customer.to.id);
+      function rememberTaxIds(ids: CustomerTaxId[] | undefined) {
+        if (!customer) return;
+        if (snapshot.customer && ids && !taxIdsInDoubt({ ...snapshot, taxIds: ids }, sent)) {
+          known.set(snapshot.customer.id, ids);
+        }
+        if (customer.taxIds) {
+          sent.set(customer.to.id, { exact: customer.taxIds.to });
+          known.set(customer.to.id, customer.taxIds.to);
+        } else if (customer.to.id !== snapshot.customer?.id) {
+          const theirs = known.get(customer.to.id);
+          const stray = (ids ?? []).filter((a) => !theirs?.some((b) => sameOrderEditTaxIds([a], [b])));
+          sent.set(customer.to.id, { stray });
+        }
       }
+      rememberTaxIds(snapshot.taxIds);
       let answer;
       try {
         answer = await withinWait(() => run.orderEdit.update(run.context, run.orderId, change));
@@ -243,6 +265,10 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
           if (previous) sent.set(customer.to.id, previous);
           else sent.delete(customer.to.id);
         } else {
+          if (answer.status === 'saved' && answer.snapshot.taxIds && customer.to.id !== null && customer.to.id !== snapshot.customer?.id && !(to as CustomerPick).taxIds) {
+            // No tax IDs were sent, so the store did not compare them: the answer can hold newer ones than the screen did.
+            rememberTaxIds(answer.snapshot.taxIds);
+          }
           for (const id of sent.keys()) if (id !== customer.to.id) sent.delete(id);
         }
       }
@@ -278,11 +304,8 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
         break;
       case 'customer':
         form.customer = row(value as OrderEditCustomer);
-        if (snapshot.taxIds) {
-          form.customer.taxIds = snapshot.taxIds;
-          const sent = snapshot.customer && sentTaxIds.current.get(snapshot.customer.id);
-          if (sent && !sameOrderEditTaxIds(snapshot.taxIds, sent)) form.customer.taxIdsDiffer = true;
-        }
+        if (snapshot.taxIds) form.customer.taxIds = snapshot.taxIds;
+        if (taxIdsInDoubt(snapshot, taxIds.current.sent)) form.customer.taxIdsDiffer = true;
         break;
       case 'billingAddress':
         form.billingAddress = { ...row(value as OrderEditAddress), showEmail: (value as OrderEditAddress).email !== undefined };

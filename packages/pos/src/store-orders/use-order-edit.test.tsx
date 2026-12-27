@@ -750,14 +750,22 @@ describe('useOrderEdit', () => {
         expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
       });
 
-      it.each([PICK, { ...PICK, taxIds: [] }])('H2 omits absent or empty picked IDs and keeps the stored IDs', async (to) => {
+      it('H2a clears stored IDs when the picked list is empty', async () => {
+        const { connector, result, sent } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...AFTER, taxIds: [] } });
+        await save(result, 'customer', { from: BRENDA, to: { ...PICK, taxIds: [] } });
+        expect(sent()).toEqual([{ ...withoutIds, taxIds: { from: old, to: [] } }]);
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: [] });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H2b omits unknown IDs and warns about the stored IDs', async () => {
         const { connector, result, sent } = await open(ALL, before);
         connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
-        await save(result, 'customer', { from: BRENDA, to });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
         expect(sent()).toEqual([withoutIds]);
         expect(sent()[0]).not.toHaveProperty('taxIds');
-        expect(form(result).customer?.taxIds).toEqual(old);
-        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
       });
 
       it('H3 omits IDs when the snapshot has no taxIds', async () => {
@@ -896,12 +904,23 @@ describe('useOrderEdit', () => {
         expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
       });
 
-      it('H19 a later pick of the same customer without IDs ends the warning', async () => {
-        const { connector, result } = await mismatched();
+      it('H19 a later pick of the same customer with unknown IDs keeps the warning', async () => {
+        const { connector, result, sent } = await mismatched();
         connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: extra });
         await save(result, 'customer', { from: HOMER, to: HOMER });
-        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: extra.taxIds });
-        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+        expect(sent()[1]).not.toHaveProperty('taxIds');
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: extra.taxIds, taxIdsDiffer: true });
+      });
+
+      it('H41 a later pick of the same customer with unknown IDs keeps the warning about a missing number', async () => {
+        const missing = { ...after, taxIds: [] };
+        const { connector, result, sent } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: missing });
+        await save(result, 'customer', { from: BRENDA, to: { ...PICK, taxIds: ids } });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: [], taxIdsDiffer: true });
+        await save(result, 'customer', { from: HOMER, to: HOMER });
+        expect(sent()[1]).not.toHaveProperty('taxIds');
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: [], taxIdsDiffer: true });
       });
 
       it('H20 a refused pick leaves nothing behind for that customer', async () => {
@@ -945,6 +964,213 @@ describe('useOrderEdit', () => {
         await flush();
         expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old });
         expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H22 clears stored IDs for a guest without a picked list', async () => {
+        const guest = { id: null, label: '' };
+        const { connector, result, sent } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...OPEN, customer: guest, taxIds: [] } });
+        await save(result, 'customer', { from: BRENDA, to: guest });
+        expect(sent()).toEqual([{ ...base, to: guest, taxIds: { from: old, to: [] } }]);
+        expect(form(result).customer).toMatchObject({ value: guest, taxIds: [] });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H23 omits unknown IDs without warning when the order has none', async () => {
+        const { connector, result, sent } = await open(ALL, { ...OPEN, taxIds: [] });
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...AFTER, taxIds: [] } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(sent()[0]).not.toHaveProperty('taxIds');
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: [] });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H24 sends an empty list even when the order has no IDs', async () => {
+        const { connector, result, sent } = await open(ALL, { ...OPEN, taxIds: [] });
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...AFTER, taxIds: [] } });
+        await save(result, 'customer', { from: BRENDA, to: { ...PICK, taxIds: [] } });
+        expect(sent()).toEqual([{ ...withoutIds, taxIds: { from: [], to: [] } }]);
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: [] });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H25 warns about an ID the store keeps after a clear', async () => {
+        const { connector, result, sent } = await open(ALL, { ...before, taxIds: extra.taxIds });
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: { ...PICK, taxIds: [] } });
+        expect(sent()).toEqual([{ ...withoutIds, taxIds: { from: extra.taxIds, to: [] } }]);
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+      });
+
+      it('H26 picking the same customer with unknown IDs adds no warning', async () => {
+        const { connector, result, sent } = await open(ALL, after);
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: after });
+        await save(result, 'customer', { from: HOMER, to: HOMER });
+        expect(sent()[0]).not.toHaveProperty('taxIds');
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: ids });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it.each(['refused', 'conflict'] as const)('H27 a pick with unknown IDs (%s) leaves the old customer without a warning', async (status) => {
+        const { connector, result, sent } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValue(status === 'refused' ? { status, code: 'invalid' } : { status, snapshot: before });
+        expect(await save(result, 'customer', { from: BRENDA, to: PICK })).toMatchObject({ kind: status });
+        expect(sent()[0]).not.toHaveProperty('taxIds');
+        expect(form(result).customer).toMatchObject({ value: BRENDA, taxIds: old });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+        connector.orderEdit.read.mockResolvedValue({ ...AFTER, taxIds: old });
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H28 an empty list clears the IDs and warning after a pick with unknown IDs', async () => {
+        const { connector, result, sent } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(sent()[0]).not.toHaveProperty('taxIds');
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...AFTER, customer: marge, taxIds: [] } });
+        await save(result, 'customer', { from: HOMER, to: { ...marge, taxIds: [] } });
+        expect(sent()[1]).toEqual({ field: 'customer', from: HOMER, to: marge, taxIds: { from: old, to: [] } });
+        expect(form(result).customer).toMatchObject({ value: marge, taxIds: [] });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H29 a refresh with corrected IDs ends the warning after a pick with unknown IDs', async () => {
+        const { connector, result } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(form(result).customer?.taxIdsDiffer).toBe(true);
+        connector.orderEdit.read.mockResolvedValue(after);
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: ids });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H30 returning to Brenda with unknown IDs accepts her old number', async () => {
+        const { connector, result } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(form(result).customer?.taxIdsDiffer).toBe(true);
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: before });
+        await save(result, 'customer', { from: HOMER, to: BRENDA });
+        expect(form(result).customer).toMatchObject({ value: BRENDA, taxIds: old });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H31 an already answer with new IDs after a pick with unknown IDs has no warning', async () => {
+        const { connector, result } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValue({ status: 'already', snapshot: after });
+        expect(await save(result, 'customer', { from: BRENDA, to: PICK })).toEqual({ kind: 'already' });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: ids });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H32 a refresh with one of two old numbers still on the order keeps the warning', async () => {
+        const both = [...old, { type: 'gb_vat', value: 'GB456' }];
+        const { connector, result } = await open(ALL, { ...OPEN, taxIds: both });
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...AFTER, taxIds: both } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(form(result).customer?.taxIdsDiffer).toBe(true);
+        connector.orderEdit.read.mockResolvedValue(extra);
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: extra.taxIds, taxIdsDiffer: true });
+      });
+
+      it('H33 a thrown pick with unknown IDs warns when the re-read shows Homer with the old number', async () => {
+        const { connector, result } = await open(ALL, before);
+        connector.orderEdit.update.mockRejectedValueOnce(new Error('net'));
+        connector.orderEdit.read.mockResolvedValue({ ...AFTER, taxIds: old });
+        await act(async () => { await expect(saveOf(result, 'customer')({ from: BRENDA, to: PICK })).rejects.toThrow('net'); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+      });
+
+      it('H34 returning to Homer after Marge still warns about the old number', async () => {
+        const { connector, result } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...before, customer: marge } });
+        await save(result, 'customer', { from: HOMER, to: marge });
+        expect(form(result).customer).toMatchObject({ value: marge, taxIds: old, taxIdsDiffer: true });
+        await save(result, 'customer', { from: marge, to: HOMER });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+      });
+
+      it('H35 returning to Homer with unknown IDs warns only about the extra number', async () => {
+        const { connector, result } = await mismatched();
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...extra, customer: marge } });
+        await save(result, 'customer', { from: HOMER, to: marge });
+        expect(form(result).customer).toMatchObject({ value: marge, taxIds: extra.taxIds, taxIdsDiffer: true });
+        await save(result, 'customer', { from: marge, to: HOMER });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: extra.taxIds, taxIdsDiffer: true });
+        connector.orderEdit.read.mockResolvedValue(after);
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: ids });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H36 IDs learned for Brenda on one order do not silence a warning on another', async () => {
+        const { connector, result, rerender } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        connector.orderEdit.read.mockResolvedValue({ ...AFTER, taxIds: old });
+        rerender({ connector, context, orderId: '2', order: { ...ORDER, id: '2' }, lock: clear });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: before });
+        await save(result, 'customer', { from: HOMER, to: BRENDA });
+        expect(form(result).customer).toMatchObject({ value: BRENDA, taxIds: old, taxIdsDiffer: true });
+      });
+
+      it('H37 a number added at the store warns for Homer but not on returning to Brenda', async () => {
+        const { connector, result } = await open(ALL, { ...OPEN, taxIds: [] });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: before });
+        await save(result, 'customer', { from: HOMER, to: BRENDA });
+        expect(form(result).customer).toMatchObject({ value: BRENDA, taxIds: old });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H38 a number corrected at the store warns for Marge but not on returning to Homer', async () => {
+        const { connector, result } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...after, customer: marge } });
+        await save(result, 'customer', { from: HOMER, to: marge });
+        expect(form(result).customer).toMatchObject({ value: marge, taxIds: ids, taxIdsDiffer: true });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: after });
+        await save(result, 'customer', { from: marge, to: HOMER });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: ids });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H39 a saved answer without IDs still warns when a refresh shows Homer with the old number', async () => {
+        const { connector, result } = await open(ALL, before);
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        connector.orderEdit.read.mockResolvedValue({ ...AFTER, taxIds: old });
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+      });
+
+      it('H40 returning to Brenda with unknown IDs warns about the number saved for Homer', async () => {
+        const { connector, result } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: after });
+        await save(result, 'customer', pick);
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: ids });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...before, taxIds: ids } });
+        await save(result, 'customer', { from: HOMER, to: BRENDA });
+        expect(form(result).customer).toMatchObject({ value: BRENDA, taxIds: ids, taxIdsDiffer: true });
       });
     });
 

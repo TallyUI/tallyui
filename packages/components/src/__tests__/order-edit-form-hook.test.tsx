@@ -90,6 +90,111 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
     expect(byId('customer-tax-ids-differ').textContent).toBe(warning);
   });
 
+  it('F8 saving a customer with an empty list removes the tax IDs and warning', async () => {
+    const { update } = await open({ ...SNAPSHOT, taxIds: [{ type: 'gb_vat', value: 'GB789' }] });
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...SNAPSHOT, ...ANN, taxIds: [] } });
+    act(() => { pickCustomer({ ...ANN.customer, taxIds: [] }); });
+    await press('customer-save');
+    expect(update).toHaveBeenCalledTimes(1);
+    expect(update.mock.calls[0]![2]).toMatchObject({ taxIds: { from: [{ type: 'gb_vat', value: 'GB789' }], to: [] } });
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(screen.queryByTestId('order-edit-form-customer-tax-ids')).toBeNull();
+    expect(screen.queryByTestId('order-edit-form-customer-tax-ids-differ')).toBeNull();
+  });
+
+  it('F9 saving a customer with unknown IDs shows the retained IDs and warning', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { update } = await open({ ...SNAPSHOT, taxIds });
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...SNAPSHOT, ...ANN, taxIds } });
+    pickAnn();
+    await press('customer-save');
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-tax-ids').textContent).toBe('Tax IDs: GB789');
+    expect(byId('customer-tax-ids-differ').textContent).toBe("Some tax IDs on this order are not this customer's. Correct them at the store.");
+  });
+
+  it('F10 picking the old customer again after a failed change does not show the incomplete save message', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { readEdit, update } = await open({ ...SNAPSHOT, customer: ANN.customer, taxIds });
+    const brenda = { ...SNAPSHOT, taxIds };
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: brenda });
+    act(() => { pickCustomer({ ...SNAPSHOT.customer!, taxIds: [{ type: 'eu_vat', value: 'DE123' }] }); });
+    await press('customer-save');
+
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue(brenda);
+    act(() => { pickCustomer({ ...ANN.customer, taxIds: [{ type: 'eu_vat', value: 'FR456' }] }); });
+    await press('customer-save');
+    act(() => { pickCustomer(SNAPSHOT.customer!); });
+    expect(byId('customer-value').textContent).toBe('Brenda');
+    expect(byId('customer-tax-ids-differ')).toBeTruthy();
+    expect(byId('customer-error').textContent).toBe('Could not save. Check the connection and try again.');
+  });
+
+  it('F11 picking a third customer without saving keeps the incomplete save message', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { readEdit, update } = await open({ ...SNAPSHOT, taxIds });
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue({ ...SNAPSHOT, ...ANN, taxIds });
+    act(() => { pickCustomer({ ...ANN.customer, taxIds: [{ type: 'eu_vat', value: 'DE123' }] }); });
+    await press('customer-save');
+    expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
+    act(() => { pickCustomer({ id: '18', label: 'Chris' }); });
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
+  });
+
+  it('F12 a retry that lands ends the incomplete save message, also when the store keeps another number', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { update } = await open({ ...SNAPSHOT, taxIds });
+    const pick = () => act(() => { pickCustomer({ ...ANN.customer, taxIds: [] }); });
+    update.mockRejectedValueOnce(new Error('net'));
+    pick();
+    await press('customer-save');
+    expect(byId('customer-error').textContent).toBe('Could not save. Check the connection and try again.');
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...SNAPSHOT, customer: ANN.customer, taxIds } });
+    pick();
+    await press('customer-save');
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-tax-ids-differ')).toBeTruthy();
+    expect(screen.queryByTestId('order-edit-form-customer-error')).toBeNull();
+  });
+
+  it('F13 a rejected pick with unknown IDs followed by Ann with the old number shows only the tax ID warning', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { readEdit, update } = await open({ ...SNAPSHOT, taxIds });
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue({ ...SNAPSHOT, ...ANN, taxIds });
+    pickAnn();
+    await press('customer-save');
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-tax-ids-differ').textContent).toBe("Some tax IDs on this order are not this customer's. Correct them at the store.");
+    expect(screen.queryByTestId('order-edit-form-customer-error')).toBeNull();
+  });
+
+  it('F14 a rejected guest pick without a list followed by a guest with the old number shows the incomplete save message', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const guest = { id: null, label: '' };
+    const { readEdit, update } = await open({ ...SNAPSHOT, taxIds });
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue({ ...SNAPSHOT, customer: guest, taxIds });
+    act(() => { pickCustomer(guest); });
+    await press('customer-save');
+    expect(byId('customer-value').textContent).toBe('Guest');
+    expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
+  });
+
+  it('F15 a rejected pick with an empty list followed by Ann with the old number shows the incomplete save message', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { readEdit, update } = await open({ ...SNAPSHOT, taxIds });
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue({ ...SNAPSHOT, ...ANN, taxIds });
+    act(() => { pickCustomer({ ...ANN.customer, taxIds: [] }); });
+    await press('customer-save');
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
+  });
+
   it("H1 a failed note save whose re-read brings a colleague's note asks before the next save", async () => {
     const { readEdit, update } = await open();
     update.mockRejectedValueOnce(new Error('net'));

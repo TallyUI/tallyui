@@ -242,6 +242,23 @@ describe('wooOrderEdit customer tax IDs', () => {
     expect(await store.update(status('cancelled'))).toEqual({ status: 'refused', code: 'order_state' });
     expect(store.posts()).toHaveLength(1);
   });
+
+  it('W13 pushes empty tax_ids with the new customer or guest', async () => {
+    const taxIds = { from, to: [] };
+    const store = shop({ order, pushes: [saved()] });
+    await store.update({ ...customer, taxIds });
+    expect(store.posts().map((post) => post.payload)).toEqual([{ ...pushCustomer.payload, tax_ids: [] }]);
+    const guest = shop({ order, pushes: [saved()] });
+    await guest.update({ field: 'customer', from: LIVE, to: { id: null, label: 'Guest' }, taxIds });
+    expect(guest.posts().map((post) => post.payload)).toEqual([{ customer_id: 0, tax_ids: [] }]);
+  });
+
+  it('W14 resends empty tax_ids after a 409 with the order unchanged', async () => {
+    const store = shop({ order, pushes: [conflict(order), saved()] });
+    expect((await store.update({ ...customer, taxIds: { from, to: [] } })).status).toBe('saved');
+    const payload = { ...pushCustomer.payload, tax_ids: [] };
+    expect(store.posts().map((post) => post.payload)).toEqual([payload, payload]);
+  });
 });
 
 describe('wooOrderEdit read and snapshot', () => {
