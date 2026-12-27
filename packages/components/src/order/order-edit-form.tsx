@@ -37,7 +37,7 @@ export interface OrderEditCustomer {
   billingAddress?: CustomerAddress;
   /** As `billingAddress`, for the order's shipping address. */
   shippingAddress?: CustomerAddress;
-  /** Set by the host's picker on a pick. Absent leaves the order's tax IDs as they are. */
+  /** Set by the host's picker on a pick. Absent means not known; useOrderEdit then leaves the order's tax IDs as they are, except for a change to no customer, which clears them. */
   taxIds?: CustomerTaxId[];
 }
 
@@ -53,7 +53,7 @@ export interface OrderEditFormProps {
   customer?: OrderEditRow<OrderEditCustomer> & {
     /** The tax IDs the order holds now, shown under the customer's name. */
     taxIds?: CustomerTaxId[];
-    /** The order names the customer who was sent, but not exactly the tax IDs sent along: the row says so. */
+    /** Some tax IDs on the order are not the ones sent with its customer, or, when none were sent, are left from before: the row says so. */
     taxIdsDiffer?: true;
     /** The host's picker (its CustomerDropdown, say). The form stages the pick; Change customer sends it. */
     renderPicker?: (props: { selected: OrderEditCustomer; onSelect: (next: OrderEditCustomer) => void; disabled: boolean }) => ReactNode;
@@ -216,7 +216,8 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const carried = [...(state.draft.billingAddress && billingAddress?.onSave ? [billingRow] : []),
       ...(state.draft.shippingAddress && shippingAddress?.onSave ? [shippingRow] : [])];
     // A re-read matching the picked customer clears the row error even if the tax IDs did not land.
-    const error = state.failedTo && customer.taxIdsDiffer && state.failedTo.value.id === state.base.id ? t('order_edit.failed_part') : state.error;
+    const error = state.failedTo && customer.taxIdsDiffer && state.failedTo.value.id === state.base.id
+      && (state.failedTo.value.taxIds || state.failedTo.value.id === null) ? t('order_edit.failed_part') : state.error;
     rows.push(<Row key="customer" id={id('customer')} title={t('order_edit.customer')} reason={editable ? undefined : customer.reason}
       verb={editable ? verb(t('order_edit.change_customer'), customerRow, customer, state.draft, carried) : undefined}
       conflict={conflictOf(customerRow, editable, (value) => [customerText(value)])} error={error}>
