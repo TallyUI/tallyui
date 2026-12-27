@@ -400,6 +400,27 @@ describe('an edit or a press that began before the value arrived', () => {
     expect(commit).toHaveBeenCalledExactlyOnceWith(product, 'meta', { key: 'size', value: null });
   });
 
+  it('M1 a Remove that began before another value arrived sends nothing', async () => {
+    const { give, commit } = start();
+    const old = byId('meta-size-remove');
+    give(holding([SIZE, SIZE.theirs]));
+    expect(byId('meta-size-remove')).not.toBe(old);
+    expect(document.contains(old)).toBe(false);
+    fireEvent.click(old);
+    expect(commit).not.toHaveBeenCalled();
+    await press('meta-size-remove');
+    expect(commit).toHaveBeenCalledExactlyOnceWith(product, 'meta', { key: 'size', value: null });
+  });
+
+  it('M2 a re-read without a new value for the field keeps the Remove button', () => {
+    const { give } = start();
+    const remove = byId('meta-size-remove');
+    give(holding());
+    expect(byId('meta-size-remove')).toBe(remove);
+    give(holding([NAME, NAME.theirs]));
+    expect(byId('meta-size-remove')).toBe(remove);
+  });
+
   it.each([
     ['the store moved', ({ give }) => give(holding([STATUS, 'private']))],
     ['the store took it', ({ give }) => give(holding([STATUS, 'draft']))],

@@ -399,7 +399,8 @@ function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencyS
           </View>
           {question(`meta-${key}`, metaHandle(key), textLine)}
           <View className="flex-row justify-end gap-2">
-            <Button testID={id(`meta-${key}-remove`)} variant="ghost" size="sm" disabled={!canRemove(key)}
+            {/* A press that began on the old value ends with the old button. */}
+            <Button key={metaRows[key].moves} testID={id(`meta-${key}-remove`)} variant="ghost" size="sm" disabled={!canRemove(key)}
               accessibilityState={{ disabled: !canRemove(key), busy: phase === 'saving' }} onPress={() => { if (canRemove(key)) commit('meta', { key, value: null }); }}>
               <Text>{t('common.remove')}</Text>
             </Button>
