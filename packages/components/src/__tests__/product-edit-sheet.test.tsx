@@ -385,7 +385,7 @@ describe('ProductEditSheet', () => {
     expect(valueOf('input-sku')).toBe('GREY-2');
     setCell({ phase: 'open', snapshot: { name: { value: 'Mug (store)' }, sku: { value: 'GREY-2' } }, notice: null });
     expect(valueOf('input-name')).toBe('Mug, large');
-    expect(disabled('save-name')).toBe(false);
+    expect([disabled('save-name'), byId('name-conflict').textContent]).toEqual([true, expect.stringContaining('Mug (store)')]);
   });
 
   it('ES11 shows a meta notice on its own line only', () => {
