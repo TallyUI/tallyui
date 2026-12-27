@@ -21,7 +21,7 @@ const rows: ClosureRow[] = closures.map((closure) => ({
   onSelect={({ closure }) => openClosure(closure.id)} />
 ```
 
-Stamp each row with its business day in store time. Days appear newest first and keep the host’s order within each day. Figures use settled cash: a closure with withheld figures shows dashes and suppresses its day total. On narrow screens the figures appear beneath the closure details. The tabs filter the list without changing the scope count or unmounting open sessions.
+Stamp each row with its business day in store time. Days appear newest first and keep the host’s order within each day. Figures use settled cash: a closure with withheld figures shows dashes and suppresses its day total. A closure with a `currencyMismatch` shows dashes and the reason, “Another store's currency” or “Currency not known”. The day total leaves it out and says how many reports were left out. On narrow screens the figures appear beneath the closure details. The tabs filter the list without changing the scope count or unmounting open sessions.
 
 ## Props
 
