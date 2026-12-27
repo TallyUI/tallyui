@@ -63,12 +63,14 @@ function totals(order: Order | PosOrder) {
   return { totalMinor: order.totalMinor, subtotalMinor: order.subtotalMinor, discountMinor: order.discountMinor, taxMinor: order.taxMinor };
 }
 
-async function reopenPair(change?: 'sku' | 'discount' | 'unknown_variant') {
+async function reopenPair(change?: 'sku' | 'discount' | 'unknown_variant' | 'third' | 'between') {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext });
   const line = { productId: '11', variantId: '12', name: 'Shirt', sku: 'SHIRT', taxClass: 'reduced',
     unitPrice: { amount: 105, currency: 'EUR' } };
   builder.addLine(line);
+  if (change === 'between') builder.addLine({ ...line, productId: '21', variantId: '22', name: 'Cap', sku: 'CAP' });
   const second = builder.addLine({ ...line, separate: true });
+  if (change === 'third') builder.addLine({ ...line, separate: true });
   if (change === 'sku') builder.updateLine(second, { sku: 'SHIRT-RED' });
   if (change === 'discount') builder.applyLineDiscount(second, { type: 'fixed', value: 10, label: 'Staff' });
   builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
@@ -96,13 +98,28 @@ it('L2 keeps the edited SKU on the second line only', async () => {
 });
 
 it('L3 keeps the discount on the second line only', async () => {
-  const { saved } = await reopenPair('discount');
+  const { order, saved } = await reopenPair('discount');
+  expect(order.taxMinor).toBe(21);
+  expect(totals(saved)).toEqual(totals(order));
   expect(saved.lineItems.map((line) => line.discounts)).toEqual([[], [expect.objectContaining({ type: 'fixed', value: 10 })]]);
 });
 
 it('L5 marks both lines of a missing variant as unavailable', async () => {
   const { saved } = await reopenPair('unknown_variant');
   expect(saved.lineItems.map((line) => line.unavailable)).toEqual([true, true]);
+});
+
+it('L7 keeps three equal lines apart', async () => {
+  const { order, saved } = await reopenPair('third');
+  expect(order.taxMinor).toBe(33);
+  expect(saved.lineItems.map((line) => line.quantity)).toEqual([1, 1, 1]);
+  expect(totals(saved)).toEqual(totals(order));
+});
+
+it('L8 keeps the stored line order when another product is between two equal lines', async () => {
+  const { order, saved } = await reopenPair('between');
+  expect(saved.lineItems.map((line) => [line.sku, line.quantity])).toEqual([['SHIRT', 1], ['CAP', 1], ['SHIRT', 1]]);
+  expect(totals(saved)).toEqual(totals(order));
 });
 
 it('L6 finalizes the reopened draft with both lines and the original total', async () => {
