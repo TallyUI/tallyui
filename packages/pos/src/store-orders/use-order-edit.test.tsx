@@ -1142,6 +1142,25 @@ describe('useOrderEdit', () => {
         expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: ids });
         expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
       });
+
+      it('H39 a saved answer without IDs still warns when a refresh shows Homer with the old number', async () => {
+        const { connector, result } = await open(ALL, before);
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        connector.orderEdit.read.mockResolvedValue({ ...AFTER, taxIds: old });
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+      });
+
+      it('H40 returning to Brenda with unknown IDs warns about the number saved for Homer', async () => {
+        const { connector, result } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: after });
+        await save(result, 'customer', pick);
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: ids });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...before, taxIds: ids } });
+        await save(result, 'customer', { from: HOMER, to: BRENDA });
+        expect(form(result).customer).toMatchObject({ value: BRENDA, taxIds: ids, taxIdsDiffer: true });
+      });
     });
 
     // toStrictEqual: an unsent address must not be a key at all, not even one holding undefined.

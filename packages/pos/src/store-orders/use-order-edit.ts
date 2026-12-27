@@ -265,7 +265,7 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
           if (previous) sent.set(customer.to.id, previous);
           else sent.delete(customer.to.id);
         } else {
-          if (answer.status === 'saved' && customer.to.id !== null && customer.to.id !== snapshot.customer?.id && !(to as CustomerPick).taxIds) {
+          if (answer.status === 'saved' && answer.snapshot.taxIds && customer.to.id !== null && customer.to.id !== snapshot.customer?.id && !(to as CustomerPick).taxIds) {
             // No tax IDs were sent, so the store did not compare them: the answer can hold newer ones than the screen did.
             rememberTaxIds(answer.snapshot.taxIds);
           }
