@@ -4,7 +4,7 @@ import { Platform, type View } from 'react-native';
 
 /** The key event react-native-web hands a View's onKeyDown (RN's View types lack it). */
 interface RowKeyEvent {
-  nativeEvent: { key: string };
+  nativeEvent: { key: string; defaultPrevented?: boolean };
   target: unknown;
   preventDefault(): void;
 }
@@ -55,6 +55,9 @@ export function useRowKeyboard(ids: readonly string[], open: (id: string) => voi
     }
   };
   const onKeyDown = (event: RowKeyEvent) => {
+    // The app took this key, e.g. its own barcode listener. Only a capture-phase listener is seen here: the row opens on
+    // the keydown itself, so a listener that runs later is too late.
+    if (event.nativeEvent.defaultPrevented) return;
     const control = event.target instanceof Element ? event.target.closest(CONTROL) : null;
     if (control && !control.hasAttribute('data-order-row')) return;
     const { key } = event.nativeEvent;
