@@ -724,17 +724,17 @@ describe('wooClosures', () => {
         expect(await list(report(2), report(1))).toStrictEqual(['other', 'given']);
       });
 
-      it.each<[string, () => Response]>([
-        ['a missing number', () => Response.json([...wrote(3, 3, 'USD'), ...wrote(1, 1, 'USD')])],
+      it.each<[string, () => Response, string?]>([
+        ['a missing number', () => Response.json([...wrote(3, 3, 'USD'), ...wrote(1, 1, 'USD')]), 'missing_report'],
         ['a report without a currency', () => Response.json([...wrote(3, 3, 'USD'), { number: 2, breakdowns: [] }, ...wrote(1, 1, 'USD')])],
         ['a row without a number', () => Response.json([...wrote(3, 3, 'USD'), null, ...wrote(1, 2, 'USD')])],
         ['a 500', () => new Response(null, { status: 500 })], ['a 403', () => new Response(null, { status: 403 })],
         ['no connection', () => { throw new TypeError('Failed to fetch'); }],
         ['not JSON', () => new Response('<html>')], ['not a list', () => Response.json({})],
-      ])('F6: %s is unknown, and asked again at the next call', async (_name, answer) => {
+      ])('F6: %s gives no totals, and is asked again at the next call', async (_name, answer, why = 'unknown') => {
         served[registerId] = wrote(1, 3, 'USD');
         answers = { 1: answer };
-        expect(await list(report(3))).toStrictEqual(['unknown']);
+        expect(await list(report(3))).toStrictEqual([why]);
         answers = {};
         expect(await list(report(3))).toStrictEqual(['given']);
         expect(pages).toStrictEqual([asked(1), asked(1)]);
@@ -804,7 +804,7 @@ describe('wooClosures', () => {
         expect(pages).toHaveLength(3);
         site();
         served = { [registerId]: wrote(2, 3, 'USD'), [second]: wrote(1, 3, 'USD') };
-        expect(await list(report(3), other)).toStrictEqual(['unknown', 'given']);
+        expect(await list(report(3), other)).toStrictEqual(['missing_report', 'given']);
       });
 
       it('F19: a missing number above the proven reports does not read the proven pages again', async () => {
@@ -813,8 +813,78 @@ describe('wooClosures', () => {
         expect(pages).toStrictEqual([asked(1), asked(2)]);
         pages = [];
         served[registerId] = [...wrote(152, 152, 'USD'), ...wrote(1, 150, 'USD')];
-        expect(await list(report(152), report(150))).toStrictEqual(['unknown', 'given']);
+        expect(await list(report(152), report(150))).toStrictEqual(['missing_report', 'given']);
         expect(pages).toStrictEqual([asked(1)]);
+      });
+
+      it('G1, G9: a skipped number is the reason, at a second look that stops early too, until the number is given', async () => {
+        served[registerId] = [...wrote(3, 3, 'USD'), ...wrote(1, 1, 'USD')];
+        expect(await list(report(3))).toStrictEqual(['missing_report']);
+        expect(await list(report(3))).toStrictEqual(['missing_report']);
+        served[registerId] = wrote(1, 3, 'USD');
+        expect(await list(report(3))).toStrictEqual(['given']);
+        expect(pages).toStrictEqual([asked(1), asked(1), asked(1)]);
+        // A full page that ends at the proven reports: the second look reads no further.
+        site();
+        served[registerId] = [...wrote(52, 151, 'USD'), ...wrote(1, 50, 'USD')];
+        expect(await list(report(151), report(50))).toStrictEqual(['missing_report', 'given']);
+        served[registerId] = [...wrote(52, 150, 'USD'), ...wrote(1, 50, 'USD')];
+        expect(await list(report(150))).toStrictEqual(['missing_report']);
+        expect(pages).toStrictEqual([asked(1), asked(2), asked(1)]);
+      });
+
+      it('G2: the first reports missing from the list are the reason', async () => {
+        served[registerId] = wrote(3, 5, 'USD');
+        expect(await list(report(5))).toStrictEqual(['missing_report']);
+      });
+
+      it('G3, G4: the first number below a report that is not in the currency of the till decides', async () => {
+        served[registerId] = [...wrote(4, 4), ...wrote(3, 3, 'USD'), ...wrote(1, 1, 'USD')];
+        expect(await list(report(4), report(3))).toStrictEqual(['unknown', 'missing_report']);
+        site();
+        served[registerId] = [...wrote(4, 4, 'USD'), ...wrote(2, 2), ...wrote(1, 1, 'USD')];
+        expect(await list(report(4), report(2))).toStrictEqual(['missing_report', 'unknown']);
+      });
+
+      it('G5: a report in another currency below a missing one is the reason', async () => {
+        served[registerId] = [...wrote(4, 4, 'USD'), ...wrote(2, 2, 'JPY'), ...wrote(1, 1, 'USD')];
+        expect(await list(report(4))).toStrictEqual(['other']);
+      });
+
+      it('G6: a page that fails hides only the numbers below the last one read', async () => {
+        answers = { 2: () => new Response(null, { status: 500 }) };
+        served[registerId] = [...wrote(121, 150, 'USD'), ...wrote(1, 119, 'USD')];
+        expect(await list(report(150), report(40))).toStrictEqual(['missing_report', 'unknown']);
+        site();
+        served[registerId] = [...wrote(21, 150, 'USD'), ...wrote(1, 19, 'USD')];
+        expect(await list(report(150))).toStrictEqual(['unknown']);
+      });
+
+      it('G7: a missing number is the reason before the limit of ten pages, but not one the limit hides', async () => {
+        served[registerId] = [...wrote(1401, 1500, 'USD'), ...wrote(1, 1399, 'USD')];
+        expect(await list(report(1500))).toStrictEqual(['missing_report']);
+        site();
+        served[registerId] = [...wrote(101, 1500, 'USD'), ...wrote(1, 99, 'USD')];
+        expect(await list(report(1500))).toStrictEqual(['too_many']);
+        // The last report the limit lets through still counts as read.
+        site();
+        served[registerId] = [...wrote(502, 1500, 'USD'), ...wrote(501, 501), ...wrote(1, 500, 'USD')];
+        expect(await list(report(1500))).toStrictEqual(['unknown']);
+      });
+
+      it('G8: a report that is not in the list itself is unknown', async () => {
+        served[registerId] = [...wrote(4, 4, 'USD'), ...wrote(1, 2, 'USD')];
+        expect(await list(report(5), report(3))).toStrictEqual(['unknown', 'unknown']);
+      });
+
+      it('G10: a number given with and without a currency is unknown where a total is left out, and leaves none out', async () => {
+        for (const twice of [[...wrote(2, 2, 'USD'), ...wrote(2, 2)], [...wrote(2, 2), ...wrote(2, 2, 'USD')]]) {
+          site();
+          served[registerId] = [...wrote(3, 3, 'USD'), ...twice];
+          expect(await list(report(3))).toStrictEqual(['unknown']);
+          served[registerId] = [...wrote(3, 3, 'USD'), ...twice, ...wrote(1, 1, 'USD')];
+          expect(await list(report(3))).toStrictEqual(['given']);
+        }
       });
 
       it('F10: a report without running totals, or with a currency mismatch of its own, asks for none', async () => {

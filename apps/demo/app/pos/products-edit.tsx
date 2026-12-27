@@ -30,6 +30,10 @@ function targetOf(doc: unknown) {
 const productTargetOf = (doc: unknown) => ({ productId: (doc as Product).id });
 
 const basis = { currency: 'EUR', taxInclusive: false };
+// For the browser tests: `?read=1500` sets how long a read takes, `?sold=1` starts the store one beanie below the table.
+const query = (typeof location !== 'undefined' && location.search) || '';
+const readMs = Number(/[?&]read=(\d+)/.exec(query)?.[1] ?? 150);
+const beanies = /[?&]sold=1\b/.test(query) ? 51 : 52;
 // Product records carry the catalogue fields; a SKU is edited on the variant, as on Medusa, so they give its reason instead.
 const catalogue = (name: string, ids: string[]): ProductEditSnapshot => ({
   name: { value: name },
@@ -40,7 +44,7 @@ const catalogue = (name: string, ids: string[]): ProductEditSnapshot => ({
 });
 // One record map, keyed by variant id for a variant and by product id for a product.
 const store: Record<string, ProductEditSnapshot> = {
-  'beanie-grey': { barcode: { value: '5012345678900' }, basePrice: { amount: 1800, ...basis }, stockOnHand: { quantity: 52, location: { id: 'shop', name: 'Shop' } } },
+  'beanie-grey': { barcode: { value: '5012345678900' }, basePrice: { amount: 1800, ...basis }, stockOnHand: { quantity: beanies, location: { id: 'shop', name: 'Shop' } } },
   'scarf-red': { barcode: { value: null }, basePrice: { amount: 6000, ...basis }, salePrice: { amount: null, ...basis } },
   beanie: catalogue('Wool Beanie', ['hats', 'winter']),
   scarf: catalogue('Cashmere Scarf', ['scarves']),
@@ -50,7 +54,7 @@ let storeEditsNext = false;
 let storeRenamesNext = false;
 const productEdit: ProductEdit = {
   async read(_context, { productId, variantId }) {
-    await new Promise((resolve) => setTimeout(resolve, 150));
+    await new Promise((resolve) => setTimeout(resolve, readMs));
     const record = store[variantId ?? productId];
     return record ? { ...record } : null;
   },
