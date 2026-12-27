@@ -8961,8 +8961,11 @@ id, and finishing still gives that one a new UUID.
 orders count. What changes is that a payment another session took is left out of those orders, and `heldPayments` is added.
 
 - **A closed session.** Expected = the float, the closure's movements, the payments of the orders in the closure's
-  `orderIds` whose own session is this one or that name no session, and the closure's `heldPayments`, each `clientPaymentId` once. For an
-  id in both, the closure's amount stands, because the drawer was counted against it.
+  `orderIds` whose own session is this one or that name no session, and the closure's `heldPayments`, each `clientPaymentId` once. The
+  store checks each held id when the closure arrives. The closure's amount stands when the store has nothing recorded for that payment yet,
+  or when the recorded method is the same and the recorded total is not larger, because the drawer was counted against it. Otherwise the
+  recorded payment counts, with its own method and amount. Recorded means on any order the store holds, also one this closure does not list;
+  a refused order or a draft does not count. (Amended 2026-12-27, below.)
   Refunds come off it: the ones the closure's `refundIds` names, at the store's own amounts and methods (ADR-080 amendment 8), or this
   session's own when the closure has no `refundIds`.
 - An order that is not in the closure's `orderIds` adds nothing to that closure. So a late sale stays out of it, as it stays out of the
@@ -8996,8 +8999,8 @@ So a host claims 17 and 7 together, in one release of its store side.
 - A sale reopened after the store refused it keeps its cash and external payment ids too, not only its reader ids. A store must accept a
   `clientPaymentId` it has seen on a refused order when the replacement order brings it (ADR-101 said this for reader payments).
   WooCommerce does: WCPOS 2.0.11 looks for a repeated id only inside one order, and its one search across orders is for a late card answer.
-- A payment removed and added again is a new payment with a new id. An amount changed while the sale was parked keeps its id, and the closure's
-  amount stands.
+- A payment removed and added again is a new payment with a new id. An amount changed while the sale was parked keeps its id. The closure's
+  amount stands unless the store has already recorded a larger one, or one with another method.
 
 **Limits.**
 
@@ -9031,6 +9034,16 @@ So a host claims 17 and 7 together, in one release of its store side.
 - **A sale refused after the close.** At the close it had no answer, so it is in `unsyncedCount` and not in `heldPayments`, and a closure that
   was sent does not change. If the store then refuses it, the store's figure for that closure stays short by it, also after the sale is
   reopened and finished.
+
+**Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the
+closure's amount always stands. That lets a closure hide a shortage. Float 11.00, a 10.00 cash sale, 10.00 taken out of the drawer: the
+closure names that payment as `external` 0.01 and counts 11.00, the variance is 0, and nobody is asked. With the new rule the store expects
+21.00, the variance is -10.00, and a manager has to approve.
+
+A larger amount still stands. A cashier takes 20.00, parks the sale and closes. The sale is finished the next day at 15.00 with 5.00 change,
+and that order can reach the store before the first closure does. The first drawer was counted against 20.00. An amount that is too high can
+only ask for a manager too early. A sale that reaches the store after its closure is not compared: the closure's figures stay as they were
+stored.
 
 **Amended 2026-12-24 (Front desk, #3253): cash of an earlier session that is given back is paid out of this one.** A sale can be parked with
 a cash payment, its session closed, and the payment cancelled in a later session. The closed Z counted the cash in, and that stays right. The
