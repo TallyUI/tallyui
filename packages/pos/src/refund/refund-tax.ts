@@ -1,4 +1,4 @@
-import { priceRefund, refundableLines, roundRatio, type RefundableOrderLine, type EarlierRefund, type OrderRefundLine, type StoreOrderLine, type StoreOrderCharge, type UnroundedRefundBasis } from '@tallyui/core';
+import { priceRefund, quantityUnits, refundableLines, roundRatio, type RefundableOrderLine, type EarlierRefund, type OrderRefundLine, type StoreOrderLine, type StoreOrderCharge, type UnroundedRefundBasis } from '@tallyui/core';
 import { apportionSainteLague } from '../order/apportion';
 
 export type PosRefundTaxRate = { code?: string; ratePpm: number; netMinor: number; taxMinor: number };
@@ -12,14 +12,16 @@ export function refundTaxOf(args: {
   request: readonly OrderRefundLine[];
   /** The store's unrounded line values; passed to priceRefund (#2668). */
   unrounded?: UnroundedRefundBasis;
+  /** Take part quantities, as priceRefund does (RefundQuantityOptions). */
+  partQuantities?: boolean;
   /** The order's own per-rate rows (StoreOrder.taxLines), for the single-rate fallback. */
   orderTaxLines?: ReadonlyArray<{ code?: string; ratePpm: number }>;
   shipping?: { lines?: ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' | 'taxMinor' | 'taxLines'>>; refundableMinor: number; amountMinor: number };
 }): PosRefundTax | undefined {
-  const { lines, refunds, request, unrounded, orderTaxLines, shipping } = args;
-  const priced = priceRefund(lines, refunds, request, unrounded);
+  const { lines, refunds, request, unrounded, partQuantities, orderTaxLines, shipping } = args;
+  const priced = priceRefund(lines, refunds, request, unrounded, { partQuantities });
   let taxMinor = priced.taxMinor;
-  const available = refundableLines(lines, refunds);
+  const available = refundableLines(lines, refunds, { partQuantities });
   const rates = new Map<string, PosRefundTaxRate>();
   const key = (row: { code?: string; ratePpm: number }) => JSON.stringify([row.code ?? '', row.ratePpm]);
   const single = orderTaxLines?.length && orderTaxLines.every((row) => key(row) === key(orderTaxLines[0])) ? orderTaxLines[0] : undefined;
@@ -38,11 +40,11 @@ export function refundTaxOf(args: {
     // priceRefund's basis: sold figures win when present (medusapos#636).
     const basisTax = line.soldTaxMinor ?? line.taxMinor;
     if (usable(rows, basisTax)) {
-      const k = available[index].refundedQuantity;
-      const cumulative = (quantity: number) => Number(roundRatio(BigInt(quantity) * BigInt(basisTax), BigInt(line.quantity), 'half_up'));
+      const k = quantityUnits(available[index].refundedQuantity);
+      const cumulative = (units: bigint) => Number(roundRatio(units * BigInt(basisTax), quantityUnits(line.quantity), 'half_up'));
       const weights = rows.map((row) => BigInt(row.amountMinor));
       const before = apportionSainteLague(weights, cumulative(k), 0);
-      const after = apportionSainteLague(weights, cumulative(k + share.quantity), 0);
+      const after = apportionSainteLague(weights, cumulative(k + quantityUnits(share.quantity)), 0);
       let deltas = rows.map((_, i) => after[i] - before[i]);
       if (deltas.reduce((sum, delta) => sum + delta, 0) !== share.taxMinor) {
         deltas = apportionSainteLague(deltas.map(BigInt), share.taxMinor, 0);

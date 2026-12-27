@@ -3,7 +3,7 @@ import { roundRatio } from './server/round-ratio';
 /** ADR-091: quantities live on a grid of 10^-6 (v2's QUANTITY_PLACES). */
 export const QUANTITY_PLACES = 6;
 /** ADR-091: from 2^33 up one number spans more than 10^-6, so two six-place decimals can share a number; a decimal quantity must stay below this. */
-const DECIMAL_QUANTITY_LIMIT = 2 ** 33;
+export const DECIMAL_QUANTITY_LIMIT = 2 ** 33;
 /** ADR-091 decision 1: finite, > 0 and on the 10^-6 grid; integer unless the store allows decimal quantities. */
 export function isValidQuantity(quantity: number, allowDecimal = false): boolean {
   if (!Number.isFinite(quantity) || quantity <= 0) return false;
@@ -30,8 +30,11 @@ function decimalPlaces(quantity: number): number {
   return dot < 0 ? 0 : text.length - dot - 1;
 }
 
-/** The quantity in units of 10^-6: from its shortest decimal when that has at most six places (exact for every decimal below 2^33), else the nearest unit of the scaled float (a float sum such as 0.1 + 0.2). */
-function quantityUnits(quantity: number): bigint {
+/** Units of 10^-6 in one whole quantity. */
+const UNITS_PER_WHOLE = 10n ** BigInt(QUANTITY_PLACES);
+/** A quantity of 0 or more in units of 10^-6: from its shortest decimal when that has at most six places (exact for every decimal below 2^33), else the nearest unit of the scaled float (a float sum such as 0.1 + 0.2). */
+export function quantityUnits(quantity: number): bigint {
+  if (Number.isSafeInteger(quantity)) return BigInt(quantity) * UNITS_PER_WHOLE;
   if (decimalPlaces(quantity) > QUANTITY_PLACES) return BigInt(Math.round(quantity * 10 ** QUANTITY_PLACES));
   const [whole, fraction = ''] = String(quantity).split('.');
   return BigInt(whole) * 10n ** BigInt(QUANTITY_PLACES) + BigInt(fraction.padEnd(QUANTITY_PLACES, '0'));

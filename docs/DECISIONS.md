@@ -7628,6 +7628,27 @@ interface OrderCreatePayload {
   when the store's `customLineFacts` trait does not list them, so an order sent at 14 or later always carried its
   facts and the till's "not sent" notice stays empty for it. The WooCommerce connector lists both facts on its 16
   lane.
+- **Amended 2026-12-27 (Front desk): a part of a part-quantity line can be refunded, WooCommerce only.** The ruling:
+  "Part-quantity refunds: yes, in proportion as v2 does, WooCommerce only. Other connectors keep what they do until a
+  store run says otherwise." For a store with the `decimalQuantity` capability it replaces decision 8 and the
+  "Refunds" rule of the 2026-12-02 amendment.
+  - A refund line's quantity is then any quantity on the grid of decision 1, up to what is left of the line. Net and
+    tax are shares of the line in proportion, taken from the running total of the line's refunds, so the refunds of a
+    line add up to the line. A whole-quantity line can be refunded in parts too.
+  - Restock works for such a line: the store puts the part back into stock.
+  - The 2026-12-02 amendment says WooCommerce POS keeps `/refunds` line quantities integer. That holds for WCPOS Pro
+    before 2.0.6. From 2.0.6 on it takes them as WooCommerce does, which with `decimal_qty` on is a decimal.
+  - The store does not check a refund line's quantity against the line: on a test store it took 5 of a line of 2.5. The
+    till is the only guard for the quantity. The store does check the amount, but only against what is left of the order.
+  - The host asks for part quantities, only while the capability is there, read afresh. With `decimal_qty` off the same
+    store cuts the quantity to a whole number (0.5 to 0, 1.5 to 1), pays the money in full and puts only the whole units
+    back into stock. It reads earlier part refunds the same way.
+  - **Known gap: the till counts what is left of a line by quantity, never by money.** Once the store has cut the
+    quantity of an earlier refund, the till offers those goods again. When the order has more money on it than that line,
+    from other items, shipping or fees, one line can then be refunded for more than it cost. The last such refund needs no part quantity, so the option does not protect
+    against it. The till needs a limit by money for each line before a host turns the option on.
+  - Without the option, and with an unrounded basis, everything stays as it was: whole quantities, anything
+    else refused.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
   tills never send a fractional order of their own; a fractional store order read by an older till is refused at
   rebuild, which is safe. The build is about three PRs: pos maths and `isValidQuantity`, storage and wire, and the
