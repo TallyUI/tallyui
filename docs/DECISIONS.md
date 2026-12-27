@@ -7644,8 +7644,8 @@ interface OrderCreatePayload {
     store cuts the quantity to a whole number (0.5 to 0, 1.5 to 1), pays the money in full and puts only the whole units
     back into stock. It reads earlier part refunds the same way.
   - **Known gap: the till counts what is left of a line by quantity, never by money.** Once the store has cut the
-    quantity of an earlier refund, the till offers those goods again. When the order has other items, one line can then
-    be refunded for more than it cost. The last such refund needs no part quantity, so the option does not protect
+    quantity of an earlier refund, the till offers those goods again. When the order has more money on it than that line,
+    from other items, shipping or fees, one line can then be refunded for more than it cost. The last such refund needs no part quantity, so the option does not protect
     against it. The till needs a limit by money for each line before a host turns the option on.
   - Without the option, and with an unrounded basis, everything stays as it was: whole quantities, anything
     else refused.
