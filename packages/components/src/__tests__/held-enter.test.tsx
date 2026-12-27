@@ -54,6 +54,8 @@ describe('opening the register', () => {
   it('H1 and H2 ignore held Enter after the refusal and open once on fresh Enter', async () => {
     expect(press(button(), 'Enter')).toBe(true);
     await screen.findByText('Open €1.00 short');
+    // The label is drawn before react-native-web takes the button's new press handler (a passive effect): settle it first.
+    await act(async () => {});
     expect(openSession).toHaveBeenCalledTimes(1);
     now = 500;
     expect(press(button(), 'Enter', true)).toBe(false);

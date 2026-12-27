@@ -250,6 +250,9 @@ test.describe('the barcode shows every digit', () => {
   test('typing does not widen a table that is as wide as its content', async ({ page }) => {
     await page.setViewportSize({ width: 360, height: 800 });
     const row = beanie(page);
+    // The end of the row's store read adds texts under its price and stock cells, which widen the table by themselves.
+    await field(row).click();
+    await expect(row.getByTestId('product-edit-location')).toBeVisible();
     const width = (await row.boundingBox())!.width;
     await field(row).fill(DIGITS_20.repeat(2));
     await wholeHeight(row);
