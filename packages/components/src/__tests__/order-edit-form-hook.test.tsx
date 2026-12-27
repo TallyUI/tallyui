@@ -90,6 +90,27 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
     expect(byId('customer-tax-ids-differ').textContent).toBe(warning);
   });
 
+  it('F8 saving a customer with an empty list removes the tax IDs and warning', async () => {
+    const { update } = await open({ ...SNAPSHOT, taxIds: [{ type: 'gb_vat', value: 'GB789' }] });
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...SNAPSHOT, ...ANN, taxIds: [] } });
+    act(() => { pickCustomer({ ...ANN.customer, taxIds: [] }); });
+    await press('customer-save');
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(screen.queryByTestId('order-edit-form-customer-tax-ids')).toBeNull();
+    expect(screen.queryByTestId('order-edit-form-customer-tax-ids-differ')).toBeNull();
+  });
+
+  it('F9 saving a customer with unknown IDs shows the retained IDs and warning', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { update } = await open({ ...SNAPSHOT, taxIds });
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...SNAPSHOT, ...ANN, taxIds } });
+    pickAnn();
+    await press('customer-save');
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-tax-ids').textContent).toBe('Tax IDs: GB789');
+    expect(byId('customer-tax-ids-differ').textContent).toBe("Some tax IDs on this order are not this customer's. Correct them at the store.");
+  });
+
   it("H1 a failed note save whose re-read brings a colleague's note asks before the next save", async () => {
     const { readEdit, update } = await open();
     update.mockRejectedValueOnce(new Error('net'));

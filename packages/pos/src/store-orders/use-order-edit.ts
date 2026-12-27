@@ -114,7 +114,8 @@ function customerChange(from: CustomerPick, to: CustomerPick, snapshot: OrderEdi
     if (key === 'shippingAddress') delete address.email;
     change[key] = { from: current, to: address };
   }
-  if (to.taxIds?.length && snapshot.taxIds) change.taxIds = { from: snapshot.taxIds, to: to.taxIds };
+  const pickedIds = to.taxIds ?? (to.id === null ? [] : undefined);
+  if (pickedIds && snapshot.taxIds) change.taxIds = { from: snapshot.taxIds, to: pickedIds };
   return change;
 }
 
@@ -227,7 +228,7 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
       const previous = customer && sent.get(customer.to.id);
       if (customer) {
         if (customer.taxIds) sent.set(customer.to.id, customer.taxIds.to);
-        else sent.delete(customer.to.id);
+        else if (customer.to.id !== snapshot.customer?.id) sent.set(customer.to.id, []);
       }
       let answer;
       try {
