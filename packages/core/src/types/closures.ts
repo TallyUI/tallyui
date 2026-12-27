@@ -31,8 +31,9 @@ export interface StoreClosure {
   currencyMismatch?: 'other' | 'unknown';
   /** Why the two `perpetual*` totals are left out of a report whose own money is given. `other`: a report they add up is in another currency than the
    * till's. `unknown`: that cannot be told. `too_many`: the register has too many reports to check them all (Woo: 1,000); it does not say that
-   * currencies differ. Absent when they are given, when this user may not see them, and when `currencyMismatch` says it already. */
-  runningTotalsMismatch?: 'other' | 'unknown' | 'too_many';
+   * currencies differ. `missing_report`: a report they add up is not in the store's list of this register's reports, because its number was
+   * skipped or this user may not see it. Absent when they are given, when this user may not see them, and when `currencyMismatch` says it already. */
+  runningTotalsMismatch?: 'other' | 'unknown' | 'too_many' | 'missing_report';
 }
 
 /** The store's Z closures (ADR-093): online, read-through. Reads reject with `ConnectorUnauthorizedError` for a 401 or 403. */
