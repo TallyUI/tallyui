@@ -10,6 +10,7 @@ import { addPosRefundCollection, RefundAnswerPendingError, submitOrderRefund } f
 const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
 const id = '019965af-0000-7000-8000-000000000003';
 const otherId = '019965af-0000-7000-8000-000000000004';
+const newId = '019965af-0000-7000-8000-000000000005';
 const createdAt = '2026-12-22T10:00:00Z';
 const tenMinutes = 10 * 60_000;
 const orderRead = `GET ${baseUrl}/orders?include=11&per_page=1&dp=6`;
@@ -17,10 +18,15 @@ const refundsRead = `GET ${baseUrl}/refunds?parent=11&per_page=100&dp=6&page=1`;
 const post = `POST ${baseUrl}/orders/11/refunds`;
 const resend = [refundsRead, orderRead, post];
 const lost = { kind: 'unknown', reason: 'network' };
+type Refusal = readonly [status: number, code: string];
+const cannotCreate: Refusal = [403, 'woocommerce_rest_cannot_create'];
+const noOrder: Refusal = [404, 'woocommerce_rest_shop_order_invalid_id'];
+const noRoute: Refusal = [404, 'rest_no_route'];
 
-/** Refunds one of three units. The first `failures` POSTs throw; after the first, the store also shows refund 91. */
-async function setup({ method = 'pos_card', refundKey = otherId, failures = 1 }: {
-  method?: 'pos_card' | 'stripe'; refundKey?: string | null; failures?: number;
+/** Refunds one of three units. The first `failures` POSTs throw; after the first, the store also shows refund 91.
+ * `refused` names the POSTs (1 is the first) that the store answers with a refusal instead. */
+async function setup({ method = 'pos_card', refundKey = otherId, failures = 1, refused = {} }: {
+  method?: 'pos_card' | 'stripe'; refundKey?: string | null; failures?: number; refused?: Partial<Record<number, Refusal>>;
 } = {}) {
   const db = await createRxDatabase({
     name: `wooresend${Math.random().toString(36).slice(2)}`, multiInstance: false,
@@ -65,12 +71,15 @@ async function setup({ method = 'pos_card', refundKey = otherId, failures = 1 }:
     if (request === refundsRead) return Response.json(posts.length ? [refund91] : []);
     if (request !== post) throw Error(`Unexpected request: ${request}`);
     posts.push({ key: new Headers(init?.headers).get('X-WCPOS-Idempotency-Key'), body: String(init?.body) });
+    const refusal = refused[posts.length];
+    if (refusal) return Response.json({ code: refusal[1], message: 'Sorry.' }, { status: refusal[0] });
     if (posts.length <= failures) throw Error('Connection lost');
     return Response.json(answer, { status: 201 });
   };
 
   let time = Date.parse(createdAt);
-  const buildWire = () => wooRefundToStore({ baseUrl, connectorId: 'woocommerce', headers: {}, fetch }, envelope.payload, { currency: 'USD' });
+  const buildWire = (payload = envelope.payload) =>
+    wooRefundToStore({ baseUrl, connectorId: 'woocommerce', headers: {}, fetch }, payload, { currency: 'USD' });
   const transport = createWooRefundTransport({ baseUrl, fetch, getHeaders: () => ({}), now: () => time });
   const wire = await buildWire();
   /** Submits and returns the outcome with the requests this call made. */
@@ -79,12 +88,18 @@ async function setup({ method = 'pos_card', refundKey = otherId, failures = 1 }:
     const { outcome } = await submitOrderRefund({ refunds, transport, envelope, wire, now: () => new Date(time).toISOString(), ...args });
     return { outcome, calls: [...calls] };
   };
-  const record = async () => (await refunds.findOne(id).exec(true)).toMutableJSON();
+  const record = async (refundId = id) => (await refunds.findOne(refundId).exec(true)).toMutableJSON();
+  /** Submits another refund of the same order, under its own id and key. */
+  const submitNew = async () => {
+    const payload = { ...envelope.payload, clientRefundId: newId };
+    return submit({ envelope: { ...envelope, id: newId, payload }, wire: await buildWire(payload) });
+  };
 
-  expect(await submit()).toEqual({ outcome: lost, calls: [post] });
-  expect(await record()).toMatchObject({ status: 'pending', commandId: id });
+  const first = refused[1];
+  expect(await submit()).toEqual({ outcome: first ? { kind: 'refused', status: first[0], reason: first[1] } : lost, calls: [post] });
+  expect(await record()).toMatchObject({ status: first ? 'unsent' : 'pending', commandId: id });
   time += tenMinutes;
-  return { envelope, wire, buildWire, submit, record, calls, posts, wait: () => { time += tenMinutes; } };
+  return { envelope, wire, buildWire, submit, submitNew, record, calls, posts, wait: () => { time += tenMinutes; } };
 }
 
 it('S1 resends the same key and body when the store shows a refund with another key', async () => {
@@ -136,4 +151,40 @@ it.each([
   expect(await submit()).toEqual({ outcome: { kind: 'unknown', reason }, calls: [refundsRead, orderRead] });
   expect(posts).toHaveLength(1);
   expect((await record()).status).toBe('pending');
+});
+
+it.each([
+  ['P1', cannotCreate], ['P3', noOrder],
+] as const)('R7 a first send refused with %s does not block another refund of the order', async (_, refusal) => {
+  const { submitNew, record, posts } = await setup({ refused: { 1: refusal } });
+  expect(await submitNew()).toMatchObject({ outcome: { kind: 'applied' }, calls: [post] });
+  expect(posts.map(({ key }) => key)).toEqual([id, newId]);
+  expect((await record(newId)).status).toBe('applied');
+  expect(await record()).toMatchObject({ status: 'unsent', error: { code: 'refused', message: refusal[1], data: { status: refusal[0] } } });
+});
+
+it.each([
+  ['P1', cannotCreate], ['P4', noRoute],
+] as const)('R8 a first send refused with %s goes again under the same key and body', async (_, refusal) => {
+  const { submit, record, posts } = await setup({ refused: { 1: refusal } });
+  expect(await submit()).toMatchObject({ outcome: { kind: 'applied' }, calls: [post] });
+  expect(posts).toHaveLength(2);
+  expect(posts[0].key).toBe(id);
+  expect(posts[1]).toEqual(posts[0]);
+  expect(await record()).toMatchObject({ status: 'applied', commandId: id, result: { totalMinor: 1200 } });
+});
+
+// The refusal says nothing about the lost first send, so a new refund could pay the customer twice.
+it.each([
+  ['P1', cannotCreate], ['P3', noOrder], ['P4', noRoute],
+] as const)('R9 a resend refused with %s after a lost answer keeps the order held', async (_, refusal) => {
+  const { submit, submitNew, record, calls, posts } = await setup({ refused: { 2: refusal } });
+  expect((await submit()).calls).toEqual(resend);
+  expect(posts).toHaveLength(2);
+  expect(posts[0].key).toBe(id);
+  expect(posts[1]).toEqual(posts[0]);
+  expect(await record()).toMatchObject({ status: 'pending', commandId: id });
+  await expect(submitNew()).rejects.toBeInstanceOf(RefundAnswerPendingError);
+  expect(calls).toEqual([]);
+  expect(posts).toHaveLength(2);
 });

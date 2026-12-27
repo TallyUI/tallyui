@@ -204,7 +204,7 @@ it.each([
 it.each([
   [409, 'wcpos_idempotency_conflict'],
   [409, 'wcpos_idempotency_in_progress'], [500, 'wcpos_refund_record_lost'], [503, 'wcpos_refund_refused'],
-  [429, 'limited'], [400, 'unknown'], [403, 'other'], [404, 'rest_no_route'], [409, 'unknown'], [422, 'unknown'],
+  [429, 'limited'], [400, 'unknown'], [403, 'other'], [409, 'unknown'], [422, 'unknown'],
   [400, 'wcpos_refund_refused'],
 ] as const)('S19 retries %i %s', async (status, code) => {
   expect((await send([await stored()], Response.json({ code }, { status }))).outcome.kind).toBe('retry');
@@ -219,6 +219,56 @@ it('S19 retries network failures and timeouts', async () => {
 it.each([[401, 'unauthorized'], [403, 'unauthorized'], [426, 'refused']] as const)('S20 maps %i to %s', async (status, kind) => {
   const { outcome } = await send([await stored()], Response.json({ code: 'rest_forbidden' }, { status }));
   expect(outcome.kind).toBe(kind);
+});
+
+it.each([
+  ['P1', 403, 'woocommerce_rest_cannot_create'],
+  ['P2', 403, 'wcpos_refund_not_permitted'],
+  ['P3', 404, 'woocommerce_rest_shop_order_invalid_id'],
+  ['P4', 404, 'rest_no_route'],
+] as const)('R1 %s refuses %i %s', async (_, status, code) => {
+  const { outcome } = await send([await stored()], Response.json({ code, message: 'Sorry.', data: { status } }, { status }));
+  expect(outcome).toStrictEqual({ kind: 'refused', status, reason: code });
+});
+
+it.each([
+  ['P1', 403, 'woocommerce_rest_cannot_create'],
+  ['P3', 404, 'woocommerce_rest_shop_order_invalid_id'],
+] as const)('R2 %s refuses %i %s without a message', async (_, status, code) => {
+  const { outcome } = await send([await stored()], Response.json({ code }, { status }));
+  expect(outcome).toStrictEqual({ kind: 'refused', status, reason: code });
+});
+
+it.each([
+  [403, 'other'], [404, 'other'],
+  [404, 'woocommerce_rest_cannot_create'], [500, 'woocommerce_rest_cannot_create'],
+  [403, 'woocommerce_rest_shop_order_invalid_id'], [500, 'wcpos_refund_not_permitted'],
+  [500, 'woocommerce_rest_shop_order_invalid_id'], [404, 'wcpos_refund_not_permitted'],
+  [403, 'rest_no_route'], [500, 'rest_no_route'],
+] as const)('R4 retries %i %s', async (status, code) => {
+  const { outcome } = await send([await stored()], Response.json({ code, message: 'Sorry.' }, { status }));
+  expect(outcome).toStrictEqual({ kind: 'retry', reason: `status_${status}` });
+});
+
+it.each([
+  ['a 403 with an empty body', 403, null],
+  ['a 404 with an HTML body', 404, '<html><body>Not found</body></html>'],
+] as const)('R4 retries %s', async (_, status, body) => {
+  const { outcome } = await send([await stored()], new Response(body, { status }));
+  expect(outcome).toStrictEqual({ kind: 'retry', reason: `status_${status}` });
+});
+
+it('R5 keeps a 401 with a refused code unauthorized', async () => {
+  const { outcome } = await send([await stored()], Response.json({ code: 'woocommerce_rest_cannot_create' }, { status: 401 }));
+  expect(outcome).toStrictEqual({ kind: 'unauthorized' });
+});
+
+it('R6 returns the earlier result when the second refund of a batch is refused', async () => {
+  const command = await stored();
+  const { outcome, calls } = await send([command, { ...command, id: 'next' }],
+    created(answer([leg(card)])), Response.json({ code: 'rest_no_route', message: 'No route.' }, { status: 404 }));
+  expect(applied(outcome).totalMinor).toBe(1200);
+  expect(calls).toHaveLength(2);
 });
 
 it('S21 rejects ISO, foreign and incomplete wires before sending', async () => {
