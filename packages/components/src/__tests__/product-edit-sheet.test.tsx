@@ -365,6 +365,18 @@ describe('ProductEditSheet', () => {
     expect(edit.dismiss).toHaveBeenCalledWith(product);
   });
 
+  it('T16 a variant stock typed back during the read sends nothing and shows the store count', () => {
+    const { edit, setCell } = renderSheet(undefined, variant);
+    const input = screen.getByTestId<HTMLInputElement>('product-edit-stockOnHand');
+    fireEvent.focus(input);
+    setCell({ ...idle, phase: 'reading' });
+    for (const value of ['520', '52']) fireEvent.change(input, { target: { value } });
+    fireEvent.blur(input);
+    setCell({ phase: 'open', snapshot: { stockOnHand: { quantity: 51 } }, notice: null });
+    expect(edit.commit).not.toHaveBeenCalled();
+    expect(input.value).toBe('51');
+  });
+
   it('ES10 keeps a dirty draft through a re-read', () => {
     const { setCell } = renderSheet({ name: { value: 'Mug' }, sku: { value: 'GREY' } });
     type('input-name', 'Mug, large');

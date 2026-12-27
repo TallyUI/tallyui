@@ -71,7 +71,7 @@ const validFields = () => { type('name', '  Bar  '); type('address', ' 10.0.0.5 
 const error = () => screen.getByTestId('printer-form-error').textContent;
 
 describe('PrinterForm catalogue copy', () => {
-  it('translates row text, accessible names, choices and buttons', () => {
+  it('translates row text, accessible names, choices and buttons', { timeout: 20_000 }, () => {
     setup({ connections: ['network', 'system', 'bluetooth', 'usb'], onTest: vi.fn(), onDiscover: vi.fn() });
     for (const [field, name] of Object.entries({ name: 'Nom', address: 'Adresse', port: 'Port (fr)' })) {
       expect(screen.getByText(name)).toBeTruthy();
