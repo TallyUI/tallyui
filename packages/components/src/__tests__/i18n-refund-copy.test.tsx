@@ -27,6 +27,8 @@ const fr = { fr: {
   'refund_form.invalid_update_plugin': 'Mettez à jour l’extension de la boutique pour rembourser une partie de {name}.',
   'refund_form.invalid_shipping_max': 'Les frais de livraison ne peuvent pas dépasser {amount}.',
   'refund_form.invalid_quantity': 'Vous pouvez rembourser au maximum {left} × {name}.',
+  'refund_form.invalid_part_quantity': '{name} a une quantité fractionnaire. Remboursez cette commande dans votre boutique.',
+  'refund_form.whole_quantity': 'Remboursez une quantité entière de {name}.',
   'refund_form.invalid_nothing': 'Choisissez ce que vous souhaitez rembourser.',
   'refund_form.invalid_not_positive': 'Le montant à rembourser doit être supérieur à zéro.',
   'refund_form.invalid_too_much': 'Vous pouvez rembourser au maximum {amount}.',
@@ -289,6 +291,24 @@ it('translates the refusal of a quantity above what is left', () => {
   fireEvent.click(screen.getByTestId('count-popover-keypad-key-5'));
   fireEvent.click(screen.getByTestId('count-popover-done'));
   expect(screen.getByTestId('refund-invalid').textContent).toBe('Vous pouvez rembourser au maximum 2 × Shirt.');
+});
+
+it('translates the refusal of an order with a part quantity', () => {
+  renderForm({ lines: [{ ...fixture.lines[0]!, quantity: 2.5 }], refunds: [], refundedMinor: 0 });
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Shirt a une quantité fractionnaire. Remboursez cette commande dans votre boutique.');
+});
+
+it('translates the refusal of a chosen part quantity', () => {
+  const form = (partQuantities: boolean) => <I18nProvider locale="fr" resources={fr}>
+    <RefundForm {...fixture} partQuantities={partQuantities} onConfirm={vi.fn()} onCancel={vi.fn()} />
+    <PortalHost />
+  </I18nProvider>;
+  const { rerender } = render(form(true));
+  fireEvent.click(quantityBox('line-b'));
+  for (const key of ['0', 'decimal', '5']) fireEvent.click(screen.getByTestId(`count-popover-keypad-key-${key}`));
+  fireEvent.click(screen.getByTestId('count-popover-done'));
+  rerender(form(false));
+  expect(screen.getByTestId('refund-invalid').textContent).toBe('Remboursez une quantité entière de Mug.');
 });
 
 it('translates the refusal of a total at or below zero', () => {

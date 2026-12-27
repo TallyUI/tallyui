@@ -1,5 +1,16 @@
 import { describe, expect, it } from 'vitest';
-import { addQuantities, isValidQuantity, isWireQuantity, lineGrossMinor, QUANTITY_PLACES } from './quantity';
+import { addQuantities, formatQuantity, isValidQuantity, isWireQuantity, lineGrossMinor, QUANTITY_PLACES } from './quantity';
+
+describe('formatQuantity', () => {
+  it.each([
+    ['Q1', 2, '2'], ['Q2', 2.5, '2.5'], ['Q3', 0.333333, '0.333333'], ['Q4', 0.1 + 0.2, '0.3'], ['Q5', 0.000001, '0.000001'], ['Q6', 0, '0'],
+  ])('%s: %s reads as %s', (_, quantity, text) => {
+    expect(formatQuantity(quantity)).toBe(text);
+  });
+  it('Q7: 1234.5 takes the separator and no grouping', () => {
+    expect(formatQuantity(1234.5, ',')).toBe('1234,5');
+  });
+});
 
 describe('isWireQuantity', () => {
   it.each([1, 0.000001, 1.5, 8589934591.5])('accepts %s', quantity => {

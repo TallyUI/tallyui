@@ -10,6 +10,8 @@ export interface QuantityKeypadProps {
   /** A refusal that arrives when the keypad is closed, for the host to show. */
   onRefused?: (message: string) => void;
   disabled?: boolean;
+  /** For a store that takes part quantities: adds the decimal key, for at most six places. Default false: whole numbers only. */
+  allowDecimal?: boolean;
   /** On the box, e.g. `w-full`. */
   className?: string;
 }

@@ -1,6 +1,6 @@
 ---
 title: QuantityKeypad
-description: QuantityKeypad shows a stored count and opens a whole-number keypad for editing stock.
+description: QuantityKeypad shows a stored count and opens a keypad for editing it.
 ---
 
 ## Import
@@ -27,11 +27,13 @@ On a phone the keypad opens in a full-width bottom sheet with the count and step
 
 Press + or − to write immediately and keep the panel open. On the web, ArrowUp and ArrowDown do the same. At zero or below, only + can step the count. The panel shows each step while the stored count catches up. Once writes finish, a change to `value` sets the count.
 
-Type a whole number, including zero, and press Done or outside the panel to save a changed count and close immediately. On the web, Enter does the same, and so does moving the keyboard focus out of the panel; a key reached with Tab keeps its own Enter. Escape discards the typed number. Steps already sent to the store still count.
+Type a number, including zero, and press Done or outside the panel to save a changed count and close immediately. On the web, Enter does the same, and so does moving the keyboard focus out of the panel; a key reached with Tab keeps its own Enter. Escape discards the typed number. Steps already sent to the store still count.
 
 A typed count above 9,999,999 is refused whole: Done shows "That number is too large. Nothing was changed." and the next digit starts a new number. On a press outside, the message goes to `onRefused`. On the web, a barcode scanned into the open keypad closes it and writes nothing, by the rule on [LinePopover](/docs/components/line-popover), which also says what a shorter code does.
 
 Return or resolve `null` from `onCommit` after saving, or return a refusal message. If the latest step fails, the panel restores the stored count and shows an alert. After typing, a step that `onCommit` refuses at once keeps the typed number, still unsaved, with − taking one off it; the next digit starts a new number, and Backspace takes the last digit off the kept number. A refusal from a promise restores the stored count. An earlier refusal leaves a later step in place. A thrown error or rejected promise uses the general refusal message. After close, refusals go to `onRefused` for the host to show.
+
+By default the keypad takes whole numbers only. With `allowDecimal` it also has a decimal key, shows the store's decimal separator and takes up to six decimal places. A number with more is refused whole: Done shows "Use at most 6 decimal places." Steps still go by one, and − stops at zero.
 
 ## Props
 
@@ -42,4 +44,5 @@ Return or resolve `null` from `onCommit` after saving, or return a refusal messa
 | `onCommit` | `(quantity: number) => string \| null \| Promise<string \| null>` | required | Writes a count and reports success or refusal |
 | `onRefused` | `(message: string) => void` | --- | Receives a refusal after the keypad closes |
 | `disabled` | `boolean` | `false` | Dims the box and prevents opening |
+| `allowDecimal` | `boolean` | `false` | Takes part quantities, such as 0.5, up to six decimal places |
 | `className` | `string` | --- | Classes for the box |

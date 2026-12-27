@@ -3,7 +3,7 @@
 // (packages/core/src/screens/main/pos/cart/cells/quantity-keypad.tsx and cells/price.tsx); MIT, WCPOS.
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, Dimensions, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
-import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
+import { formatQuantity, minorUnitDigits, QUANTITY_PLACES, useFormatMoney, useMoneyFormat } from '@tallyui/core';
 import { createWedgeDetector, wedgeKeyTime, wedgeRule, WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
@@ -115,20 +115,26 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   const [entry, setEntry] = useState<{ buffer: string; percent?: number }>({ buffer: '' });
   const [error, setError] = useState<string | null>(null);
   const price = props.kind === 'price' ? props : undefined;
-  const places = price ? minorUnitDigits(price.currency) : 0;
-  const format = (amount: number) => price ? formatMoney({ amount, currency: price.currency }) ?? '—' : String(amount);
+  const decimalCount = count?.allowDecimal === true;
+  const places = price ? minorUnitDigits(price.currency) : decimalCount ? QUANTITY_PLACES : 0;
+  // A count shows the store's separator; the buffer always holds `.`.
+  const storeSeparator = useMoneyFormat()?.decimalSeparator || '.';
+  const separator = decimalCount ? storeSeparator : '.';
+  const format = (amount: number) => price ? formatMoney({ amount, currency: price.currency }) ?? '—'
+    : decimalCount ? formatQuantity(amount, separator) : String(amount);
   const keys = price ? quickKeys(quickDiscounts) : [];
   const regular = price && regularValue !== undefined && regularValue > value ? format(regularValue) : null;
   const { buffer, percent } = entry;
   // A lone `0.` is not typing (v2's draftPrice). Only a stock count accepts a typed 0 quantity.
   const typed = buffer === '0.' ? '' : buffer.replace(/\.$/, '');
   const minimum = count ? 0 : 1;
-  const whole = Number.parseInt(typed, 10);
-  const draft = !price ? (whole > (count ? MAX_COUNT : MAX_QUANTITY) ? NUMBER_TOO_LARGE : whole >= minimum ? whole : undefined)
+  const whole = decimalCount ? Number.parseFloat(typed) : Number.parseInt(typed, 10);
+  const draft = !price ? (whole > (count ? MAX_COUNT : MAX_QUANTITY) ? NUMBER_TOO_LARGE
+    : (typed.split('.')[1]?.length ?? 0) > places ? `Use at most ${places} decimal places.` : whole >= minimum ? whole : undefined)
     : percent !== undefined ? lessPercent(value, percent)
       : typed ? limitPrice(parsePrice(typed, price.currency), typed, price.currency, value) : undefined;
   const title = price ? t('pos_cart.price_for', { name: lineName }) : t('pos_cart.quantity_for', { name: lineName });
-  const rows = decimalRows(t, places);
+  const rows = decimalRows(t, places, separator);
   const close = commit === 'close';
   const compact = close;
   const steppers = compact && !price;
@@ -147,7 +153,10 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   }, [value]);
   const shown = typeof draft === 'number' ? draft : stepped ?? value;
   const downDisabled = shown <= minimum;
-  const text = buffer || format(shown);
+  const text = buffer.replace('.', () => separator) || format(shown);
+  // A part quantity steps to a clean decimal (2.3 − 1 is 1.3), and − stops at 0.
+  const up = decimalCount ? Number((shown + 1).toFixed(QUANTITY_PLACES)) : shown + 1;
+  const down = decimalCount ? Math.max(0, Number((shown - 1).toFixed(QUANTITY_PLACES))) : shown - 1;
   // v2's trash: at 1 or less, − removes the line when the host can; without onRemove it stops at 1.
   const trash = shown <= 1 && onRemove !== undefined;
   // Set by Escape and Remove: the close that follows writes nothing.
@@ -222,7 +231,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   const press = (name: string) => {
     focusPanel(panelRef);
     // Backspace edits the number a refused step kept; a digit starts a new one.
-    // Decimals past the currency's places are kept, so the whole number is refused: dropped, a barcode after 12.5 would be 12.59.
+    // Decimals past the currency's or the quantity's places are kept, so the whole number is refused: dropped, a barcode after 12.5 would be 12.59.
     setEntry((now) => ({ buffer: typeDecimal(now.percent === undefined || name === 'backspace' ? now.buffer : '', name, places ? Infinity : 0) }));
     setError(null);
   };
@@ -270,8 +279,8 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   };
   const onKey = (key: string) => {
     if (key === 'Escape') { discard.current = true; session.current = null; shut(); }
-    else if (count && key === 'ArrowUp') step(shown + 1);
-    else if (count && key === 'ArrowDown' && !downDisabled) step(shown - 1);
+    else if (count && key === 'ArrowUp') step(up);
+    else if (count && key === 'ArrowDown' && !downDisabled) step(down);
     else if (/^[0-9]$/.test(key)) press(key);
     else if (key === 'Backspace') press('backspace');
     else if ((key === '.' || key === ',') && places) press('decimal');
@@ -284,7 +293,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     {trash ? <Pressable testID="quantity-popover-remove" accessibilityRole="button" accessibilityLabel={t('pos_cart.remove_line')}
       onPress={remove} className={cell}><TrashIcon size={20} className="text-destructive" /></Pressable>
       : <Pressable testID={`${kind}-popover-step-down`} accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_decrease')}
-        disabled={downDisabled} accessibilityState={{ disabled: downDisabled }} onPress={() => { if (!downDisabled) step(shown - 1); }}
+        disabled={downDisabled} accessibilityState={{ disabled: downDisabled }} onPress={() => { if (!downDisabled) step(down); }}
         className={cn(cell, downDisabled && 'opacity-50')}><MinusIcon size={20} className="text-popover-foreground" /></Pressable>}
     {/* The quantity shows only between − and + (v2 line-quantity.jpg has no value line). */}
     <View testID={`${kind}-popover-qty`} className="h-12 min-w-0 flex-1 items-center justify-center overflow-hidden px-0">
@@ -292,7 +301,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
         className={cn('max-w-full font-semibold tabular-nums text-popover-foreground', qtySize(text))}>{text}</Text>
     </View>
     <Pressable testID={`${kind}-popover-step-up`} accessibilityRole="button" accessibilityLabel={t('pos_cart.quantity_increase')}
-      onPress={() => step(shown + 1)} className={cell}><PlusIcon size={20} className="text-popover-foreground" /></Pressable>
+      onPress={() => step(up)} className={cell}><PlusIcon size={20} className="text-popover-foreground" /></Pressable>
   </View> : null;
   // The price's value row lands the same way (v2's price keypad: the display row over the price's text).
   const valueRow = (last: boolean) => compact && price ? <View testID="price-popover-value-row"

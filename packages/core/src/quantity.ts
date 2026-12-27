@@ -37,6 +37,12 @@ export function quantityUnits(quantity: number): bigint {
   return BigInt(whole) * 10n ** BigInt(QUANTITY_PLACES) + BigInt(fraction.padEnd(QUANTITY_PLACES, '0'));
 }
 
+/** A quantity as text: at most six places, no trailing zeros, no grouping and no exponent; a whole number reads as `String(quantity)`. */
+export function formatQuantity(quantity: number, separator = '.'): string {
+  if (Number.isInteger(quantity)) return String(quantity);
+  return quantity.toFixed(QUANTITY_PLACES).replace(/\.?0+$/, '').replace('.', () => separator);
+}
+
 /** ADR-091 decision 3: unitPriceMinor × quantity in whole minor units, on BigInt units of 10^-6, rounded once half away from zero. Throws a RangeError for a quantity off the grid (isValidQuantity(q, true) false), a non-integer price, or a result outside the safe integers. */
 export function lineGrossMinor(unitPriceMinor: number, quantity: number): number {
   const price = BigInt(unitPriceMinor);

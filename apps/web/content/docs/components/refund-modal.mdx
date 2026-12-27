@@ -5,6 +5,8 @@ description: A dialog hosting RefundForm with controlled open state
 
 Hosts `RefundForm` in a dialog with the same props except `onCancel` and `layout`, plus `open` and `onOpenChange`. The form's initial Cancel button calls `onOpenChange(false)` to request closing the dialog. Cancel or Escape in the confirmation dialog returns to the form.
 
+Pass `partQuantities` for a store that books part quantities in a refund. Without it, an order with a part quantity is shown but cannot be refunded; [RefundForm](/docs/components/refund-form) says when to pass it.
+
 ## Usage
 
 ```tsx
