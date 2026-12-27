@@ -7,7 +7,7 @@ import { TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { catalogueEntries } from './catalogue';
 import { NOT_FOR_SALE } from './cart';
-import { INVALID_QUANTITY, useSale } from './use-sale';
+import { INVALID_QUANTITY, RESTORE_STALE, SALE_HAS_PAYMENT, useSale } from './use-sale';
 
 const traits = medusaConnector.traits.product;
 const [entry] = catalogueEntries([{
@@ -306,6 +306,162 @@ describe('useSale stock guard', () => {
     expect(error).not.toMatch(/^(Only|Stock for)/);
     act(() => { expect(result.current.setQuantity(id, 2)).toBeNull(); });
     expect(result.current.error).toBe(error);
+  });
+});
+
+describe('restore stock guard', () => {
+  afterEach(() => { cleanup(); });
+
+  function removeBlue(result: ReturnType<typeof renderSale>['result'], quantity = 1) {
+    act(() => { result.current.add(withStock({ status: 'in_stock', quantity }), traits); });
+    const { id } = result.current.order.lineItems[0];
+    if (quantity > 1) act(() => { expect(result.current.setQuantity(id, quantity)).toBeNull(); });
+    const removal = result.current.removal('line', id)!;
+    act(() => { result.current.remove(id); });
+    return removal;
+  }
+
+  it('U1: setting off', () => {
+    const { result } = renderSale(pricing, { stockFor: () => ({ status: 'out_of_stock' }) });
+    const removal = removeBlue(result);
+    act(() => { expect(result.current.restore(removal)).toBeNull(); });
+    expect(result.current.order.lineItems).toEqual([removal.item]);
+  });
+
+  it('U2: setting on, no stockFor option', () => {
+    const { result } = renderSale(guarded);
+    const removal = removeBlue(result);
+    act(() => { expect(result.current.restore(removal)).toBeNull(); });
+    expect(result.current.order.lineItems).toEqual([removal.item]);
+  });
+
+  it('U3: the units fit exactly at the stock boundary', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 3 }) });
+    const removal = removeBlue(result, 2);
+    act(() => { result.current.add(entry, traits); });
+    act(() => { expect(result.current.restore(removal)).toBeNull(); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([2, 1]);
+  });
+
+  it('U4: they do not fit', () => {
+    let quantity = 3;
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity }) });
+    const removal = removeBlue(result, 3);
+    act(() => { result.current.add(red, traits); });
+    const before = result.current.order.lineItems;
+    quantity = 2;
+    const refusal = 'Only 2 available for Shirt · Blue';
+    act(() => { expect(result.current.restore(removal)).toBe(refusal); });
+    expect(result.current.error).toBe(refusal);
+    expect(result.current.order.lineItems).toEqual(before);
+  });
+
+  it('U5: other lines of the same variant count', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 3 }) });
+    const removal = removeBlue(result, 3);
+    act(() => { result.current.add(entry, traits); result.current.add(entry, traits); result.current.add(entry, traits); });
+    expect(result.current.order.lineItems[0].quantity).toBe(3);
+    act(() => { expect(result.current.restore(removal)).toBe('Only 3 available for Shirt · Blue'); });
+    expect(result.current.order.lineItems).toHaveLength(1);
+  });
+
+  it('U5: other lines of the same pool count for another variant', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 3, poolId: 'shirt' }) });
+    const removal = removeBlue(result, 2);
+    act(() => { result.current.add(red, traits); result.current.add(red, traits); });
+    act(() => { expect(result.current.restore(removal)).toBe('Only 3 available for Shirt · Blue'); });
+    expect(result.current.order.lineItems.map((line) => line.variantId)).toEqual(['red']);
+  });
+
+  it('U6: stock not loaded', () => {
+    const { result } = renderSale(guarded, { stockFor: () => undefined });
+    const removal = removeBlue(result);
+    const refusal = "Stock for Shirt · Blue hasn't loaded on this device yet. Try again in a moment.";
+    act(() => { expect(result.current.restore(removal)).toBe(refusal); });
+    expect(result.current.error).toBe(refusal);
+    expect(result.current.order.lineItems).toHaveLength(0);
+  });
+
+  it('U7: backorders yes', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 1, backorders: 'yes' }) });
+    const removal = removeBlue(result);
+    act(() => { result.current.add(entry, traits); });
+    act(() => { expect(result.current.restore(removal)).toBeNull(); });
+    expect(result.current.order.lineItems).toHaveLength(2);
+    expect(result.current.warning).toBeNull();
+  });
+
+  it('U8: backorders notify and beyond stock', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 1, backorders: 'notify' }) });
+    const removal = removeBlue(result);
+    act(() => { result.current.add(entry, traits); });
+    expect(result.current.warning).toBeNull();
+    act(() => { expect(result.current.restore(removal)).toBeNull(); });
+    expect(result.current.order.lineItems).toHaveLength(2);
+    expect(result.current.warning).toEqual({ kind: 'backorder', name: 'Shirt · Blue', seq: 1 });
+  });
+
+  it('U9: a custom line, a fee, a shipping line', () => {
+    let lookups = 0;
+    const { result } = renderSale(guarded, { capabilities: { orderCreate: 5 }, stockFor: () => { lookups++; return undefined; } });
+    act(() => {
+      result.current.addCustomLine({ name: 'Service', priceMinor: 500 });
+      result.current.addFee({ name: 'Bag', amountMinor: 120 });
+      result.current.addShipping({ name: 'Post', amountMinor: 450, methodId: 'post' });
+    });
+    const before = result.current.order;
+    const custom = result.current.removal('line', before.lineItems[0].id)!;
+    const fee = result.current.removal('fee', before.fees![0].id)!;
+    const shipping = result.current.removal('shipping', before.shipping![0].id)!;
+    act(() => {
+      result.current.remove(custom.id);
+      result.current.removeFee(fee.id);
+      result.current.removeShipping(shipping.id);
+      expect(result.current.setQuantity(custom.id, 1.5)).toBe(INVALID_QUANTITY);
+    });
+    act(() => {
+      for (const removal of [custom, fee, shipping]) expect(result.current.restore(removal)).toBeNull();
+    });
+    expect(lookups).toBe(0);
+    expect(result.current.error).toBe(INVALID_QUANTITY);
+    expect(result.current.order.lineItems).toEqual(before.lineItems);
+    expect(result.current.order.fees).toEqual(before.fees);
+    expect(result.current.order.shipping).toEqual(before.shipping);
+  });
+
+  it('U10: a removal that is stale, already back, or while a payment is taken', () => {
+    const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity: 1 }) });
+    const stale = removeBlue(result);
+    act(() => { result.current.newSale(); });
+    const removal = removeBlue(result);
+    act(() => { expect(result.current.restore(removal)).toBeNull(); });
+    act(() => {
+      expect(result.current.restore(stale)).toBe(RESTORE_STALE);
+      expect(result.current.restore(removal)).toBe(RESTORE_STALE);
+    });
+    act(() => { result.current.remove(removal.id); result.current.add(entry, traits); });
+    act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).toEqual(expect.any(String)); });
+    act(() => { expect(result.current.restore(removal)).toBe(SALE_HAS_PAYMENT); });
+  });
+
+  it('U11: refused by stock, then the stock grows, and the same removal is passed again', () => {
+    for (const otherError of [false, true]) {
+      let quantity = 1;
+      const { result } = renderSale(guarded, { stockFor: () => ({ status: 'in_stock', quantity }) });
+      const removal = removeBlue(result);
+      quantity = 0;
+      const refusal = 'Only 0 available for Shirt · Blue';
+      act(() => { expect(result.current.restore(removal)).toBe(refusal); });
+      expect(result.current.error).toBe(refusal);
+      quantity = 1;
+      if (otherError) {
+        const draft = { ...entry, product: { ...entry.product, status: 'draft' } };
+        act(() => { expect(result.current.add(draft, traits)).toBe(NOT_FOR_SALE); });
+      }
+      act(() => { expect(result.current.restore(removal)).toBeNull(); });
+      expect(result.current.order.lineItems).toEqual([removal.item]);
+      expect(result.current.error).toBe(otherError ? NOT_FOR_SALE : null);
+    }
   });
 });
 
