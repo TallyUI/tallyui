@@ -67,7 +67,7 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 - A status or customer picked from a list that stayed open while the new `value` arrived counts as picked on the new value. The row shows the new value, and nothing is sent until the cashier presses Update status or Change customer.
 - A note or an address the cashier has not touched takes the new `value` in a new input, also when it is the store's tidied form of what the cashier just saved. A cashier with the cursor in it has to tap the field again.
 
-So pass the order's current value on every render, also after a failed save. `useOrderEdit` reads it again then. When that read fails too it gives no rows, and an app that takes the form down loses the drafts with it.
+So pass the order's current value on every render, also after a failed save. `useOrderEdit` reads it again then. When that read fails too it keeps the rows it had, so the drafts stay. An app that takes the form down for another reason, such as its own reload, loses the drafts with it.
 
 **Conflict.** The row shows the store's fresh value under "Changed in the store since you opened it; nothing was saved." The note and address rows keep the cashier's draft in the input; the status and customer rows reset their pick to the fresh value. Saving again sends the fresh value as `from`, so the next write is a deliberate one. An address row names each part in which the store's address differs from the draft, since Save sends the whole address. A conflict is announced (`role="alert"`) like a refusal.
 

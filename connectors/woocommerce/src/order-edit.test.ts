@@ -21,7 +21,8 @@ const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
 const rev = (c: string) => `sha256:${c.repeat(64)}`;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
-interface Store { order?: Row | null; version?: unknown; site?: () => Response | Error; orders?: () => Response | Error; pushes?: Array<Response | Error> }
+type Reply = () => Response | Error | Promise<Response | Error>;
+interface Store { order?: Row | null; version?: unknown; site?: Reply; orders?: Reply; pushes?: Array<Response | Error> }
 
 /** A fake WCPOS 2.0.7 store: /site, the orders proxy and push/orders, recording every request. */
 function shop({ order = onHold, version = '2.0.7', site, orders, pushes = [] }: Store = {}) {
@@ -30,10 +31,10 @@ function shop({ order = onHold, version = '2.0.7', site, orders, pushes = [] }: 
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
     const href = String(url);
     calls.push({ url: href, method: init?.method ?? 'GET', body: init?.body ? JSON.parse(String(init.body)) : undefined });
-    const reply = href === `${baseUrl}/site` ? (site ? site() : json(200, { wcpos_version: version }))
+    const reply = await (href === `${baseUrl}/site` ? (site ? site() : json(200, { wcpos_version: version }))
       : href.startsWith(`${baseUrl}/orders?`) ? (orders ? orders() : json(200, order ? [order] : []))
         : href === `${baseUrl}/push/orders` ? pushes.shift() ?? new Error('no reply queued')
-          : new Error(`unexpected ${href}`);
+          : new Error(`unexpected ${href}`));
     if (reply instanceof Error) throw reply;
     return reply;
   });
@@ -207,9 +208,8 @@ describe('wooOrderEdit read and snapshot', () => {
     }
   });
 
-  it('v1 read: a store below 2.0.4 (2.0.3, 2.0.4-beta.1, 1.10.20, unreadable /site) puts all five fields in readOnly', async () => {
-    const below: Store[] = [{ version: '2.0.3' }, { version: '2.0.4-beta.1' }, { version: '1.10.20' }, { version: null },
-      { site: () => json(500, {}) }, { site: () => new Response('<html>', { status: 200 }) }, { site: () => new Error('offline') }];
+  it('v1 / R4 read: a store below 2.0.4 (2.0.3, 2.0.4-beta.1, 1.10.20) or one that names no version puts all five fields in readOnly', async () => {
+    const below: Store[] = [{ version: '2.0.3' }, { version: '2.0.4-beta.1' }, { version: '1.10.20' }, { version: null }];
     for (const store of below) {
       const snapshot = await shop(store).read();
       expect(Object.keys(snapshot?.readOnly ?? {})).toHaveLength(5);
@@ -221,6 +221,64 @@ describe('wooOrderEdit read and snapshot', () => {
       expect(snapshot?.readOnly).toBeUndefined();
       expect(snapshot?.customerNote).toBe('Leave at the door');
     }
+  });
+});
+
+describe('wooOrderEdit when /site does not answer the read (#3359)', () => {
+  const failure = (what: string) => `connector-woocommerce: order edit read failed (${what})`;
+  const offline = () => new Error('offline');
+  const http = (code: number) => () => json(code, {});
+  const page = () => new Response('<html>', { status: 200 });
+
+  /** Reads with both requests under way; the answer named `last` is held until the other one has landed. */
+  async function readWith(site: Reply, orders: Reply, last: 'site' | 'orders') {
+    let release!: () => void;
+    const held = new Promise<void>((resolve) => { release = resolve; });
+    const late = (reply: Reply): Reply => async () => { await held; return reply(); };
+    const store = shop({ site: last === 'site' ? late(site) : site, orders: last === 'orders' ? late(orders) : orders });
+    const result = store.read().then(() => { throw new Error('the read did not fail'); }, (error: unknown) => error as Error);
+    await new Promise((resolve) => setTimeout(resolve, 0));
+    expect(store.calls).toHaveLength(2);
+    release();
+    return result;
+  }
+
+  const failures: Array<[string, Reply, string]> = [
+    ['R1 no answer', offline, 'HTTP 0'], ['R2 HTTP 500', http(500), 'HTTP 500'], ['R2 HTTP 404', http(404), 'HTTP 404'],
+    ['R3 a page that is not JSON', page, 'HTTP 200'],
+  ];
+
+  it.each(failures)('%s: the read throws and never calls the store too old', async (_name, site, what) => {
+    await expect(shop({ site }).read()).rejects.toThrow(new Error(failure(what)));
+  });
+
+  it.each(failures)('R8 %s: update throws before any push', async (_name, site, what) => {
+    const store = shop({ site, pushes: [saved()] });
+    await expect(store.update(note('Ring the bell'))).rejects.toThrow(new Error(failure(what)));
+    expect(store.posts()).toEqual([]);
+  });
+
+  it.each([401, 403])('R5 /site %i throws ConnectorUnauthorizedError', async (code) => {
+    await expect(shop({ site: http(code) }).read()).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
+  });
+
+  describe.each(['site', 'orders'] as const)('with the %s answer last', (last) => {
+    it.each(failures)('R6 %s, orders 401: the refused sign-in wins', async (_name, site) => {
+      const error = await readWith(site, http(401), last);
+      expect(error).toBeInstanceOf(ConnectorUnauthorizedError);
+      expect(error.message).toBe('WooCommerce orders: HTTP 401');
+    });
+
+    it.each<[number, string, Reply]>([[401, '500', http(500)], [401, 'no answer', offline], [403, '500', http(500)], [403, 'no answer', offline]])(
+      'R7 /site %i, orders %s: the refused sign-in wins', async (code, _name, orders) => {
+        const error = await readWith(http(code), orders, last);
+        expect(error).toBeInstanceOf(ConnectorUnauthorizedError);
+        expect(error.message).toBe(`WooCommerce site: HTTP ${code}`);
+      });
+
+    it('both fail and neither is a refused sign-in: the orders error is thrown', async () => {
+      expect((await readWith(http(404), http(500), last)).message).toBe(failure('HTTP 500'));
+    });
   });
 });
 
