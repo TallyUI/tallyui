@@ -15,6 +15,7 @@ import { wooStoreSettings, readWooCapabilities } from './store-settings';
 import { wooListRegisters, wooRegisterTotals } from './registers';
 import { wooClosures } from './closures';
 import { wooPaymentMethods } from './payment-methods';
+import { wooShippingMethods } from './shipping-methods';
 import { wooReceiptTemplates } from './receipt-templates';
 import { wooSettleRefusedOrder } from './commands/settle';
 import { wooOrderEdit } from './order-edit';
@@ -90,6 +91,7 @@ const wooConnectorParts = {
   icon: undefined, // TODO: WooCommerce logo
   storeSettings: wooStoreSettings,
   paymentMethods: wooPaymentMethods,
+  shippingMethods: wooShippingMethods,
   capabilities: readWooCapabilities,
   listRegisters: wooListRegisters,
   registerTotals: wooRegisterTotals,
