@@ -22,7 +22,7 @@ describe('WCPOS 1.10.20 variation documents', () => {
     expect(toVariationDocument(payload)).toEqual({
       id, sku, barcode, price: '25.00', regular_price: '25.00', sale_price: '', on_sale: false,
       stock_status: 'instock', stock_quantity: 10, low_stock_amount: null, manage_stock: true, backorders: 'no', status: 'publish', purchasable: true,
-      tax_class: '', tax_status: 'taxable',
+      tax_class: '', tax_status: 'taxable', menu_order: 0,
       attributes: [{ id: 0, name: 'Size', option: size }, { id: 0, name: 'Colour', option: colour }],
     });
   });
@@ -44,7 +44,7 @@ describe('WCPOS 1.10.20 variation documents', () => {
     expect(toVariationDocument({ id: 1 })).not.toHaveProperty('low_stock_amount');
   });
 
-  it('the stored product passes the version 6 schema', async () => {
+  it('the stored product passes the version 7 schema', async () => {
     const db = await createRxDatabase({ name: `woo${Math.random().toString(36).slice(2)}`,
       storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
     try {
@@ -101,8 +101,8 @@ describe('WCPOS 1.10.20 variation documents', () => {
 });
 
 describe('WCPOS 1.10.20 variations pull', () => {
-  it('uses product schema version 6 and retains replicated variation tax fields', async () => {
-    expect(wooProductSchema.version).toBe(6);
+  it('uses product schema version 7 and retains replicated variation tax fields', async () => {
+    expect(wooProductSchema.version).toBe(7);
     const store = createFakeStore(1);
     Object.assign(store.rows[0], { id: 102, type: 'variable', variations: [104, 105, 106] });
     store.respond = (url) => url.pathname === '/wp-json/wcpos/v2/variations'
@@ -164,6 +164,36 @@ describe('WCPOS 1.10.20 variations pull', () => {
 
 describe('WCPOS 2.0.x variations pull', () => {
   const bare = fixture.documents.map((doc) => doc.payload);
+
+  it('B6 stores and offers variations in ascending menu order', async () => {
+    const store = createFakeStore(1);
+    Object.assign(store.rows[0], { type: 'variable', variations: [61, 62] });
+    store.respond = (url) => url.pathname === '/wp-json/wcpos/v2/variations' ? Response.json([
+      { parent_id: 1, id: 61, status: 'publish', menu_order: 2 },
+      { parent_id: 1, id: 62, status: 'publish', menu_order: 1 },
+    ]) : undefined;
+    const till = await startTill(store, { adapter: wooProductReplication, batchSize: 10 });
+    await till.sync();
+    const product = (await till.local()).get('u1');
+    expect(product.variation_docs).toMatchObject([{ id: 62, menu_order: 1 }, { id: 61, menu_order: 2 }]);
+    expect(wooProductTraits.getVariants!(product).map((variant) => variant.id)).toEqual(['62', '61']);
+  });
+
+  it('B7 orders variations by id for equal or missing menu orders', async () => {
+    const store = createFakeStore(1);
+    Object.assign(store.rows[0], { type: 'variable', variations: [61, 62, 63, 64] });
+    store.respond = (url) => url.pathname === '/wp-json/wcpos/v2/variations' ? Response.json([
+      { parent_id: 1, id: 64, status: 'publish' },
+      { parent_id: 1, id: 63, status: 'publish' },
+      { parent_id: 1, id: 62, status: 'publish', menu_order: 1 },
+      { parent_id: 1, id: 61, status: 'publish', menu_order: 1 },
+    ]) : undefined;
+    const till = await startTill(store, { adapter: wooProductReplication, batchSize: 10 });
+    await till.sync();
+    const product = (await till.local()).get('u1');
+    expect(product.variation_docs).toMatchObject([{ id: 63 }, { id: 64 }, { id: 61 }, { id: 62 }]);
+    expect(wooProductTraits.getVariants!(product).map((variant) => variant.id)).toEqual(['63', '64', '61', '62']);
+  });
 
   // The bare items carry the parent only on themselves (parent_id: 102), so this also proves the parent lookup.
   it('stores sorted variations from a bare array after one request', async () => {

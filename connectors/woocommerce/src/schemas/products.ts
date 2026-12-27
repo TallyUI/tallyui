@@ -7,7 +7,7 @@ import type { RxJsonSchema } from 'rxdb';
  */
 export const wooProductSchema: RxJsonSchema<any> = {
   title: 'WooCommerce Product',
-  version: 6, // 3: backorders (A16); 4: low_stock_amount; 5: featured; 6: a variation's manage_stock may be "parent"; a till resyncs its products once
+  version: 7, // 3: backorders (A16); 4: low_stock_amount; 5: featured; 6: a variation's manage_stock may be "parent"; 7: brands, date_created_gmt, total_sales, menu_order; a till resyncs its products once
   type: 'object',
   primaryKey: 'uuid',
   properties: {
@@ -63,6 +63,8 @@ export const wooProductSchema: RxJsonSchema<any> = {
       type: 'boolean',
     },
     featured: { type: 'boolean' },
+    total_sales: { type: 'integer' },
+    menu_order: { type: 'integer' },
     description: {
       type: 'string',
     },
@@ -98,6 +100,17 @@ export const wooProductSchema: RxJsonSchema<any> = {
       },
     },
     tags: {
+      type: 'array',
+      items: {
+        type: 'object',
+        properties: {
+          id: { type: 'integer' },
+          name: { type: 'string' },
+          slug: { type: 'string' },
+        },
+      },
+    },
+    brands: {
       type: 'array',
       items: {
         type: 'object',
@@ -144,6 +157,7 @@ export const wooProductSchema: RxJsonSchema<any> = {
     // Embedded from wcpos/v2/variations; WCPOS 1.10.x has no per-product route.
     variation_docs: { type: 'array', items: { type: 'object', properties: {
       id: { type: 'integer' }, sku: { type: 'string' }, barcode: { type: 'string' },
+      menu_order: { type: 'integer' },
       price: { type: 'string' }, regular_price: { type: 'string' }, sale_price: { type: 'string' },
       tax_class: { type: 'string' }, tax_status: { type: 'string' },
       on_sale: { type: 'boolean' }, stock_status: { type: 'string' }, stock_quantity: { type: ['number', 'null'] },
@@ -162,6 +176,7 @@ export const wooProductSchema: RxJsonSchema<any> = {
         },
       },
     },
+    date_created_gmt: { type: ['string', 'null'] },
     date_modified_gmt: {
       type: 'string',
     },

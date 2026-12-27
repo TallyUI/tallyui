@@ -25,6 +25,18 @@ describe('WooCommerce product pass cursor in the real RxDB replication loop', ()
     expect((await local()).get('u1')?.featured).toBe(true);
   });
 
+  it('B4 stores brands, sales count, creation date and menu order from the product feed', async () => {
+    const store = createFakeStore(1);
+    const fields = {
+      brands: [{ id: 30, name: 'Acme &amp; Sons', slug: 'acme-sons' }],
+      total_sales: 38, date_created_gmt: '2026-12-26T19:05:33', menu_order: 5,
+    };
+    Object.assign(store.rows[0], fields);
+    const { sync, local } = await startTill(store);
+    await sync();
+    expect((await local()).get('u1')).toMatchObject(fields);
+  });
+
   it('keeps every product and keeps syncing when already-read products are trashed during the pass', async () => {
     // The reviewer's u6 case: the lowest-id product, already read, is trashed after each of the first four handler calls.
     const { rows, poll, sync, local } = await setup(10, { afterCall: (call, rows) => { if (call <= 4) rows.shift(); } });
@@ -119,31 +131,41 @@ describe('WooCommerce product pass cursor in the real RxDB replication loop', ()
   });
 });
 
-/** The version 5 product schema: version 6 with a boolean-only variation manage_stock. */
+/** The version 6 product schema omits the four new product fields and variation menu_order. */
 function previousProductSchema(): typeof wooProductSchema {
   const properties = { ...wooProductSchema.properties };
+  delete properties.brands;
+  delete properties.date_created_gmt;
+  delete properties.total_sales;
+  delete properties.menu_order;
   const items = properties.variation_docs.items as JsonSchema;
-  properties.variation_docs = { ...properties.variation_docs, items: { ...items, properties: { ...items.properties, manage_stock: { type: 'boolean' } } } };
-  return { ...wooProductSchema, version: 5, properties };
+  const variationProperties = { ...items.properties };
+  delete variationProperties.menu_order;
+  properties.variation_docs = { ...properties.variation_docs, items: { ...items, properties: variationProperties } };
+  return { ...wooProductSchema, version: 6, properties };
 }
 
 describe('WooCommerce product schema upgrade', () => {
-  it('drops a version 5 product cache on open under schema version 6 and resyncs it', async () => {
-    const v5Schema = previousProductSchema();
+  it('B5 drops a version 6 product cache on open under schema version 7 and resyncs it with brands', async () => {
+    const v6Schema = previousProductSchema();
     const options = { name: `woo${Math.random().toString(36).slice(2)}`, storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false };
     let db = await createRxDatabase(options);
     try {
-      await db.addCollections({ products: connectorCollection(v5Schema) });
+      await db.addCollections({ products: connectorCollection(v6Schema) });
       await db.products.insert({ uuid: 'stale', id: 999, name: 'Stale', status: 'publish', date_modified_gmt: '2026-01-01T00:00:00' });
       expect(await db.products.count().exec()).toBe(1);
       await db.close();
       db = await createRxDatabase(options);
       await db.addCollections({ products: connectorCollection(wooProductSchema) });
-      expect(db.products.schema.version).toBe(6);
+      expect(db.products.schema.version).toBe(7);
       expect(await db.products.count().exec()).toBe(0);
-      const { sync, local } = await startTill(createFakeStore(3), { db });
+      const store = createFakeStore(3);
+      const brands = [{ id: 30, name: 'Acme &amp; Sons', slug: 'acme-sons' }];
+      Object.assign(store.rows[0], { brands });
+      const { sync, local } = await startTill(store, { db });
       await sync();
       expect([...(await local()).keys()].sort()).toEqual(['u1', 'u2', 'u3']);
+      expect((await local()).get('u1')?.brands).toEqual(brands);
     } finally {
       await closeTills();
       await db.close();
