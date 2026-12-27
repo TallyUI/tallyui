@@ -1,0 +1,91 @@
+# Throwaway, never merged: one Android run of the order edit form's late-typing rule (#3377) and of the form before it.
+# Nothing is uploaded or cached: the result is in the job log. The verdict is in its last lines, not in the exit code.
+name: Probe late typing
+
+on:
+  push:
+    branches: [probe/order-edit-late-typing-device]
+
+permissions:
+  contents: read
+
+jobs:
+  probe:
+    name: probe (${{ matrix.build }})
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    strategy:
+      fail-fast: false
+      matrix:
+        build: [new, control]
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          # The control reads the form from an older commit.
+          fetch-depth: 0
+          persist-credentials: false
+
+      - uses: pnpm/action-setup@v4
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          # As in ci.yml: the store is never cached (docs/CONTRIBUTING.md).
+          package-manager-cache: false
+
+      - name: Check no pnpm store was restored from a cache
+        run: test ! -e "$(pnpm store path)"
+
+      - run: pnpm install --frozen-lockfile
+        env:
+          RXDB_PREMIUM: ${{ secrets.RXDB_PREMIUM }}
+
+      - name: Check pnpm keeps no post-install builds in its store
+        run: test "$(pnpm config get side-effects-cache)" = false
+
+      - name: Control only, the form as it was before #3377
+        if: matrix.build == 'control'
+        run: |
+          form=packages/components/src/order/order-edit-form.tsx
+          git show "3dd578ae34b6b39af78b78ec987a90fb68ddd1b9:$form" > "$form"
+          git diff --stat
+          ! grep -q 'moves' "$form"
+
+      - uses: actions/setup-java@v4
+        with:
+          distribution: temurin
+          java-version: 17
+
+      # The bundle holds only the probe screen and the packages' own source, so no package has to be built first.
+      - name: Make the Android project
+        working-directory: apps/demo
+        env:
+          EXPO_NO_TELEMETRY: 1
+        run: ./node_modules/.bin/expo prebuild -p android --no-install
+
+      - name: Build the release app
+        working-directory: apps/demo/android
+        env:
+          ENTRY_FILE: late-typing-probe-entry.tsx
+          EXPO_NO_TELEMETRY: 1
+        run: >-
+          ./gradlew :app:assembleRelease --no-daemon --console=plain
+          -PreactNativeArchitectures=x86_64
+          "-Dorg.gradle.jvmargs=-Xmx4g -XX:MaxMetaspaceSize=1g"
+
+      - name: Let the emulator use KVM
+        run: |
+          echo 'KERNEL=="kvm", GROUP="kvm", MODE="0666", OPTIONS+="static_node=kvm"' | sudo tee /etc/udev/rules.d/99-kvm4all.rules
+          sudo udevadm control --reload-rules
+          sudo udevadm trigger --name-match=kvm
+
+      - name: Play the rounds
+        uses: reactivecircus/android-emulator-runner@1dcd0090116d15e7c562f8db72807de5e036a4ed # v2.34.0
+        with:
+          api-level: 34
+          arch: x86_64
+          target: default
+          disable-animations: true
+          enable-hw-keyboard: true
+          emulator-options: -no-window -gpu swiftshader_indirect -no-snapshot -noaudio -no-boot-anim -camera-back none
+          script: node scripts/probe-late-typing.mjs ${{ matrix.build }} apps/demo/android/app/build/outputs/apk/release/app-release.apk

@@ -4,6 +4,9 @@
     "slug": "tallyui-demo",
     "version": "0.1.0",
     "scheme": "tallyui-demo",
+    "android": {
+      "package": "com.tallyui.demo"
+    },
     "web": {
       "bundler": "metro",
       "output": "single",
