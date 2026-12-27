@@ -3,6 +3,8 @@ import {
   type OrderEditResult, type OrderEditSnapshot, type OrderEditStatus, type OrderEditValues, type SyncContext,
 } from '@tallyui/core';
 import { createWooCall, type Answer } from './commands/http';
+import { wooTaxId } from './commands/transport';
+import { fromWooTaxIds } from './customers';
 import { blankPaidDate, LEDGER_NO_MONEY_STATUSES, paymentLedger } from './orders';
 import { WCPOS_UUID_META_KEY } from './replication/products';
 import { wooPluginSupportsOrderEdit } from './store-settings';
@@ -119,6 +121,7 @@ function toSnapshot(row: Row, revision: unknown, version: unknown): OrderEditSna
     return snapshot;
   }
   Object.assign(snapshot, values);
+  if (Array.isArray(row.tax_ids)) snapshot.taxIds = fromWooTaxIds(row.tax_ids);
   if (value !== 'pending' && value !== 'on-hold') {
     snapshot.readOnly = { status: { value: readOnlyStatus, reason: value === 'pos-open' ? 'Open on a till' : `Not editable from ${label}` } };
     return snapshot;
@@ -150,7 +153,7 @@ function toSnapshot(row: Row, revision: unknown, version: unknown): OrderEditSna
   return snapshot;
 }
 
-/** The wire payload of one change: one field, the customer's addresses being its compound. */
+/** The wire payload of one change: the customer's addresses and tax IDs can travel with the customer. */
 function payload(change: OrderEditChange): Row {
   switch (change.field) {
     case 'customerNote': return { customer_note: change.to };
@@ -158,6 +161,9 @@ function payload(change: OrderEditChange): Row {
       customer_id: change.to.id === null ? 0 : Number(change.to.id),
       ...(change.billingAddress ? { billing: wooAddress(change.billingAddress.to, 'billing') } : {}),
       ...(change.shippingAddress ? { shipping: wooAddress(change.shippingAddress.to, 'shipping') } : {}),
+      ...(change.taxIds ? { tax_ids: change.taxIds.to.map((id) => ({
+        ...(id.label !== undefined ? { label: id.label } : {}), ...wooTaxId(id),
+      })) } : {}),
     };
     case 'billingAddress': return { billing: wooAddress(change.to, 'billing') };
     case 'shippingAddress': return { shipping: wooAddress(change.to, 'shipping') };

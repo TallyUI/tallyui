@@ -2,7 +2,7 @@
  * under the row. Callback-only: the host maps its connector's `orderEdit` to these rows; the form itself writes nothing. */
 import { useEffect, useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
-import type { CustomerAddress } from '@tallyui/core';
+import type { CustomerAddress, CustomerTaxId } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { conflictOf as sharedConflictOf, ConflictBox, dirty, follow, offers, setDraft, startRow, type RowHandle as SharedHandle, type RowKind, type RowState as SharedState } from '../lib/edit-row';
@@ -37,6 +37,8 @@ export interface OrderEditCustomer {
   billingAddress?: CustomerAddress;
   /** As `billingAddress`, for the order's shipping address. */
   shippingAddress?: CustomerAddress;
+  /** Set by the host's picker on a pick. Absent leaves the order's tax IDs as they are. */
+  taxIds?: CustomerTaxId[];
 }
 
 export interface OrderEditStatusOption { value: string; label: string }
@@ -49,6 +51,10 @@ export interface OrderEditFormProps {
   onUnsavedChange?: (rows: readonly OrderEditRowName[]) => void;
   note?: OrderEditRow<string>;
   customer?: OrderEditRow<OrderEditCustomer> & {
+    /** The tax IDs the order holds now, shown under the customer's name. */
+    taxIds?: CustomerTaxId[];
+    /** The order names the customer who was sent, but not exactly the tax IDs sent along: the row says so. */
+    taxIdsDiffer?: true;
     /** The host's picker (its CustomerDropdown, say). The form stages the pick; Change customer sends it. */
     renderPicker?: (props: { selected: OrderEditCustomer; onSelect: (next: OrderEditCustomer) => void; disabled: boolean }) => ReactNode;
   };
@@ -62,7 +68,7 @@ export interface OrderEditFormProps {
 }
 
 /** While `saving` covers the row, `arrived` waits. */
-interface RowState<T> extends SharedState<T> { saving?: boolean; arrived?: { value: T } }
+interface RowState<T> extends SharedState<T> { saving?: boolean; arrived?: { value: T }; saveFailed?: boolean }
 type RowHandle<T> = SharedHandle<T, RowState<T>>;
 
 const ADDRESS_KEYS: readonly (keyof CustomerAddress)[] = ['firstName', 'lastName', 'company', 'address1', 'address2', 'city', 'state',
@@ -162,7 +168,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     setPending(true);
     // A handler drawn before the newest value sends the old `from`, so that value waits for the answer as if it came during the save.
     setState((current) => ({ ...current, ...(current.base === state.base ? {}
-      : { base: state.base, arrived: { value: current.base }, ...(kind.resets ? { draft: state.draft } : {}) }), fresh: undefined, error: undefined, saving: true }));
+      : { base: state.base, arrived: { value: current.base }, ...(kind.resets ? { draft: state.draft } : {}) }), fresh: undefined, error: undefined, saveFailed: false, saving: true }));
     for (const [, setAddress] of carried) setAddress((current) => ({ ...current, saving: true }));
     let next: Partial<RowState<T>>;
     try {
@@ -173,7 +179,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
       } else if (result.kind === 'refused') next = { error: result.message || t('order_edit.refused') };
       else next = { base: to };
     } catch {
-      next = { error: t('order_edit.failed') };
+      next = { error: t('order_edit.failed'), saveFailed: true };
     }
     busy.current = false;
     if (!mounted.current) return;
@@ -209,10 +215,18 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const editable = !!customer.onSave && !!customer.renderPicker;
     const carried = [...(state.draft.billingAddress && billingAddress?.onSave ? [billingRow] : []),
       ...(state.draft.shippingAddress && shippingAddress?.onSave ? [shippingRow] : [])];
+    // A re-read matching the picked customer clears the row error even if the tax IDs did not land.
+    const error = state.saveFailed && customer.taxIdsDiffer ? t('order_edit.failed') : state.error;
     rows.push(<Row key="customer" id={id('customer')} title={t('order_edit.customer')} reason={editable ? undefined : customer.reason}
       verb={editable ? verb(t('order_edit.change_customer'), customerRow, customer, state.draft, carried) : undefined}
-      conflict={conflictOf(customerRow, editable, (value) => [customerText(value)])} error={state.error}>
+      conflict={conflictOf(customerRow, editable, (value) => [customerText(value)])} error={error}>
       <Text testID={`${id('customer')}-value`} className="text-sm text-foreground">{customerText(state.base)}</Text>
+      {customer.taxIds?.length ? <Text testID={`${id('customer')}-tax-ids`} className="text-sm text-muted-foreground">
+        {t('order_edit.tax_ids', { ids: customer.taxIds.map(({ value }) => value).join(', ') })}
+      </Text> : null}
+      {customer.taxIdsDiffer ? <Text testID={`${id('customer')}-tax-ids-differ`} className="text-sm text-foreground">
+        {t('order_edit.tax_ids_differ')}
+      </Text> : null}
       {editable ? customer.renderPicker?.({ selected: state.draft, onSelect: (next) => setDraft(customerRow, next), disabled: blocked }) : null}
     </Row>);
   }

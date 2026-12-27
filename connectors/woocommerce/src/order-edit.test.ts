@@ -130,6 +130,66 @@ describe('wooOrderEdit rows (ADR-100 Woo)', () => {
   });
 });
 
+describe('wooOrderEdit customer tax IDs', () => {
+  const from = [{ type: 'gb_vat', value: 'GB789' }];
+  const to = [{ type: 'eu_vat', value: 'DE123', country: 'DE', label: 'VAT' }, { type: 'us_ein', value: '456', country: 'US' }];
+  const order = { ...onHold, tax_ids: from };
+  const address = { firstName: 'Test', lastName: 'Live', address1: '2 Live Road', city: 'Testville', state: 'NSW', postcode: '2000', country: 'AU' };
+  const customer: OrderEditChange = {
+    field: 'customer', from: LIVE, to: { id: '8', label: 'Test Live' },
+    billingAddress: { from: BILLING, to: { ...address, email: 'test.live@example.com' } },
+    shippingAddress: { from: SHIPPING, to: address },
+  };
+  const change = { ...customer, taxIds: { from, to } };
+
+  it('W1 pushes the customer, addresses and two IDs with country and label together', async () => {
+    const document = { ...onHold, ...pushCustomer.payload, tax_ids: to };
+    const store = shop({ order, pushes: [json(200, { ...answerSaved, document })] });
+    expect(await store.update(change)).toMatchObject({ status: 'saved', snapshot: { taxIds: to } });
+    expect(store.posts().map((post) => post.payload)).toEqual([{ ...pushCustomer.payload, tax_ids: to }]);
+  });
+
+  it('W2 sends an unknown type as other with the type as its label', async () => {
+    const store = shop({ order, pushes: [saved()] });
+    await store.update({ ...change, taxIds: { from, to: [{ type: 'local', value: '12', label: 'Custom', country: 'GB' }] } });
+    expect(store.posts()[0]!.payload).toEqual({ ...pushCustomer.payload, tax_ids: [{ type: 'other', label: 'local', value: '12', country: 'GB' }] });
+  });
+
+  it('W3 omits tax_ids when the change carries none', async () => {
+    const store = shop({ order, pushes: [saved()] });
+    await store.update(customer);
+    const payload = store.posts()[0]!.payload as Row;
+    expect(payload).toEqual(pushCustomer.payload);
+    expect('tax_ids' in payload).toBe(false);
+  });
+
+  it('W4 distinguishes missing, empty and blocked tax IDs', async () => {
+    expect(await shop().read()).not.toHaveProperty('taxIds');
+    expect(await shop({ order: { ...onHold, tax_ids: null } }).read()).not.toHaveProperty('taxIds');
+    expect((await shop({ order: { ...onHold, tax_ids: [] } }).read())?.taxIds).toEqual([]);
+    expect(await shop({ order, version: '2.0.3' }).read()).not.toHaveProperty('taxIds');
+    expect((await shop({ order: { ...order, tax_ids: [...from, { type: 'other' }] } }).read())?.taxIds).toEqual(from);
+  });
+
+  it('W5 resends once on a 409 only if the stored IDs still match', async () => {
+    const moved = [{ type: 'eu_vat', value: 'FR123' }];
+    const changed = shop({ order, pushes: [conflict({ ...order, tax_ids: moved }), saved()] });
+    expect(await changed.update(change)).toMatchObject({ status: 'conflict', snapshot: { taxIds: moved } });
+    expect(changed.posts()).toHaveLength(1);
+    const same = shop({ order, pushes: [conflict(order), saved()] });
+    expect((await same.update(change)).status).toBe('saved');
+    expect(same.posts().map((post) => post.baseRevision)).toEqual([rev('1'), rev('6')]);
+    expect(same.posts()[1]!.payload).toEqual({ ...pushCustomer.payload, tax_ids: to });
+  });
+
+  it('W6 returns the invalid tax IDs refusal with the store message', async () => {
+    const message = 'Invalid VAT number';
+    const store = shop({ order, pushes: [json(400, { code: 'woocommerce_pos_rest_invalid_tax_ids', message })] });
+    expect(await store.update(change)).toEqual({ status: 'refused', code: 'invalid', message });
+    expect(store.posts()).toHaveLength(1);
+  });
+});
+
 describe('wooOrderEdit read and snapshot', () => {
   it('R-nonjson: a 200 orders read with HTML rejects with the HTTP status', async () => {
     await expect(shop({ orders: () => new Response('<html>', { status: 200 }) }).read()).rejects.toThrow('HTTP 200');

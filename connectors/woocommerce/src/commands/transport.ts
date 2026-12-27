@@ -110,7 +110,7 @@ const WOO_TAX_ID_TYPES: ReadonlySet<string> = new Set(['eu_vat', 'gb_vat', 'au_a
   'es_nif', 'ar_cuit', 'sa_vat', 'ca_gst_hst', 'us_ein', 'de_ust_id', 'de_steuernummer', 'de_hrb', 'nl_kvk', 'fr_siret', 'fr_siren',
   'gb_company', 'ch_uid', 'other']);
 
-function wooTaxId({ type, value, country }: { type: string; value: string; country?: string }) {
+export function wooTaxId({ type, value, country }: { type: string; value: string; country?: string }) {
   const known = WOO_TAX_ID_TYPES.has(type);
   return { type: known ? type : 'other', value, ...(country !== undefined ? { country } : {}), ...(known ? {} : { label: type }) };
 }

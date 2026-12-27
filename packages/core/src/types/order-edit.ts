@@ -1,6 +1,7 @@
 import { ORDER_NOTE_MAX } from '../commands';
 import type { SyncContext } from './connector';
 import type { OrderAddress } from './commands';
+import type { CustomerTaxId } from './customers';
 
 /** The writable fields of a stored order (ADR-100 d2). */
 export type OrderEditField = 'customerNote' | 'customer' | 'billingAddress' | 'shippingAddress' | 'status';
@@ -41,6 +42,8 @@ export interface OrderEditValues {
  * written on this order now (ADR-100 d2). Otherwise `readOnly` may carry its value and the reason, in the connector's words.
  */
 export type OrderEditSnapshot = Partial<OrderEditValues> & {
+  /** The order's tax IDs, [] when it has none. Present only when the connector can write them with the customer on this order now. */
+  taxIds?: CustomerTaxId[];
   readOnly?: { [K in OrderEditField]?: { value: OrderEditValues[K]; reason: string } };
   /** The connector's own concurrency token; the core never reads it. */
   revision?: string;
@@ -54,6 +57,8 @@ export type OrderEditChange =
       /** The picked customer's addresses, written together (v2 form.tsx:421-428). Each carries its own `from`. */
       billingAddress?: { from: OrderEditAddress; to: OrderEditAddress };
       shippingAddress?: { from: OrderEditAddress; to: OrderEditAddress };
+      /** The picked customer's tax IDs, written together with the customer. Absent leaves the order's as they are. */
+      taxIds?: { from: CustomerTaxId[]; to: CustomerTaxId[] };
     }
   | { field: 'billingAddress'; from: OrderEditAddress; to: OrderEditAddress }
   | { field: 'shippingAddress'; from: OrderEditAddress; to: OrderEditAddress }
@@ -102,6 +107,16 @@ export function sameOrderEditAddress(a: OrderEditAddress, b: OrderEditAddress): 
   return ADDRESS_KEYS.every((key) => (a?.[key] ?? '') === (b?.[key] ?? ''));
 }
 
+/** Compare numbers in both directions. The store may have supplied a two-letter country prefix. */
+export function sameOrderEditTaxIds(a: CustomerTaxId[], b: CustomerTaxId[]): boolean {
+  const numbers = (ids: CustomerTaxId[]) => ids.map(({ value }) => value.replace(/\s/g, '').toUpperCase());
+  const left = numbers(a);
+  const right = numbers(b);
+  const covered = (xs: string[], ys: string[]) => xs.every((x) => ys.some((y) =>
+    x === y || (/^[A-Z]{2}/.test(x) && x.slice(2) === y) || (/^[A-Z]{2}/.test(y) && y.slice(2) === x)));
+  return covered(left, right) && covered(right, left);
+}
+
 const validAddress = (address: unknown): boolean => typeof address === 'object' && address !== null &&
   ADDRESS_KEYS.every((key) => {
     const value = (address as Record<string, unknown>)[key];
@@ -125,12 +140,13 @@ const sameCustomer = (a: OrderEditCustomer, b: OrderEditCustomer) => a?.id === b
  * A store that moved returns the fresh snapshot rather than a refusal, so the row resets from it (ADR-100 d4).
  * A connector passes its own `fields`: then a change to an unlisted field, or a customer change carrying an unlisted
  * address part, is refused `invalid` (ADR-100 d3). Without `fields` an unlisted part is not checked here.
+ * Tax IDs are not in fields. A connector indicates it can write them by including taxIds in the snapshot.
  */
 export function decideOrderEdit(
   change: OrderEditChange, fresh: OrderEditSnapshot | null, fields?: readonly OrderEditField[],
 ): { action: 'write' } | OrderEditResult {
-  const compound = change as { billingAddress?: unknown; shippingAddress?: unknown };
-  if (change.field !== 'customer' && (compound.billingAddress !== undefined || compound.shippingAddress !== undefined)) return invalid;
+  const compound = change as { billingAddress?: unknown; shippingAddress?: unknown; taxIds?: unknown };
+  if (change.field !== 'customer' && (compound.billingAddress !== undefined || compound.shippingAddress !== undefined || compound.taxIds !== undefined)) return invalid;
   if (fields && (!fields.includes(change.field)
     || (compound.billingAddress !== undefined && !fields.includes('billingAddress'))
     || (compound.shippingAddress !== undefined && !fields.includes('shippingAddress')))) return invalid;
@@ -144,6 +160,8 @@ export function decideOrderEdit(
       for (const address of [change.billingAddress, change.shippingAddress]) {
         if (address !== undefined && !validAddress(address?.to)) return invalid;
       }
+      if (change.taxIds !== undefined && (!Array.isArray(change.taxIds?.to) || !change.taxIds.to.every((entry) =>
+        typeof entry?.type === 'string' && entry.type.trim() && typeof entry.value === 'string' && entry.value.trim()))) return invalid;
       break;
     }
     case 'billingAddress':
@@ -167,6 +185,7 @@ export function decideOrderEdit(
       parts.push(part(fresh.customer, change.from, change.to, sameCustomer));
       if (change.billingAddress) parts.push(part(fresh.billingAddress, change.billingAddress.from, change.billingAddress.to, sameOrderEditAddress));
       if (change.shippingAddress) parts.push(part(fresh.shippingAddress, change.shippingAddress.from, change.shippingAddress.to, sameOrderEditAddress));
+      if (change.taxIds) parts.push(part(fresh.taxIds, change.taxIds.from, change.taxIds.to, sameOrderEditTaxIds));
       break;
     case 'billingAddress':
     case 'shippingAddress':

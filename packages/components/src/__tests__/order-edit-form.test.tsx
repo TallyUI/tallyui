@@ -32,6 +32,44 @@ const status = (onSave?: ReturnType<typeof saver<string>>) =>
 afterEach(() => { cleanup(); vi.restoreAllMocks(); });
 
 describe('OrderEditForm', { timeout: 20_000 }, () => {
+  describe('customer tax IDs', () => {
+    const value = { id: '12', label: 'Brenda' };
+    const taxIds = [{ type: 'eu_vat', value: 'DE123', label: 'VAT' }, { type: 'gb_vat', value: 'GB456' }];
+    const customer = { value, renderPicker: () => null, onSave: saver<OrderEditCustomer>() };
+
+    it('F1 shows two stored numbers under the customer name', () => {
+      render(<OrderEditForm customer={{ ...customer, taxIds }} />);
+      const line = byId(`${ID}-customer-tax-ids`);
+      expect(line.textContent).toBe('Tax IDs: DE123, GB456');
+      expect(byId(`${ID}-customer-value`).nextElementSibling).toBe(line);
+      expect(renderedClasses(line)).toEqual(expect.arrayContaining(['text-sm', 'text-muted-foreground']));
+    });
+
+    it('F2 omits the line for absent or empty IDs', () => {
+      const { rerender } = render(<OrderEditForm customer={customer} />);
+      expect(screen.queryByTestId(`${ID}-customer-tax-ids`)).toBeNull();
+      rerender(<OrderEditForm customer={{ ...customer, taxIds: [] }} />);
+      expect(screen.queryByTestId(`${ID}-customer-tax-ids`)).toBeNull();
+    });
+
+    it('F3 shows the number on a read-only customer row', () => {
+      render(<OrderEditForm customer={{ value, taxIds: taxIds.slice(0, 1), reason: 'Locked' }} />);
+      expect(byId(`${ID}-customer-tax-ids`).textContent).toBe('Tax IDs: DE123');
+    });
+
+    it('F4 shows the correction sentence only when taxIdsDiffer is set', () => {
+      const { rerender } = render(<OrderEditForm customer={{ ...customer, taxIds }} />);
+      const warning = `${ID}-customer-tax-ids-differ`;
+      expect(screen.queryByTestId(warning)).toBeNull();
+      rerender(<OrderEditForm customer={{ ...customer, taxIds, taxIdsDiffer: true }} />);
+      expect(byId(warning).textContent).toBe("Some tax IDs on this order are not this customer's. Correct them at the store.");
+      expect(renderedClasses(byId(warning))).toContain('text-foreground');
+      expect(byId(`${ID}-customer-tax-ids`).nextElementSibling).toBe(byId(warning));
+      rerender(<OrderEditForm customer={{ ...customer, taxIds: [], taxIdsDiffer: true }} />);
+      expect(byId(warning)).toBeTruthy();
+    });
+  });
+
   it('BC6 uses text-base for the note row Save label', () => {
     render(<OrderEditForm note={{ value: 'old', onSave: saver<string>() }} />);
     const classes = renderedClasses(within(byId(`${ID}-note-save`)).getByText('Save'));

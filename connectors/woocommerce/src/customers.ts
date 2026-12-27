@@ -50,7 +50,7 @@ function filledWooAddress(address: CustomerAddress | undefined, kind: 'billing' 
 }
 
 /** The store's tax ids. An editor saves the list whole, so a usable entry is never left out, however many or long they are. */
-function fromWooTaxIds(raw: unknown): CustomerTaxId[] {
+export function fromWooTaxIds(raw: unknown): CustomerTaxId[] {
   const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
   return (Array.isArray(raw) ? raw : []).flatMap((entry: Record<string, unknown> | null) => {
     const [type, value, label] = [text(entry?.type), text(entry?.value), text(entry?.label)];

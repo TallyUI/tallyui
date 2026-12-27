@@ -32,8 +32,8 @@ function Till({ connector }: { connector: Pick<TallyConnector, 'orderEdit' | 'ge
   const { customer, ...rows } = edit.form;
   return <><OrderEditForm {...rows} customer={customer && { ...customer, renderPicker: ({ onSelect }) => { pickCustomer = onSelect; return null; } }} /><PortalHost /></>;
 }
-async function open() {
-  const readEdit = vi.fn<OrderEdit['read']>().mockResolvedValue(SNAPSHOT);
+async function open(snapshot = SNAPSHOT) {
+  const readEdit = vi.fn<OrderEdit['read']>().mockResolvedValue(snapshot);
   const update = vi.fn<OrderEdit['update']>();
   const getOrders = vi.fn<NonNullable<TallyConnector['getOrders']>>().mockResolvedValue([ORDER]);
   const connector = { orderEdit: { fields: ['customerNote', 'customer', 'billingAddress', 'shippingAddress', 'status'], read: readEdit, update } as OrderEdit, getOrders };
@@ -45,6 +45,21 @@ async function open() {
 afterEach(cleanup);
 
 describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
+  it('F5 a rejected write followed by the new customer with old IDs shows the error, IDs and warning', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { readEdit, update } = await open({ ...SNAPSHOT, taxIds });
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue({ ...SNAPSHOT, ...ANN, taxIds });
+    act(() => { pickCustomer({ ...ANN.customer, billingAddress: ANN.billingAddress, shippingAddress: ANN.shippingAddress,
+      taxIds: [{ type: 'eu_vat', value: 'DE123' }] }); });
+    await press('customer-save');
+    expect(readEdit).toHaveBeenCalledTimes(2);
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-error').textContent).toBe('Could not save. Check the connection and try again.');
+    expect(byId('customer-tax-ids').textContent).toBe('Tax IDs: GB789');
+    expect(byId('customer-tax-ids-differ').textContent).toBe("Some tax IDs on this order are not this customer's. Correct them at the store.");
+  });
+
   it("H1 a failed note save whose re-read brings a colleague's note asks before the next save", async () => {
     const { readEdit, update } = await open();
     update.mockRejectedValueOnce(new Error('net'));
