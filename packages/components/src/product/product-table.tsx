@@ -6,6 +6,7 @@ import { productSortValue, sortProducts, type ProductSort, type ProductSortValue
 import { cn } from '@tallyui/theme';
 import { ColumnResizeHandle, useColumnWidths } from '../lib/column-resize';
 import { draws } from '../lib/draws';
+import { usePreventedEnter } from '../lib/prevented-enter';
 import { useT } from '../i18n';
 import en from '../i18n/locales/en/components.json';
 import { Table, TableHeader, TableBody, TableRow, TableHead, TableCell, Text, VStack, IconButton, PlusIcon, ChevronRightIcon,
@@ -70,7 +71,7 @@ export interface ProductTableColumn<Doc = any> {
 }
 
 // The web keydown fields the selectable row reads.
-type RowKeyEvent = { key: string; target: unknown; currentTarget: unknown; repeat: boolean; preventDefault: () => void };
+type RowKeyEvent = { key: string; target: unknown; currentTarget: unknown; repeat: boolean; defaultPrevented: boolean; preventDefault: () => void };
 /** A row's doc: an item of `items` (the table is not generic, so this is that item's type). */
 type ProductTableRowDoc = ProductTableProps['items'][number];
 export interface ProductTableProps extends Omit<ViewProps, 'children'> {
@@ -195,6 +196,7 @@ export function ProductTable({
     : resizableColumns ? columnWidths.style(column.id, column.flex ?? 1) : { flex: column.flex ?? 1 };
   const rowData = useMemo(() => [isExpanded, resizableColumns ? columnWidths.widths : null], [isExpanded, resizableColumns, columnWidths.widths]);
   const [skeletonHeight, setSkeletonHeight] = useState(0);
+  const enter = usePreventedEnter();
   const activeSort = sort === undefined ? internalSort : sort;
   const visibleItems = showUnsellable || !traits ? items : items.filter((item) => traits!.isSellable(item));
   const overlaidItems = useStockOverlaid(visibleItems);
@@ -371,8 +373,10 @@ export function ProductTable({
                 // Without it, Space selects on web too (react-native-web presses only button-like targets on Space), and on native
                 // the row is a button, since role row means nothing to VoiceOver or TalkBack.
                 // focusable={false}: RN Pressable defaults it to true on Android, where accessible={false} alone leaves a TalkBack and hardware-keyboard stop (#2013)
-                const row = onSelect ? <Pressable role={addButton || Platform.OS === 'web' ? 'row' : 'button'} testID={'product-row-' + key} onPress={() => onSelect(item)}
+                const row = onSelect ? <Pressable role={addButton || Platform.OS === 'web' ? 'row' : 'button'} testID={'product-row-' + key} {...enter.rowProps}
+                  onPress={(event) => { if (enter.isPrevented(event)) return; onSelect(item); }}
                   {...(addButton ? { tabIndex: -1, accessible: false, focusable: false } as const : { tabIndex: 0, onKeyDown: Platform.OS === 'web' ? (event: RowKeyEvent) => {
+                    if (event.defaultPrevented) return;
                     if (event.key !== ' ' || event.target !== event.currentTarget || event.repeat) return;
                     event.preventDefault();
                     onSelect(item);
