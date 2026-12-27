@@ -912,6 +912,17 @@ describe('useOrderEdit', () => {
         expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: extra.taxIds, taxIdsDiffer: true });
       });
 
+      it('H41 a later pick of the same customer with unknown IDs keeps the warning about a missing number', async () => {
+        const missing = { ...after, taxIds: [] };
+        const { connector, result, sent } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: missing });
+        await save(result, 'customer', { from: BRENDA, to: { ...PICK, taxIds: ids } });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: [], taxIdsDiffer: true });
+        await save(result, 'customer', { from: HOMER, to: HOMER });
+        expect(sent()[1]).not.toHaveProperty('taxIds');
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: [], taxIdsDiffer: true });
+      });
+
       it('H20 a refused pick leaves nothing behind for that customer', async () => {
         const { connector, result } = await mismatched();
         connector.orderEdit.update.mockResolvedValueOnce({ status: 'refused', code: 'invalid' });

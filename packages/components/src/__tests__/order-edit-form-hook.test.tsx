@@ -123,7 +123,7 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
 
     update.mockRejectedValueOnce(new Error('net'));
     readEdit.mockResolvedValue(brenda);
-    pickAnn();
+    act(() => { pickCustomer({ ...ANN.customer, taxIds: [{ type: 'eu_vat', value: 'FR456' }] }); });
     await press('customer-save');
     act(() => { pickCustomer(SNAPSHOT.customer!); });
     expect(byId('customer-value').textContent).toBe('Brenda');
