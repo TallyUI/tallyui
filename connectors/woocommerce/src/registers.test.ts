@@ -343,6 +343,8 @@ describe('wooListRegisters', () => {
       expect((await totals(reports(10, 10), { n: 10 })).counters).toBeUndefined();
       expect((await totals([...reports(1, 2), ...reports(4, 4)], { n: 4 })).counters).toBeUndefined();
       expect((await totals(reports(1, 10), { n: 9 })).counters).toBeUndefined();
+      // Nine numbers for a row at nine, but 9 is missing and 10 is newer.
+      expect((await totals([...reports(10, 10), ...reports(1, 8)], { n: 9 })).counters).toBeUndefined();
       expect((await totals([], { n: 9 })).counters).toBeUndefined();
     });
 

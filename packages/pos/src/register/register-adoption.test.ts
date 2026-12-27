@@ -1616,6 +1616,16 @@ describe('adoptRegisterResults', () => {
         expect(await closure(await closeWith(500, day(5)))).toMatchObject({ number: 12, perpetual_sales_total_minor: 53500, perpetual_refunds_total_minor: 3300 });
       });
 
+      it("T1: refused with all three counters below the till's own, the register document comes down to the store's", async () => {
+        const [four, five] = await fiveReports();
+        await refuse(four, 'register_closure_number_invalid', { counters: counters(9, 5000, 300) });
+        await settle();
+        expect(await report(four)).toMatchObject({ number: 10, sales: 6000, refunds: 400, syncStatus: 'pending' });
+        expect(await report(five)).toMatchObject({ number: 11, sales: 8000, refunds: 600, syncStatus: 'pending' });
+        expect(await bucket()).toMatchObject({ last_closure_number: 11, perpetual_sales_total_minor: 8000, perpetual_refunds_total_minor: 600 });
+        expect(await closure(await closeWith(500, day(5)))).toMatchObject({ number: 12, perpetual_sales_total_minor: 8500, perpetual_refunds_total_minor: 600 });
+      });
+
       it('T14: an applied answer without counters is final: no second send and the register document stays', async () => {
         const id = await first();
         // Refused with the store's last number alone, so it was sent again as number 10.
