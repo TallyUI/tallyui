@@ -121,6 +121,14 @@ function typedBack(started: string | undefined, text: string, numberOf?: (text: 
   return text.trim() === started.trim() || (typeof value === 'number' && value === numberOf?.(started));
 }
 
+/** The value this cell sent last. The table shows an older one until its next pull, and a changed table value ends it. While the store
+ * `holds` it, nobody has written since this cashier did, so whatever they type over it is meant, the table's old value too. */
+function useOwnValue<T>(table: string) {
+  const [own, setOwn] = useState<{ value: T; table: string }>();
+  if (own && own.table !== table) setOwn(undefined);
+  return { set: (value: T) => setOwn({ value, table }), holds: (stored: T | undefined) => own !== undefined && own.value === stored };
+}
+
 // The barcode field and its hidden copy share every class that decides where a line ends and how high it is.
 const BARCODE_BOX = 'rounded-md border px-3 py-2 text-[14px] leading-[20px] web:text-[16px] web:leading-[24px] web:[font-family:inherit]';
 interface BarcodeCellProps { doc: unknown; edit?: ProductEditController; traits: ProductTraits }
@@ -247,6 +255,7 @@ function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & 
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
   const [started, setStarted] = useState<string>();
+  const own = useOwnValue<string>(traits.getName(doc));
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
@@ -280,11 +289,11 @@ function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & 
   }
   function commit() {
     if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !name) return true;
-    if (typedBack(started, text)) { setText(name.value); setError(undefined); setStarted(undefined); return true; }
+    if (!own.holds(name.value.trim()) && typedBack(started, text)) { setText(name.value); setError(undefined); setStarted(undefined); return true; }
     const next = text.trim();
     if (!next) { setError(t('product_edit.name_required')); return false; }
     setStarted(undefined);
-    if (next !== name.value.trim()) { typing.sent(); edit.commit(target, 'name', next); }
+    if (next !== name.value.trim()) { typing.sent(); own.set(next); edit.commit(target, 'name', next); }
     return true;
   }
   const describe: Describe = (field, fresh) => field === 'name' && fresh.name ? '“' + fresh.name.value + '”' : undefined;
@@ -322,7 +331,7 @@ function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & 
           }
         }
         setText(normalised); setError(undefined);
-        if (cell.phase === 'reading') { if (!typedDuringRead) setStarted(shown); setTypedDuringRead(true); }
+        if (cell.phase === 'reading') { if (!typedDuringRead) setStarted(own.holds(name?.value.trim()) ? name?.value : shown); setTypedDuringRead(true); }
       }} />}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {error ? <Text testID="product-edit-error">{error}</Text> : null}
@@ -369,6 +378,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
   const [started, setStarted] = useState<string>();
+  const own = useOwnValue<number | null>(`${field} ${pulled?.amount} ${pulled?.currency}`);
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
@@ -395,13 +405,13 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
   function commit() {
     if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !price) return;
     if (restored.current && draft === undefined) return;
-    if (typedBack(started, text, raw => parsePrice(raw, price.currency, format))) { setText(undefined); setError(undefined); setStarted(undefined); return; }
+    if (!own.holds(price.amount) && typedBack(started, text, raw => parsePrice(raw, price.currency, format))) { setText(undefined); setError(undefined); setStarted(undefined); return; }
     // A product with no sale price yet has only its regular price to compare a new one with.
     const stored = Math.max(price.amount ?? 0, snapshot?.basePrice?.amount ?? 0);
     const amount = field === 'salePrice' && !text.trim() ? null
       : limitPrice(parsePrice(text, price.currency, format), text, price.currency, stored, format);
     if (typeof amount === 'string') setError(amount);
-    else { if (amount !== price.amount) typing.sent(); setStarted(undefined); edit.commit(target, field, amount); }
+    else { if (amount !== price.amount) { typing.sent(); own.set(amount); } setStarted(undefined); edit.commit(target, field, amount); }
   }
   const describe: Describe = (changed, fresh) => {
     if (changed !== field) return undefined;
@@ -418,7 +428,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
   const change = (next: string) => {
     if (!typing.type()) return false;
     setText(next); setError(undefined);
-    if (cell.phase === 'reading') { if (!typedDuringRead) setStarted(value); setTypedDuringRead(true); }
+    if (cell.phase === 'reading') { if (!typedDuringRead) setStarted(own.holds(price?.amount) ? storedText : value); setTypedDuringRead(true); }
     return true;
   };
   function close(discard: boolean) {
@@ -466,6 +476,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
   const [started, setStarted] = useState<string>();
+  const own = useOwnValue<number | null>(String(quantity));
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
@@ -490,7 +501,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   function commit() {
     if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !stock) return;
     if (restored.current && text === String(stock.quantity ?? '')) return;
-    if (typedBack(started, text, raw => /^-?\d+$/.test(raw.trim()) ? Number(raw) : raw)) {
+    if (!own.holds(stock.quantity) && typedBack(started, text, raw => /^-?\d+$/.test(raw.trim()) ? Number(raw) : raw)) {
       setText(String(stock.quantity ?? '')); setError(undefined); setStarted(undefined);
       return;
     }
@@ -499,7 +510,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
     if (!/^-?\d+$/.test(text.trim())) setError(t('product_edit.whole_number'));
     // A count already over the limit in the store can still be corrected, up to its own size.
     else if (Math.abs(count) > Math.max(MAX_COUNT, Math.abs(stock.quantity ?? 0))) setError(t('pos_cart.number_too_large'));
-    else { if (count !== stock.quantity) typing.sent(); setStarted(undefined); edit.commit(target, 'stockOnHand', count); }
+    else { if (count !== stock.quantity) { typing.sent(); own.set(count); } setStarted(undefined); edit.commit(target, 'stockOnHand', count); }
   }
   const describe: Describe = (field, fresh) => {
     if (field === 'stockOnHand' && fresh.stockOnHand) return String(fresh.stockOnHand.quantity ?? t('product_edit.no_count'));
@@ -521,7 +532,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   function change(next: string) {
     if (!cell || !typing.type()) return false;
     setText(next); setError(undefined);
-    if (cell.phase === 'reading') { if (!typedDuringRead) setStarted(value); setTypedDuringRead(true); }
+    if (cell.phase === 'reading') { if (!typedDuringRead) setStarted(own.holds(stock?.quantity) ? String(stock?.quantity) : value); setTypedDuringRead(true); }
     return true;
   }
   function close(discard: boolean) {

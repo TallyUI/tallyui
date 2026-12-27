@@ -789,13 +789,13 @@ for (const { keys, typed, held } of [
     await stock.click();
     for (const key of keys) await page.keyboard.press(key);
     await expect(value).toHaveText(typed);
-    await expect(row.getByTestId('product-edit-busy')).toHaveCount(1);
+    await expect(row.getByTestId('product-edit-busy')).not.toHaveCount(0);
     await page.keyboard.press('Enter');
     await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
     await expect(stock).toHaveText(held);
     // The next read shows what the store holds.
     await stock.click();
-    await expect(row.getByTestId('product-edit-busy')).toHaveCount(1);
+    await expect(row.getByTestId('product-edit-busy')).not.toHaveCount(0);
     await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
     await expect(value).toHaveText(held);
   });

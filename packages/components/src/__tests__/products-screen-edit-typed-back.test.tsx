@@ -216,3 +216,33 @@ it('T12 typing that begins on the open cell is compared with the store value onl
   leave(stock);
   expect(commit).toHaveBeenCalledExactlyOnceWith(target, 'stockOnHand', 52);
 });
+
+it('T11 a refused name ends the older start', () => {
+  const { commit, visit, land, put } = setup();
+  visit(name, '');
+  typeName('Mug');
+  fireEvent.blur(nameBox());
+  land({ name: { value: 'Tracked XL' } });
+  put({ phase: 'saving' });
+  put({ phase: 'open', notice: { kind: 'refused', field: 'name', code: 'invalid' } });
+  fireEvent.click(id(name));
+  typeName('Tracked');
+  fireEvent.blur(nameBox());
+  expect(commit.mock.calls.map((call) => call[2])).toEqual(['Mug', 'Tracked']);
+});
+
+// (a) and (b) bring the snapshot already held, so the new read itself clears nothing.
+it.each(['(a) Escape', '(b) the read fails', '(c) the next read replaces a text that was no count'])('T17 a start ends with its visit: %s', (how) => {
+  const { commit, visit, land, put } = setup();
+  if (how[1] !== 'c') { visit(stock, ''); land(count(51)); fireEvent.keyDown(document, { key: 'Escape' }); }
+  visit(stock, how[1] === 'c' ? '520-' : '520');
+  if (how[1] === 'a') fireEvent.keyDown(document, { key: 'Escape' });
+  if (how[1] === 'b') { put({ phase: 'idle' }); leave(stock); }
+  if (how[1] === 'c') { leave(stock); land(count(51)); }
+  expect(commit).not.toHaveBeenCalled();
+  visit(stock, '');
+  if (how[1] === 'c') land(count(51)); else put({ phase: 'open' });
+  type('52');
+  leave(stock);
+  expect(commit).toHaveBeenCalledExactlyOnceWith(target, 'stockOnHand', 52);
+});
