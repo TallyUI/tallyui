@@ -95,7 +95,7 @@ function refundTax(taxes: unknown, taxMinor: number, digits: number) {
 export async function wooRefundToStore(context: SyncContext, payload: OrderRefundPayload,
   { currency, partQuantities }: {
     currency: string;
-    /** Pass true only while the store's decimalQuantity capability is 1, read afresh: with the setting off WooCommerce books a part quantity as 0. */
+    /** Pass true only while the store's decimalQuantity capability is 1, read afresh: with the setting off WooCommerce cuts a quantity to a whole number and still pays all the money. */
     partQuantities?: boolean;
   }): Promise<OrderRefundWire> {
   const { orderId, lines, totalMinor, destination, reason } = payload;

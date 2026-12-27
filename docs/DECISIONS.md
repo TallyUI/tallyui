@@ -7639,9 +7639,14 @@ interface OrderCreatePayload {
   - The 2026-12-02 amendment says WooCommerce POS keeps `/refunds` line quantities integer. That holds for WCPOS Pro
     before 2.0.6. From 2.0.6 on it takes them as WooCommerce does, which with `decimal_qty` on is a decimal.
   - The store does not check a refund line's quantity against the line: on a test store it took 5 of a line of 2.5. The
-    till is the only guard.
+    till is the only guard for the quantity. The store does check the amount, but only against what is left of the order.
   - The host asks for part quantities, only while the capability is there, read afresh. With `decimal_qty` off the same
-    store books a part as 0 and still pays the money, and it reads earlier part refunds as 0.
+    store cuts the quantity to a whole number (0.5 to 0, 1.5 to 1), pays the money in full and puts only the whole units
+    back into stock. It reads earlier part refunds the same way.
+  - **Known gap: the till counts what is left of a line by quantity, never by money.** Once the store has cut the
+    quantity of an earlier refund, the till offers those goods again. When the order has other items, one line can then
+    be refunded for more than it cost. The last such refund needs no part quantity, so the option does not protect
+    against it. The till needs a limit by money for each line before a host turns the option on.
   - Without the option, and with an unrounded basis, everything stays as it was: whole quantities, anything
     else refused.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
