@@ -189,6 +189,18 @@ export interface ProductTraits<Doc = any> {
    */
   getFeatured?: (doc: Doc) => boolean;
 
+  /** Units sold by the store as of the last pull. Without it, products cannot be sorted by sales. */
+  getSalesCount?: (doc: Doc) => number | undefined;
+
+  /** When the product was created, as an ISO 8601 instant. Without it, products cannot be sorted by creation date. */
+  getCreatedAt?: (doc: Doc) => string | undefined;
+
+  /** When the store last changed the product, as an ISO 8601 instant. Without it, products cannot be sorted by last change. */
+  getModifiedAt?: (doc: Doc) => string | undefined;
+
+  /** The merchant's position for the product, lowest first. Without it, products cannot be sorted by menu order. */
+  getMenuOrder?: (doc: Doc) => number | undefined;
+
   /** The connector-specific unique ID (as string for consistency) */
   getId: (doc: Doc) => string;
 }

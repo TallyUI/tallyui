@@ -1,5 +1,6 @@
 import { moneyFromMajor } from '@tallyui/core';
 import type { ProductPrice, ProductTraits, StockStatus } from '@tallyui/core';
+import { gmtInstant } from '../orders';
 import { wooProductBarcode } from '../replication/products';
 import { decodeHtmlEntities } from './decode-entities';
 
@@ -65,6 +66,10 @@ export const wooProductTraits: ProductTraits = {
 
   isOnSale: (doc) => doc.on_sale === true,
   getFeatured: (doc) => doc.featured === true,
+  getSalesCount: (doc) => typeof doc.total_sales === 'number' ? doc.total_sales : undefined,
+  getCreatedAt: (doc) => gmtInstant(doc.date_created_gmt),
+  getModifiedAt: (doc) => gmtInstant(doc.date_modified_gmt),
+  getMenuOrder: (doc) => typeof doc.menu_order === 'number' ? doc.menu_order : undefined,
 
   getImageUrl: (doc) => doc.images?.[0]?.src || undefined,
 

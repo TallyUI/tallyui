@@ -33,6 +33,36 @@ it('uses the supplied Type column to order Catalogue results', () => {
     .toEqual(['product-row-2', 'product-row-1']);
 });
 
+const sortableProducts = [
+  { ...products[0], total_sales: 2, menu_order: 2, date_created_gmt: '2026-12-02T00:00:00', date_modified_gmt: '2026-12-12T00:00:00' },
+  { ...products[1], total_sales: 1, menu_order: 1, date_created_gmt: '2026-12-01T00:00:00', date_modified_gmt: '2026-12-11T00:00:00' },
+  { ...products[1], id: 3, name: 'Cup', total_sales: 3, menu_order: 3, date_created_gmt: '2026-12-03T00:00:00', date_modified_gmt: '2026-12-13T00:00:00' },
+];
+
+it.each(['sales', 'created', 'modified', 'menuOrder'])('O8 uses the table column sortValue for %s', (field) => {
+  render(<Catalogue {...props} products={sortableProducts}
+    columns={[{ id: field, header: field, render: () => null, sortValue: (doc) => -doc.id }]}
+    defaultViewState={{ view: 'table', sort: { field, dir: 'asc' } }} />, { wrapper });
+  expect(screen.getAllByTestId(/^product-row-\d+$/).map((element) => element.getAttribute('data-testid')))
+    .toEqual(['product-row-3', 'product-row-2', 'product-row-1']);
+});
+
+it('O9 orders rows by sales when the column omits sortValue', () => {
+  render(<Catalogue {...props} products={sortableProducts}
+    columns={[{ id: 'sales', header: 'Sales', render: () => null }]}
+    defaultViewState={{ view: 'table', sort: { field: 'sales', dir: 'asc' } }} />, { wrapper });
+  expect(screen.getAllByTestId(/^product-row-\d+$/).map((element) => element.getAttribute('data-testid')))
+    .toEqual(['product-row-2', 'product-row-1', 'product-row-3']);
+});
+
+it('O9 orders tiles by sales even when the column supplies sortValue', () => {
+  render(<Catalogue {...props} products={sortableProducts}
+    columns={[{ id: 'sales', header: 'Sales', render: () => null, sortValue: (doc) => -doc.id }]}
+    defaultViewState={{ view: 'grid', sort: { field: 'sales', dir: 'asc' } }} />, { wrapper });
+  expect(screen.getAllByTestId(/^product-tile-/).map((element) => element.getAttribute('data-testid')))
+    .toEqual(['product-tile-Bowl', 'product-tile-Apron', 'product-tile-Cup']);
+});
+
 it('orders rows by the Catalogue currency when a Price column is supplied', () => {
   const medusaWrapper = ({ children }: { children: ReactNode }) =>
     <ConnectorProvider connector={medusaConnector}>{children}<PortalHost /></ConnectorProvider>;
