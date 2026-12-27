@@ -91,7 +91,7 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
   const user = username.trim();
   const approvalFilled = !!user && !!password;
   const approvalPartial = !!user !== !!password;
-  const disabled = !online || busy || recorded || 'invalid' in amounts || tenders.some(refusalOf) || sentReason === null
+  const disabled = !!closure.currencyMismatch || !online || busy || recorded || 'invalid' in amounts || tenders.some(refusalOf) || sentReason === null
     || (mode === 'required' && !approvalFilled) || (mode === 'optional' && approvalPartial);
 
   const release = () => {
@@ -175,6 +175,9 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
       <DialogContent testID="recount-sheet" className="flex-col overflow-hidden" style={{ maxHeight }}>
         <DialogTitle>{t('recount_sheet.title')}</DialogTitle>
         <ScrollView testID="recount-scroll" className="flex-1" contentContainerClassName="gap-3">
+          {closure.currencyMismatch && <Text testID="recount-currency">
+            {t(closure.currencyMismatch === 'other' ? 'recount_sheet.other_currency' : 'recount_sheet.unknown_currency')}
+          </Text>}
           {tenders.filter((method) => method === 'cash').map(field)}
           <Button
             testID="recount-denominations"

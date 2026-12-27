@@ -9,7 +9,7 @@
  * module-level snapshots (`getRegisterSnapshot`, `getRegisterId`, `getCurrentBoundRegisterId`)
  * are not ported: callers pass the host and read the document explicitly.
  */
-import type { RegisterCommandResult } from '@tallyui/core';
+import type { RegisterCommandResult, RegisterInfo } from '@tallyui/core';
 import type { RxLocalDocumentMutation } from 'rxdb';
 import { map } from 'rxjs';
 import type { Closure } from './schemas';
@@ -132,18 +132,29 @@ export class RegisterIdInvalidError extends Error {
   }
 }
 
+/** The register's store works in another currency (`RegisterInfo.currencyMismatch`), so this till can't bind to it or open at it. Its message can be shown to a cashier as it is. */
+export class RegisterOtherCurrencyError extends Error {
+  constructor() {
+    super('This register belongs to a store with another currency. Choose another register.');
+    this.name = 'RegisterOtherCurrencyError';
+  }
+}
+
 /**
  * Binds this till to a register. With the store's `counters` (a whole `RegisterInfo` can be passed), the register's own
- * counters are raised to them in the same write, by the rule of `adoptStoreCounters`.
+ * counters are raised to them in the same write, by the rule of `adoptStoreCounters`. A row whose store has another
+ * currency is refused with `RegisterOtherCurrencyError`; one whose currency is unknown gives its number only (#3335).
  */
 export async function bindRegister(host: RegisterHost, storeKey: string,
-  register: { id: string | null; name: string | null; counters?: Partial<StoreCounters> }) {
+  register: { id: string | null; name: string | null; counters?: Partial<StoreCounters>; currencyMismatch?: RegisterInfo['currencyMismatch'] }) {
   if (typeof register.id === 'string' && (register.id.length === 0 || register.id.length > MAX_REGISTER_ID_LENGTH)) {
     throw new RegisterIdInvalidError();
   }
+  if (register.currencyMismatch === 'other') throw new RegisterOtherCurrencyError();
+  const counters = register.currencyMismatch ? { lastClosureNumber: register.counters?.lastClosureNumber } : register.counters;
   return modifyStore(host, storeKey, (store) => {
     const bound = { ...(store ?? { sale_counter: 0 }), register_id: register.id, register_name: register.name };
-    return (register.id === null ? undefined : raiseCounters(bound, register.id, [register.counters])) ?? bound;
+    return (register.id === null ? undefined : raiseCounters(bound, register.id, [counters])) ?? bound;
   });
 }
 
@@ -261,19 +272,22 @@ export function adoptStoreCounters(host: RegisterHost, storeKey: string, registe
  * Records the closures renumbered after a refusal (#655), in number order: the register's last number and totals are
  * set outright to the last one's, the store's counter plus this till's unsent closures (no max: on a refusal the
  * store's counter is the truth), and a reservation holding one of them takes its new row, keeping `applied`. Each
- * field is set, not added, so a repeat changes nothing.
+ * field is set, not added, so a repeat changes nothing. With `numbersOnly` (the store gave no totals, #3335) the totals
+ * are never lowered: a store total taken over since the last report stays.
  */
-export function renumberClosures(host: RegisterHost, storeKey: string, registerId: string, rows: Closure[]) {
+export function renumberClosures(host: RegisterHost, storeKey: string, registerId: string, rows: Closure[], numbersOnly = false) {
   const last = rows[rows.length - 1];
   return modifyStore(host, storeKey, (store) => {
     const register = store?.registers?.[registerId] ?? {};
     const reservation = register.closure_reservation;
     const row = rows.find(({ id }) => id === reservation?.row.id);
+    const total = (key: 'perpetual_sales_total_minor' | 'perpetual_refunds_total_minor') =>
+      numbersOnly ? Math.max(register[key] ?? 0, last[key]) : last[key];
     return withRegister(store, registerId, {
       ...register,
       last_closure_number: last.number,
-      perpetual_sales_total_minor: last.perpetual_sales_total_minor,
-      perpetual_refunds_total_minor: last.perpetual_refunds_total_minor,
+      perpetual_sales_total_minor: total('perpetual_sales_total_minor'),
+      perpetual_refunds_total_minor: total('perpetual_refunds_total_minor'),
       ...(reservation && row ? { closure_reservation: { ...reservation, row } } : {}),
     });
   });
@@ -287,7 +301,7 @@ export function renumberClosures(host: RegisterHost, storeKey: string, registerI
  * field stays, sales included, so a repeat changes nothing.
  */
 export function settleStoreRefunds(host: RegisterHost, storeKey: string, registerId: string,
-  { lastClosureNumber, perpetualRefundsTotalMinor }: Pick<StoreCounters, 'lastClosureNumber' | 'perpetualRefundsTotalMinor'>) {
+  { lastClosureNumber, perpetualRefundsTotalMinor }: Required<Pick<StoreCounters, 'lastClosureNumber' | 'perpetualRefundsTotalMinor'>>) {
   return modifyStore(host, storeKey, (store) => {
     const register = store?.registers?.[registerId] ?? {};
     if (register.last_closure_number !== lastClosureNumber || register.closure_reservation?.applied === false

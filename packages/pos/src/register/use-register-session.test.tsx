@@ -46,6 +46,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, newRxError, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import type { RegisterInfo } from '@tallyui/core';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder } from '../order/order-builder';
 import { applyOrderPayRecord } from '../order-pay/apply-record';
@@ -60,7 +61,7 @@ import { registerFactsLogger } from './facts';
 import { adoptRegisterResults } from './register-adoption';
 import { reconcileRegisterCommands, registerCommandCollection, registerCommandsLogger, type RegisterCommandCollection } from './register-commands';
 import { readFresh } from '../rxdb';
-import { ensureRegister, readRegister } from './register-document';
+import { bindRegister, ensureRegister, readRegister, RegisterOtherCurrencyError } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type RegisterSession } from './schemas';
 import { serverClose } from './server-close.test-helper';
 import {
@@ -2514,4 +2515,323 @@ it.each([
   expect(next.breakdowns).not.toHaveProperty('late_card_payments');
   expect(next.till_expected).toEqual({ cash: 10000 });
   expect(next.period_sales_total_minor).toBe(0);
+});
+
+describe("the store's currency and running totals (#3335)", () => {
+  const all = { lastClosureNumber: 41, perpetualSalesTotalMinor: 500000, perpetualRefundsTotalMinor: 2000 };
+  const info = (id: string, more: Partial<RegisterInfo> = {}): RegisterInfo => ({ id, name: 'Front', storeId: '1', ...more });
+  const bind = (row: RegisterInfo) => bindRegister(db.register_sessions, 'store', row);
+  const bucket = async (id: string) => (await readRegister(db.register_sessions))?.stores.store?.registers?.[id];
+  const ledger = async () => (await readFresh(db.register_commands, { selector: {} })).sort((a, b) => a.seq - b.seq);
+  const on = (id: string, more: Partial<UseRegisterSessionOptions> = {}) =>
+    ({ commands: db.register_commands, capabilities: { orderCreate: 1 as const, register: 2 }, registerId: id, ...more });
+  const shown = async (more: Partial<UseRegisterSessionOptions>) => {
+    const view = render(more);
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    return view;
+  };
+  type View = Awaited<ReturnType<typeof shown>>;
+  const open = async ({ result }: View) => {
+    let id = '';
+    await act(async () => { id = (await result.current.actions.openSession(openInput)).id; });
+    await waitFor(() => expect(result.current.session?.id).toBe(id));
+    return id;
+  };
+  const sell = (id: string, name = 'till-1') => act(async () => { await sale(`sale-${name}`, id, [{ method: 'cash', amountMinor: 1500 }], { syncStatus: 'applied' }); });
+  const close = async ({ result }: View, id: string) => {
+    await act(async () => { await result.current.actions.closeSession({ counted: { cash: 11500 } }); });
+    await waitFor(async () => expect((await ledger()).map(({ key }) => key)).toContain(`closure.submit:${id}`));
+    return (await db.closures.findOne(id).exec(true)).toJSON();
+  };
+  /** One day's opening, sale and close, and all it stored and queued, with this run's ids named. `midway` is given to the hook once the session is open. */
+  const day = async (registerId: string, more: Partial<UseRegisterSessionOptions> = {}, midway = more) => {
+    const view = await shown(on(registerId, more));
+    const id = await open(view);
+    view.rerender(options(on(registerId, midway)));
+    const during = { refused: view.result.current.registerRefused, unused: view.result.current.storeTotalsUnused };
+    await sell(id, registerId);
+    const report = await close(view, id);
+    const facts = { session: (await db.register_sessions.findOne(id).exec(true)).toJSON(), report, register: await bucket(registerId),
+      commands: (await ledger()).filter((row) => row.registerId === registerId).map(({ key, type, version, payload }) => ({ key, type, version, payload })) };
+    const stored = JSON.parse(JSON.stringify(facts).replaceAll(id, 'S').replaceAll(registerId, 'R')
+      .replace(/[0-9a-f]{8}-(?:[0-9a-f]{4}-){3}[0-9a-f]{12}/g, 'U'));
+    return { view, during, stored };
+  };
+  /** The date only: RxDB and the hook keep their timers. */
+  const noon = () => { vi.useFakeTimers({ toFake: ['Date'] }); vi.setSystemTime(new Date('2026-09-16T12:00:00.000Z')); };
+  const numbers = (value: unknown, from: number, to: number) =>
+    JSON.parse(JSON.stringify(value).replace(new RegExp(`"(number|last_closure_number)":${from}\\b`, 'g'), `"$1":${to}`));
+
+  it("R2 a till already bound to a register of another currency does not open: nothing is stored or queued", async () => {
+    await bind(info('till-1', { counters: all }));
+    const { result } = await shown(on('till-1', { storeRegister: info('till-1', { currencyMismatch: 'other' }) }));
+    // The command queue's own start, written when the till starts, as today.
+    await waitFor(async () => expect((await bucket('till-1'))?.commands_since).toBeDefined());
+    const before = await readRegister(db.register_sessions);
+    expect(result.current).toMatchObject({ registerRefused: true, storeTotalsUnused: false });
+    await act(async () => { await expect(result.current.actions.openSession(openInput)).rejects.toBeInstanceOf(RegisterOtherCurrencyError); });
+    expect(await readFresh(db.register_sessions, { selector: {} })).toStrictEqual([]);
+    expect(await ledger()).toStrictEqual([]);
+    expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+  });
+
+  it('R2 a row of another register is ignored', async () => {
+    const view = await shown(on('till-1', { storeRegister: info('till-2', { currencyMismatch: 'other' }) }));
+    expect(view.result.current.registerRefused).toBe(false);
+    await open(view);
+  });
+
+  const mixed = (id: string) => info(id, { currencyMismatch: 'other' });
+  const refund = (sessionId: string): PosRefund => ({ id: 'r', commandId: 'r', orderId: 'sale', sessionId, registerId: 'till-1', status: 'applied',
+    createdAt: '2026-12-20T11:00:00.000Z', updatedAt: '2026-12-20T11:00:00.000Z', result: { byMethod: { cash: 500 }, totalMinor: 500, refunds: [] },
+    envelope: { payload: {} } as PosRefund['envelope'] });
+
+  it.each([[false, 'no refund to answer for'], [true, 'a late refund answer']])(
+    'F15 the row turns to another currency while the opening waits (late refund %s): refused, with nothing written', async (late) => {
+      await bind(info('till-1'));
+      if (late) {
+        await db.register_sessions.insert({ id: 'B', register_id: 'till-1', status: 'superseded', opened_at_gmt: '2026-12-20T08:00:00.000Z', counted_float_minor: 0 });
+        await db.pos_refunds.insert(refund('B'));
+      }
+      const props = (row: RegisterInfo) => on('till-1', { refunds: db.pos_refunds, storeRegister: row });
+      const view = await shown(props(info('till-1')));
+      expect(view.result.current.unlistedRefunds).toHaveLength(late ? 1 : 0);
+      const stored = async () => [await readFresh(db.register_sessions, { selector: {} }), await readFresh(db.pos_refunds, { selector: {} }), await ledger()];
+      const before = await stored();
+      // The opening's read of the orders waits until the row has changed.
+      const { storageInstance } = db.pos_orders, query = storageInstance.query.bind(storageInstance);
+      let go = () => {};
+      const gate = new Promise<void>((resolve) => { go = resolve; });
+      const held = vi.spyOn(storageInstance, 'query').mockImplementation(async (...args) => { await gate; return query(...args); });
+      const refused = expect(view.result.current.actions.openSession({ ...openInput,
+        ...(late ? { lateRefunds: [{ refundId: 'r', cashMinor: 500, answer: 'not_yet' as const }] } : {}) })).rejects.toBeInstanceOf(RegisterOtherCurrencyError);
+      await waitFor(() => expect(held).toHaveBeenCalled());
+      view.rerender(options(props(mixed('till-1'))));
+      await act(async () => { go(); await refused; });
+      expect(await stored()).toStrictEqual(before);
+    });
+
+  it('F15 actions kept from before a register switch are refused by their own register, not by the new one', async () => {
+    await bind(info('till-1'));
+    await bind(info('till-2'));
+    const view = await shown(on('till-1', { storeRegister: mixed('till-1') }));
+    const first = view.result.current.actions;
+    view.rerender(options(on('till-2', { storeRegister: info('till-2') })));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    await act(async () => { await expect(first.openSession(openInput)).rejects.toBeInstanceOf(RegisterOtherCurrencyError); });
+    const own = view.result.current.actions;
+    view.rerender(options(on('till-1', { storeRegister: mixed('till-1') })));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    await act(async () => { expect(await own.openSession(openInput)).toMatchObject({ register_id: 'till-2', status: 'open' }); });
+  });
+
+  it('F15 a register last seen in another currency stays refused when its row is no longer given', async () => {
+    await bind(info('till-1'));
+    const view = await shown(on('till-1', { storeRegister: mixed('till-1') }));
+    view.rerender(options(on('till-1')));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    await act(async () => { await expect(view.result.current.actions.openSession(openInput)).rejects.toBeInstanceOf(RegisterOtherCurrencyError); });
+    expect(await readFresh(db.register_sessions, { selector: {} })).toStrictEqual([]);
+  });
+
+  it.each([['cashier', { id: '7', name: 'Pat' }], ['manager', { id: '1', name: 'Max' }]])(
+    "R2b a currency that is not known, as a %s: the day is as without it, but for the store's number", async (_, who) => {
+      noon();
+      await bind(info('till-1'));
+      const plain = await day('till-1', { actor: who });
+      const row = info('till-2', { counters: { lastClosureNumber: 41 }, currencyMismatch: 'unknown' });
+      await bind(row);
+      const read = vi.fn(async () => all);
+      const { view, during, stored } = await day('till-2', { actor: who, storeRegister: row, readStoreTotals: read });
+      expect(plain.during).toStrictEqual({ refused: false, unused: false });
+      expect(during).toStrictEqual({ refused: false, unused: true });
+      expect(view.result.current).toMatchObject({ registerRefused: false, storeTotalsUnused: true });
+      expect([plain.stored.report.number, stored.report.number]).toStrictEqual([1, 42]);
+      expect(numbers(stored, 42, 1)).toStrictEqual(plain.stored);
+      expect(read).not.toHaveBeenCalled();
+    });
+
+  it('R3 another currency found while a session is open: it sells and closes as today, and the next opening is refused', async () => {
+    noon();
+    await bind(info('till-1'));
+    const plain = await day('till-1');
+    await bind(info('till-2'));
+    const { view, during, stored } = await day('till-2', {}, { storeRegister: info('till-2', { currencyMismatch: 'other' }) });
+    expect(during.refused).toBe(false);
+    expect(stored).toStrictEqual(plain.stored);
+    await waitFor(() => expect(view.result.current.registerRefused).toBe(true));
+    const before = await ledger();
+    await act(async () => { await expect(view.result.current.actions.openSession(openInput)).rejects.toBeInstanceOf(RegisterOtherCurrencyError); });
+    expect(await ledger()).toStrictEqual(before);
+  });
+
+  it('R4 one currency: what a day stores and queues is what it was before (literals from aa66b8e4c)', async () => {
+    noon();
+    const row = info('till-1', { counters: all });
+    await bind(row);
+    const read = vi.fn(async () => all);
+    const { view, stored } = await day('till-1', { storeRegister: row, readStoreTotals: read });
+    expect(stored).toStrictEqual({
+      session: {
+        id: 'S', register_id: 'R', store_key: 'store', status: 'closed', opened_at_gmt: '2026-09-16T12:00:00.000Z', opened_by: '7', business_day: '2026-09-16',
+        expected_float_minor: null, counted_float_minor: 10000, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null,
+        opening_variance_minor: null, approval_required: false, approver_token: null, closed_without: null, count_note: null, pending_status: 'closed',
+        server_expected: null, server_sales_count: null, server_session_id: null, server_status: null, status_at: '2026-09-16T12:00:00.000Z',
+        counted: { cash: 11500 }, closed_by: '7', closure_id: 'S', closed_at_gmt: '2026-09-16T12:00:00.000Z',
+      },
+      report: {
+        id: 'S', session_id: 'S', register_id: 'R', store_key: 'store', number: 42, opened_at: '2026-09-16T12:00:00.000Z', business_day: '2026-09-16', closed_by: '7',
+        closed_at: '2026-09-16T12:00:00.000Z', till_expected: { cash: 11500 }, expected: { cash: 11500 }, counted: { cash: 11500 }, variance: { cash: 0 },
+        period_sales_total_minor: 1500, period_refunds_total_minor: 0, perpetual_sales_total_minor: 501500, perpetual_refunds_total_minor: 2000, unsynced_count: 0,
+        unsynced_total_minor: 0, software_version: '1.0.0', printed_at: null, print_count: 0,
+        breakdowns: {
+          register_name: '', closed_by_name: 'Pat', opened_by_name: 'Pat', approved_by_name: '', opened_by: '7', approved_by: null,
+          payment_methods: { cash: { sales_minor: 1500, refunds_minor: 0 } }, held_payments: [], left_out: { order_ids: [], payment_ids: [] }, tax_rates: {},
+          opening_float: { expected_minor: null, counted_minor: 10000, variance_minor: null }, movements: [], transaction_count: 1, items_sold: 0, refund_count: 0,
+          cashiers: [{ id: '7', name: '7' }],
+        },
+        order_ids: ['sale-R'], movement_ids: [], number_retried: false, server_closure_id: null,
+      },
+      register: {
+        last_closure_number: 42, perpetual_sales_total_minor: 501500, perpetual_refunds_total_minor: 2000, commands_since: '2026-09-16T12:00:00.000Z',
+        closure_reservation: {
+          row: {
+            id: 'S', session_id: 'S', register_id: 'R', store_key: 'store', number: 42, opened_at: '2026-09-16T12:00:00.000Z', business_day: '2026-09-16',
+            closed_by: '7', closed_at: '2026-09-16T12:00:00.000Z', till_expected: { cash: 11500 }, expected: { cash: 11500 }, counted: { cash: 11500 },
+            variance: { cash: 0 }, period_sales_total_minor: 1500, period_refunds_total_minor: 0, perpetual_sales_total_minor: 501500,
+            perpetual_refunds_total_minor: 2000, unsynced_count: 0, unsynced_total_minor: 0, software_version: '1.0.0', printed_at: null, print_count: 0,
+            breakdowns: {
+              register_name: '', closed_by_name: 'Pat', opened_by_name: 'Pat', approved_by_name: '', opened_by: '7', approved_by: null,
+              payment_methods: { cash: { sales_minor: 1500, refunds_minor: 0 } }, held_payments: [], left_out: { order_ids: [], payment_ids: [] }, tax_rates: {},
+              opening_float: { expected_minor: null, counted_minor: 10000, variance_minor: null }, movements: [], transaction_count: 1, items_sold: 0,
+              refund_count: 0, cashiers: [{ id: '7', name: '7' }],
+            },
+            order_ids: ['sale-R'], movement_ids: [],
+          },
+          applied: true,
+        },
+        counters_started_at: '2026-09-16T12:00:00.000Z',
+      },
+      commands: [
+        {
+          key: 'session.open:S', type: 'register.session.open', version: 2,
+          payload: {
+            sessionId: 'S', registerId: 'R', openedAt: '2026-09-16T12:00:00.000Z', countedFloatMinor: 10000, storeKey: 'store', businessDay: '2026-09-16',
+            openedBy: '7',
+          },
+        },
+        {
+          key: 'session.transition:S:closed:2026-09-16T12:00:00.000Z', type: 'register.session.transition', version: 1,
+          payload: { sessionId: 'S', status: 'closed', at: '2026-09-16T12:00:00.000Z', counted: { cash: 11500 }, closedBy: '7' },
+        },
+        {
+          key: 'closure.submit:S', type: 'register.closure.submit', version: 1,
+          payload: {
+            closureId: 'S', sessionId: 'S', registerId: 'R', number: 42, openedAt: '2026-09-16T12:00:00.000Z', closedAt: '2026-09-16T12:00:00.000Z',
+            businessDay: '2026-09-16', closedBy: '7', tillExpected: { cash: 11500 }, counted: { cash: 11500 }, periodSalesTotalMinor: 1500,
+            periodRefundsTotalMinor: 0, perpetualSalesTotalMinor: 501500, perpetualRefundsTotalMinor: 2000, unsyncedCount: 0, unsyncedTotalMinor: 0,
+            softwareVersion: '1.0.0', orderIds: ['sale-R'], movementIds: [],
+          },
+        },
+      ],
+    });
+    expect(view.result.current).toMatchObject({ registerRefused: false, storeTotalsUnused: false });
+    const after = await bucket('till-1');
+    expect(after).toMatchObject({ last_closure_number: 42 });
+    await bind(info('till-1'));
+    expect(await bucket('till-1')).toStrictEqual(after);
+    expect(read).not.toHaveBeenCalled();
+  });
+
+  describe('R4b a row without totals', () => {
+    const row = info('till-1', { counters: { lastClosureNumber: 41 } });
+    const raised = { last_closure_number: 41, perpetual_sales_total_minor: 500000, perpetual_refunds_total_minor: 2000 };
+    /** The store answers when told to. */
+    const waiting = () => {
+      const answers: ((counters?: RegisterInfo['counters']) => void)[] = [];
+      return { answers, read: vi.fn((_id: string) => new Promise<RegisterInfo['counters']>((resolve) => { answers.push(resolve); })) };
+    };
+    const answer = (resolve: (counters?: RegisterInfo['counters']) => void, counters?: RegisterInfo['counters']) =>
+      act(async () => { resolve(counters); await new Promise((done) => setTimeout(done, 30)); });
+
+    it("R4b the session opens while the read is pending; answered before the first sale, the close goes on from the store's totals", async () => {
+      await bind(row);
+      const { read, answers } = waiting();
+      const view = await shown(on('till-1', { storeRegister: row, readStoreTotals: read }));
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      expect(read).toHaveBeenCalledWith('till-1');
+      const id = await open(view);
+      // One run at a time: the opening's own request waits for the first.
+      expect(read).toHaveBeenCalledTimes(1);
+      await answer(answers[0], all);
+      expect(await bucket('till-1')).toMatchObject(raised);
+      await sell(id);
+      expect(await close(view, id)).toMatchObject({ number: 42, perpetual_sales_total_minor: 501500, perpetual_refunds_total_minor: 2000 });
+    });
+
+    it("R4b answered after the first sale, the close carries the till's own, and the read is asked again after it", async () => {
+      await bind(row);
+      const { read, answers } = waiting();
+      const view = await shown(on('till-1', { storeRegister: row, readStoreTotals: read }));
+      const id = await open(view);
+      await sell(id);
+      await answer(answers[0], all);
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(2));
+      await answer(answers[1], all);
+      expect(await bucket('till-1')).toStrictEqual({ commands_since: expect.any(String), last_closure_number: 41 });
+      expect(await close(view, id)).toMatchObject({ number: 42, perpetual_sales_total_minor: 1500, perpetual_refunds_total_minor: 0 });
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
+      await answer(answers[2], all);
+      expect(await bucket('till-1')).toMatchObject({ ...raised, last_closure_number: 42 });
+    });
+
+    it("F16 answered after a refund and no sale, the till's own totals stay", async () => {
+      await bind(row);
+      const { read, answers } = waiting();
+      const view = await shown(on('till-1', { storeRegister: row, readStoreTotals: read, refunds: db.pos_refunds }));
+      const id = await open(view);
+      await act(async () => { await db.pos_refunds.insert(refund(id)); });
+      await answer(answers[0], all);
+      expect(await bucket('till-1')).toStrictEqual({ commands_since: expect.any(String), last_closure_number: 41 });
+    });
+
+    it('F17 another number on the row asks again; the same number on a new row does not', async () => {
+      await bind(row);
+      const read = vi.fn(async () => undefined);
+      const props = (lastClosureNumber: number) => on('till-1', { storeRegister: info('till-1', { counters: { lastClosureNumber } }), readStoreTotals: read });
+      const view = await shown(props(41));
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      const again = async (number: number) => { view.rerender(options(props(number))); await act(async () => { await new Promise((done) => setTimeout(done, 30)); }); };
+      await again(41);
+      expect(read).toHaveBeenCalledTimes(1);
+      await again(42);
+      expect(read).toHaveBeenCalledTimes(2);
+    });
+
+    it('R4b a read that throws: no notice and no failed opening', async () => {
+      await bind(row);
+      const read = vi.fn(async () => { throw new Error('offline'); });
+      const view = await shown(on('till-1', { storeRegister: row, readStoreTotals: read }));
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      const id = await open(view);
+      expect(view.result.current).toMatchObject({ registerRefused: false, storeTotalsUnused: false });
+      expect(logs.filter(({ level }) => level === 'error')).toStrictEqual([]);
+      await sell(id);
+      expect(await close(view, id)).toMatchObject({ number: 42, perpetual_sales_total_minor: 1500 });
+    });
+
+    it("R4b a register switched while the read is pending: only the first one's counters change", async () => {
+      await bind(row);
+      const { read, answers } = waiting();
+      const view = await shown(on('till-1', { storeRegister: row, readStoreTotals: read }));
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      await bind(info('till-2', { counters: { lastClosureNumber: 7 } }));
+      view.rerender(options(on('till-2')));
+      await waitFor(() => expect(view.result.current.loading).toBe(false));
+      await answer(answers[0], all);
+      expect(await bucket('till-1')).toMatchObject(raised);
+      expect(await bucket('till-2')).toStrictEqual({ commands_since: expect.any(String), last_closure_number: 7 });
+      expect(read).toHaveBeenCalledTimes(1);
+    });
+  });
 });

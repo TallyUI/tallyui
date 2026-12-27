@@ -3,7 +3,7 @@ import { csvFromCells, minorToDecimal, settledOf } from '@tallyui/pos';
 import type { ClosureRow } from './closure-rows';
 
 export function closuresCsv(rows: readonly ClosureRow[], options: { currency: string; storeName?: string }): string {
-  const settled = rows.map(row => ({ row, figures: settledOf(row.closure) }));
+  const settled = rows.map(row => ({ row, figures: row.closure.currencyMismatch ? null : settledOf(row.closure) }));
   const tenders = [...new Set(settled.flatMap(({ figures }) => figures ? [
     ...Object.keys(figures.expected), ...Object.keys(figures.counted), ...Object.keys(figures.variance),
   ] : []))];
@@ -23,8 +23,11 @@ export function closuresCsv(rows: readonly ClosureRow[], options: { currency: st
           counted === undefined && expected === undefined ? '' : decimal(counted ?? 0),
           result === null ? '' : `${decimal(Math.abs(result))} ${result < 0 ? 'short' : result > 0 ? 'over' : 'Exact'}`];
       }),
-      row.unsynced ? 'Unsynced' : closure.correctionsCount || closure.corrections?.length ? 'Corrected' : '',
+      [row.unsynced ? 'Unsynced' : closure.correctionsCount || closure.corrections?.length ? 'Corrected' : '',
+        closure.currencyMismatch ? `Money left out: ${closure.currencyMismatch === 'other' ? "another store's currency" : 'currency not known'}` : '',
+      ].filter(Boolean).join('; '),
     ];
   });
-  return csvFromCells([header, ...lines]);
+  const left = rows.filter(row => row.closure.currencyMismatch).length;
+  return csvFromCells([header, ...lines, ...(left ? [['Reports with money left out', left]] : [])]);
 }

@@ -39,6 +39,8 @@ The status line shows the register's live state when the app passes `status`, as
 
 Each part after the state is shown only when the app passes it.
 
+A register with `currencyMismatch: 'other'` belongs to a store with another currency than the till's. Its status line reads "Another store's currency", without a dot or a chevron, and the row cannot be chosen. `'unknown'` changes nothing.
+
 ## Props
 
 | Prop | Type | Default | Description |
@@ -65,5 +67,7 @@ interface RegisterPickerRegister {
   openedAt?: string | number;
   /** The register's last closure, shown on a closed row; `closedAt` takes the same forms as `openedAt`. No `number`: the row reads just "Closed". */
   lastClosure?: { number: number | string; closedAt?: string | number };
+  /** `RegisterInfo.currencyMismatch`. `other`: the row says so in place of its state and cannot be chosen. `unknown` changes nothing. */
+  currencyMismatch?: 'other' | 'unknown';
 }
 ```

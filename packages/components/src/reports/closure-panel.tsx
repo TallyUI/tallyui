@@ -43,7 +43,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
   const { closure } = state;
   const [busy, setBusy] = useState(false);
   const [printError, setPrintError] = useState('');
-  const settled = closure ? settledOf(closure) : null;
+  const settled = closure && !closure.currencyMismatch ? settledOf(closure) : null;
   const corrections = closure?.corrections ?? [];
   const tenders = settled ? [...new Set([...Object.keys(settled.counted), ...Object.keys(settled.expected)])] : [];
   const formatMoney = useFormatMoney();
@@ -96,6 +96,9 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
             </>
           )}
           {!state.loading && state.error === undefined && !closure && <Text testID="closure-panel-empty">{t('closure_panel.empty')}</Text>}
+          {closure?.currencyMismatch && <Text testID="closure-panel-currency" className="text-muted-foreground">
+            {t(closure.currencyMismatch === 'other' ? 'common.other_currency' : 'common.unknown_currency')}
+          </Text>}
           {settled && (
             <View testID="closure-panel-figures" className="gap-3">
               {tenders.includes('cash') && (() => {
@@ -178,7 +181,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
             </Button>
           )}
           {onRecount && (
-            <Button testID="closure-panel-recount" className="min-h-11" disabled={!online || !closure || state.loading || state.error !== undefined} onPress={onRecount}>
+            <Button testID="closure-panel-recount" className="min-h-11" disabled={!online || !closure || !!closure.currencyMismatch || state.loading || state.error !== undefined} onPress={onRecount}>
               <Text>{t('closure_panel.recount')}</Text>
             </Button>
           )}

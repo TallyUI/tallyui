@@ -140,3 +140,29 @@ describe('ClosureStats', () => {
     }
   });
 });
+
+describe.each([[1280, 800], [390, 844]])('R9 reports in another or an unknown currency (%i x %i)', (width, height) => {
+  const left = (id: string, currencyMismatch: 'other' | 'unknown'): ClosureRow =>
+    ({ ...row(id, { currencyMismatch, expected: undefined, counted: undefined }), openingFloatMinor: undefined });
+  const show = (shown: ClosureRow[], sessions = [session]) => { dimensions = { ...tablet, width, height }; setup({ rows: shown, sessions }); };
+
+  it('one of three is left out of the money, counted as a session, and every money cell says so', () => {
+    show([rows[0], left('left', 'other'), rows[1]]);
+    expect(values()).toEqual(['−£0.50', '4', '£250.00', '+£40.00', '£239.50']);
+    expect(ids.map(note)).toEqual(['1 short · 1 over · 1 report left out', '1 open · 3 closed', 'floats · 1 report left out',
+      'sales − refunds ± movements · 1 report left out', '2 counts · 1 report left out']);
+  });
+
+  it('all left out: dashes, and how many', () => {
+    show([left('a', 'other'), left('b', 'unknown')]);
+    expect(values()).toEqual(['—', '3', '—', '—', '—']);
+    expect(ids.map(note)).toEqual(['2 reports left out', '1 open · 2 closed', 'floats · 2 reports left out',
+      'sales − refunds ± movements · 2 reports left out', '2 reports left out']);
+  });
+
+  it("one left out beside a report whose figures are withheld: today's dash", () => {
+    show([rows[0], left('left', 'unknown'), row('withheld', { counted: undefined })]);
+    expect(values()).toEqual(['—', '4', '—', '—', '—']);
+    expect(note('discrepancy')).toBe('1 report left out');
+  });
+});

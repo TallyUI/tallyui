@@ -33,6 +33,7 @@ import {
   readBoundRegister,
   readRegister,
   RegisterIdInvalidError,
+  RegisterOtherCurrencyError,
   settleStoreRefunds,
   unbindRegister,
 } from './register-document';
@@ -232,6 +233,27 @@ describe("bindRegister with the store's counters", () => {
     await pick('a', counters(4, 100, 10));
     expect(await site()).toStrictEqual({ sale_counter: 0, register_id: 'a', register_name: 'Front',
       registers: { a: local(6, 123450, 1000), b: local(2, 700, 30) } });
+  });
+
+  it.each([['counters', counters(9, 999999, 9999)], ['no counters', undefined]])(
+    'R1: a register of another currency is refused before anything is written (%s)', async (_, store) => {
+      await pick('a', counters(6, 123450, 1000));
+      const before = await readRegister(db), written = await revision();
+      for (const id of ['a', 'b']) {
+        await expect(bindRegister(db, 'site', { id, name: 'Yen', counters: store, currencyMismatch: 'other' })).rejects.toBeInstanceOf(RegisterOtherCurrencyError);
+      }
+      expect(await readRegister(db)).toStrictEqual(before);
+      expect(await revision()).toBe(written);
+    });
+
+  it("R1: a currency that is not known binds and takes the row's number, never a total", async () => {
+    await pick('a', counters(6, 123450, 1000));
+    for (const store of [{ lastClosureNumber: 9 }, counters(9, 999999, 9999)]) {
+      await bindRegister(db, 'site', { id: 'a', name: 'Back', counters: store, currencyMismatch: 'unknown' });
+      expect(await site()).toStrictEqual({ sale_counter: 0, register_id: 'a', register_name: 'Back', registers: { a: local(9, 123450, 1000) } });
+    }
+    await bindRegister(db, 'site', { id: 'b', name: 'New', counters: { lastClosureNumber: 4 }, currencyMismatch: 'unknown' });
+    expect(await bucket('b')).toStrictEqual({ last_closure_number: 4 });
   });
 
   it('C8: a null id with counters unbinds and writes no bucket', async () => {

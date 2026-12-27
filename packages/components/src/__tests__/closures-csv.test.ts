@@ -97,3 +97,26 @@ describe('closuresCsv', () => {
     if (counted === undefined) expect(cells[8]).toBe('"0.00"');
   });
 });
+
+describe('R10 reports in another or an unknown currency', () => {
+  const left = (currencyMismatch: 'other' | 'unknown', more: Partial<ClosureRow> = {}): ClosureRow => ({ ...row, ...more,
+    closure: { ...row.closure, number: 8, currencyMismatch, correctionsCount: 1 } }); // Figures and all: the file leaves them out itself.
+  const lines = (rows: ClosureRow[]) => closuresCsv(rows, options).split('\r\n');
+  const header = '"Business day","Closure","Register","Store","Opened","Closed","Closer","Expected (cash)","Counted (cash)","Variance (cash)","Status"';
+  const plain = '"2026-12-01","7","Māru","West","2026-12-01T08:00:00Z","2026-12-01T12:00:00Z","Ana","10.00","9.75","0.25 short",""';
+  const start = '"2026-12-01","8","Māru","West","2026-12-01T08:00:00Z","2026-12-01T12:00:00Z","Ana","","","",';
+
+  it('keep their place with empty money cells and the reason, and a last line counts them', () => {
+    expect(lines([left('other'), row, left('unknown', { unsynced: true })])).toEqual([
+      header,
+      `${start}"Corrected; Money left out: another store's currency"`,
+      plain,
+      `${start}"Unsynced; Money left out: currency not known"`,
+      '"Reports with money left out","2"',
+    ]);
+  });
+
+  it('without one the file is what it was', () => {
+    expect(closuresCsv([row], options)).toBe(`${header}\r\n${plain}`);
+  });
+});

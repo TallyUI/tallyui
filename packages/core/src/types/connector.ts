@@ -575,6 +575,12 @@ export interface TallyConnector {
    * for credentials; a connector's own errors otherwise. `undefined` when the connector has no register directory.
    */
   listRegisters?: (context: SyncContext) => Promise<RegisterInfo[]>;
+  /**
+   * One register's counters with both running totals, for a register `listRegisters` gave without them: online only,
+   * read-only, and it can take several requests. Resolves to `undefined` when the totals may not be taken, a failed read
+   * included; rejects only with `ConnectorUnauthorizedError`. `undefined` when the connector has no such read.
+   */
+  registerTotals?: (context: SyncContext, registerId: string) => Promise<RegisterInfo['counters'] | undefined>;
   /** The store's Z closures (ADR-093): online only. `undefined` when the connector has none: the app hides its server-closure features. */
   closures?: ClosureReads;
   /**

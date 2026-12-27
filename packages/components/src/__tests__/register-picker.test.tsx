@@ -8,14 +8,15 @@ import { ScaleProvider } from '../scale/scale-provider';
 import { Button } from '../ui/button';
 import { findFiber } from './fiber';
 
+let dimensions = { width: 0, height: 0, scale: 1, fontScale: 1 };
 vi.mock('react-native', async (importOriginal) => {
   const rn = await importOriginal<typeof import('react-native')>();
   const withClass = (Base: React.ElementType) => React.forwardRef((props: { className?: string }, ref) =>
     <Base {...props} ref={ref} dataSet={{ class: props.className }} />);
-  return { ...rn, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
+  return { ...rn, useWindowDimensions: () => dimensions, View: withClass(rn.View), Text: withClass(rn.Text), Pressable: withClass(rn.Pressable) };
 });
 
-afterEach(() => cleanup());
+afterEach(() => { cleanup(); dimensions = { width: 0, height: 0, scale: 1, fontScale: 1 }; });
 
 it('lists every register and picks on tap', () => {
   const onPick = vi.fn();
@@ -312,4 +313,27 @@ describe('unreachable gate control heights', () => {
       window.matchMedia = matchMedia;
     }
   });
+});
+
+it.each([[1280, 800], [390, 844]])("R5 a register of a store in another currency says so and cannot be chosen, the others can (%i x %i)", (width, height) => {
+  dimensions = { width, height, scale: 1, fontScale: 1 };
+  const onPick = vi.fn();
+  render(<RegisterPicker onPick={onPick} registers={[
+    { id: 'other', name: 'Paris', status: 'open', actor: 'Ana', currencyMismatch: 'other' },
+    { id: 'unknown', name: 'Lyon', status: 'closed', lastClosure: { number: 4 }, currencyMismatch: 'unknown' },
+    { id: 'front', name: 'Front', status: 'closed', lastClosure: { number: 4 } },
+  ]} />);
+  const row = (id: string) => screen.getByTestId(`register-picker-row-${id}`);
+  expect(row('other').textContent).toBe("ParisAnother store's currency");
+  expect(row('other').querySelector('svg')).toBeNull();
+  expect(row('other').getAttribute('aria-disabled')).toBe('true');
+  fireEvent.click(row('other'));
+  expect(onPick).not.toHaveBeenCalled();
+  expect(row('unknown').textContent).toBe(row('front').textContent?.replace('Front', 'Lyon'));
+  for (const id of ['unknown', 'front']) {
+    expect(row(id).querySelector('svg')).not.toBeNull();
+    expect(row(id).getAttribute('aria-disabled')).toBeNull();
+    fireEvent.click(row(id));
+    expect(onPick).toHaveBeenLastCalledWith(id);
+  }
 });

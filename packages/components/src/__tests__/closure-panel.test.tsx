@@ -338,3 +338,24 @@ describe('ClosurePanel', () => {
     expect(ids).toEqual(['closure-panel-close', 'closure-panel-print', 'closure-panel-recount']);
   });
 });
+
+it.each([['other', "Another store's currency"], ['unknown', 'Currency not known']] as const)(
+  'R7 a report with currency mismatch %s: the reason in place of the figures, no recount', (currencyMismatch, reason) => {
+    const onRecount = vi.fn();
+    setup(state({ ...closure, currencyMismatch }), { onRecount }); // Figures and all: the panel leaves them out itself.
+    expect(text('currency')).toBe(reason);
+    expect(screen.queryByTestId('closure-panel-figures')).toBeNull();
+    expect(text('body')).not.toMatch(/\d/);
+    const button = screen.getByTestId('closure-panel-recount');
+    expect((button as HTMLButtonElement).disabled || button.getAttribute('aria-disabled') === 'true').toBe(true);
+    fireEvent.click(button);
+    expect(onRecount).not.toHaveBeenCalled();
+  });
+
+it('R7 a report without a mismatch shows no currency reason and can be recounted', () => {
+  const onRecount = vi.fn();
+  setup(state(closure), { onRecount });
+  expect(screen.queryByTestId('closure-panel-currency')).toBeNull();
+  fireEvent.click(screen.getByTestId('closure-panel-recount'));
+  expect(onRecount).toHaveBeenCalledTimes(1);
+});

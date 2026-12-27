@@ -25,6 +25,8 @@ export interface RegisterPickerRegister {
   openedAt?: string | number;
   /** The register's last closure, shown on a closed row; `closedAt` takes the same forms as `openedAt`. No `number`: the row reads just "Closed". */
   lastClosure?: { number: number | string; closedAt?: string | number };
+  /** `RegisterInfo.currencyMismatch`. `other`: the row says so in place of its state and cannot be chosen (`bindRegister` refuses it). `unknown` changes nothing. */
+  currencyMismatch?: 'other' | 'unknown';
 }
 
 export interface RegisterPickerProps {
@@ -121,7 +123,10 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
             let label: string;
             let detail: string | undefined;
             let variant: 'ok' | 'warning' | 'muted' | undefined;
-            if (status === 'open') {
+            const refused = register.currencyMismatch === 'other';
+            if (refused) {
+              label = t('common.other_currency');
+            } else if (status === 'open') {
               const when = validWhen(openedAt);
               label = when === undefined ? t('register.status_open') : t('register.status_open_since', { time: shortTime(when, locale) });
               detail = actor;
@@ -149,8 +154,9 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
               <ListRow
                 key={register.id}
                 testID={`register-picker-row-${register.id}`}
+                disabled={refused}
                 onPress={() => onPick(register.id)}
-                trailing={<ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" />}
+                trailing={!refused && <ChevronRightIcon size={rowChevronSize} className="text-muted-foreground" />}
               >
                 <Text numberOfLines={1} className="font-medium">{register.name}</Text>
                 {variant ? (
