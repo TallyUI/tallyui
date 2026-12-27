@@ -58,7 +58,7 @@ export interface OrderEditFormProps {
 
 /** `base` is what the next call sends as `from` (E4); `seen` is the last `value` prop, to notice a host re-read. `fresh` is the store's value
  * in the box: a conflict answer's, or with `meanwhile` one that arrived under a changed draft; `count` numbers the questions in one open box.
- * While `saving` covers the row, `arrived` waits. `moves` counts the store's changes to `base`, so an older handler is known; `field` keys the input. */
+ * While `saving` covers the row, `arrived` waits. `moves` counts the changes to `base` that came as a new `value`, so an older handler is known; `field` keys the input. */
 interface RowState<T> { seen: T; base: T; draft: T; moves: number; field: number; fresh?: { value: T; meanwhile?: boolean; count?: number }; error?: string; saving?: boolean; arrived?: { value: T } }
 /** `unchanged` is one test for a clean draft, the verb and a host re-read. `resets`: another store value drops the pick; else the draft stays. */
 interface RowKind<T> { same: (a: T, b: T) => boolean; unchanged: (draft: T, base: T) => boolean; resets: boolean }

@@ -63,8 +63,9 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 - When the new `value` equals the draft, there is nothing to ask. This is the case when a save looked failed but had landed.
 - A `value` that arrives while the row's own save is under way waits for the answer. Only a refused or failed save shows it then. An address row also waits for a customer change that carries it, and asks after any answer but `saved` or `already`.
 - A press on Save, or on one of the two buttons, that began before the new `value` arrived does not count as an answer to it.
-- Text typed or a pick made on the old value, just as the new one arrives, counts as made first. The row asks about it, or drops the pick, in the same way.
-- A note or an address the cashier has not touched takes the new `value` in a new input. A cashier with the cursor in it has to tap the field again.
+- Text typed on the old value, just as the new one arrives, counts as typed first, and the row asks about it in the same way.
+- A status or customer picked from a list that stayed open while the new `value` arrived counts as picked on the new value. The row shows the new value, and nothing is sent until the cashier presses Update status or Change customer.
+- A note or an address the cashier has not touched takes the new `value` in a new input, also when it is the store's tidied form of what the cashier just saved. A cashier with the cursor in it has to tap the field again.
 
 So pass the order's current value on every render, also after a failed save. `useOrderEdit` reads it again then. When that read fails too it gives no rows, and an app that takes the form down loses the drafts with it.
 
@@ -80,7 +81,7 @@ So pass the order's current value on every render, also after a failed save. `us
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `customer` | `OrderEditRow<OrderEditCustomer>` and `renderPicker?` | — | The customer row. Editable only with both `onSave` and `renderPicker`; `renderPicker` receives `selected`, `onSelect` and `disabled`. Call the `onSelect` that came with the `selected` the cashier saw, not the one of a later render: the form tells by it that a pick was made on the previous customer. A pick may carry the customer's `billingAddress` and `shippingAddress`, so the order takes them with the customer |
+| `customer` | `OrderEditRow<OrderEditCustomer>` and `renderPicker?` | — | The customer row. Editable only with both `onSave` and `renderPicker`; `renderPicker` receives `selected`, `onSelect` and `disabled`. A pick through the `onSelect` of an earlier render, such as one that waited for a new customer to be created, is dropped when the store's customer changed in between. A pick may carry the customer's `billingAddress` and `shippingAddress`, so the order takes them with the customer |
 | `status` | `OrderEditRow<string>` and `label`, `options`, `unavailable` | — | The status row. Editable only with `onSave` and at least one option. `unavailable` lists targets the order cannot take now, each shown under the select as a muted line with its reason; a value in both lists is unavailable |
 | `note` | `OrderEditRow<string>` | — | The customer note. Save sends the trimmed text |
 | `billingAddress` | `OrderEditRow<CustomerAddress>` and `showEmail?` | — | The billing address, with an Email input when `showEmail` |
