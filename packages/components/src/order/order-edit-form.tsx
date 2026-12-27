@@ -68,7 +68,7 @@ export interface OrderEditFormProps {
 }
 
 /** While `saving` covers the row, `arrived` waits. */
-interface RowState<T> extends SharedState<T> { saving?: boolean; arrived?: { value: T }; saveFailed?: boolean }
+interface RowState<T> extends SharedState<T> { saving?: boolean; arrived?: { value: T }; failedTo?: { value: T } }
 type RowHandle<T> = SharedHandle<T, RowState<T>>;
 
 const ADDRESS_KEYS: readonly (keyof CustomerAddress)[] = ['firstName', 'lastName', 'company', 'address1', 'address2', 'city', 'state',
@@ -168,7 +168,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     setPending(true);
     // A handler drawn before the newest value sends the old `from`, so that value waits for the answer as if it came during the save.
     setState((current) => ({ ...current, ...(current.base === state.base ? {}
-      : { base: state.base, arrived: { value: current.base }, ...(kind.resets ? { draft: state.draft } : {}) }), fresh: undefined, error: undefined, saveFailed: false, saving: true }));
+      : { base: state.base, arrived: { value: current.base }, ...(kind.resets ? { draft: state.draft } : {}) }), fresh: undefined, error: undefined, failedTo: undefined, saving: true }));
     for (const [, setAddress] of carried) setAddress((current) => ({ ...current, saving: true }));
     let next: Partial<RowState<T>>;
     try {
@@ -179,7 +179,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
       } else if (result.kind === 'refused') next = { error: result.message || t('order_edit.refused') };
       else next = { base: to };
     } catch {
-      next = { error: t('order_edit.failed'), saveFailed: true };
+      next = { error: t('order_edit.failed'), failedTo: { value: to } };
     }
     busy.current = false;
     if (!mounted.current) return;
@@ -216,7 +216,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const carried = [...(state.draft.billingAddress && billingAddress?.onSave ? [billingRow] : []),
       ...(state.draft.shippingAddress && shippingAddress?.onSave ? [shippingRow] : [])];
     // A re-read matching the picked customer clears the row error even if the tax IDs did not land.
-    const error = state.saveFailed && customer.taxIdsDiffer && !dirty(customerRow) ? t('order_edit.failed_part') : state.error;
+    const error = state.failedTo && customer.taxIdsDiffer && state.failedTo.value.id === state.base.id ? t('order_edit.failed_part') : state.error;
     rows.push(<Row key="customer" id={id('customer')} title={t('order_edit.customer')} reason={editable ? undefined : customer.reason}
       verb={editable ? verb(t('order_edit.change_customer'), customerRow, customer, state.draft, carried) : undefined}
       conflict={conflictOf(customerRow, editable, (value) => [customerText(value)])} error={error}>

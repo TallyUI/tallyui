@@ -111,6 +111,37 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
     expect(byId('customer-tax-ids-differ').textContent).toBe("Some tax IDs on this order are not this customer's. Correct them at the store.");
   });
 
+  it('F10 picking the old customer again after a failed change does not show the incomplete save message', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { readEdit, update } = await open({ ...SNAPSHOT, customer: ANN.customer, taxIds });
+    const brenda = { ...SNAPSHOT, taxIds };
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: brenda });
+    act(() => { pickCustomer({ ...SNAPSHOT.customer!, taxIds: [{ type: 'eu_vat', value: 'DE123' }] }); });
+    await press('customer-save');
+
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue(brenda);
+    pickAnn();
+    await press('customer-save');
+    act(() => { pickCustomer(SNAPSHOT.customer!); });
+    expect(byId('customer-value').textContent).toBe('Brenda');
+    expect(byId('customer-tax-ids-differ')).toBeTruthy();
+    expect(byId('customer-error').textContent).toBe('Could not save. Check the connection and try again.');
+  });
+
+  it('F11 picking a third customer without saving keeps the incomplete save message', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { readEdit, update } = await open({ ...SNAPSHOT, taxIds });
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue({ ...SNAPSHOT, ...ANN, taxIds });
+    act(() => { pickCustomer({ ...ANN.customer, taxIds: [{ type: 'eu_vat', value: 'DE123' }] }); });
+    await press('customer-save');
+    expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
+    act(() => { pickCustomer({ id: '18', label: 'Chris' }); });
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
+  });
+
   it("H1 a failed note save whose re-read brings a colleague's note asks before the next save", async () => {
     const { readEdit, update } = await open();
     update.mockRejectedValueOnce(new Error('net'));
