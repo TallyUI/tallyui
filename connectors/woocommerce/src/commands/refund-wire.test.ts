@@ -338,6 +338,8 @@ const refusedRows: Array<[string, LimitCase, string | null, string?]> = [
   ['M25 returned units of the other line give no allowance', { other: { ...paint, quantity: 4 },
     given: [[-1, '-12.500000', '0.000000', 42], [-1, '-12.500000', '0.000000', 42], [-1, '-12.500000', '0.000000', 42], [-0, '-0.010000']],
     quantity: 2.5, totalMinor: 2498 }, '24.97 USD'],
+  ['M27 a line with no net, only tax', { sold: { ...taxed, quantity: 1, total: '0.000000', total_tax: '0.010000', taxes: [{ id: 9, total: '0.010000' }] },
+    part: false, given: [[-0, '0.000000', '-0.010000']], totalMinor: 1 }, null],
 ];
 it.each(refusedRows)('%s is refused', async (_, row, left, name = '"Rope"') => {
   await expect(limited(row)).rejects.toMatchObject(overLimit(left, name));

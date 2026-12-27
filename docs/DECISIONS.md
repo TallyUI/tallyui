@@ -7653,7 +7653,10 @@ interface OrderCreatePayload {
   - Limits of that check. An amount the store ties to no line, or to a line that is not on the order, can't be counted.
     Net and tax are added up together, not compared one by one. A store that shows fewer price decimals than its currency
     has (TWD or INR at 0) rounds earlier refunds by more than the allowance, so the last units of a line can be refused;
-    the connector only logs a warning about such a store. That refusal is safe: the merchant refunds the rest in the store.
+    the connector only logs a warning about such a store. A quantity the store cut to 0 gets no allowance either, so the
+    other half can be refused over one minor unit, and a small goodwill amount stops the refund of the last unit. These
+    refusals are safe: the merchant refunds the rest in the store. The allowance grows with each earlier refund that has
+    a quantity, so a line of many cheap units can get back more than it cost by that sum.
   - An item the merchant has part-refunded in the store admin is therefore not refunded in full by the till. Front desk,
     2026-12-27: "the words say how much is left for it and "refund the rest in your store". If the till can work out what
     is left for that item, it offers that amount instead of only refusing; if it cannot, refusing is right." The refusal
