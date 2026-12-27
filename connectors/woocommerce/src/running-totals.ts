@@ -36,23 +36,31 @@ function provenOf(baseUrl: string, registerId: string, currency: string): Proven
 }
 
 /** Reads the register's reports, newest first, until `known` settles each of `numbers`, or no page can. Gives why a report that is still open is. */
-async function prove(known: Proven, numbers: number[], registerId: string, currency: string, read: WooRead): Promise<(number: number) => 'unknown' | 'too_many'> {
-  const own = new Set<number>(), start = known.ok;
-  let lowest = Infinity;
+async function prove(known: Proven, numbers: number[], registerId: string, currency: string, read: WooRead): Promise<(number: number) => 'unknown' | 'too_many' | 'missing_report'> {
+  const own = new Set<number>(), unnamed = new Set<number>(), start = known.ok;
+  // Every report from `lowest` up is in the pages read, and `below` is why the ones under it are not.
+  let lowest = Infinity, below: 'unknown' | 'too_many' = 'unknown';
   for (let page = 1; numbers.some((number) => number > known.ok && number < known.other); page++) {
-    // Only the limit stopped it when every report read, from this one down, is in the till's currency.
-    if (page > REPORT_PAGES) return (number) => { while (own.has(number)) number--; return number < lowest ? 'too_many' : 'unknown'; };
+    if (page > REPORT_PAGES) { below = 'too_many'; break; }
     const reports = await wooReportPage(registerId, page, read);
     if (!reports) break;
     for (const report of reports) {
       lowest = Math.min(lowest, report.number);
       if (report.currency === currency) own.add(report.number);
       else if (report.currency !== undefined) known.other = Math.min(known.other, report.number);
+      else unnamed.add(report.number);
     }
     while (own.has(known.ok + 1)) known.ok++;
+    if (reports.length < REPORTS_PER_PAGE) lowest = 0; // The list ended.
     if (reports.length < REPORTS_PER_PAGE || reports[reports.length - 1].number <= start) break;
   }
-  return () => 'unknown';
+  // The first report, from the asked one down, that was not read in the till's currency. It is above `known.ok`: the next one up is never in `own`.
+  return (asked) => {
+    let number = asked;
+    while (own.has(number) && !unnamed.has(number)) number--;
+    if (number < lowest) return below;
+    return number === asked || unnamed.has(number) ? 'unknown' : 'missing_report';
+  };
 }
 
 /**
