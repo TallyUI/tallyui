@@ -80,7 +80,7 @@ export type { StoreSettingsErrorCode, StoreSettingsChoices } from './store-setti
 export type {
   CommandType, CommandEnvelope, CommandStatus, CommandServerRefs,
   RegisterCommandType, RegisterCommandEnvelope, AnyCommandEnvelope,
-  OrderRefundLine, OrderRefundPayload, OrderRefundEnvelope, OrderRefundWire, OrderRefundResult, OrderRefundReading, OrderRefundRejectionCode,
+  OrderRefundLine, OrderRefundPayload, OrderRefundEnvelope, OrderRefundWire, OrderRefundResult, OrderRefundReading, OrderRefundedSince, OrderRefundRejectionCode,
   OrderRefundQuantityExceedsData, OrderRefundAmountMismatchData, OrderRefundOrderStateData, OrderRefundNoOpenSessionData,
   OrderReopenPayload, OrderReopenEnvelope, OrderReopenResult, OrderReopenRejectionCode,
   OrderReopenPaymentInMotionData, OrderReopenOrderStateData,

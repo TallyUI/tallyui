@@ -10,7 +10,7 @@ const createdAt = '2026-12-22T10:00:00Z', created = Date.parse(createdAt);
 const minute = 60_000, hour = 60 * minute;
 const iso = (offset: number) => new Date(created + offset).toISOString();
 const early = { time: hour, sent: 50 * minute }, late = { time: 25 * hour + 1, sent: 0 };
-const absent = { kind: 'absent' };
+const absent = { kind: 'absent' }, refundedSince = { ...absent, refundedSince: true };
 const unknown = { kind: 'unknown', reason: expect.stringMatching(/^[a-z]+(_[a-z]+)*$/) };
 const released = { kind: 'released', error: { code: 'refund_released',
   message: 'The store has no record of this refund. Check the order in WooCommerce, then start a new refund.' } };
@@ -123,7 +123,7 @@ it('W8 a matching amount from 25 hours earlier blocks a resend unless already kn
 
 it.each(['succeeded', 'failed'])('W9 a different amount with a %s ledger entry', async status => {
   const result = await read(early, { rows: [refund], order: withRefunds([{ ...entry, status }]) });
-  expect(result.result).toEqual(absent);
+  expect(result.result).toEqual(refundedSince);
 });
 
 describe.each([early, late])('at C + $time ms', at => {
@@ -419,7 +419,7 @@ const because = (reason: string) => ({ kind: 'unknown', reason });
 const found = { kind: 'found', refund: cardResult };
 const throughStripe: Options = { payments: [stripe], order: { meta_data: ledger([credited(stripe)]) } };
 it.each<[string, typeof early, Options['rows'], Options, unknown]>([
-  ['K1 another key', early, [other], {}, absent],
+  ['K1 another key', early, [other], {}, refundedSince],
   ['K2 another key, late', late, [other], {}, released],
   ['K3 no key', early, [keyed()], {}, because('possible_match')],
   ['K4 an empty key', early, [keyed('')], {}, because('possible_match')],
@@ -464,7 +464,7 @@ it('F24 another pending refund does not block our refund', async () => {
 });
 
 it.each([
-  ['N1 null', null, absent], ['N1 missing', undefined, absent],
+  ['N1 null', null, refundedSince], ['N1 missing', undefined, refundedSince],
   ['N2 object', {}, unknown], ['N2 number', 42, unknown],
 ] as const)('%s provider reference on an earlier refund', async (_title, provider_ref, expected) => {
   const order = withRefunds([{ ...entry, provider_ref }]);
@@ -537,4 +537,78 @@ it('V23 a cash refund whose every entry failed', async () => {
   const row = { ...ours, meta_data: [key, { ...destinationMeta, value: 'cash' }, gateway] };
   const order = { meta_data: ledger([credited(payment, 'failed')]) };
   expect((await read(early, { rows: [row], destination: 'cash', order })).result).toEqual({ kind: 'unknown', reason: 'failed_refund' });
+});
+
+const refund91 = { ...refund, id: 91 };
+it.each([
+  ['no refund at all', [], [], absent],
+  ['a known refund that is gone', [refund], [], absent],
+  ['only known refunds', [refund, refund91], [refund91, refund], absent],
+  ['only a new refund', [], [refund], refundedSince],
+  ['a known refund, then a new one', [refund], [refund, refund91], refundedSince],
+  ['a new refund, then a known one', [refund], [refund91, refund], refundedSince],
+] as const)('RS1 absent says whether the order has had another refund: %s', async (_title, known, rows, expected) => {
+  const { result, calls } = await read(early, { known: [...known], rows: [...rows] });
+  expect(result).toStrictEqual(expected);
+  expect(calls).toEqual([page(1), getOrder]);
+});
+
+/** Asks whether the order has had another refund, for a refund built while it had the `known` ones. */
+async function since(answer: () => Response, known: Options['known'] = [], change: object = {}) {
+  const calls: string[] = [];
+  const fetch: typeof globalThis.fetch = async (url, init) => {
+    calls.push(`${init?.method} ${url}`);
+    if (answer !== timeout) return answer();
+    return new Promise<Response>((_, reject) => {
+      init!.signal!.addEventListener('abort', () => reject(new Error('Aborted')));
+    });
+  };
+  const transport = createWooRefundTransport({ baseUrl, getHeaders: () => ({}), fetch, timeoutMs: 20 });
+  const envelope = { ...await stored(undefined, false, undefined, { known }), ...change };
+  return { result: await transport.readRefundedSince({ envelope }), calls };
+}
+const timeout = () => new Response();
+const orders = (...rows: unknown[]) => () => Response.json(rows);
+const listing = (refunds: unknown) => orders({ ...order, refunds });
+const status = (code: number, storeCode?: string) => () => Response.json({ code: storeCode }, { status: code });
+
+it.each([
+  ['no refund at all', [], [], 'no'],
+  ['a known refund that is gone', [refund], [], 'no'],
+  ['the known refunds in another order, as number and text', [refund, refund91], [{ id: 91 }, { id: '90' }], 'no'],
+  ['a new refund, id as a number', [], [{ id: 91 }], 'yes'],
+  ['a new refund, id as text', [], [{ id: '91' }], 'yes'],
+  ['a known refund, then a new one', [refund], [{ id: 90 }, { id: 91 }], 'yes'],
+  ['a new refund, then a known one', [refund], [{ id: 91 }, { id: 90 }], 'yes'],
+] as const)('RS2 refunded since: %s', async (_title, known, refunds, expected) => {
+  expect(await since(listing(refunds), [...known])).toEqual({ result: expected, calls: [getOrder] });
+});
+
+it.each([
+  ['401', status(401), 'unauthorized'],
+  ['401 with a store code', status(401, 'woocommerce_rest_cannot_view'), 'unauthorized'],
+  ['403 rest_forbidden', status(403, 'rest_forbidden'), 'unauthorized'],
+  ['403 with another code', status(403, 'woocommerce_rest_cannot_view'), 'unknown'],
+  ['500', status(500), 'unknown'],
+  ['an order with status 201', () => Response.json([order], { status: 201 }), 'unknown'],
+  ['the network down', () => { throw new Error('Offline'); }, 'unknown'],
+  ['a timeout', timeout, 'unknown'],
+  ['text', () => new Response('not json'), 'unknown'],
+  ['no list', () => Response.json(order), 'unknown'],
+  ['no order', orders(), 'unknown'],
+  ['two orders', orders(order, order), 'unknown'],
+  ['an empty row', orders(null), 'unknown'],
+  ['another order', orders({ ...order, id: 12 }), 'unknown'],
+  ['another currency', orders({ ...order, currency: 'EUR' }), 'unknown'],
+  ['no refund list', listing(undefined), 'unknown'],
+  ['refunds that are no list', listing({ id: 91 }), 'unknown'],
+  ['an empty refund', listing([null]), 'unknown'],
+  ['a refund without an id', listing([{}]), 'unknown'],
+  ['a new refund beside one without an id', listing([{ id: 91 }, { id: null }]), 'unknown'],
+])('RS3 refunded since, with %s', async (_title, answer, expected) => {
+  expect(await since(answer)).toEqual({ result: expected, calls: [getOrder] });
+});
+
+it.each([{ wire: undefined }, { wire: { format: 'woo-refund-1' } }])('RS4 refunded since with stored wire %j never calls the store', async change => {
+  expect(await since(listing([]), [], change)).toEqual({ result: 'unknown', calls: [] });
 });

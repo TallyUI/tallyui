@@ -120,6 +120,7 @@
     "refund-form",
     "refund-modal",
     "refund-needs-admin-notice",
+    "refund-not-sent-notice",
     "---Record---",
     "json-tree",
     "record-tabs",

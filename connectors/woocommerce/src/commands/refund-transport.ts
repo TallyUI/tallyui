@@ -1,6 +1,6 @@
-import { isWireQuantity, minorUnitDigits, parseCommandResult, type CommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult } from '@tallyui/core';
+import { isWireQuantity, minorUnitDigits, parseCommandResult, type CommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult, type OrderRefundedSince } from '@tallyui/core';
 import { createWooCall, type Answer } from './http';
-import { readWooRefund } from './refund-read';
+import { readWooRefund, readWooRefundedSince } from './refund-read';
 import { UUID, type WooRefundData } from './refund-wire';
 import { wooDecimal, wooSignedMinor } from './register-transport';
 import type { WooCommandTransportOptions, WooTransportOutcome } from './transport';
@@ -108,6 +108,7 @@ function readResult(wire: WooRefundData, body: Answer['body']): OrderRefundResul
 export function createWooRefundTransport(options: WooRefundTransportOptions): {
   send(batch: OrderRefundEnvelope[]): Promise<WooTransportOutcome>;
   readRefund(attempt: { envelope: OrderRefundEnvelope; lastSentAt: string }): Promise<OrderRefundReading>;
+  readRefundedSince(attempt: { envelope: OrderRefundEnvelope }): Promise<OrderRefundedSince>;
 } {
   const { call, retry } = createWooCall(options);
   async function sendOne({ id, payload }: OrderRefundEnvelope): Promise<CommandResult | WooTransportOutcome> {
@@ -134,6 +135,7 @@ export function createWooRefundTransport(options: WooRefundTransportOptions): {
 
   return {
     readRefund: attempt => readWooRefund(attempt, call, storedWire, readResult, options.now),
+    readRefundedSince: ({ envelope }) => readWooRefundedSince(envelope, call, storedWire),
     async send(batch) {
       const results: CommandResult[] = [];
       for (const envelope of batch) {

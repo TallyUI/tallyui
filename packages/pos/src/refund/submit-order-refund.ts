@@ -1,4 +1,4 @@
-import { NEEDS_ADMIN_MESSAGE_MAX, parseCommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundWire } from '@tallyui/core';
+import { NEEDS_ADMIN_MESSAGE_MAX, parseCommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundWire, type OrderRefundedSince } from '@tallyui/core';
 import { RxError } from 'rxdb';
 import type { CommandTransport } from '../outbox/types';
 import type { PosRefund, PosRefundCollection } from './pos-refund';
@@ -15,12 +15,24 @@ export interface OrderRefundTransport extends CommandTransport<OrderRefundEnvelo
    * The read must settle (give it a timeout) because every refund of the order waits for it.
    * The store may answer `found` with `owed` listing every part still owed. */
   readRefund?(attempt: { envelope: OrderRefundEnvelope; lastSentAt: string }): Promise<OrderRefundReading>;
+  /** Asked before an `unsent` refund goes again, with the stored envelope: has the order had a refund that was not there when this one was built (#3417)?
+   * A store without it sends as before. The answer must settle, as for `readRefund`. */
+  readRefundedSince?(attempt: { envelope: OrderRefundEnvelope }): Promise<OrderRefundedSince>;
 }
 
 /** The till's own parked reason: the store refused a resend without saying what became of the earlier send. */
 const RESEND_REJECTED = 'resend_rejected';
 /** The till's own parked reason for a resend of a refund parked as session_closed. */
 const RESENT = 'resent';
+/** The error of a refund that was not sent again because the order has had another refund (#3417). */
+const REFUNDED_SINCE = { code: 'refunded_since',
+  message: 'This refund was not sent, because the order has had another refund in the meantime. Look at the order, and make the refund again if it is still owed.' };
+
+/** The outcome of a refund that stays parked, with the reason and message it was parked with. */
+function stillParked({ data, message }: NonNullable<PosRefund['error']>): OrderRefundOutcome {
+  const reason = data?.reason;
+  return { kind: 'needs_admin', reason: typeof reason === 'string' && reason ? reason : RESEND_REJECTED, message };
+}
 
 export class RefundAnswerPendingError extends Error {
   readonly code = 'REFUND_ANSWER_PENDING';
@@ -38,6 +50,8 @@ export class RefundAnswerPendingError extends Error {
  * must also read absent, and only its own retry can settle it.
  * A rejected answer to a resend ends the refund only when the store marks it `released`, or when this call read
  * `absent` and the refund is not parked. Otherwise the record stays pending and the outcome is `needs_admin` (ADR-039, #3250).
+ * A refund is not sent again when the store shows a refund of the order that this one was not built with (#3417): it is
+ * then `unsent` and the outcome is `refunded_since`; a parked one stays parked. Another refund made after that read is not seen.
  * releaseRefund is a manager's way out. */
 export async function submitOrderRefund(args: {
   refunds: PosRefundCollection; transport: OrderRefundTransport;
@@ -107,6 +121,19 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
       return { outcome: { kind: 'rejected', error: record.error! }, record };
     }
     if (record.status === 'unsent' && record.commandId === envelope.id) {
+      if (transport.readRefundedSince) {
+        let since: OrderRefundedSince;
+        try { since = await transport.readRefundedSince({ envelope: record.envelope }); } catch { since = 'unknown'; }
+        if (since === 'yes') {
+          doc = await doc.incrementalModify((stored) => {
+            if (stored.status !== 'unsent' || stored.commandId !== envelope.id) return stored;
+            return { ...stored, error: REFUNDED_SINCE, updatedAt: now() };
+          });
+          return { outcome: { kind: 'refunded_since', message: REFUNDED_SINCE.message }, record: doc.getLatest().toJSON() as PosRefund };
+        }
+        if (since === 'unauthorized') return { outcome: { kind: 'unauthorized' }, record };
+        if (since !== 'no') return { outcome: { kind: 'unknown', reason: 'order_unread' }, record };
+      }
       doc = await doc.incrementalModify((stored) => {
         mayBeHeld = true;
         if (stored.status !== 'unsent' || stored.commandId !== envelope.id) return stored;
@@ -169,6 +196,14 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
         }
         return { outcome: { kind: 'unknown', reason: 'refund_answer_pending' }, record };
       }
+      if (reading.refundedSince) {
+        if (record.error?.code === 'needs_admin') return { outcome: stillParked(record.error), record };
+        doc = await doc.incrementalModify((stored) => {
+          if (stored.status !== 'pending' || stored.commandId !== envelope.id) return stored;
+          return { ...stored, status: 'unsent', error: REFUNDED_SINCE, updatedAt: now() };
+        });
+        return { outcome: { kind: 'refunded_since', message: REFUNDED_SINCE.message }, record: doc.getLatest().toJSON() as PosRefund };
+      }
       doc = await doc.incrementalModify((stored) => {
         if (stored.status !== 'pending' || stored.commandId !== envelope.id) return stored;
         return { ...stored, updatedAt: now() };
@@ -221,8 +256,7 @@ async function submitOnce({ refunds, transport, envelope, wire, tax, openSession
         const ends = !mayBeHeld || readKind === 'released' || answer.released === true || (readKind === 'absent' && !parked);
         if (ends) return { ...stored, status: 'rejected', error: answer.error, updatedAt };
         if (parked) {
-          const reason = parked.data?.reason;
-          outcome = { kind: 'needs_admin', reason: typeof reason === 'string' && reason ? reason : RESEND_REJECTED, message: parked.message };
+          outcome = stillParked(parked);
           return stored;
         }
         const message = answer.error.message.slice(0, NEEDS_ADMIN_MESSAGE_MAX);
