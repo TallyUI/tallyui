@@ -61,9 +61,10 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 - The note and address rows keep the draft, and Save stays disabled until the cashier presses one of two buttons. "Use the store's" puts the store's value in the input. "Keep mine" keeps the draft, and the next Save sends the store's value as `from`.
 - The status and customer rows reset their pick to the store's value and have no buttons.
 - When the new `value` equals the draft, there is nothing to ask. This is the case when a save looked failed but had landed.
-- A `value` that arrives while the row's own save is under way waits for the answer. Only a refused or failed save shows it then.
+- A `value` that arrives while the row's own save is under way waits for the answer. Only a refused or failed save shows it then. An address row also waits for a customer change that carries it, and asks after any answer but `saved` or `already`.
+- A press on Save, or on one of the two buttons, that began before the new `value` arrived does not count as an answer to it.
 
-So pass the order's current value on every render, also after a failed save. `useOrderEdit` does.
+So pass the order's current value on every render, also after a failed save. `useOrderEdit` reads it again then. When that read fails too it gives no rows, and an app that takes the form down loses the drafts with it.
 
 **Conflict.** The row shows the store's fresh value under "Changed in the store since you opened it; nothing was saved." The note and address rows keep the cashier's draft in the input; the status and customer rows reset their pick to the fresh value. Saving again sends the fresh value as `from`, so the next write is a deliberate one. An address row names each part in which the store's address differs from the draft, since Save sends the whole address. A conflict is announced (`role="alert"`) like a refusal.
 
