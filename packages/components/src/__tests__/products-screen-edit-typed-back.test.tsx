@@ -166,7 +166,7 @@ it('T8 left with 520, corrected to 52 on a return before the read answers', () =
   expect(id(stock).textContent).toBe('51');
 });
 
-it('T9 a second visit starts from the table, not from the snapshot already held', () => {
+it('T9 a second visit still knows the table count, not only the snapshot already held', () => {
   const { commit, visit, land } = setup();
   visit(stock, '');
   land(count(51));

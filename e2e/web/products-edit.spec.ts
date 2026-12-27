@@ -793,6 +793,8 @@ for (const { keys, typed, held } of [
     await page.keyboard.press('Enter');
     await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
     await expect(stock).toHaveText(held);
+    // The typed 40 can still be on its way to the store here.
+    await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
     // The next read shows what the store holds.
     await stock.click();
     await expect(row.getByTestId('product-edit-busy')).not.toHaveCount(0);
