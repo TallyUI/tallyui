@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, CustomerServiceError, type CustomerInput } from '@tallyui/core';
+import { ConnectorUnauthorizedError, CustomerServiceError, type CustomerInput, type CustomerSort } from '@tallyui/core';
 import { createWooCustomers, toWooCustomer } from './customers';
 import { createWooCommerceConnector, WooTillUpdateRequiredError, WooTokenRefusedError } from './index';
 import search from './__tests__/fixtures/customers-1.10.20/search-name-first.json';
@@ -459,12 +459,60 @@ describe('WooCommerce customers', () => {
   describe('searchCustomersPage', () => {
     const page = (body: unknown, total?: string) => Response.json(body, total === undefined ? {} : { headers: { 'X-WP-Total': total } });
     /** Runs searchCustomersPage, then searchCustomers for the same query, and returns both request URLs. */
-    async function urls(query: string, options?: { page?: number }) {
+    async function urls(query: string, options?: { page?: number; sort?: CustomerSort }) {
       const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(page(search)).mockResolvedValueOnce(page(search));
       await customers.searchCustomersPage(context, query, options);
       await customers.searchCustomers(context, query);
       return [spy.mock.calls[0]![0], spy.mock.calls[1]![0]] as const;
     }
+
+    it('C1: an empty query defaults to last name ascending', async () => {
+      const [url] = await urls('');
+      expect(url).toBe(`${context.baseUrl}/customers?role=customer&per_page=20&orderby=last_name&order=asc`);
+    });
+
+    it('C2: a text query sends no default sort', async () => {
+      const [url] = await urls('Gee');
+      expect(url).toBe(`${context.baseUrl}/customers?search=Gee&role=customer&per_page=20`);
+    });
+
+    it('C3: an empty query can sort by first name descending', async () => {
+      const [url] = await urls('', { sort: { field: 'first_name', dir: 'desc' } });
+      expect(url).toBe(`${context.baseUrl}/customers?role=customer&per_page=20&orderby=first_name&order=desc`);
+    });
+
+    it('C4: a text query can sort by email descending', async () => {
+      const [url] = await urls('Gee', { sort: { field: 'email', dir: 'desc' } });
+      expect(url).toBe(`${context.baseUrl}/customers?search=Gee&role=customer&per_page=20&orderby=email&order=desc`);
+    });
+
+    it.each(['last_name', 'email'] as const)('C5: sends %s unchanged as orderby', async (field) => {
+      const [url] = await urls('Gee', { sort: { field, dir: 'asc' } });
+      expect(url).toBe(`${context.baseUrl}/customers?search=Gee&role=customer&per_page=20&orderby=${field}&order=asc`);
+    });
+
+    it('C6: sends date_created as registered_date descending', async () => {
+      const [url] = await urls('', { sort: { field: 'date_created', dir: 'desc' } });
+      expect(url).toBe(`${context.baseUrl}/customers?role=customer&per_page=20&orderby=registered_date&order=desc`);
+    });
+
+    it('C7: appends page 3 after the sort', async () => {
+      const [url] = await urls('Gee', { page: 3, sort: { field: 'first_name', dir: 'asc' } });
+      expect(url).toBe(`${context.baseUrl}/customers?search=Gee&role=customer&per_page=20&orderby=first_name&order=asc&page=3`);
+    });
+
+    it('C8: searchCustomers sends the same sort and limit as searchCustomersPage', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(page(search)).mockResolvedValueOnce(page(search));
+      const options = { limit: 5, sort: { field: 'email', dir: 'desc' } } as const;
+      await customers.searchCustomersPage(context, 'Gee', options);
+      await customers.searchCustomers(context, 'Gee', options);
+      expect(spy.mock.calls[1]![0]).toBe(`${context.baseUrl}/customers?search=Gee&role=customer&per_page=5&orderby=email&order=desc`);
+      expect(spy.mock.calls[1]).toStrictEqual(spy.mock.calls[0]);
+    });
+
+    it('C9: the connector advertises exactly the four customer sort fields', () => {
+      expect(createWooCommerceConnector().customerSorts?.slice().sort()).toStrictEqual(['date_created', 'email', 'first_name', 'last_name']);
+    });
 
     it('resolves the page with the store total, on the searchCustomers request', async () => {
       const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(page(search, '5146')).mockResolvedValueOnce(page(search));

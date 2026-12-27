@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest';
-import type { Customer, CustomerAddress, CustomerInput, CustomerPage, CustomerPatch, CustomerTaxId, SyncContext, TallyConnector } from '@tallyui/core';
+import type { Customer, CustomerAddress, CustomerInput, CustomerPage, CustomerPatch, CustomerSort, CustomerSortField, CustomerTaxId, SyncContext, TallyConnector } from '@tallyui/core';
 
 describe('TallyConnector.updateCustomer', () => {
   it('is optional, takes context, id and patch, and resolves a Customer', () => {
@@ -38,12 +38,24 @@ describe('Customer', () => {
 describe('TallyConnector.searchCustomersPage', () => {
   it('is optional, takes a 1-based page and resolves a CustomerPage', () => {
     expectTypeOf<Pick<TallyConnector, 'searchCustomersPage'>>().toEqualTypeOf<{
-      searchCustomersPage?: (context: SyncContext, query: string, options?: { limit?: number; page?: number }) => Promise<CustomerPage>;
+      searchCustomersPage?: (context: SyncContext, query: string, options?: { limit?: number; page?: number; sort?: CustomerSort }) => Promise<CustomerPage>;
     }>();
   });
 
   it('a page may carry no total', () => {
     expectTypeOf<CustomerPage['total']>().toEqualTypeOf<number | undefined>();
+  });
+});
+
+describe('TallyConnector customer sorting', () => {
+  it('T2: searchCustomers accepts a limit and a sort', () => {
+    expectTypeOf<Pick<TallyConnector, 'searchCustomers'>>().toEqualTypeOf<{
+      searchCustomers?: (context: SyncContext, query: string, options?: { limit?: number; sort?: CustomerSort }) => Promise<Customer[]>;
+    }>();
+  });
+
+  it('T3: customerSorts is an optional readonly list of fields', () => {
+    expectTypeOf<Pick<TallyConnector, 'customerSorts'>>().toEqualTypeOf<{ customerSorts?: readonly CustomerSortField[] }>();
   });
 });
 
