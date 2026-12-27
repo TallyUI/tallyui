@@ -576,6 +576,10 @@ await productRepo.bulkRemove(['id-1', 'id-2']);
 
 The reactive queries (`findAll$`, `search$`, etc.) stay live -- they re-emit whenever the underlying collection changes, which ties directly into RxDB's replication system.
 
+## Barcode scanners in keyboard mode
+
+`useBarcodeScanner` listens for scans, and the cart's keypads use its settings to tell a scan from typing. An app with its own key listener must call `useWedgeRule` with the settings that listener uses, such as `useWedgeRule({ minChars: 4 })`. Without it the keypads go by the defaults, a shortest barcode of 8 characters, and a shorter scan into an open keypad is typed as a number: a scan of `4711` sets the quantity to 4711. The hook takes `minChars`, `threshold`, `gapRule` and `enabled`, and listens to no keys itself.
+
 ## Receipt Builder
 
 `buildReceiptData` takes a completed order and a store config, and returns a structured receipt object ready for rendering or printing. Pass the receipt stage's `order` from `useSale`: it is the order as stored and sent, so the first print matches every reprint.
