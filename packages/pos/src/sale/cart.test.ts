@@ -139,6 +139,29 @@ describe('addEntryToCart', () => {
     expect(lines[2]).toMatchObject({ id, unitPriceMinor: 1000, discounts: [] });
   });
 
+  it('A11 adds a new line each time after a plain split, however alike the lines are', () => {
+    const builder = orderBuilder();
+    const first = addEntryToCart(builder, entry, traits, 'EUR');
+    builder.updateQuantity(first, 2);
+    builder.splitLine(first);
+    const third = addEntryToCart(builder, entry, traits, 'EUR');
+    const fourth = addEntryToCart(builder, entry, traits, 'EUR');
+    const lines = builder.getSnapshot().lineItems;
+    expect(lines.map((line) => line.quantity)).toEqual([1, 1, 1, 1]);
+    expect(lines.slice(2).map((line) => line.id)).toEqual([third, fourth]);
+  });
+
+  it('A12 increments only the plain line when the other SKU was edited', () => {
+    const builder = orderBuilder();
+    const edited = addEntryToCart(builder, entry, traits, 'EUR');
+    builder.updateLine(edited, { sku: 'SHOP-1' });
+    const plain = addEntryToCart(builder, entry, traits, 'EUR');
+    expect(addEntryToCart(builder, entry, traits, 'EUR')).toBe(plain);
+    expect(builder.getSnapshot().lineItems).toMatchObject([
+      { id: edited, sku: 'SHOP-1', quantity: 1 }, { id: plain, sku: 'SHIRT-S', quantity: 2 },
+    ]);
+  });
+
   it('A4 increments only the plain line when the other name was edited', () => {
     const builder = orderBuilder();
     const edited = addEntryToCart(builder, entry, traits, 'EUR');

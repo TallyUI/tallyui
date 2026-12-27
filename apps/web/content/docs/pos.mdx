@@ -179,7 +179,7 @@ builder.setCustomer({ id: '42', name: 'Jane Doe', email: 'jane@example.com' });
 
 The builder automatically recalculates subtotals, discounts, tax, and balance due on every change. It handles both tax-inclusive and tax-exclusive pricing based on the `taxContext` you provide.
 
-When the same product is added twice, the builder increments the existing line item's quantity rather than adding a duplicate.
+When an equal line (same product, price and tax) is added twice, the builder increments the existing line item's quantity rather than adding a duplicate. A sale's own `useSale().add` decides differently: it raises a line only when exactly one line matches (see the `add` row below), and otherwise starts a new one.
 
 ### Managing Multiple Orders
 
