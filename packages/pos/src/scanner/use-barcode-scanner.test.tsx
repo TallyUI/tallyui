@@ -31,6 +31,20 @@ function typeBurst(target: HTMLElement, code: string) {
   }
 }
 
+const LONG = '4006381333931';
+function queuedKeys(target: HTMLElement, madeGap: number, handledGap: number) {
+  vi.advanceTimersByTime(1);
+  const start = performance.now();
+  if (madeGap > handledGap) vi.advanceTimersByTime(LONG.length * madeGap);
+  return [...LONG, 'Enter'].map((key, index) => {
+    vi.advanceTimersByTime(handledGap);
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'timeStamp', { value: start + index * madeGap });
+    target.dispatchEvent(event);
+    return event;
+  });
+}
+
 describe('useBarcodeScanner', () => {
   const elements: HTMLElement[] = [];
   beforeEach(() => { vi.useFakeTimers(); });
@@ -39,6 +53,47 @@ describe('useBarcodeScanner', () => {
     for (const element of elements) element.remove();
     elements.length = 0;
     vi.useRealTimers();
+  });
+
+  it('K1 reports a delayed scan in full once', () => {
+    const onScan = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan }));
+    queuedKeys(document.body, 4, 30);
+    vi.advanceTimersByTime(200);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith(LONG);
+  });
+
+  it('K2 ignores typing handled together after a stall', () => {
+    const onScan = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan }));
+    queuedKeys(document.body, 120, 1);
+    vi.advanceTimersByTime(200);
+    expect(onScan).not.toHaveBeenCalled();
+  });
+
+  it('K9 dates a delayed scan from when the first key was handled', () => {
+    const onScanEvent = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan: vi.fn(), onScanEvent }));
+    const timestamp = Date.now() + 1 + 30;
+    queuedKeys(document.body, 4, 30);
+    vi.advanceTimersByTime(200);
+    expect(onScanEvent).toHaveBeenCalledExactlyOnceWith({ code: LONG, source: { kind: 'wedge' }, timestamp });
+  });
+
+  it('K12 reports a scan and its serial copy once after a 600 ms stall', () => {
+    const onScan = vi.fn();
+    const hub = renderInHub({ onScan });
+    vi.advanceTimersByTime(1);
+    const start = performance.now();
+    vi.advanceTimersByTime(600);
+    [...LONG].forEach((key, index) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'timeStamp', { value: start + index * 4 });
+      document.body.dispatchEvent(event);
+    });
+    hub.emit({ code: LONG, source: { kind: 'serial' }, timestamp: Date.now() });
+    vi.advanceTimersByTime(200);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith(LONG);
   });
 
   it('calls onScan for a fast burst typed outside any input', () => {
@@ -289,6 +344,73 @@ describe('fieldPolicy hold-money', () => {
     cleanup();
     input.remove();
     vi.useRealTimers();
+  });
+
+  it('K7 reports a delayed scan without changing the money field', async () => {
+    // Advance both clocks while the queued keys run before the field's release timer.
+    vi.useFakeTimers({ toFake: ['Date', 'performance'] });
+    const onScan = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan, fieldPolicy: 'hold-money' }));
+    input.value = '12.50';
+    const events = queuedKeys(input, 4, 30);
+    await vi.waitFor(() => expect(onScan).toHaveBeenCalledExactlyOnceWith(LONG));
+    expect(input.value).toBe('12.50');
+    expect(events.every((event) => event.defaultPrevented)).toBe(true);
+  });
+
+  it('K10 only the digit made 160 ms after a delayed scan reaches the money field', () => {
+    const onScan = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan, fieldPolicy: 'hold-money' }));
+    const events = queuedKeys(input, 4, 20);
+    const digit = new KeyboardEvent('keydown', { key: '7', bubbles: true, cancelable: true });
+    Object.defineProperty(digit, 'timeStamp', { value: events[LONG.length - 1].timeStamp + 160 });
+    input.dispatchEvent(digit);
+    vi.advanceTimersByTime(200);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith(LONG);
+    expect(input.value).toBe('7');
+  });
+
+  it('K13 a late Tab reports the delayed scan and leaves the next digit for the next field', () => {
+    const onScan = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan, fieldPolicy: 'hold-money' }));
+    input.value = '12.50';
+    const other = document.createElement('input');
+    other.setAttribute('inputmode', 'decimal');
+    document.body.append(other);
+    try {
+      const events = queuedKeys(input, 4, 20);
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      Object.defineProperty(tab, 'timeStamp', { value: events[LONG.length - 1].timeStamp + 155 });
+      input.dispatchEvent(tab);
+      expect(tab.defaultPrevented).toBe(false);
+      other.focus();
+      press(other, '7');
+      vi.advanceTimersByTime(200);
+      expect(onScan).toHaveBeenCalledExactlyOnceWith(LONG);
+      expect(input.value).toBe('12.50');
+      expect(other.value).toBe('7');
+    } finally {
+      other.remove();
+    }
+  });
+
+  it('K11 reports two delayed scans 160 ms apart without changing the money field', () => {
+    const onScan = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan, fieldPolicy: 'hold-money' }));
+    input.value = '12.50';
+    const events = queuedKeys(input, 4, 20);
+    const start = events[LONG.length - 1].timeStamp + 160;
+    const second = '036000291452';
+    [...second].forEach((key, index) => {
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'timeStamp', { value: start + index * 4 });
+      input.dispatchEvent(event);
+    });
+    vi.advanceTimersByTime(200);
+    expect(onScan).toHaveBeenCalledTimes(2);
+    expect(onScan).toHaveBeenNthCalledWith(1, LONG);
+    expect(onScan).toHaveBeenNthCalledWith(2, second);
+    expect(input.value).toBe('12.50');
   });
 
   it('a scan into a money field is scanned and never reaches it', () => {
