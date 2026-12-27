@@ -42,8 +42,8 @@ it('B1 builds the exact ordered body for a whole line with one rate', async () =
   }));
 });
 
-const previous = (id: number, value: unknown = 41, quantity = -1) => ({ id, parent_id: 11, amount: '4.000000',
-  line_items: [{ quantity, meta_data: [{ key: '_refunded_item_id', value }] }] });
+const previous = (id: number, value: unknown = 41, quantity = -1, total = '-3.330000', total_tax = '-0.670000') => ({ id, parent_id: 11, amount: '4.000000',
+  line_items: [{ quantity, total, total_tax, meta_data: [{ key: '_refunded_item_id', value }] }] });
 const past = [previous(50), previous(51, '41')];
 const three = { ...order, line_items: [{ ...line, quantity: 3 }] };
 const summaries = past.map(({ id }) => ({ id, total: '-4.000000' }));
@@ -158,7 +158,7 @@ it('B18 reads both pages and counts both earlier quantities', async () => {
 });
 
 it.each([null, 'many'])('B19 refuses a full page with total pages %s despite matching ids', async header => {
-  const rows = Array.from({ length: 100 }, (_, i) => ({ ...previous(i + 1, 41, 0), amount: '0' }));
+  const rows = Array.from({ length: 100 }, (_, i) => ({ ...previous(i + 1, 41, 0, '0.000000', '0.000000'), amount: '0' }));
   const raw = { ...order, refunds: rows.map(({ id }) => ({ id, total: '0' })) };
   const page = Response.json(rows, header ? { headers: { 'X-WP-TotalPages': header } } : {});
   await expect(build({}, raw, [page])).rejects.toMatchObject({ field: 'refunds' });
@@ -195,7 +195,8 @@ it('B1 stores every ledger method with the title, capture mode and cash classifi
 
 it('B9 allows one minor unit per line when every remaining item is returned', async () => {
   const raw = { ...order, total: '24', refunds: [summaries[0]], line_items: [over, { ...over, id: 42 }] };
-  const wire = await build({ lines: [item, second], totalMinor: 2000 }, raw, [Response.json([previous(50, 41, 0)])]);
+  // The 4.00 given back was not for an item: the two items cost 20.02 of the 24.00.
+  const wire = await build({ lines: [item, second], totalMinor: 2000 }, raw, [Response.json([previous(50, 41, 0, '0.000000', '0.000000')])]);
   expect(wire.body).toMatchObject({ amount: '20.00', line_items: [{ refund_total: '10.01' }, { refund_total: '10.01' }] });
 });
 
@@ -230,7 +231,7 @@ it('V20 refuses the shipping amount on top of a whole returned item', async () =
 
 const half = { ...order, total: '30', line_items: [{ ...line, quantity: 2.5, total: '25.000000', total_tax: '5.000000', taxes: [{ id: 9, total: '5.000000' }] }] };
 const halfBack = { ...half, refunds: [{ id: 50, total: '-6.000000' }] };
-const earlierHalf = (quantity: unknown = -0.5) => [Response.json([{ ...previous(50, 41, quantity as number), amount: '6.000000' }])];
+const earlierHalf = (quantity: unknown = -0.5) => [Response.json([{ ...previous(50, 41, quantity as number, '-5.000000', '-1.000000'), amount: '6.000000' }])];
 const buildPart = (quantity: number, totalMinor: number, raw: unknown = half, pages?: Response[], currency?: string) =>
   build({ lines: [{ ...item, quantity }], totalMinor }, raw, pages, currency, undefined, true);
 
@@ -280,4 +281,95 @@ it('BP8 prices a part in whole yen', async () => {
   const raw = { ...order, currency: 'JPY', total: '1100', line_items: [{ ...line, quantity: 1.5, total: '1000', total_tax: '100', taxes: [{ id: 9, total: '100' }] }] };
   expect((await buildPart(0.5, 366, raw, undefined, 'JPY')).body).toMatchObject({ amount: '366',
     line_items: [{ quantity: 0.5, refund_total: '333', refund_tax: [{ id: 9, refund_total: '33' }] }] });
+});
+
+// The money limit of a line (#3422). The order holds a second line of 50.00, so the order's own remainder does not help.
+const rope = { ...untaxed, name: 'Rope', quantity: 2.5, total: '24.980000' };
+const paint = { ...untaxed, id: 42, name: 'Paint', total: '50.000000' };
+const taxed = { ...line, name: 'Rope' };
+const taxedThree = { ...taxed, quantity: 3 };
+type Given = readonly [quantity: number, total: unknown, total_tax?: unknown, id?: unknown];
+type LimitCase = { sold?: object; given?: readonly Given[]; lines?: Array<[id: string, quantity: number]>; quantity?: number; totalMinor: number;
+  part?: boolean; currency?: string; other?: object; total?: string; shipping?: string };
+
+/** Each `given` entry is an earlier refund of its own with one refund line. */
+function limited({ sold = rope, given = [], quantity = 1, lines = [['41', quantity]], totalMinor, part = true, currency, other = paint, total, shipping }: LimitCase) {
+  // With shipping the line stands alone, and the shipping is the room left on the order.
+  const line_items = (shipping ? [sold] : [sold, other]) as Array<{ total: string; total_tax: string }>;
+  const rows = given.map(([units, net, tax = '0.000000', id = 41], i) => ({ id: 50 + i, parent_id: 11,
+    amount: Math.abs((Number(net) || 0) + (Number(tax) || 0)).toFixed(6),
+    line_items: [{ id: 80 + i, quantity: units, total: net, total_tax: tax, meta_data: [{ key: '_refunded_item_id', value: id }] }] }));
+  const raw = { ...order, currency: currency ?? 'USD', line_items, refunds: rows.map(({ id, amount }) => ({ id, total: `-${amount}` })),
+    total: total ?? line_items.reduce((sum, row) => sum + Number(row.total) + Number(row.total_tax), Number(shipping ?? 0)).toFixed(6), ...(shipping ? { shipping_total: shipping } : {}) };
+  return build({ lines: lines.map(([orderLineId, count]) => ({ orderLineId, quantity: count, restock: true })), totalMinor },
+    raw, [Response.json(rows)], currency, undefined, part);
+}
+const overLimit = (name: string) => ({ name: 'WooRefundBuildError', field: 'lines',
+  message: `The store has already refunded part of the money for ${name}. Refund the rest in your store.` });
+
+const refusedRows: Array<[string, LimitCase, string?]> = [
+  ['M1 an amount without a quantity, then the whole line', { given: [[-0, '-5.000000']], quantity: 2.5, totalMinor: 2498 }],
+  ['M1 the same for a line without a name', { sold: { ...rope, name: '' }, given: [[-0, '-5.000000']], quantity: 2.5, totalMinor: 2498 }, 'this item'],
+  ['M20 the same with no other item, only shipping', { shipping: '10.000000', given: [[-0, '-5.000000']], quantity: 2.5, totalMinor: 2498 }],
+  ['M2 a quantity the store cut from 1.5 to 1, then the other 1.5', { given: [[-1, '-14.990000']], quantity: 1.5, totalMinor: 1499 }],
+  ['M4 three amounts on a line that reads 2, without the option', { sold: { ...rope, quantity: 2 }, part: false,
+    given: [[-0, '-5.000000'], [-0, '-5.000000'], [-0, '-5.000000']], quantity: 2, totalMinor: 2498 }],
+  ['M9 an amount with tax, then the whole line', { sold: taxed, part: false, given: [[-0, '-4.000000', '-0.800000']], totalMinor: 1200 }],
+  ['M11 one minor unit above the allowance', { sold: taxedThree, part: false,
+    given: [[-1, '-3.350000', '-0.670000'], [-1, '-3.360000', '-0.670000']], totalMinor: 400 }],
+  ['M11 one minor unit above, where an amount alone allows nothing', { given: [[-0, '-10.000000']], quantity: 1.5, totalMinor: 1499 }],
+  ['M13 only the second line is over', { given: [[-0, '-10.000000', '0.000000', 42]], lines: [['41', 0.5], ['42', 1]], totalMinor: 5500 }, '"Paint"'],
+  ['M14 whole yen', { sold: { ...rope, quantity: 1, total: '1000.000000' }, other: { ...paint, total: '5000.000000' }, currency: 'JPY',
+    given: [[-0, '-400.000000']], totalMinor: 1000 }],
+  ['M15 one fils over', { sold: { ...rope, quantity: 1, total: '1.200000' }, currency: 'KWD', given: [[-0, '-0.001000']], totalMinor: 1200 }],
+];
+it.each(refusedRows)('%s is refused', async (_, row, name = '"Rope"') => {
+  await expect(limited(row)).rejects.toMatchObject(overLimit(name));
+});
+
+const twoRates = { ...taxedThree, taxes: [{ id: 9, total: '1.500000' }, { id: 3, total: '0.500000' }] };
+const last = [{ id: 41, quantity: 1, refund_total: '3.33', refund_tax: [{ id: 9, refund_total: '0.67' }] }];
+const whole = [{ id: 41, quantity: 2.5, refund_total: '24.98', refund_tax: [] }];
+const builtRows: Array<[string, LimitCase, string, object[]]> = [
+  ['M3 the quantity left after a cut, with the right money left', { given: [[-1, '-14.990000']], totalMinor: 999 }, '9.99',
+    [{ id: 41, quantity: 1, refund_total: '9.99', refund_tax: [] }]],
+  ['M5 a part after an amount', { given: [[-0, '-5.000000']], quantity: 0.5, totalMinor: 500 }, '5.00',
+    [{ id: 41, quantity: 0.5, refund_total: '5.00', refund_tax: [] }]],
+  ['M6 the rest after a part, 24.98 in all', { given: [[-0.5, '-5.000000']], quantity: 2, totalMinor: 1998 }, '19.98',
+    [{ id: 41, quantity: 2, refund_total: '19.98', refund_tax: [] }]],
+  ['M7 the last whole unit', { sold: taxedThree, part: false,
+    given: [[-1, '-3.330000', '-0.670000'], [-1, '-3.330000', '-0.670000']], totalMinor: 400 }, '4.00', last],
+  ['M8 the last unit after two that were a cent dearer', { sold: taxedThree, part: false,
+    given: [[-1, '-3.340000', '-0.670000'], [-1, '-3.340000', '-0.670000']], totalMinor: 400 }, '4.00', last],
+  ['M10 exactly at the allowance', { sold: taxedThree, part: false,
+    given: [[-1, '-3.350000', '-0.670000'], [-1, '-3.350000', '-0.670000']], totalMinor: 400 }, '4.00', last],
+  ['M10 exactly at the allowance of two rates', { sold: twoRates, part: false,
+    given: [[-1, '-3.360000', '-0.670000'], [-1, '-3.360000', '-0.670000']], totalMinor: 400 }, '4.00',
+    [{ id: 41, quantity: 1, refund_total: '3.33', refund_tax: [{ id: 9, refund_total: '0.50' }, { id: 3, refund_total: '0.17' }] }]],
+  ['M10 exactly at the sold money, where an amount alone allows nothing', { given: [[-0, '-9.990000']], quantity: 1.5, totalMinor: 1499 }, '14.99',
+    [{ id: 41, quantity: 1.5, refund_total: '14.99', refund_tax: [] }]],
+  ['M12 money given back for the other line only', { given: [[-0, '-30.000000', '0.000000', 42]], quantity: 2.5, totalMinor: 2498 }, '24.98', whole],
+  ['M16 a refund line with no quantity and no money', { given: [[-0, '0.000000']], quantity: 2.5, totalMinor: 2498 }, '24.98', whole],
+  ['M17 an amount for an unknown line', { given: [[-0, '-5.000000', '0.000000', 99]], quantity: 2.5, totalMinor: 2498 }, '24.98', whole],
+  ['M17 an amount without a line id', { given: [[-0, '-5.000000', '0.000000', null]], quantity: 2.5, totalMinor: 2498 }, '24.98', whole],
+  ['M19 a line sold for less than 0', { sold: { ...rope, quantity: 1, total: '-5.000000' }, total: '60.000000', given: [[-0, '-1.000000']],
+    lines: [['41', 1], ['42', 1]], totalMinor: 4500 }, '45.00',
+    [{ id: 41, quantity: 1, refund_total: '-5.00', refund_tax: [] }, { id: 42, quantity: 1, refund_total: '50.00', refund_tax: [] }]],
+];
+it.each(builtRows)('%s is built', async (_, row, amount, line_items) => {
+  const { body } = await limited(row) as unknown as { body: { amount: string; line_items: object[] } };
+  expect(body.amount).toBe(amount);
+  expect(body.line_items).toStrictEqual(line_items);
+});
+
+it.each([-0, -0.5].flatMap(quantity => [null, '', '?', -5].flatMap(money => [
+  { quantity, total: money, total_tax: '0.000000' }, { quantity, total: '-5.000000', total_tax: money }])))(
+  'M18 refuses an earlier refund line of $quantity with total $total and tax $total_tax', async ({ quantity, total, total_tax }) => {
+    await expect(limited({ given: [[quantity, total, total_tax]], quantity: 0.5, totalMinor: quantity ? 499 : 500 })).rejects.toMatchObject({
+      name: 'WooRefundBuildError', field: 'refunds', message: 'The store could not show all earlier refunds for this order.' });
+  });
+
+it.each(['total', 'total_tax'])('M18 refuses an earlier refund line without %s', async key => {
+  const row = { ...previous(50, 41, 0), line_items: [{ ...previous(50, 41, 0).line_items[0], [key]: undefined }] };
+  await expect(build({ totalMinor: 400 }, { ...three, refunds: [summaries[0]] }, [Response.json([row])])).rejects.toMatchObject({ field: 'refunds' });
 });

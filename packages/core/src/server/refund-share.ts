@@ -94,13 +94,13 @@ export function refundableLines(
   lines: readonly RefundableOrderLine[], refunds: readonly EarlierRefund[], { partQuantities }: RefundQuantityOptions = {},
 ): RefundableLine[] {
   const earlier = refunds.flatMap((refund) => refund.lines).map(({ orderLineId, quantity }) => {
-    if (!isStoredQuantity(quantity, partQuantities)) throw new RangeError(`Earlier refund quantity must be a ${partQuantities ? 'finite number' : 'safe integer'}`);
+    if (!isStoredQuantity(quantity, partQuantities)) throw new RangeError(`Earlier refund quantity must be ${partQuantities ? `a whole number or below ${DECIMAL_QUANTITY_LIMIT}` : 'a safe integer'}`);
     return { orderLineId, units: quantityUnits(Math.abs(quantity)) };
   });
   return lines.map((line) => {
     if (!isStoredQuantity(line.quantity, partQuantities) || line.quantity < 0
       || !Number.isSafeInteger(line.totalMinor) || !Number.isSafeInteger(line.taxMinor)) {
-      throw new RangeError(`Order line ${partQuantities ? 'amounts' : 'values'} must be safe integers and quantity non-negative`);
+      throw new RangeError(`Order line ${partQuantities ? 'amounts' : 'values'} must be safe integers and quantity non-negative${partQuantities ? `, whole or below ${DECIMAL_QUANTITY_LIMIT}` : ''}`);
     }
     const lineUnits = quantityUnits(line.quantity);
     const sum = earlier.reduce((total, refund) => refund.orderLineId === line.id ? total + refund.units : total, 0n);

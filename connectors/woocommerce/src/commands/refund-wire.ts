@@ -37,6 +37,8 @@ async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuant
   const missing = new Set(order.refunds.map(refund => refund.id));
   if (missing.size !== order.refunds.length) throw unreadable();
   const earlier: EarlierRefund[] = [];
+  // Per order line: the money given back, and how many refund lines had a quantity.
+  const given = new Map<string, { minor: number; counted: number }>();
   let refunded = 0, pages = 1;
   for (let page = 1; page <= pages; page++) {
     const { body, headers } = await customerRequest(context, `refunds?parent=${order.id}&per_page=100&dp=6&page=${page}`, { method: 'GET' });
@@ -52,18 +54,23 @@ async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuant
       const lines = [];
       for (const item of row.line_items) {
         if (!(partQuantities ? Number.isFinite(item?.quantity) : Number.isSafeInteger(item?.quantity)) || item.quantity > 0) throw unreadable();
-        if (item.quantity === 0) continue;
         const source = Array.isArray(item.meta_data) && item.meta_data.find((meta: { key: string }) => meta?.key === '_refunded_item_id')?.value;
         if ((typeof source !== 'number' && typeof source !== 'string') || !order.lines.some(line => line.id === String(source))) {
+          if (item.quantity === 0) continue; // An amount alone, and it cannot be put to a line.
           throw unreadable();
         }
+        const back = given.get(String(source)) ?? { minor: 0, counted: 0 };
+        given.set(String(source), back);
+        try { back.minor += Math.abs(minor(item.total, order.currency) + minor(item.total_tax, order.currency)); } catch { throw unreadable(); }
+        if (item.quantity === 0) continue; // Money without a returned quantity.
+        back.counted++;
         lines.push({ orderLineId: String(source), quantity: -item.quantity });
       }
       earlier.push({ lines });
     }
   }
   if (missing.size) throw unreadable();
-  return { earlier, refunded };
+  return { earlier, refunded, given };
 }
 
 function refundTax(taxes: unknown, taxMinor: number, digits: number) {
@@ -135,7 +142,7 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
       page: 'capture_mode' in row && (row.capture_mode === 'webview' || row.capture_mode === 'gateway'), ...paymentFacts(row, method) });
   }
 
-  const { earlier, refunded } = await earlierRefunds(context, order, partQuantities);
+  const { earlier, refunded, given } = await earlierRefunds(context, order, partQuantities);
   const remaining = order.totalMinor - refunded;
   if (totalMinor > remaining) throw new WooRefundBuildError('totalMinor', 'The refund exceeds the amount left on the order.');
   const badLines = () => new WooRefundBuildError('lines', `Select each item once and enter a ${partQuantities ? '' : 'whole '}quantity still available for refund.`);
@@ -152,8 +159,17 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
   const digits = minorUnitDigits(currency);
   const line_items = priced.priced.map(({ orderLineId, quantity, netMinor, taxMinor }) => {
     const line = raw.line_items.find((item: { id: number }) => String(item?.id) === orderLineId);
-    if (!Number.isSafeInteger(line?.id) || line.id <= 0) throw badLines();
-    return { id: line.id, quantity, refund_total: wooDecimal(netMinor, digits), refund_tax: refundTax(line.taxes, taxMinor, digits) };
+    const sold = order.lines.find(({ id }) => id === orderLineId);
+    if (!sold || !Number.isSafeInteger(line?.id) || line.id <= 0) throw badLines();
+    const refund_tax = refundTax(line.taxes, taxMinor, digits); // Also checks that taxes is a list or absent.
+    // Quantity alone does not limit the money: the store can give back an amount without a quantity, or cut a part quantity.
+    // Each earlier refund rounded its net and each tax on its own, so it may be one minor unit from our share for each.
+    const back = given.get(orderLineId) ?? { minor: 0, counted: 0 };
+    const soldMinor = sold.totalMinor + sold.taxMinor; // totalMinor is without tax.
+    if (soldMinor >= 0 && back.minor + netMinor + taxMinor > soldMinor + back.counted * (1 + (line.taxes ?? []).length)) {
+      throw new WooRefundBuildError('lines', `The store has already refunded part of the money for ${line.name ? `"${line.name}"` : 'this item'}. Refund the rest in your store.`);
+    }
+    return { id: line.id, quantity, refund_total: wooDecimal(netMinor, digits), refund_tax };
   });
   const meta_data = [{ key: '_wcpos_register', value: payload.registerId }, { key: '_wcpos_session', value: payload.sessionId }]
     .filter(entry => UUID.test(entry.value));
