@@ -21,6 +21,8 @@ export interface Customer {
   name: string;
   firstName?: string; lastName?: string; email?: string; phone?: string; company?: string;
   billing?: CustomerAddress; shipping?: CustomerAddress; taxIds?: CustomerTaxId[];
+  /** Numbers another plugin changed that the store's list omits. Only on a single read or update, never on a search or sale. */
+  unlistedTaxIds?: CustomerTaxId[];
   /** When the store created the customer: an ISO 8601 UTC instant (`2026-10-06T03:10:29Z`). Absent when the store doesn't say. */
   createdAt?: string;
   /** When the store last changed the customer: an ISO 8601 UTC instant, like `createdAt`. Absent when the store doesn't say. */
@@ -48,7 +50,10 @@ export interface CustomerInput {
  * A change to an existing customer: any subset of {@link CustomerInput}. A field left out is unchanged; `billing`,
  * `shipping` and `taxIds`, when given, replace the stored value whole (`taxIds: []` removes every tax id).
  */
-export type CustomerPatch = Partial<CustomerInput>;
+export type CustomerPatch = Partial<CustomerInput> & {
+  /** Both `taxIds` and `unlistedTaxIds` seen when the form opened. When saving `taxIds`, the connector refuses a mismatch with the store. */
+  seenTaxIds?: CustomerTaxId[];
+};
 
 export const customerTraits: CustomerTraits<Customer> = {
   getId: (customer) => customer.id,
@@ -66,5 +71,17 @@ export class CustomerServiceError extends Error {
     super(message);
     this.name = 'CustomerServiceError';
     this.status = options?.status;
+  }
+}
+
+/** The store holds different tax IDs. The connector refused the update before sending it. */
+export class CustomerTaxIdsChangedError extends CustomerServiceError {
+  readonly taxIds: readonly CustomerTaxId[];
+  constructor(taxIds: readonly CustomerTaxId[]) {
+    super('invalid', taxIds.length
+      ? `The store holds other tax IDs for this customer: ${taxIds.map(({ value }) => value).join(', ')}. Nothing was saved.`
+      : 'The store no longer holds tax IDs for this customer. Nothing was saved.');
+    this.name = 'CustomerTaxIdsChangedError';
+    this.taxIds = taxIds;
   }
 }

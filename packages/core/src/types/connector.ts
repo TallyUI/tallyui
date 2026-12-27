@@ -525,6 +525,7 @@ export interface TallyConnector {
    * Customer edit: online only; resolves the customer as the store now has it. Rejects with
    * `ConnectorUnauthorizedError` for credentials and `CustomerServiceError` (`invalid` for a refused patch or an id
    * the store does not have, `server` or `network` otherwise). `undefined` when the connector can't edit customers.
+   * `CustomerTaxIdsChangedError` gives the tax IDs now stored when unseen or changed numbers prevent a save.
    */
   updateCustomer?: (context: SyncContext, id: string, patch: CustomerPatch) => Promise<Customer>;
   /** Customer lookup: online only; `undefined` when the connector has no customer support. */

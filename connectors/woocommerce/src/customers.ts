@@ -1,4 +1,5 @@
 import {
+  CustomerTaxIdsChangedError, sameOrderEditTaxIds,
   CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPage, type CustomerPatch, type CustomerTaxId, type SyncContext,
 } from '@tallyui/core';
 import { checkResponse, WCPOS_UUID_META_KEY } from './replication/products';
@@ -59,6 +60,20 @@ export function fromWooTaxIds(raw: unknown): CustomerTaxId[] {
   });
 }
 
+export function addUnlistedTaxIds(ids: CustomerTaxId[], meta: unknown, matches: (key: string) => boolean): CustomerTaxId[] {
+  const isRow = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
+  if (!Array.isArray(meta)) return ids;
+  for (const entry of meta) {
+    if (!isRow(entry) || typeof entry.key !== 'string' || !matches(entry.key)) continue;
+    const raw = isRow(entry.value) ? entry.value.vat_number : entry.value;
+    const value = typeof raw === 'string' ? raw.trim() : Number.isFinite(raw) ? String(raw) : '';
+    if (!value) continue;
+    const id = { type: 'other', value };
+    if (!ids.some((listed) => sameOrderEditTaxIds([listed], [id]))) ids.push(id);
+  }
+  return ids;
+}
+
 function toWooTaxIds(taxIds: CustomerTaxId[]): CustomerTaxId[] {
   return taxIds.map(({ type, value, country, label }) => ({
     type, value, ...(country !== undefined ? { country } : {}), ...(label !== undefined ? { label } : {}),
@@ -108,6 +123,23 @@ export function toWooCustomer(raw: WooCustomerRow): Customer {
   const taxIds = fromWooTaxIds(raw.tax_ids);
   if (taxIds.length > 0) customer.taxIds = taxIds;
   customer.name = [customer.firstName, customer.lastName].filter(Boolean).join(' ') || customer.company || customer.email || customer.id;
+  return customer;
+}
+
+// Customers have no owned-key list. WCPOS lists every number from these keys except the ones it wrote (#3407).
+const CUSTOMER_TAX_KEYS = new Set([
+  'eu_vat_data', 'vat_number', 'billing_vat_number', 'billing_eu_vat_number', 'billing_vat', 'vat_id', 'billing_vat_id',
+  'billing_cpf', 'billing_cnpj', 'billing_gstin', 'billing_cf', 'billing_codice_fiscale', 'billing_piva', 'billing_partita_iva',
+  'billing_nif', 'billing_dni', 'billing_cuit', 'billing_tax_number',
+]);
+
+function customerForEdit(row: WooCustomerRow): Customer {
+  const customer = toWooCustomer(row);
+  if (Array.isArray(row.tax_ids)) {
+    const listed = customer.taxIds ?? [];
+    const stored = addUnlistedTaxIds([...listed], row.meta_data, (key) => CUSTOMER_TAX_KEYS.has(key));
+    if (stored.length > listed.length) customer.unlistedTaxIds = stored.slice(listed.length);
+  }
   return customer;
 }
 
@@ -173,7 +205,7 @@ export function createWooCustomers(options?: { newId?: () => string }) {
     async getCustomer(context: SyncContext, id: string): Promise<Customer | null> {
       if (!/^\d+$/.test(id)) return null;
       const raw = await readCustomerRow(context, id);
-      return raw ? toWooCustomer(raw) : null;
+      return raw ? customerForEdit(raw) : null;
     },
 
     async createCustomer(context: SyncContext, input: CustomerInput): Promise<Customer> {
@@ -209,10 +241,17 @@ export function createWooCustomers(options?: { newId?: () => string }) {
       refuseShippingEmail(patch);
       const row = await readCustomerRow(context, id);
       if (!row) throw new CustomerServiceError('invalid', 'Unknown customer');
-      const uuid = row.meta_data?.find((entry) => entry.key === WCPOS_UUID_META_KEY)?.value;
+      const uuid = Array.isArray(row.meta_data) ? row.meta_data.find((entry) => entry?.key === WCPOS_UUID_META_KEY)?.value : undefined;
       if (typeof uuid !== 'string' || !uuid) throw new CustomerServiceError('server', 'unexpected response');
+      const current = customerForEdit(row);
+      if (patch.taxIds && Array.isArray(row.tax_ids)) {
+        const stored = [...(current.taxIds ?? []), ...(current.unlistedTaxIds ?? [])];
+        if (patch.seenTaxIds ? !sameOrderEditTaxIds(patch.seenTaxIds, stored) : current.unlistedTaxIds) {
+          throw new CustomerTaxIdsChangedError(stored);
+        }
+      }
       const payload = toWooPatch(patch);
-      if (Object.keys(payload).length === 0) return toWooCustomer(row);
+      if (Object.keys(payload).length === 0) return current;
       const { status, body } = await customerRequest(context, 'push/customers', {
         method: 'POST', headers: { 'Content-Type': 'application/json' },
         body: JSON.stringify({
@@ -221,7 +260,7 @@ export function createWooCustomers(options?: { newId?: () => string }) {
         }),
       });
       if (status !== 200 || !body?.document) throw new CustomerServiceError('server', 'unexpected response');
-      return toWooCustomer(body.document);
+      return customerForEdit(body.document);
     },
 
     async emailReceipt(context: SyncContext, orderId: string, email: string, options?: { saveToBilling?: boolean }): Promise<void> {

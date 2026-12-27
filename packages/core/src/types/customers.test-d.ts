@@ -15,8 +15,8 @@ describe('TallyConnector.updateCustomer', () => {
 });
 
 describe('CustomerPatch', () => {
-  it('is a partial of CustomerInput, so email is optional', () => {
-    expectTypeOf<CustomerPatch>().toEqualTypeOf<Partial<CustomerInput>>();
+  it('is a partial of CustomerInput with optional seenTaxIds', () => {
+    expectTypeOf<CustomerPatch>().toEqualTypeOf<Partial<CustomerInput> & { seenTaxIds?: CustomerTaxId[] }>();
     expectTypeOf<CustomerPatch['email']>().toEqualTypeOf<string | undefined>();
   });
 
@@ -32,6 +32,9 @@ describe('Customer', () => {
     expectTypeOf<Customer['billing']>().toEqualTypeOf<CustomerAddress | undefined>();
     expectTypeOf<Customer['shipping']>().toEqualTypeOf<CustomerAddress | undefined>();
     expectTypeOf<Customer['taxIds']>().toEqualTypeOf<CustomerTaxId[] | undefined>();
+    expectTypeOf<Customer['unlistedTaxIds']>().toEqualTypeOf<CustomerTaxId[] | undefined>();
+    expectTypeOf<CustomerInput>().not.toHaveProperty('unlistedTaxIds');
+    expectTypeOf<CustomerInput>().not.toHaveProperty('seenTaxIds');
   });
 });
 
