@@ -163,10 +163,12 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
     if (!sold || !Number.isSafeInteger(line?.id) || line.id <= 0) throw badLines();
     const refund_tax = refundTax(line.taxes, taxMinor, digits); // Also checks that taxes is a list or absent.
     // Quantity alone does not limit the money: the store can give back an amount without a quantity, or cut a part quantity.
-    // Each earlier refund rounded its net and each tax on its own, so it may be one minor unit from our share for each.
+    // An earlier refund's amounts may have been rounded by another till or the store admin, net and each tax on its own,
+    // so each may be one minor unit from our share.
+    // A line that adds no money is not limited.
     const back = given.get(orderLineId) ?? { minor: 0, counted: 0 };
     const soldMinor = sold.totalMinor + sold.taxMinor; // totalMinor is without tax.
-    if (soldMinor >= 0 && back.minor + netMinor + taxMinor > soldMinor + back.counted * (1 + (line.taxes ?? []).length)) {
+    if (netMinor + taxMinor > 0 && soldMinor >= 0 && back.minor + netMinor + taxMinor > soldMinor + back.counted * (1 + (line.taxes ?? []).length)) {
       const name = line.name ? `"${line.name}"` : 'this item';
       const left = soldMinor - back.minor; // Without the allowance for rounding.
       throw new WooRefundBuildError('lines', left > 0

@@ -7648,12 +7648,17 @@ interface OrderCreatePayload {
     than that line, from other items, shipping or fees, the line could then be refunded for more than it cost. The till
     now adds up what every refund of the order gave back for the line, net and tax, and refuses a refund that would take
     the line above what it was sold for. Each earlier refund with a quantity may differ by one minor unit for the net
-    and one for each tax rate, because the store rounds each on its own. This holds with and without the option.
+    and one for each tax rate, because another till or the store admin may have rounded each on its own. This holds with
+    and without the option. A line that adds no money to the refund, such as a free item, is not limited.
+  - Limits of that check. An amount the store ties to no line, or to a line that is not on the order, can't be counted.
+    Net and tax are added up together, not compared one by one. A store that shows fewer price decimals than its currency
+    has (TWD or INR at 0) rounds earlier refunds by more than the allowance, so the last units of a line can be refused;
+    the connector only logs a warning about such a store. That refusal is safe: the merchant refunds the rest in the store.
   - An item the merchant has part-refunded in the store admin is therefore not refunded in full by the till. Front desk,
     2026-12-27: "the words say how much is left for it and "refund the rest in your store". If the till can work out what
     is left for that item, it offers that amount instead of only refusing; if it cannot, refusing is right." The refusal
     names the amount. The offer is not built yet.
-  - Without the option, and with an unrounded basis, everything stays as it was: whole quantities, anything
+  - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
     else refused.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
   tills never send a fractional order of their own; a fractional store order read by an older till is refused at
