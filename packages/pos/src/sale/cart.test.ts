@@ -102,6 +102,61 @@ describe('addEntryToCart', () => {
     expect(builder.getSnapshot().lineItems).toHaveLength(1);
     expect(builder.getSnapshot().lineItems[0]).toMatchObject({ quantity: 2, unitPriceMinor: 1000 });
   });
+  it('A1 adds a separate line at catalogue price and preserves the edited line', () => {
+    const builder = orderBuilder();
+    const first = addEntryToCart(builder, entry, traits, 'EUR');
+    builder.updateQuantity(first, 2);
+    builder.setUnitPrice(first, 800);
+    builder.applyLineDiscount(first, { type: 'percentage', value: 10 });
+    const [before] = builder.getSnapshot().lineItems;
+    expect(before).toMatchObject({ quantity: 2, unitPriceMinor: 800, discounts: [{ type: 'percentage', value: 10 }] });
+    const id = addEntryToCart(builder, entry, traits, 'EUR', undefined, { separate: true });
+    expect(id).not.toBe(first);
+    const lines = builder.getSnapshot().lineItems;
+    expect(lines).toHaveLength(2);
+    expect(lines[0]).toEqual(before);
+    expect(lines[1]).toMatchObject({ id, quantity: 1, unitPriceMinor: 1000, discounts: [] });
+  });
+
+  it('A2 adds a separate line to an empty cart', () => {
+    const builder = orderBuilder();
+    const id = addEntryToCart(builder, entry, traits, 'EUR', undefined, { separate: true });
+    expect(builder.getSnapshot().lineItems).toMatchObject([{ id, quantity: 1, unitPriceMinor: 1000, discounts: [] }]);
+  });
+
+  it('A3 adds a new line after a split without inheriting the first discount', () => {
+    const builder = orderBuilder();
+    const first = addEntryToCart(builder, entry, traits, 'EUR');
+    builder.updateQuantity(first, 2);
+    builder.splitLine(first);
+    builder.applyLineDiscount(first, { type: 'percentage', value: 50 });
+    const before = builder.getSnapshot().lineItems;
+    const id = addEntryToCart(builder, entry, traits, 'EUR');
+    const lines = builder.getSnapshot().lineItems;
+    expect(lines.map((line) => line.quantity)).toEqual([1, 1, 1]);
+    expect(lines.slice(0, 2)).toEqual(before);
+    expect(before.map((line) => line.id)).not.toContain(id);
+    expect(lines[2]).toMatchObject({ id, unitPriceMinor: 1000, discounts: [] });
+  });
+
+  it('A4 increments only the plain line when the other name was edited', () => {
+    const builder = orderBuilder();
+    const edited = addEntryToCart(builder, entry, traits, 'EUR');
+    builder.updateLine(edited, { name: 'Display shirt' });
+    const plain = addEntryToCart(builder, entry, traits, 'EUR');
+    expect(addEntryToCart(builder, entry, traits, 'EUR')).toBe(plain);
+    expect(builder.getSnapshot().lineItems).toMatchObject([
+      { id: edited, name: 'Display shirt', quantity: 1 }, { id: plain, name: 'Shirt', quantity: 2 },
+    ]);
+  });
+
+  it.each([{ separate: false }, {}])('A5 increments the single match with options %j', (options) => {
+    const builder = orderBuilder();
+    const id = addEntryToCart(builder, entry, traits, 'EUR');
+    expect(addEntryToCart(builder, entry, traits, 'EUR', undefined, options)).toBe(id);
+    expect(builder.getSnapshot().lineItems).toMatchObject([{ id, quantity: 2 }]);
+  });
+
   it('uses the selected variant price and title for a multi-variant product', () => {
     const multi = { ...product, variants: [...product.variants,
       { id: 'large', title: 'Large', sku: 'SHIRT-L', prices: [{ amount: 15, currency_code: 'eur' }] },
@@ -180,6 +235,17 @@ describe('addEntryToCart with Any picks (#495)', () => {
     { name: 'Logo', values: ['Cat', 'Dog'] }, { name: 'Lace', values: ['Flat', 'Round'] }];
   const anyTraits = { ...traits, getVariantOptions: () => groups };
   const picked = (picks: Record<string, string>) => ({ ...entry, variant: { ...entry.variant, options: { Colour: 'Black' } }, picks });
+
+  it('A6 keeps picks and attributes on a separate line', () => {
+    const builder = orderBuilder();
+    const item = picked({ Logo: 'Cat' });
+    const first = addEntryToCart(builder, item, anyTraits, 'EUR');
+    const id = addEntryToCart(builder, item, anyTraits, 'EUR', undefined, { separate: true });
+    expect(id).not.toBe(first);
+    expect(builder.getSnapshot().lineItems).toMatchObject([first, id].map((lineId) => ({
+      id: lineId, quantity: 1, attributes: { Colour: 'Black', Logo: 'Cat' }, anyAttributes: ['Logo'],
+    })));
+  });
 
   it('puts the picks in attributes and their names in anyAttributes, in group order', () => {
     const builder = orderBuilder();
