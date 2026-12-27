@@ -54,7 +54,7 @@ import { RefundForm } from '@tallyui/components';
 
 ## Store quote
 
-- `onSelectionChange` reports the selection on mount and whenever its key changes. It waits while the shipping or adjustment text cannot be parsed or a line's quantity is above what is left to refund.
+- `onSelectionChange` reports the selection on mount and whenever its key changes. It waits while the shipping or adjustment text cannot be parsed, a line's quantity is above what is left to refund, or the form refuses a part quantity.
 - `refundSelectionKey` from `@tallyui/pos` generates the key from the lines, shipping, adjustment, cash rounding and destination. Pass the selection's `selectionKey` back on the store's `quote`.
 - A quote is valid only for the order state it was priced on. The key carries no order state, so the same selection on the same order gives the same key after another refund completes or the order changes. Do not reuse a quote cached by key across such a change: drop cached quotes when the order or its `refunds` change, and price the selection again. The form cannot tell an old quote from a current one: it uses a matching `ready` quote as it is.
 - A matching `ready` quote with a safe integer `totalMinor` supplies the displayed and submitted total. Each line shows `netMinor + taxMinor`, or `0` for a missing line. The form sends the quote's `tax` as `extra.tax` when present.
@@ -63,7 +63,7 @@ import { RefundForm } from '@tallyui/components';
 - A matching `failed` quote shows a failure message and offers Retry when you supply `onRetry`.
 - A matching `ready` quote at `0` can be confirmed when it has at least one line and every line has `stockOnly` set to `true`. The form explains that no money goes back.
 - With a `quote`, the form skips the local “at most” check against `orderTotalMinor - refundedMinor`.
-- A matching `ready` quote also lifts the local pricing refusals: an `unroundedBasis` that `priceRefund` refuses, an `unroundedBasis` together with a remainder share on the emptying refund, missing sold figures when line totals shrink on return, and a `remainderShareMinor` that is not a whole number. The shipping cap, nothing chosen, a total not above 0, the reason, the own-payment-only cash rounding refusal and the offline guard still apply whatever the quote says.
+- A matching `ready` quote also lifts the local pricing refusals: an `unroundedBasis` that `priceRefund` refuses, an `unroundedBasis` together with a remainder share on the emptying refund, missing sold figures when line totals shrink on return, and a `remainderShareMinor` that is not a whole number. A refused part quantity, the shipping cap, nothing chosen, a total not above 0, the reason, the own-payment-only cash rounding refusal and the offline guard still apply whatever the quote says.
 - Omit `quote` to keep the local pricing, validation and submission behaviour described above.
 
 ## Props

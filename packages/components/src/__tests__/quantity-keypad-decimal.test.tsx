@@ -147,6 +147,13 @@ it('K11: + adds one to the typed number', () => {
   expect(writes()).toEqual([1.1]);
 });
 
+it('K11: ArrowUp adds one to the typed number and leaves no float tail', () => {
+  const { writes } = setup(0.3);
+  type('0.14');
+  key('ArrowUp');
+  expect(writes()).toEqual([1.14]);
+});
+
 it('K12: − from 2.3 gives 1.3, also with ArrowDown', () => {
   const { writes } = setup(2.3);
   click('step-down');

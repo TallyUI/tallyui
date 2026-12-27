@@ -112,7 +112,7 @@ export interface RefundFormProps {
   /**
    * Called with the cashier's selection on mount and whenever its selectionKey changes: quantities, restock, shipping, adjustment,
    * the emptying refund's cash rounding or destination. Not called while the shipping or adjustment text does not parse
-   * or a line asks for more than is left.
+   * or a line asks for more than is left, for an order refused for its part quantities, or while a part quantity is chosen without partQuantities.
    * The caller prices the selection through the store and passes the result back as `quote` (#2736).
    */
   onSelectionChange?: (selection: RefundSelection) => void;
@@ -123,7 +123,7 @@ export interface RefundFormProps {
    * priceRefund's figure marked Estimate and disables confirming; a matching `refused` quote shows its message and a matching `failed`
    * one offers Retry. With a quote the local "at most" check is skipped, and a ready quote whose lines are all stock-only confirms at 0.
    * A matching ready quote also lifts the local pricing refusals (a basis priceRefund refuses, a basis with a remainder share, missing sold
-   * figures, a remainder share that is not a safe integer); the shipping cap, nothing chosen, a total not above 0, the reason, the
+   * figures, a remainder share that is not a safe integer); a refused part quantity, the shipping cap, nothing chosen, a total not above 0, the reason, the
    * own-payment-only cash rounding refusal and the offline guard still apply.
    * Omit it and the form prices as before.
    */
