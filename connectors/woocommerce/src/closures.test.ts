@@ -866,6 +866,10 @@ describe('wooClosures', () => {
         site();
         served[registerId] = [...wrote(101, 1500, 'USD'), ...wrote(1, 99, 'USD')];
         expect(await list(report(1500))).toStrictEqual(['too_many']);
+        // The last report the limit lets through still counts as read.
+        site();
+        served[registerId] = [...wrote(502, 1500, 'USD'), ...wrote(501, 501), ...wrote(1, 500, 'USD')];
+        expect(await list(report(1500))).toStrictEqual(['unknown']);
       });
 
       it('G8: a report that is not in the list itself is unknown', async () => {
