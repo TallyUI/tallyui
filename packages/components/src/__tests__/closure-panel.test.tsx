@@ -342,7 +342,7 @@ describe('ClosurePanel', () => {
 it.each([['other', "Another store's currency"], ['unknown', 'Currency not known']] as const)(
   'R7 a report with currency mismatch %s: the reason in place of the figures, no recount', (currencyMismatch, reason) => {
     const onRecount = vi.fn();
-    setup(state({ ...closure, currencyMismatch, expected: undefined, counted: undefined, variance: undefined }), { onRecount });
+    setup(state({ ...closure, currencyMismatch }), { onRecount }); // Figures and all: the panel leaves them out itself.
     expect(text('currency')).toBe(reason);
     expect(screen.queryByTestId('closure-panel-figures')).toBeNull();
     expect(text('body')).not.toMatch(/\d/);

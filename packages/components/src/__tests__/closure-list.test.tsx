@@ -265,7 +265,7 @@ describe('ClosureList', () => {
 
 describe.each([[1280, 800], [390, 844]])('R8 reports in another or an unknown currency (%i x %i)', (width, height) => {
   const left = (id: string, currencyMismatch: 'other' | 'unknown', day = yesterday) =>
-    row(id, day, { currencyMismatch, expected: undefined, counted: undefined });
+    row(id, day, { currencyMismatch }); // Figures and all: the list leaves them out itself, whatever a connector gives.
   const show = (rows: readonly ClosureRow[]) => { dimensions = { ...tablet, width, height }; setup(rows); };
 
   it.each([['other', "Another store's currency"], ['unknown', 'Currency not known']] as const)('%s: dashes and the reason, never 0', (mismatch, reason) => {

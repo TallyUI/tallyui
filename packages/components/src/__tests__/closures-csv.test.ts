@@ -100,7 +100,7 @@ describe('closuresCsv', () => {
 
 describe('R10 reports in another or an unknown currency', () => {
   const left = (currencyMismatch: 'other' | 'unknown', more: Partial<ClosureRow> = {}): ClosureRow => ({ ...row, ...more,
-    closure: { ...row.closure, number: 8, currencyMismatch, expected: undefined, counted: undefined, correctionsCount: 1 } });
+    closure: { ...row.closure, number: 8, currencyMismatch, correctionsCount: 1 } }); // Figures and all: the file leaves them out itself.
   const lines = (rows: ClosureRow[]) => closuresCsv(rows, options).split('\r\n');
   const header = '"Business day","Closure","Register","Store","Opened","Closed","Closer","Expected (cash)","Counted (cash)","Variance (cash)","Status"';
   const plain = '"2026-12-01","7","Māru","West","2026-12-01T08:00:00Z","2026-12-01T12:00:00Z","Ana","10.00","9.75","0.25 short",""';
