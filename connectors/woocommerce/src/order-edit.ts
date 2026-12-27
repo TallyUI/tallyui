@@ -1,5 +1,5 @@
 import {
-  ConnectorUnauthorizedError, decideOrderEdit, type OrderEdit, type OrderEditAddress, type OrderEditChange, type OrderEditField,
+  ConnectorUnauthorizedError, decideOrderEdit, sameOrderEditTaxIds, type OrderEdit, type OrderEditAddress, type OrderEditChange, type OrderEditField,
   type OrderEditResult, type OrderEditSnapshot, type OrderEditStatus, type OrderEditValues, type SyncContext,
 } from '@tallyui/core';
 import { createWooCall, type Answer } from './commands/http';
@@ -91,6 +91,24 @@ function posUuid(row: Row): string | undefined {
   return uuid && /^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(uuid) ? uuid : undefined;
 }
 
+// WCPOS hides keys it owns from tax_ids (#3407). Another plugin can change their values
+// without moving the order revision, so include those numbers in the snapshot.
+function orderTaxIds(row: Row) {
+  const ids = fromWooTaxIds(row.tax_ids);
+  const meta = Array.isArray(row.meta_data) ? row.meta_data.filter(isRow) : [];
+  const owned = meta.find((entry) => entry.key === '_wcpos_tax_ids_owned_keys')?.value;
+  if (!Array.isArray(owned)) return ids;
+  for (const entry of meta) {
+    if (typeof entry.key !== 'string' || !owned.includes(entry.key)) continue;
+    const raw = isRow(entry.value) ? entry.value.vat_number : entry.value;
+    const value = typeof raw === 'string' ? raw.trim() : Number.isFinite(raw) ? String(raw) : '';
+    if (!value) continue;
+    const id = { type: 'other', value };
+    if (!ids.some((listed) => sameOrderEditTaxIds([listed], [id]))) ids.push(id);
+  }
+  return ids;
+}
+
 /** One wc/v3 order row as the Edit tab opens it: only what this order can take now is writable. */
 function toSnapshot(row: Row, revision: unknown, version: unknown): OrderEditSnapshot {
   const billing = isRow(row.billing) ? row.billing : {};
@@ -121,7 +139,7 @@ function toSnapshot(row: Row, revision: unknown, version: unknown): OrderEditSna
     return snapshot;
   }
   Object.assign(snapshot, values);
-  if (Array.isArray(row.tax_ids)) snapshot.taxIds = fromWooTaxIds(row.tax_ids);
+  if (Array.isArray(row.tax_ids)) snapshot.taxIds = orderTaxIds(row);
   if (value !== 'pending' && value !== 'on-hold') {
     snapshot.readOnly = { status: { value: readOnlyStatus, reason: value === 'pos-open' ? 'Open on a till' : `Not editable from ${label}` } };
     return snapshot;
