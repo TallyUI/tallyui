@@ -25,13 +25,33 @@ export interface UseBarcodeScannerOptions {
   onScanEvent?: (event: ScanEvent) => void;
 }
 
+/** The scan settings an app's own key listener uses; those left out are v2's defaults. */
+export type UseWedgeRuleOptions = Pick<UseBarcodeScannerOptions, 'enabled' | 'threshold' | 'gapRule' | 'minChars'>;
+
 /** The enabled hooks' options, the hook enabled last at the end. */
-const enabledHooks: { current: UseBarcodeScannerOptions }[] = [];
+const enabledHooks: { current: UseWedgeRuleOptions }[] = [];
 
 /** What makes a run of keys a scan: the options of the hook enabled last, or v2's defaults when none is enabled. */
 export function wedgeRule(): { threshold: number; gapRule?: 'folded' | 'every'; minChars: number } {
   const { threshold = DEFAULT_WEDGE_SETTINGS.threshold, gapRule, minChars = DEFAULT_MIN_SCAN_CHARS } = enabledHooks.at(-1)?.current ?? {};
   return { threshold, gapRule, minChars: Math.max(2, minChars) };
+}
+
+/** State what a barcode scan is, for wedgeRule(), while mounted and enabled. It listens to no keys. An app with its own
+ * key listener instead of useBarcodeScanner must call it with the settings that listener uses: without it the cart's
+ * keypads go by the defaults, and a scan shorter than 8 characters into an open keypad is typed as a number.
+ * @example
+ * useWedgeRule({ minChars: 4 });
+ */
+export function useWedgeRule(rule: UseWedgeRuleOptions): void {
+  const latest = useRef(rule);
+  latest.current = rule;
+  const enabled = rule.enabled ?? true;
+  useEffect(() => {
+    if (!enabled) return;
+    enabledHooks.push(latest);
+    return () => { enabledHooks.splice(enabledHooks.indexOf(latest), 1); };
+  }, [enabled]);
 }
 
 /** Listen for keyboard-wedge scans according to fieldPolicy, with a minimum length gate. Inside a ScanHubProvider the
@@ -53,11 +73,7 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions): void {
   latest.current = options;
   const enabled = options.enabled ?? true;
   const hub = useScanHub();
-  useEffect(() => {
-    if (!enabled) return;
-    enabledHooks.push(latest);
-    return () => { enabledHooks.splice(enabledHooks.indexOf(latest), 1); };
-  }, [enabled]);
+  useWedgeRule(options);
   useEffect(() => {
     if (!enabled) return;
     const wedge$ = new Subject<ScanEvent>();
