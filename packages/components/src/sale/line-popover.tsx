@@ -428,7 +428,8 @@ export function Panel({ testID, className, children, ...keys }: PanelKeys & { te
 let endBurst = () => {};
 /** Keeps the rest of a scanner's burst from the trigger the focus went back to, until no key came for the settle time or a keypad opens. */
 function swallowBurst(ofBurst: (event: KeyboardEvent) => boolean = () => true) {
-  const end = () => { clearTimeout(timer); window.removeEventListener('keydown', onBurstKey, true); };
+  // In a test the timer can outlive the page, and `window` with it.
+  const end = () => { clearTimeout(timer); if (typeof window !== 'undefined') window.removeEventListener('keydown', onBurstKey, true); };
   let timer = setTimeout(end, WEDGE_END_OF_SCAN_MS);
   function onBurstKey(event: KeyboardEvent) {
     clearTimeout(timer);

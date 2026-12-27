@@ -20,6 +20,15 @@ const refusals = new Map([
   ['wcpos_refund_unverified_payment', 409],
 ]);
 
+// The store gives these answers before it reserves the key, so this send did nothing. An earlier send with
+// the key may still be running or may have paid: hence `refused`, never `rejected`.
+const refusedBeforeReserve = new Map([
+  ['woocommerce_rest_cannot_create', 403], // The login may not refund.
+  ['wcpos_refund_not_permitted', 403],
+  ['woocommerce_rest_shop_order_invalid_id', 404], // No such order.
+  ['rest_no_route', 404], // For example, WCPOS Pro is absent or off.
+]);
+
 function storedWire(payload: unknown): WooRefundData | undefined {
   const wire = payload as WooRefundData;
   if (wire?.format !== 'woo-refund-1' || typeof wire.orderId !== 'string' || !/^\d+$/.test(wire.orderId)
@@ -111,6 +120,7 @@ export function createWooRefundTransport(options: WooRefundTransportOptions): {
     const storeCode = body?.code;
     if (status === 401 || (status === 403 && storeCode === 'rest_forbidden')) return { kind: 'unauthorized' };
     if (status === 426) return { kind: 'refused', status, reason: typeof storeCode === 'string' ? storeCode : 'update_required' };
+    if (refusedBeforeReserve.get(storeCode) === status) return { kind: 'refused', status, reason: storeCode };
     if (refusals.get(storeCode) === status) {
       const unverified = storeCode === 'wcpos_refund_unverified_payment';
       const code = unverified ? 'order_state' : storeCode === 'wcpos_refund_nothing_captured' ? 'nothing_to_refund' : 'invalid_payload';
