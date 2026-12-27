@@ -31,7 +31,8 @@ const CLOSURE_WAIT_OFFLINE_MS = 5 * 60_000;
 // How long the wait may stand still because the store cannot be reached or wants a sign-in. A till that is really offline
 // sends nothing whatever this says; the limit is for a store where only the sales' requests fail, which looks the same from here.
 // Once it is over, a report often leaves first when the connection is back, before its sales.
-// Also the age from which a report needs only CLOSURE_WAIT_MS of both together, since the time waited is lost with the app.
+// From this age a report also goes after CLOSURE_WAIT_MS on both clocks together without a gap of 30 minutes or more.
+// A device never awake for 30 minutes between such gaps falls back to the two full limits.
 const CLOSURE_WAIT_STANDSTILL_MS = 24 * 60 * 60_000;
 
 const isClosure = (command: RegisterCommand) => command.type === 'register.closure.submit';
@@ -148,7 +149,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   // The closures held for sales, by register: only a register's next closure is ever held. `at` is when its wait was last counted.
   const waiting = new Map<string, { commandId: string; sessionId: string; sales: number; at: number }>();
   // The time each closure has waited, by commandId, while the store answered and while it was out of reach; in memory only.
-  const waited = new Map<string, { answered: number; standstill: number }>();
+  const waited = new Map<string, { answered: number; standstill: number; inOneGo: number; at: number }>();
   let ticker: ReturnType<typeof setTimeout> | undefined;
   let ordersSubscription: Subscription | undefined;
   let active = false; // between the first start() or flush() and stop(): only then does a wait count
@@ -189,15 +190,17 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     }
     return sendable;
   }
-  /** Whether either clock is full. It stays so until the closure is answered: a failed send does not hold it again.
-   * The clocks start again with the app, so in a till closed every night the standstill never fills: once the closure is as
-   * old as that limit, both clocks together need only the shorter one. A time ahead or unreadable (NaN) is never old. */
+  /** Either full clock releases the closure even after a gap. Since both clocks start again with the app, an old report
+   * can also go after the shorter wait on both together in one go. Check for a gap even before the first tick after waking.
+   * Nothing is counted for a report already let go, so after 30 minutes of failed sends an old one is held again.
+   * A time ahead or unreadable (NaN) is never old. */
   function waitIsOver({ commandId, createdAt }: RegisterCommand): boolean {
-    const { answered, standstill } = waited.get(commandId) ?? { answered: 0, standstill: 0 };
+    const time = now();
+    const { answered, standstill, inOneGo, at } = waited.get(commandId) ?? { answered: 0, standstill: 0, inOneGo: 0, at: time };
     const waitMs = options.closureWaitMs ?? CLOSURE_WAIT_MS;
     const standstillMs = options.closureStandstillMs ?? CLOSURE_WAIT_STANDSTILL_MS;
-    const old = now() - Date.parse(createdAt) >= standstillMs;
-    return answered >= waitMs || standstill >= standstillMs || (old && answered + standstill >= waitMs);
+    const old = time - Date.parse(createdAt) >= standstillMs;
+    return answered >= waitMs || standstill >= standstillMs || (old && time - at < CLOSURE_WAIT_MS && inOneGo >= waitMs);
   }
   /** Reads whether sales hold back `closure`, the register's next one, and keeps `waiting` right. Until a read succeeds it counts as held. */
   async function heldForSales(registerId: string, closure: RegisterCommand | undefined): Promise<boolean> {
@@ -228,9 +231,15 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     const clock = offline || salesWait?.backendNotFound.signInNeeded() ? 'standstill' : 'answered';
     const off = switchedOff();
     for (const entry of waiting.values()) {
-      const total = waited.get(entry.commandId) ?? { answered: 0, standstill: 0 };
-      if (!off) total[clock] += Math.min(Math.max(at - entry.at, 0), 2 * CLOSURE_WAIT_TICK_MS);
-      waited.set(entry.commandId, total);
+      if (!off) {
+        const total = waited.get(entry.commandId) ?? { answered: 0, standstill: 0, inOneGo: 0, at };
+        const elapsed = Math.min(Math.max(at - entry.at, 0), 2 * CLOSURE_WAIT_TICK_MS);
+        if (at - total.at >= CLOSURE_WAIT_MS) total.inOneGo = 0;
+        total[clock] += elapsed;
+        total.inOneGo += elapsed;
+        total.at = at;
+        waited.set(entry.commandId, total);
+      }
       entry.at = at;
     }
   }
@@ -242,7 +251,8 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
    * but not while a sign-in is wanted: each run would send what is before the closure again. */
   function recheckWaits() {
     const failed = () => { if (!state$.value.authRequired) released = true; };
-    updateState().then((unread) => { if (unread.size) failed(); }, failed).then(() => released && active ? flushIfIdle() : undefined).catch(() => {});
+    updateState().then((unread) => { if (unread.size) failed(); }, () => { armTicker(); failed(); })
+      .then(() => released && active ? flushIfIdle() : undefined).catch(() => {});
   }
   /** Time while stopped is not waited. */
   function activate() {
@@ -425,7 +435,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     timer = undefined;
     running = Promise.resolve().then(run).finally(async () => {
       finishing = { requested: false };
-      try { await updateState({ sending: false }); } catch {}
+      try { await updateState({ sending: false }); } catch { armTicker(); } // The run may have found a sale to wait for itself.
       running = undefined;
       const end = finishing;
       finishing = undefined;
