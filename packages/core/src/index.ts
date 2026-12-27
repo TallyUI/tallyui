@@ -69,7 +69,7 @@ export type { ApproverCredentials, Correction, StoreClosure, ClosureReads } from
 export { decideProductEdit, ProductEditPricesChangedError, type ProductEdit, type ProductEditBasis, type ProductEditChange, type ProductEditField, type ProductEditPrice,
   type ProductEditResult, type ProductEditSnapshot, type ProductEditTarget, type ProductEditCatalogueField, type ProductEditCategoryOption,
   type ProductEditStatusOption } from './types/product-edit';
-export { decideOrderEdit, isRefusedOrderEditStatus, ORDER_EDIT_REFUSED_STATUSES, sameOrderEditAddress, type OrderEdit, type OrderEditAddress, type OrderEditChange,
+export { decideOrderEdit, isRefusedOrderEditStatus, ORDER_EDIT_REFUSED_STATUSES, sameOrderEditAddress, sameOrderEditTaxIds, type OrderEdit, type OrderEditAddress, type OrderEditChange,
   type OrderEditCustomer, type OrderEditField, type OrderEditResult, type OrderEditSnapshot, type OrderEditStatus, type OrderEditStatusOption,
   type OrderEditStatusUnavailable, type OrderEditValues } from './types/order-edit';
 export type { OrderPay, OrderPayPage, OrderPayReading, OrderPayRefusal, OrderPushRequest, OrderPushResult } from './types/order-pay';

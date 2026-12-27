@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { ORDER_NOTE_MAX } from '../commands';
-import { decideOrderEdit, isRefusedOrderEditStatus, sameOrderEditAddress, type OrderEditChange, type OrderEditSnapshot } from './order-edit';
+import { decideOrderEdit, isRefusedOrderEditStatus, sameOrderEditAddress, sameOrderEditTaxIds, type OrderEditChange, type OrderEditSnapshot } from './order-edit';
 
 const billing = { firstName: 'Ann', lastName: 'Lee', city: 'Perth', email: 'ann@example.com' };
 const shipping = { firstName: 'Ann', city: 'Perth', country: 'AU' };
@@ -18,6 +18,57 @@ const invalid = { status: 'refused', code: 'invalid' };
 const conflict = (snapshot: OrderEditSnapshot) => ({ status: 'conflict', snapshot });
 const already = (snapshot: OrderEditSnapshot) => ({ status: 'already', snapshot });
 const write = { action: 'write' };
+
+describe('customer tax IDs', () => {
+  const from = [{ type: 'gb_vat', value: 'GB789' }];
+  const to = [{ type: 'eu_vat', value: 'DE123456' }];
+  const current = { ...fresh, taxIds: from };
+  const change: OrderEditChange = {
+    field: 'customer', from: fresh.customer!, to: { id: '9', label: 'Bo' },
+    billingAddress: { from: billing, to: { city: 'Berlin' } },
+    shippingAddress: { from: shipping, to: { city: 'Bonn' } }, taxIds: { from, to },
+  };
+
+  it('C1 writes from the stored IDs and conflicts on changed or missing IDs', () => {
+    expect(decideOrderEdit(change, current, ['customer', 'billingAddress', 'shippingAddress'])).toEqual(write);
+    const moved = { ...fresh, taxIds: [{ type: 'other', value: '99' }] };
+    expect(decideOrderEdit(change, moved)).toEqual(conflict(moved));
+    expect(decideOrderEdit(change, fresh)).toEqual(conflict(fresh));
+  });
+
+  it('C2 already requires the customer, addresses and IDs at the target', () => {
+    const partial = { ...current, customer: change.to, billingAddress: change.billingAddress!.to, shippingAddress: change.shippingAddress!.to };
+    expect(decideOrderEdit(change, partial)).toEqual(conflict(partial));
+    const complete = { ...partial, taxIds: to };
+    expect(decideOrderEdit(change, complete)).toEqual(already(complete));
+  });
+
+  it('C3 validates the field, list, type and value without count or length limits', () => {
+    const note = { field: 'customerNote', from: fresh.customerNote!, to: 'Ring', taxIds: { from, to } } as const;
+    expect(decideOrderEdit(note, current)).toEqual(invalid);
+    for (const bad of [null, {}, [null], [{ type: 'vat' }], [{ type: 'vat', value: 1 }], [...to, { type: 'vat', value: '  ' }],
+      [{ value: '1' }], [{ type: 1, value: '1' }], [{ type: ' ', value: '1' }]]) {
+      expect(decideOrderEdit({ ...change, taxIds: { from, to: bad as typeof to } }, current)).toEqual(invalid);
+    }
+    const many = Array.from({ length: 11 }, (_, i) => ({ type: 'other', value: String(i).padStart(80, '0') }));
+    expect(decideOrderEdit({ ...change, taxIds: { from, to: many } }, current)).toEqual(write);
+  });
+
+  it('C4 compares numbers both ways ignoring order, duplicates, metadata, whitespace, case and an added prefix', () => {
+    const ids = (...values: string[]) => values.map((value) => ({ type: 'other', value, country: 'FR', label: 'Local' }));
+    expect(sameOrderEditTaxIds([...from, ...to], ids('de 123\t456', 'GB789', 'GB789'))).toBe(true);
+    expect(sameOrderEditTaxIds(ids('de 123 456'), to)).toBe(true);
+    expect(sameOrderEditTaxIds(ids('123456'), to)).toBe(true);
+    expect(sameOrderEditTaxIds(to, ids('123456'))).toBe(true);
+    for (const value of ['FR123456', 'D123456', '00123456', 'ABC123456']) {
+      expect(sameOrderEditTaxIds(to, ids(value))).toBe(false);
+    }
+    expect(sameOrderEditTaxIds(ids('123456'), ids('00123456'))).toBe(false);
+    expect(sameOrderEditTaxIds([...from, ...to], to)).toBe(false);
+    expect(sameOrderEditTaxIds(to, [...from, ...to])).toBe(false);
+    expect(sameOrderEditTaxIds([], [])).toBe(true);
+  });
+});
 
 describe('decideOrderEdit', () => {
   it('(o1) applies the decision table, one row each', () => {
