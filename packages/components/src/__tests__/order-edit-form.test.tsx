@@ -673,6 +673,53 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
       expectQuestion(kind, kind.theirs, kind.newest);
     });
 
+    it.each(['use-store', 'keep-mine'])('R20 %s after a failed save takes the error down', async (choice) => {
+      const { give, save } = start(NOTE, vi.fn<Save>(async () => { throw new Error('network'); }));
+      await save();
+      give('theirs');
+      expectQuestion(NOTE, 'theirs');
+      expect(byId(`${ID}-note-error`).textContent).toBe(FAILED);
+      await press(`${ID}-note-${choice}`);
+      expect(screen.queryByTestId(`${ID}-note-error`)).toBeNull();
+    });
+
+    it.each(EVERY)('R21 $id: two values arrive during a save that fails: the newest is told', async (kind) => {
+      const answer = held();
+      const { give, save } = start(kind, answer.onSave);
+      await save();
+      give(kind.theirs);
+      give(kind.newest);
+      await answer.reject();
+      expectTold(kind, kind.newest);
+    });
+
+    it('R22 a value that came during a save that was saved is not told after a later failure', async () => {
+      const answer = held();
+      const { give, save } = start(NOTE, vi.fn<Save>(async () => { throw new Error('network'); }).mockImplementationOnce(answer.onSave));
+      await save();
+      give('theirs');
+      await answer.resolve({ kind: 'saved' });
+      typeNote('newest');
+      await save();
+      expect(byId(`${ID}-note-error`).textContent).toBe(FAILED);
+      expect(boxes()).toBe(0);
+    });
+
+    it('R23 the choice in one row works while another row is being saved', async () => {
+      const answer = held();
+      const { give, save } = start(NOTE, answer.onSave);
+      const billing = (city: string) => ({ billingAddress: { value: at(city), onSave: saver<CustomerAddress>() } });
+      give('old', billing('Hull'));
+      BILLING.edit(BILLING.mine);
+      await save();
+      give('old', billing('Leeds'));
+      expectQuestion(BILLING, BILLING.theirs);
+      await press(`${ID}-billing-use-store`);
+      expectClean(BILLING, BILLING.theirs);
+      await answer.resolve({ kind: 'saved' });
+      expectClean(BILLING, BILLING.theirs);
+    });
+
     describe('a press that began before the value arrived (#3372)', () => {
       /** The `onPress` the button has now; kept in a variable, it is the one drawn before what comes next. */
       const handler = (testID: string) => findFiber(byId(testID), ({ memoizedProps }) =>
@@ -782,7 +829,7 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
       const cities = () => ['billing', 'shipping'].map((key) => read(`${key}-fields-city`));
       const verbsOff = () => ['billing', 'shipping'].map(verbOff);
       /** Both addresses typed for Brenda, then Ann picked with `carried` and Change customer pressed; the answer is held. */
-      async function change(carried: Partial<OrderEditCustomer>, before: (give: (rows: OrderEditFormProps) => void) => void = () => {}) {
+      async function change(carried: Partial<OrderEditCustomer>, before: (give: (rows: OrderEditFormProps) => void) => void | Promise<void> = () => {}) {
         const answer = held();
         const billing = saver<CustomerAddress>();
         const customer = { value: person('12'), onSave: answer.onSave, renderPicker } as OrderEditFormProps['customer'];
@@ -792,7 +839,7 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
         const give = (next: OrderEditFormProps) => rerender(<OrderEditForm {...next} />);
         type('billing-fields-city', 'York');
         type('shipping-fields-city', 'Leeds');
-        before((next) => give({ ...rows(), ...next }));
+        await before((next) => give({ ...rows(), ...next }));
         choose({ ...person('7'), ...carried });
         await press(`${ID}-customer-save`);
         expect(answer.onSave).toHaveBeenCalledTimes(1);
@@ -867,6 +914,18 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
         await answer.resolve({ kind: 'saved' });
         expect(cities()).toStrictEqual(['Ann bill', 'Ann ship']);
         expect(boxes()).toBe(0);
+      });
+
+      it('C8 the error of an address save that failed before goes with the typed address', async () => {
+        const { answer, arrive } = await change(BOTH, async (give) => {
+          give({ billingAddress: { value: at('Hull'), onSave: vi.fn(async () => { throw new Error('network'); }) } });
+          await press(`${ID}-billing-save`);
+        });
+        expect(byId(`${ID}-billing-error`).textContent).toBe(FAILED);
+        arrive('Ann bill', 'Ann ship');
+        await answer.resolve({ kind: 'saved' });
+        expect(cities()).toStrictEqual(['Ann bill', 'Ann ship']);
+        expect(screen.queryByTestId(`${ID}-billing-error`)).toBeNull();
       });
     });
   });
