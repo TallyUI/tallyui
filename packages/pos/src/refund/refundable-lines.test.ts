@@ -258,6 +258,22 @@ describe('part quantities', () => {
     expect(() => refundableLines([{ ...L, quantity: -0.5 }], [], parts)).toThrow(RangeError);
   });
 
+  it.each([
+    ['I1', 1e21, []],
+    ['I2', 3, [1e21]],
+    ['I3', 3, [-1e21]],
+    ['I4', 2 ** 53, []],
+  ])('%s refuses a stored quantity above the safe integers', (_id, quantity, earlier) => {
+    expect(() => refundableLines([{ ...L, quantity }], past(...earlier), parts)).toThrow(RangeError);
+  });
+
+  it.each([
+    ['I5', Number.MAX_SAFE_INTEGER, [], Number.MAX_SAFE_INTEGER],
+    ['I6', 2 ** 33 + 1, [2 ** 33], 1],
+  ])('%s reads a stored safe integer from 2^33', (_id, quantity, earlier, refundableQuantity) => {
+    expect(refundableLines([{ ...L, quantity }], past(...earlier), parts)).toMatchObject([{ refundableQuantity }]);
+  });
+
   it('P11 and P12 leave out a zero request and a line with nothing left', () => {
     const empty = { lines: [], priced: [], netMinor: 0, taxMinor: 0, totalMinor: 0 };
     expect(priceRefund([L], [], [ask(0)], undefined, parts)).toStrictEqual({ ...empty, clamped: [] });
