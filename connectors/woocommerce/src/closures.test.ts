@@ -828,6 +828,17 @@ describe('wooClosures', () => {
         served = { [registerId]: [...wrote(10, 10, 'USD'), ...wrote(1, 9, 'JPY')], [second]: wrote(1, 3, 'USD') };
         expect(await list(report(10, { store_id: 0 }), report(3, { store_id: 18, register_id: second }))).toStrictEqual(['other', 'given']);
       });
+
+      it('F18: Pro stores seen by an earlier call count for a later one that shows none', async () => {
+        stores({ id: 0, currency: 'USD' });
+        served = { [registerId]: [...wrote(10, 10, 'USD'), ...wrote(1, 9, 'JPY')], [second]: wrote(1, 3, 'USD') };
+        const moved = report(10, { store_id: 0 });
+        expect(await list(moved)).toStrictEqual(['given']);
+        expect(pages).toStrictEqual([]);
+        expect(await list(report(3, { store_id: 18, register_id: second }))).toStrictEqual(['given']);
+        expect(await list(moved)).toStrictEqual(['other']);
+        expect(pages).toStrictEqual([asked(1, second), asked(1)]);
+      });
     });
 
     it.each<[string, () => Response]>([['403', () => new Response(null, { status: 403 })], ['500', () => new Response(null, { status: 500 })],

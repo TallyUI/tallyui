@@ -13,7 +13,7 @@ export const wooRead = (context: SyncContext): WooRead => async (path) => {
   return response?.status === 200 ? response.json().catch(() => undefined) : undefined;
 };
 
-// A page of closing reports, and the most pages one read asks for: a register with more reports than that gives no totals.
+// A page of closing reports, and the most pages one read asks for: a register with more unproven reports than that gives no totals.
 export const REPORTS_PER_PAGE = 100, REPORT_PAGES = 10;
 
 /** One page of a register's reports, newest first, with the currency the store wrote into each; undefined when it cannot be read or a row has no number. */

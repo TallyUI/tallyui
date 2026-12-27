@@ -712,13 +712,19 @@ take over and supersede are ADR-078.
     two currencies, because the register moved between stores. Those two are then
     left out, and `runningTotalsMismatch` says why. Show the reason that is given:
     - `other`: a report they add up is in another currency.
-    - `unknown`: that could not be told. It is asked again at the next read.
+    - `unknown`: that could not be told. It is asked again at each read, and stays
+      `unknown` as long as a report number is missing: WCPOS allows gaps in the
+      numbers, and it leaves out the reports of stores the user may not see. So a
+      register that only ever worked in one currency can stay without these two
+      totals (#3371).
     - `too_many`: the register has more than 1,000 reports, too many to check. It
       does not mean that currencies differ (#3371).
 
     At a site with Pro stores a read of reports with running totals asks for the
-    currencies of that register's reports, up to ten requests the first time and
-    one after a new report. A site without Pro stores is not asked.
+    currencies of that register's reports, up to ten requests for each register.
+    Once all reports are known to be in one currency, that is remembered until the
+    app restarts, and a new report costs one request. `unknown` and `too_many` are
+    not remembered: every read asks again. A site without Pro stores is not asked.
   - **Several stores are not supported yet.** The till's orders do not name their
     store (#3339).
 
