@@ -1,5 +1,27 @@
 # @tallyui/pos
 
+## 6.60.0
+
+### Minor Changes
+
+- 298c8f6: Adding a product that is already on several matching lines, for example after a split, now starts a new line. Before, it raised the first of them, which could be a unit with its own price or discount. `useSale().add` takes `{ separate: true }` to start a new line every time.
+- 48ab20a: Changing the customer of a stored WooCommerce order now also puts the new customer's tax IDs on it. Before, the order and its receipt kept the previous customer's. Give the picked customer its `taxIds` in the order edit form's `renderPicker`, next to the addresses, and they go to the store in the same change. The customer row shows the tax IDs the order holds, and says so when some of them are not the new customer's, for example one that another plugin wrote. An empty `taxIds` list, or a change to no customer, removes the previous customer's tax IDs; a picked customer without `taxIds` leaves them and the row says so. The WooCommerce connector leaves `taxIds` out of a customer who has none, so pass `customer.taxIds ?? []`. New in core: `OrderEditSnapshot.taxIds`, `taxIds` on a customer change, and `sameOrderEditTaxIds`.
+- 8fd276d: Products can be sorted by sales, creation date, last change and menu order. A catalogue's `sort.field` may now be `sales`, `created`, `modified` or `menuOrder`. They read four new optional product traits: `getSalesCount`, `getCreatedAt`, `getModifiedAt` and `getMenuOrder`. The WooCommerce connector has all four; with traits that lack one, the products keep the order they came in. `PRODUCT_SORT_FIELDS` still lists the six default columns only.
+- efc0875: New `useWedgeRule` hook for an app with its own barcode key listener. Call it with the settings that listener uses, such as `useWedgeRule({ minChars: 4 })`, and the cart's keypads know its short scans: a scan of `4711` into an open quantity keypad closes it instead of setting the quantity to 4711. The hook listens to no keys itself.
+- a7fdd40: The refund sums (`refundableLines`, `priceRefund`, `refundTaxOf`) and the WooCommerce refund body (`wooRefundToStore`) can take a part quantity, such as 0.5 of a line of 2.5, when the app asks for it with `partQuantities: true`. Nothing changes for an app that does not. Do not pass it for WooCommerce yet: until the till limits each line by money (#3422), one line can be refunded for more than it cost.
+
+### Patch Changes
+
+- 107a0c4: Reopening a refused order keeps every line apart. Before, two equal lines of an order without coupons came back as one: the tax rounded per line could change by a cent or more against the money already taken, and a line discount or an edited SKU of one line reached the units of the other.
+- cd633ad: With the store's `preventOverselling` on and `stockFor` given, `useSale().restore()` (Undo of a removed line) checks the stock as `setQuantity` does: a line the stock no longer covers is refused with the stock message, and a line that goes on backorder warns.
+- Updated dependencies [48ab20a]
+- Updated dependencies [7f2de85]
+- Updated dependencies [359477d]
+- Updated dependencies [8fd276d]
+- Updated dependencies [a7fdd40]
+- Updated dependencies [20844ad]
+  - @tallyui/core@6.60.0
+
 ## 6.59.0
 
 ### Minor Changes
