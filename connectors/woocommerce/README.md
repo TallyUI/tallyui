@@ -116,6 +116,8 @@ or voided, the order has no paid date, no transaction id and no refunds. Pending
 on the till") on an order whose POS sale was completed. When Cancelled is unavailable, an unreadable ledger gives
 "Can't check payments", a pending or authorized row gives "Payment in progress. Finish or cancel it first.", and other
 evidence of money gives "Refund the payment first".
+Each read asks `GET wcpos/v2/site` for the plugin's version. When `/site` does not answer, answers with an error or sends no
+JSON, the read throws; the store is called too old only when it answered with a version below 2.0.4 or with none.
 
 `productEdit` (WCPOS 2.0.4+) reads a simple product, variable parent or variation through `GET wcpos/v2/products` or
 `GET wcpos/v2/variations` and writes one field per call with an `update` push to `POST wcpos/v2/push/products` or

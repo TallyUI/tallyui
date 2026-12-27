@@ -541,6 +541,163 @@ describe('useOrderEdit', () => {
     expect(given.getOrders).not.toHaveBeenCalled();
   });
 
+  describe('an order that is gone at the store (#3359)', () => {
+    const GONE: OrderEditResult = { status: 'refused', code: 'not_found' };
+
+    it.each<OrderEditField>(['customerNote', 'status'])('N1 a %s save refused not_found closes the form and keeps the order', async (field) => {
+      const connector = fake();
+      connector.orderEdit.update.mockResolvedValue(GONE);
+      const { result } = await mount(connector);
+      expect(await save(result, field, CHANGES[field])).toStrictEqual({ kind: 'refused' });
+      await flush();
+      expect(result.current.edit).toEqual({ kind: 'not_found' });
+      expect(result.current.order).toBe(ORDER);
+      expect(result.current.orderRead).toBe('idle');
+      expect(connector.getOrders).not.toHaveBeenCalled();
+      expect(connector.orderEdit.read).toHaveBeenCalledTimes(1);
+    });
+
+    it.each(['invalid', 'forbidden', 'order_state'] as const)('N2 a save refused %s leaves the form open', async (code) => {
+      const connector = fake();
+      connector.orderEdit.update.mockResolvedValue({ status: 'refused', code });
+      const { result } = await mount(connector);
+      expect(await save(result, 'customerNote', CHANGES.customerNote)).toStrictEqual({ kind: 'refused' });
+      await flush();
+      expect(form(result).note?.value).toBe('Side door');
+    });
+
+    it.each<[string, 'landed' | 'held', () => Partial<UseOrderEditOptions>]>([
+      ['order', 'landed', () => ({ orderId: '2' })],
+      ['order', 'held', () => ({ orderId: '2' })],
+      ['context', 'landed', () => ({ context: { ...context } })],
+      ['context', 'held', () => ({ context: { ...context } })],
+      ['connector', 'landed', () => ({ connector: fake() })],
+    ])('N3 not_found after the hook moved to another %s, its read %s, does not touch the new run', async (_name, timing, moved) => {
+      const connector = fake();
+      const writing = deferred<OrderEditResult>();
+      const reading = deferred<OrderEditSnapshot>();
+      connector.orderEdit.update.mockReturnValue(writing.promise);
+      const { result, rerender } = await mount(connector);
+      let pendingSave!: Promise<OrderEditSaveOutcome<unknown>>;
+      await act(async () => { pendingSave = saveOf(result, 'customerNote')(CHANGES.customerNote); });
+      if (timing === 'held') connector.orderEdit.read.mockReturnValueOnce(reading.promise);
+      rerender({ connector, context, orderId: '35895', order: ORDER, lock: clear, ...moved() });
+      await flush();
+      const kind = timing === 'held' ? 'reading' : 'open';
+      expect(result.current.edit.kind).toBe(kind);
+      await act(async () => {
+        writing.resolve(GONE);
+        expect(await pendingSave).toStrictEqual({ kind: 'refused' });
+      });
+      await flush();
+      expect(result.current.edit.kind).toBe(kind);
+      await act(async () => { reading.resolve(SNAPSHOT); });
+      await flush();
+      expect(result.current.edit.kind).toBe('open');
+    });
+
+    it('N4 a read started before the save does not reopen the form; N5 refresh() reads again and opens', async () => {
+      const connector = fake();
+      const reading = deferred<OrderEditSnapshot>();
+      connector.orderEdit.update.mockResolvedValue(GONE);
+      const { result } = await mount(connector);
+      const saveNote = saveOf(result, 'customerNote');
+      connector.orderEdit.read.mockReturnValueOnce(reading.promise);
+      act(() => { result.current.refresh(); });
+      await act(async () => { expect(await saveNote(CHANGES.customerNote)).toStrictEqual({ kind: 'refused' }); });
+      expect(result.current.edit.kind).toBe('not_found');
+      await act(async () => { reading.resolve(SNAPSHOT); });
+      await flush();
+      expect(result.current.edit.kind).toBe('not_found');
+
+      act(() => { result.current.refresh(); });
+      expect(result.current.edit.kind).toBe('reading');
+      await flush();
+      expect(form(result).note?.value).toBe('Side door');
+    });
+  });
+
+  describe('the read after a save that threw (#3359)', () => {
+    /** Saves `field` with an update that throws, and gives what the save rejected with. */
+    async function failingSave(onSave: ReturnType<typeof saveOf>, field: OrderEditField) {
+      let thrown: unknown;
+      await act(async () => { await onSave(CHANGES[field]).catch((caught: unknown) => { thrown = caught; }); });
+      await flush();
+      return thrown;
+    }
+
+    it.each<[OrderEditField, 'note' | 'billingAddress', OrderEditSnapshot]>([
+      ['customerNote', 'note', { ...SNAPSHOT, customerNote: 'Last shown' }],
+      ['billingAddress', 'billingAddress', { ...SNAPSHOT, billingAddress: { city: 'Last shown' } }],
+    ])('K1 a failed re-read after a thrown %s save keeps the form on the last snapshot, and a retry is sent', async (field, row, last) => {
+      const connector = fake();
+      const error = new Error('net');
+      connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: last });
+      const { result } = await mount(connector);
+      await save(result, field, CHANGES[field]);
+      connector.orderEdit.update.mockRejectedValueOnce(error);
+      connector.orderEdit.read.mockRejectedValue(new Error('read failed'));
+      expect(await failingSave(saveOf(result, field), field)).toBe(error);
+      expect(connector.orderEdit.read).toHaveBeenCalledTimes(2);
+      expect(result.current.edit.kind).toBe('open');
+      expect(form(result)[row]?.value).toEqual(last[field]);
+
+      connector.orderEdit.update.mockResolvedValueOnce({ status: 'already', snapshot: SNAPSHOT });
+      const retry = { from: last[field], to: CHANGES[field].to };
+      expect(await save(result, field, retry)).toEqual({ kind: 'already' });
+      expect(connector.orderEdit.update).toHaveBeenCalledTimes(3);
+      expect(connector.orderEdit.update).toHaveBeenLastCalledWith(context, '35895', { field, ...retry });
+    });
+
+    it('K2 a re-read that never answers keeps the form open', async () => {
+      const connector = fake();
+      const { result } = await mount(connector);
+      vi.useFakeTimers();
+      connector.orderEdit.update.mockRejectedValue(new Error('net'));
+      connector.orderEdit.read.mockReturnValue(new Promise(() => {}));
+      await failingSave(saveOf(result, 'customerNote'), 'customerNote');
+      expect(vi.getTimerCount()).toBe(1);
+      await act(async () => { await vi.advanceTimersByTimeAsync(15_000); });
+      expect(vi.getTimerCount()).toBe(0);
+      expect(form(result).note?.value).toBe('Side door');
+    });
+
+    it.each<[string, OrderEditSnapshot | null, string]>([
+      ['K3 a re-read that finds no order gives not_found', null, 'not_found'],
+      ['K4 a re-read that succeeds gives the new snapshot', { ...SNAPSHOT, customerNote: 'Re-read' }, 'open'],
+    ])('%s', async (_name, reread, kind) => {
+      const connector = fake();
+      const { result } = await mount(connector);
+      connector.orderEdit.update.mockRejectedValue(new Error('net'));
+      connector.orderEdit.read.mockResolvedValue(reread);
+      await failingSave(saveOf(result, 'customerNote'), 'customerNote');
+      expect(result.current.edit.kind).toBe(kind);
+      if (reread) expect(form(result).note?.value).toBe('Re-read');
+    });
+
+    it('K5 a failed refresh() of an open form gives read_failed', async () => {
+      const connector = fake();
+      const { result } = await mount(connector);
+      const error = new Error('read failed');
+      connector.orderEdit.read.mockRejectedValue(error);
+      act(() => { result.current.refresh(); });
+      await flush();
+      expect(result.current.edit).toEqual({ kind: 'read_failed', error });
+    });
+
+    it('K6 a save that throws during a refresh(), with a failed re-read, gives read_failed and never stays on reading', async () => {
+      const connector = fake();
+      const { result } = await mount(connector);
+      const saveNote = saveOf(result, 'customerNote');
+      connector.orderEdit.update.mockRejectedValue(new Error('net'));
+      connector.orderEdit.read.mockReturnValueOnce(new Promise(() => {})).mockRejectedValue(new Error('read failed'));
+      act(() => { result.current.refresh(); });
+      expect(result.current.edit.kind).toBe('reading');
+      await failingSave(saveNote, 'customerNote');
+      expect(result.current.edit.kind).toBe('read_failed');
+    });
+  });
+
   describe('a customer save with addresses', () => {
     const BRENDA = { id: '12', label: 'Brenda' };
     const HOMER = { id: '13', label: 'Homer' };
