@@ -4,6 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CustomerAddress } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderEditForm, type OrderEditCustomer, type OrderEditFormProps, type OrderEditSaveResult } from '../order/order-edit-form';
+import { Select } from '../ui/select';
 import { findFiber, renderedClasses } from './fiber';
 
 const ID = 'order-edit-form';
@@ -720,10 +721,11 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
       expectClean(BILLING, BILLING.theirs);
     });
 
+    /** The handler a button or field has now; kept in a variable, it is the one drawn before what comes next. */
+    const handler = (testID: string, prop = 'onPress') => findFiber(byId(testID), ({ memoizedProps }) =>
+      memoizedProps?.testID === testID && typeof memoizedProps[prop] === 'function')!.memoizedProps![prop] as (text?: string) => void;
+
     describe('a press that began before the value arrived (#3372)', () => {
-      /** The `onPress` the button has now; kept in a variable, it is the one drawn before what comes next. */
-      const handler = (testID: string) => findFiber(byId(testID), ({ memoizedProps }) =>
-        memoizedProps?.testID === testID && typeof memoizedProps.onPress === 'function')!.memoizedProps!.onPress as () => void;
       const run = (onPress: () => void) => act(async () => { onPress(); });
       const saveOf = (kind: Kind) => handler(`${ID}-${kind.id}-save`);
       const STATUS = PICKED[0]!;
@@ -822,6 +824,174 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
           expect(box(kind.id)?.textContent).toContain(line);
           expect(keep()).toBe(second);
         });
+    });
+
+    describe('an edit made on an older value (#3373)', () => {
+      /** The row's input handler as drawn now, called later with a value of the row. */
+      function editor(kind: Kind): (value: unknown) => void {
+        if (kind.id === 'customer') {
+          const { onSelect } = picker!;
+          return (value) => act(() => { onSelect(value as OrderEditCustomer); });
+        }
+        if (kind.id === 'status') {
+          const select = findFiber(byId(`${ID}-status-select`), (fiber) => fiber.type === Select)!;
+          const onPick = select.memoizedProps!.onValueChange as (option: { value: string; label: string }) => void;
+          return (value) => act(() => { onPick({ value: asIs(value), label: statusName(value) }); });
+        }
+        const onText = kind === NOTE ? handler(`${ID}-note-input`, 'onChangeText') : handler(`${ID}-${kind.id}-fields-city`, 'onChangeText');
+        return (value) => act(() => { onText(kind.name(value)); });
+      }
+      /** The row clean on `base`, its handler taken there, then `value` arrived and shown. */
+      function arrived(kind: Kind, value = kind.theirs, base = kind.base) {
+        const row = start(kind, undefined, base);
+        kind.edit(base);
+        expectClean(kind, base);
+        const old = editor(kind);
+        row.give(value);
+        expectClean(kind, value);
+        return { ...row, old };
+      }
+      const ADDRESSES = TYPED.slice(1);
+      const longer = (kind: Kind) => (kind === NOTE ? 'mine!' : at('York!'));
+
+      it.each(TYPED)('L1 $id: the older handler asks; Keep mine and Save send from the new value', async (kind) => {
+        const { old, onSave, save } = arrived(kind);
+        old(kind.mine);
+        expectQuestion(kind, kind.theirs);
+        await save();
+        expect(onSave).not.toHaveBeenCalled();
+        await press(`${ID}-${kind.id}-keep-mine`);
+        await save();
+        expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: kind.theirs, to: kind.mine });
+      });
+
+      // This form passes no country options, so Country is a text field here (L3).
+      it.each(ADDRESSES.flatMap((kind) => [{ l: 'L2', kind, id: kind.id, part: 'city', late: 'Hullx', line: 'City: Hull' },
+        { l: 'L3', kind, id: kind.id, part: 'country', late: 'FR', line: 'Country: GB' }]))(
+        '$l $id: only the phone changed; the older $part handler asks about both parts', async ({ kind, part, late, line }) => {
+          const { give, onSave, save } = start(kind, undefined, at('Hull', { phone: '1' }));
+          kind.edit(kind.base);
+          const old = handler(`${ID}-${kind.id}-fields-${part}`, 'onChangeText');
+          give(at('Hull', { phone: '2' }));
+          expect(read(`${kind.id}-fields-phone`)).toBe('2');
+          act(() => { old(late); });
+          expect(box(kind.id)?.textContent).toBe(`${MEANWHILE}${line}Phone: 2Use the store'sKeep mine`);
+          expect(read(`${kind.id}-fields-${part}`)).toBe(late);
+          expect(verbOff(kind.id)).toBe(true);
+          await save();
+          expect(onSave).not.toHaveBeenCalled();
+          await press(`${ID}-${kind.id}-use-store`);
+          expectClean(kind, kind.base);
+          expect(['country', 'phone'].map((key) => read(`${kind.id}-fields-${key}`))).toStrictEqual(['GB', '2']);
+        });
+
+      it.each(PICKED)('L4 $id: a pick with the older handler is dropped and told; a new pick is sent from the new value', async (kind) => {
+        const { old, onSave, save } = arrived(kind);
+        old(kind.mine);
+        expectReset(kind, kind.theirs);
+        editor(kind)(kind.newest);
+        expect(kind.shows()).toContain(kind.name(kind.newest));
+        await save();
+        expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: kind.theirs, to: kind.newest });
+      });
+
+      it.each(EVERY)('L5 $id: a late edit to the new value, or back to the old one, is clean', (kind) => {
+        for (const late of [kind.theirs, kind.base]) {
+          arrived(kind).old(late);
+          expectClean(kind, kind.theirs);
+          cleanup();
+        }
+      });
+
+      it.each(TYPED)('L6 $id: a handler drawn under the first question types under the second', (kind) => {
+        const { give } = start(kind);
+        give(kind.theirs);
+        expectQuestion(kind, kind.theirs);
+        const old = editor(kind);
+        give(kind.newest);
+        expectQuestion(kind, kind.newest);
+        old(longer(kind));
+        expectQuestion(kind, kind.newest, longer(kind));
+      });
+
+      it.each(TYPED)('L7 $id: a handler drawn before our own save was answered types on with no question', async (kind) => {
+        const { give, onSave, save } = start(kind);
+        const old = editor(kind);
+        await save();
+        give(kind.mine);
+        expectClean(kind, kind.mine);
+        old(longer(kind));
+        expect(boxes()).toBe(0);
+        expect(verbOff(kind.id)).toBe(false);
+        await save();
+        expect(onSave).toHaveBeenLastCalledWith({ from: kind.mine, to: longer(kind) });
+      });
+
+      it.each(TYPED)('L9 $id: the field is a new one only after a clean row took another value', async (kind) => {
+        const { give, save } = start(kind);
+        const field = () => byId(kind === NOTE ? `${ID}-note-input` : `${ID}-${kind.id}-fields-city`);
+        kind.edit(kind.base);
+        const first = field();
+        give(kind.theirs);
+        expectClean(kind, kind.theirs);
+        const second = field();
+        expect(second).not.toBe(first);
+        kind.edit(kind.mine);
+        give(kind.newest);
+        expectQuestion(kind, kind.newest);
+        expect(field()).toBe(second);
+        kind.edit(longer(kind));
+        expect(field()).toBe(second);
+        await press(`${ID}-${kind.id}-keep-mine`);
+        await save();
+        expect(field()).toBe(second);
+        give(longer(kind));
+        expectClean(kind, longer(kind));
+        expect(field()).toBe(second);
+        give(kind === NOTE ? ' mine!\n' : at('York!', { company: '' }));
+        expectClean(kind, longer(kind));
+        expect(field()).toBe(second);
+      });
+
+      it('L10 note: two edits from one drawing end as the last one', async () => {
+        const { onSave, save } = start(NOTE);
+        const old = editor(NOTE);
+        old('a');
+        old('ab');
+        expect(boxes()).toBe(0);
+        await save();
+        expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: 'old', to: 'ab' });
+      });
+
+      it('L11 note: a late edit does not make the value last seen look new', async () => {
+        const { old, save } = arrived(NOTE);
+        typeNote('mine');
+        await save();
+        expectClean(NOTE, 'mine');
+        old('old!');
+        expectQuestion(NOTE, 'mine', 'old!');
+      });
+
+      it.each(EVERY)('L12 $id: the store took the same value as the draft; an older handler that goes on is told', (kind) => {
+        const { give } = start(kind);
+        const old = editor(kind);
+        give(kind.mine);
+        expectClean(kind, kind.mine);
+        old(kind.newest);
+        if (TYPED.includes(kind)) expectQuestion(kind, kind.mine, kind.newest);
+        else expectReset(kind, kind.mine);
+      });
+
+      it.each(EVERY)('L13 $id: the change was told and answered; an older handler that goes on is told again', async (kind) => {
+        const { give } = start(kind);
+        const old = editor(kind);
+        give(kind.theirs);
+        expectTold(kind, kind.theirs);
+        if (TYPED.includes(kind)) await press(`${ID}-${kind.id}-keep-mine`);
+        old(kind.newest);
+        if (TYPED.includes(kind)) expectQuestion(kind, kind.theirs, kind.newest);
+        else expectReset(kind, kind.theirs);
+      });
     });
 
     describe('a customer change', () => {
@@ -926,6 +1096,20 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
         await answer.resolve({ kind: 'saved' });
         expect(cities()).toStrictEqual(['Ann bill', 'Ann ship']);
         expect(screen.queryByTestId(`${ID}-billing-error`)).toBeNull();
+      });
+
+      it.each(['billing', 'shipping'])('L8 %s: a handler drawn before the answer asks about the new address (#3373)', async (id) => {
+        const { answer, billing, arrive } = await change(BOTH);
+        const [kind, value] = id === 'billing' ? [BILLING, at('Ann bill')] : [TYPED[2]!, at('Ann ship')];
+        const old = handler(`${ID}-${id}-fields-city`, 'onChangeText');
+        arrive('Ann bill', 'Ann ship');
+        await answer.resolve({ kind: 'saved' });
+        expect(cities()).toStrictEqual(['Ann bill', 'Ann ship']);
+        act(() => { old('Yorkx'); });
+        expectQuestion(kind, value, at('Yorkx'));
+        await press(`${ID}-${id}-save`);
+        expect(billing).not.toHaveBeenCalled();
+        expectQuestion(kind, value, at('Yorkx'));
       });
     });
   });
