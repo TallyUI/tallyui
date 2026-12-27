@@ -698,7 +698,8 @@ take over and supersede are ADR-078.
     currency. The till takes them only if they arrive before the session's first
     sale; otherwise it counts on from its own and asks again after the next close. A
     cashier who may not see the reports of every store the register was in gets the
-    number only. A site without Pro stores works as before, with no extra request.
+    number only. A site without Pro stores works as before; only a recount asks for
+    one thing more, because it reads the report before it sends the count.
   - **Running totals that differ.** The till always sends the running total it
     counted itself. When that differs from the store's, WCPOS notes a
     `total_mismatch` finding on the report and keeps its own total. Don't correct
@@ -706,6 +707,18 @@ take over and supersede are ADR-078.
   - **Closing reports.** A report in another or an unknown currency has no money and
     its own `currencyMismatch`. The closures screens show the reason, leave the
     report out of the sums and say how many were left out. It cannot be recounted.
+  - **Running totals on a report.** The report's own money can be right while its
+    running totals (`perpetualSalesTotalMinor`, `perpetualRefundsTotalMinor`) add up
+    two currencies, because the register moved between stores. Those two are then
+    left out, and `runningTotalsMismatch` says why. Show the reason that is given:
+    - `other`: a report they add up is in another currency.
+    - `unknown`: that could not be told. It is asked again at the next read.
+    - `too_many`: the register has more than 1,000 reports, too many to check. It
+      does not mean that currencies differ (#3371).
+
+    At a site with Pro stores a read of reports with running totals asks for the
+    currencies of that register's reports, up to ten requests the first time and
+    one after a new report. A site without Pro stores is not asked.
   - **Several stores are not supported yet.** The till's orders do not name their
     store (#3339).
 
