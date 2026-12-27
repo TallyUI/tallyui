@@ -22,6 +22,7 @@ export const WEDGE_END_OF_SCAN_MS = 150;
 
 /** A busy page handles keys late, so measure gaps between the times the keys were made. */
 export function wedgeKeyTime(event: { timeStamp: number }): number {
+  if (event.timeStamp === 0) return Date.now();
   const age = performance.now() - event.timeStamp;
   return Math.round(Date.now() - (age > 0 ? age : 0));
 }
@@ -105,7 +106,7 @@ export function replayWedgeDetector(keys: TraceKey[], settings: WedgeSettings): 
 export interface WedgeScanMeta {
   /** The burst ended with an Enter/Tab terminator — scanners send one, typists rarely do. */
   terminated: boolean;
-  /** When the burst's first key arrived (the detector's clock): the physical scan time.
+  /** When the burst's first key was handled (the detector's clock).
    * The emit itself is WEDGE_END_OF_SCAN_MS after the LAST key. */
   startedAtMs: number;
 }
@@ -141,6 +142,16 @@ export function createWedgeDetector(options: WedgeDetectorOptions): WedgeDetecto
       timer = null;
     }
   };
+  const emit = (settings: WedgeSettings) => {
+    const code = stripBoundary(state.stack, settings);
+    const terminated = state.sawTerminator;
+    const startedAtMs = state.startedAtMs;
+    // Reset for the next burst, deliberately keeping lastTimeMs.
+    const lastTimeMs = state.lastTimeMs;
+    state = createWedgeState();
+    state.lastTimeMs = lastTimeMs;
+    options.onScan(code, { terminated, startedAtMs: startedAtMs ?? now() });
+  };
   const handleKey = (key: string, timeMs?: number) => {
     const time = timeMs ?? now();
     const sinceLastMs = state.lastTimeMs === null ? Number.POSITIVE_INFINITY : time - state.lastTimeMs;
@@ -156,21 +167,19 @@ export function createWedgeDetector(options: WedgeDetectorOptions): WedgeDetecto
       return false;
     }
     const settings = options.getSettings();
+    if (state.detecting && sinceLastMs > WEDGE_END_OF_SCAN_MS && sinceLastMs > settings.threshold) {
+      clearTimer();
+      emit(settings);
+    }
     foldWedgeKey(state, key, time, settings.threshold, settings.gapRule);
+    if (state.stack.length === 1) state.startedAtMs = now();
     if (!state.detecting) return false;
     clearTimer();
     function settle() {
       timer = null;
       const current = options.getSettings();
       if (state.detecting && now() - (state.lastTimeMs || 0) > current.threshold) {
-        const code = stripBoundary(state.stack, current);
-        const terminated = state.sawTerminator;
-        const startedAtMs = state.startedAtMs;
-        // Reset for the next burst, deliberately keeping lastTimeMs.
-        const lastTimeMs = state.lastTimeMs;
-        state = createWedgeState();
-        state.lastTimeMs = lastTimeMs;
-        options.onScan(code, { terminated, startedAtMs: startedAtMs ?? now() });
+        emit(current);
       } else if (state.detecting) {
         // A threshold at or above the settle window must not latch forever.
         timer = schedule(settle, WEDGE_END_OF_SCAN_MS);

@@ -400,6 +400,7 @@ it('K8 a refused digit keeps the rest of a delayed scan from pressing the trigge
   act(() => id('entry').focus());
   fireEvent.click(id('entry'));
   wait(300);
+  wait(1);
   const start = performance.now();
   wait(200);
   const events = [...LONG, 'Enter'].map((key, index) => {

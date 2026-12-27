@@ -35,6 +35,7 @@ describe('cart keypad with the scanner enabled', () => {
     const onApply = open({ kind: 'quantity', commit: 'close' });
     wait(300);
     expect(screen.getByTestId('quantity-popover-qty-value').textContent).toBe('1');
+    wait(1);
     const start = performance.now();
     if (madeGap > handledGap) wait(keys.length * madeGap);
     keys.forEach((key, index) => {

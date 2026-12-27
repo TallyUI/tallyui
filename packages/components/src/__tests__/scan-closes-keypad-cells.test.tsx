@@ -46,6 +46,7 @@ function stockKeys(keys: string[], madeGap: number, handledGap: number) {
   fireEvent.click(trigger);
   wait(300);
   expect(screen.getByTestId('product-edit-stockOnHand-value').textContent).toBe('52');
+  wait(1);
   const start = performance.now();
   if (madeGap > handledGap) wait(keys.length * madeGap);
   keys.forEach((key, index) => {
