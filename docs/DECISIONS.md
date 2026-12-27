@@ -8496,6 +8496,7 @@ interface OrderCreatePayload {
      - A core `decideOrderEdit` applies ADR-095's table in this order: invalid, then not_found, then field absent (conflict), then fresh equals `to` (already), then fresh equals `from` (write), otherwise conflict.
      - Addresses compare by value over the `OrderAddress` keys.
      - One compound case is allowed. A `customer` change may carry the picked customer's billing and shipping (v2 `form.tsx:421-428`), but only where the connector lists those address fields. Each part carries its own `from`; any mismatch makes the whole call a conflict, and nothing is written.
+     - The same change carries the picked customer's tax ids (added 2026-12-27, #3349; v2 `form.tsx:395-435`). `OrderEditSnapshot.taxIds` is there only when the connector can write them on this order now, so they are no field of their own and `fields` does not list them. They compare by number only, because the plugin writes a number in its own form (`Tax_Id_Writer.php:343-368` at v2.0.11). The row shows the ids the order holds, and says so when the order names the new customer but not exactly the ids that were sent: an id of another plugin stays on the order, and a save can stop between the customer and the ids. Limits: a pick without ids leaves the previous customer's on the order (its own step under #3349), and an id written this way has no verification.
      - Tax ids, currency and meta_data are out of scope.
      - No `force`, `overwrite` or retry-with-force goes in any type.
   4. **Conflict: what the cashier sees.**
@@ -8550,7 +8551,7 @@ interface OrderCreatePayload {
       | Field | Woo (WCPOS ≥ 2.0.4, protocol 3) | Medusa 2.21 | Vendure 3.7 | Shopify |
       |---|---|---|---|---|
       | customerNote | yes (`customer_note`) | no: no field (no metadata emulation) | no | none |
-      | customer | yes (`customer_id`, plus addresses as one compound write) | no, until a transfer fixture proves it | yes (`setOrderCustomer`) | none |
+      | customer | yes (`customer_id`, plus addresses and tax ids as one compound write) | no, until a transfer fixture proves it | yes (`setOrderCustomer`) | none |
       | billingAddress | yes | yes, no country change | no: `Modifying` only (later slice) | none |
       | shippingAddress | yes | yes, no country change | no: `Modifying` only (later slice) | none |
       | status | pending / on-hold / cancelled, from a pushable status | read-only | read-only | none |
