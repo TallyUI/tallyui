@@ -1,10 +1,10 @@
 import {
-  ConnectorUnauthorizedError, decideOrderEdit, sameOrderEditTaxIds, type OrderEdit, type OrderEditAddress, type OrderEditChange, type OrderEditField,
+  ConnectorUnauthorizedError, decideOrderEdit, type OrderEdit, type OrderEditAddress, type OrderEditChange, type OrderEditField,
   type OrderEditResult, type OrderEditSnapshot, type OrderEditStatus, type OrderEditValues, type SyncContext,
 } from '@tallyui/core';
 import { createWooCall, type Answer } from './commands/http';
 import { wooTaxId } from './commands/transport';
-import { fromWooTaxIds } from './customers';
+import { addUnlistedTaxIds, fromWooTaxIds } from './customers';
 import { blankPaidDate, LEDGER_NO_MONEY_STATUSES, paymentLedger } from './orders';
 import { WCPOS_UUID_META_KEY } from './replication/products';
 import { wooPluginSupportsOrderEdit } from './store-settings';
@@ -98,15 +98,7 @@ function orderTaxIds(row: Row) {
   const meta = Array.isArray(row.meta_data) ? row.meta_data.filter(isRow) : [];
   const owned = meta.find((entry) => entry.key === '_wcpos_tax_ids_owned_keys')?.value;
   if (!Array.isArray(owned)) return ids;
-  for (const entry of meta) {
-    if (typeof entry.key !== 'string' || !owned.includes(entry.key)) continue;
-    const raw = isRow(entry.value) ? entry.value.vat_number : entry.value;
-    const value = typeof raw === 'string' ? raw.trim() : Number.isFinite(raw) ? String(raw) : '';
-    if (!value) continue;
-    const id = { type: 'other', value };
-    if (!ids.some((listed) => sameOrderEditTaxIds([listed], [id]))) ids.push(id);
-  }
-  return ids;
+  return addUnlistedTaxIds(ids, meta, (key) => owned.includes(key));
 }
 
 /** One wc/v3 order row as the Edit tab opens it: only what this order can take now is writable. */

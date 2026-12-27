@@ -1750,7 +1750,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /** Replaces the picked customer's tax ids on this sale (`[]` removes them). Returns false for a guest sale;
      *  refuses once the sale left the cart, and refuses an invalid list (ADR-092 6a). It does not re-tax, and it does
-     *  not save them to the customer (the customer editor does). */
+     *  not save them to the customer (an app does that with the connector's `updateCustomer`). */
     setTaxIds(taxIds: CustomerTaxId[]): boolean {
       if (locked() || settleOnlyRefusal()) return false;
       const { customer, payments, storeOrder } = builderNow.current.getSnapshot();
