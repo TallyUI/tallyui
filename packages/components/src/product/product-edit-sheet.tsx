@@ -1,9 +1,10 @@
-import { useEffect, useRef, useState, type Dispatch, type JSX, type ReactNode, type SetStateAction } from 'react';
+import { useEffect, useRef, useState, type JSX, type ReactNode } from 'react';
 import { ActivityIndicator, ScrollView, View } from 'react-native';
 import type { ProductEditField, ProductEditSnapshot, ProductTraits, TraitContext } from '@tallyui/core';
 import type { ProductEditCell, ProductEditController, ProductEditNotice } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { draws } from '../lib/draws';
+import { changeDraft, conflictOf, ConflictBox, dirty, follow, offers, startRow, type RowHandle as SharedHandle, type RowKind, type RowState as SharedState } from '../lib/edit-row';
 import { useIsPhone } from '../lib/use-is-phone';
 import type { JsonTreeProps } from '../record/json-tree';
 import { RecordTabs } from '../record/record-tabs';
@@ -49,12 +50,12 @@ export interface ProductEditSheetProps {
   testID?: string;
 }
 
-/** `base` is what the store holds as far as the sheet knows; `seen` is the last snapshot value, to notice a re-read. */
-interface RowState<T> { seen: T; base: T; draft: T; error?: string }
-type RowHandle<T> = readonly [RowState<T>, Dispatch<SetStateAction<RowState<T>>>];
+/** `sent`: this row's Save is on its way, `going` once the cell was seen saving. A commit the controller ignored never gets there. */
+interface RowState<T> extends SharedState<T> { sent?: { value: T; draft: T; going?: boolean } }
+type RowHandle<T> = SharedHandle<T, RowState<T>>;
 
 const IDLE: ProductEditCell = { phase: 'idle', snapshot: null, notice: null };
-// Stable stand-ins for an absent key, so a row's state never sees a "new" value.
+// Stand-ins for an absent key.
 const NO_IDS: readonly string[] = [];
 const NO_VALUES: Readonly<Record<string, string>> = {};
 const INPUT = 'min-w-0 rounded-md border border-border bg-card px-3 py-2 text-foreground';
@@ -63,24 +64,55 @@ const CELL_FIELDS: readonly ProductEditField[] = ['basePrice', 'salePrice', 'sto
 
 const sameText = (a: string, b: string) => a === b;
 const sameIds = (a: readonly string[], b: readonly string[]) => a.length === b.length && a.every((id) => b.includes(id));
-const sameValues = (a: Readonly<Record<string, string>>, b: Readonly<Record<string, string>>) =>
-  Object.keys(a).length === Object.keys(b).length && Object.keys(a).every((key) => Object.hasOwn(b, key) && a[key] === b[key]);
 /** The verb's dirty test and the clean check on a re-read use the same one. */
 const unchangedTrimmed = (draft: string, base: string) => draft.trim() === base.trim();
-/** Per key: a clean value follows the re-read, a dirty one is kept; a key the store dropped goes. */
-const followValues = (draft: Readonly<Record<string, string>>, base: Readonly<Record<string, string>>, value: Readonly<Record<string, string>>) =>
-  Object.fromEntries(Object.keys(value).map((key) =>
-    [key, Object.hasOwn(draft, key) && !unchangedTrimmed(draft[key], base[key] ?? '') ? draft[key] : value[key]]));
+// Every row asks: none drops the pick.
+const TRIMMED: RowKind<string> = { same: sameText, unchanged: unchangedTrimmed, resets: false };
+const EXACT: RowKind<string> = { same: sameText, unchanged: sameText, resets: false };
+const IDS: RowKind<readonly string[]> = { same: sameIds, unchanged: sameIds, resets: false };
 
-function useRowState<T>(value: T, same: (a: T, b: T) => boolean, follow: (draft: T, base: T, value: T) => T): RowHandle<T> {
-  const [state, setState] = useState<RowState<T>>(() => ({ seen: value, base: value, draft: value }));
-  if (same(state.seen, value)) return [state, setState];
-  // A re-read (a save, a conflict's fresh value, any open): the base follows; a clean draft follows too, a dirty one is kept.
-  const next = { ...state, seen: value, base: value, draft: follow(state.draft, state.base, value) };
-  setState(next);
-  return [next, setState];
+/** The row after this cell. The same object when nothing changed. `read` gives `undefined` when the snapshot does not offer the field: not a new value. */
+function step<T>(state: RowState<T>, { phase, snapshot, notice, earlierNotices }: ProductEditCell, field: ProductEditField,
+  read: (snapshot: ProductEditSnapshot | null) => T | undefined, kind: RowKind<T>, key?: string): RowState<T> {
+  const own = notice ? [...(earlierNotices ?? []), notice].filter((item) => item.field === field && item.key === key) : [];
+  const value = read(snapshot);
+  const { sent } = state;
+  let next = state;
+  if (sent && phase === 'saving') {
+    if (!sent.going) next = { ...state, sent: { ...sent, going: true } };
+  } else if (sent) {
+    // Our own save: what we sent is the base, so the store's cleaned form of it is no news. A save that waited behind another one can be
+    // dropped without a notice, so it counts as saved only when the store's value also moved.
+    const saved = sent.going && value !== undefined && !kind.same(state.base, value) && !own.some(({ kind: answer }) => answer === 'refused' || answer === 'conflict' || answer === 'unconfirmed');
+    next = { ...state, sent: undefined, ...(saved ? { seen: sent.value, base: sent.value, draft: kind.same(state.draft, sent.draft) ? sent.value : state.draft } : {}) };
+  }
+  if (value === undefined || kind.same(next.seen, value)) return next;
+  const followed = follow<T, RowState<T>>(next, value, kind);
+  // The conflict notice on this row names this value already. By value: a later read brings another snapshot object.
+  const told = own.flatMap((item) => (item.kind === 'conflict' ? [read(item.snapshot)] : [])).some((named) => named !== undefined && kind.same(named, value));
+  return told && followed.fresh ? { ...next, seen: value, base: value, fresh: undefined } : followed;
 }
-const followClean = <T,>(unchanged: (draft: T, base: T) => boolean) => (draft: T, base: T, value: T) => (unchanged(draft, base) ? value : draft);
+
+function useRowState<T>(cell: ProductEditCell, field: ProductEditField, read: (snapshot: ProductEditSnapshot | null) => T | undefined, absent: T, kind: RowKind<T>): RowHandle<T> {
+  const [state, setState] = useState<RowState<T>>(() => startRow(read(cell.snapshot) ?? absent));
+  const next = step(state, cell, field, read, kind);
+  if (next !== state) setState(next);
+  return [next, setState, kind];
+}
+
+/** One row per custom field. A key the store dropped goes, its text too. */
+function useMetaRows(cell: ProductEditCell) {
+  const [state, setState] = useState<Readonly<Record<string, RowState<string>>>>({});
+  const keys = Object.keys(cell.snapshot?.meta?.values ?? state);
+  const next: typeof state = Object.fromEntries(keys.map((key) => {
+    const read = (from: ProductEditSnapshot | null) => (from?.meta && Object.hasOwn(from.meta.values, key) ? from.meta.values[key] : undefined);
+    return [key, Object.hasOwn(state, key) ? step(state[key], cell, 'meta', read, TRIMMED, key) : startRow(read(cell.snapshot) ?? '')];
+  }));
+  if (keys.length !== Object.keys(state).length || keys.some((key) => next[key] !== state[key])) setState(next);
+  const handleOf = (key: string): RowHandle<string> => [next[key], (action) => setState((current) => (Object.hasOwn(current, key)
+    ? { ...current, [key]: typeof action === 'function' ? action(current[key]) : action } : current)), TRIMMED];
+  return [next, handleOf] as const;
+}
 
 function Verb({ id, label, disabled, busy, onPress }: { id: string; label: string; disabled: boolean; busy: boolean; onPress: () => void }) {
   return <Button testID={id} variant="outline" size="sm" className="self-end" disabled={disabled}
@@ -91,7 +123,8 @@ function Verb({ id, label, disabled, busy, onPress }: { id: string; label: strin
 
 /** The product edit sheet (ADR-095 d9): v2's product edit modal as a right-hand sheet. Each row saves on its own
  * explicit Save through `edit.commit`, one field per call; the sheet itself writes nothing. Rows, verbs and re-reads
- * follow OrderEditForm (ADR-100): each row keeps `{ seen, base, draft }`, and a dirty draft survives a re-read. */
+ * follow OrderEditForm (ADR-100) through `lib/edit-row`: a dirty draft survives a re-read, and when that brought another
+ * store value the row asks before its next Save. */
 export function ProductEditSheet(props: ProductEditSheetProps): JSX.Element {
   // A draft belongs to one target, so remount the sheet when its product or variant changes.
   const target = props.edit.targetOf(props.doc);
@@ -126,30 +159,41 @@ function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencyS
     if (open && current) controller.open(current, 'name');
   }, [open, productId, variantId, seen.session]);
 
-  const nameRow = useRowState(snapshot?.name?.value ?? '', sameText, followClean(unchangedTrimmed));
-  const skuRow = useRowState(snapshot?.sku?.value ?? '', sameText, followClean(sameText));
-  const statusRow = useRowState(snapshot?.status?.value ?? '', sameText, followClean(sameText));
-  const categoriesRow = useRowState(snapshot?.categories?.ids ?? NO_IDS, sameIds, followClean(sameIds));
+  const nameRow = useRowState(cell, 'name', (from) => from?.name?.value, '', TRIMMED);
+  const skuRow = useRowState(cell, 'sku', (from) => (from?.sku ? from.sku.value ?? '' : undefined), '', EXACT);
+  const statusRow = useRowState(cell, 'status', (from) => from?.status?.value, '', EXACT);
+  const categoriesRow = useRowState(cell, 'categories', (from) => from?.categories?.ids, NO_IDS, IDS);
   const metaValues = snapshot?.meta?.values ?? NO_VALUES;
-  const metaRow = useRowState(metaValues, sameValues, followValues);
+  const [metaRows, metaHandle] = useMetaRows(cell);
   const [add, setAdd] = useState<{ key: string; value: string; error?: string; sent: string | null }>({ key: '', value: '', sent: null });
   // The add line clears once the snapshot holds the key it sent.
   if (add.sent !== null && Object.hasOwn(metaValues, add.sent)) setAdd({ key: '', value: '', sent: null });
-  const [confirming, setConfirming] = useState(false);
+  // The status the open question names.
+  const [confirming, setConfirming] = useState<string | false>(false);
   const [hiddenOpen, setHiddenOpen] = useState(false);
   if (sessionEnded) {
-    const drop = <T,>([, setState]: RowHandle<T>) => setState((current) => ({ ...current, draft: current.base, error: undefined }));
-    drop(nameRow); drop(skuRow); drop(statusRow); drop(categoriesRow); drop(metaRow);
+    const drop = <T,>([, setState]: RowHandle<T>) => setState((current) => ({ ...current, draft: current.base, fresh: undefined, error: undefined, sent: undefined }));
+    drop(nameRow); drop(skuRow); drop(statusRow); drop(categoriesRow);
+    for (const key of Object.keys(metaRows)) drop(metaHandle(key));
     setAdd({ key: '', value: '', sent: null });
     setConfirming(false);
   }
 
   const id = (part: string) => `${testID}-${part}`;
   const commit = (field: ProductEditField, to: Parameters<ProductEditController['commit']>[2]) => { if (target) edit.commit(target, field, to); };
-  const setDraft = <T,>([, setState]: RowHandle<T>, draft: T) => setState((current) => ({ ...current, draft, error: undefined }));
+  const setDraft = <T,>(handle: RowHandle<T>, draft: T) => { changeDraft(handle, () => draft); handle[1]((current) => ({ ...current, error: undefined })); };
   const setError = <T,>([, setState]: RowHandle<T>, error: string) => setState((current) => ({ ...current, error }));
-  const verb = (part: string, dirty: boolean, onPress: () => void) =>
-    <Verb id={id(part)} label={t('common.save')} disabled={phase !== 'open' || !dirty} busy={phase === 'saving'} onPress={onPress} />;
+  const send = <T extends string | readonly string[]>([{ draft }, setState]: RowHandle<T>, field: ProductEditField, value: T, to: Parameters<typeof commit>[1] = value) => {
+    setState((current) => ({ ...current, sent: { value, draft } }));
+    commit(field, to);
+  };
+  const canSave = <T,>(handle: RowHandle<T>) => phase === 'open' && offers(handle);
+  // `canSave` again, not only `disabled`: React Native checks that at the start of a press and runs the newest handler at its end.
+  const verb = <T,>(part: string, handle: RowHandle<T>, onPress: () => void) =>
+    <Verb id={id(part)} label={t('common.save')} disabled={!canSave(handle)} busy={phase === 'saving'} onPress={() => { if (canSave(handle)) onPress(); }} />;
+  const question = <T,>(part: string, handle: RowHandle<T>, line: (value: T) => string) =>
+    <ConflictBox id={id(part)} t={t} conflict={conflictOf(t, handle, true, false, (value) => [line(value)])} />;
+  const textLine = (value: string) => (value.trim() ? value : t('order_edit.empty_value'));
   const errorLine = (part: string, error?: string) =>
     error ? <Text role="alert" testID={id(`${part}-error`)} className="text-sm text-destructive">{error}</Text> : null;
 
@@ -215,12 +259,13 @@ function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencyS
     const [state] = nameRow;
     row('name', t('common.name'), <>
       {writable('name') ? <>
-        <FontTextInput testID={id('input-name')} accessibilityLabel={t('common.name')} className={INPUT} value={state.draft}
+        <FontTextInput key={state.field} testID={id('input-name')} accessibilityLabel={t('common.name')} className={INPUT} value={state.draft}
           onChangeText={(text) => setDraft(nameRow, text)} />
+        {question('name', nameRow, textLine)}
         {errorLine('name', state.error)}
-        {verb('save-name', !unchangedTrimmed(state.draft, state.base), () => {
+        {verb('save-name', nameRow, () => {
           if (state.draft.trim() === '') setError(nameRow, t('product_edit.name_required'));
-          else commit('name', state.draft.trim());
+          else send(nameRow, 'name', state.draft.trim());
         })}
       </> : readOnly('name', name)}
       {rowNotice('name')}
@@ -239,9 +284,10 @@ function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencyS
   const [sku] = skuRow;
   row('sku', t('common.sku'), <>
     {writable('sku') ? <>
-      <FontTextInput testID={id('input-sku')} accessibilityLabel={t('common.sku')} className={INPUT} value={sku.draft}
+      <FontTextInput key={sku.field} testID={id('input-sku')} accessibilityLabel={t('common.sku')} className={INPUT} value={sku.draft}
         onChangeText={(text) => setDraft(skuRow, text)} />
-      {verb('save-sku', sku.draft !== sku.base, () => commit('sku', sku.draft.trim() === '' ? null : sku.draft.trim()))}
+      {question('sku', skuRow, (value) => value || t('product_edit.no_sku'))}
+      {verb('save-sku', skuRow, () => send(skuRow, 'sku', sku.draft.trim(), sku.draft.trim() || null))}
     </> : readOnly('sku', traits.getSku(doc) || '—')}
     {rowNotice('sku')}
   </>);
@@ -272,11 +318,13 @@ function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencyS
       {categories && writable('categories') ? <>
         {categories.options.map((option) => <View key={option.id} className="flex-row items-center gap-3">
           <Checkbox testID={id(`category-${option.id}`)} accessibilityLabel={option.name} checked={state.draft.includes(option.id)}
-            onCheckedChange={(checked) => setDraft(categoriesRow, checked ? [...state.draft, option.id] : state.draft.filter((each) => each !== option.id))} />
+            onCheckedChange={(checked) => changeDraft(categoriesRow, (draft) =>
+              [...draft.filter((each) => each !== option.id), ...(checked ? [option.id] : [])])} />
           <Text className="text-sm text-foreground">{option.name}</Text>
         </View>)}
-        {verb('save-categories', !sameIds(state.draft, state.base), () =>
-          commit('categories', categories.options.filter((option) => state.draft.includes(option.id)).map((option) => option.id)))}
+        {question('categories', categoriesRow, (ids) => describe()('categories', { categories: { ...categories, ids: [...ids] } }) ?? '')}
+        {verb('save-categories', categoriesRow, () =>
+          send(categoriesRow, 'categories', categories.options.filter((option) => state.draft.includes(option.id)).map((option) => option.id)))}
       </> : readOnly('categories', traits.getCategoryNames(doc).join(', ') || '—')}
       {rowNotice('categories')}
     </>);
@@ -299,15 +347,17 @@ function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencyS
             </SelectItem>)}
           </SelectContent>
         </Select>
-        {verb('save-status', state.draft !== state.base, () => {
+        {question('status', statusRow, (value) => statusLabel(value))}
+        {verb('save-status', statusRow, () => {
           // Desk ruling (ADR-095 d9): a status that takes the product off the till asks first, in plain words.
-          if (leaves(state.draft) && !leaves(state.base)) setConfirming(true);
-          else commit('status', state.draft);
+          if (leaves(state.draft) && !leaves(state.base)) setConfirming(state.draft);
+          else send(statusRow, 'status', state.draft);
         })}
-        <ConfirmDialog open={confirming} onOpenChange={setConfirming} testID={id('status-confirm')}
+        <ConfirmDialog open={confirming !== false} onOpenChange={() => setConfirming(false)} testID={id('status-confirm')}
           title={t('product_edit.status_confirm_title')} cancelLabel={t('common.cancel')} confirmLabel={t('product_edit.status_confirm')}
-          description={t('product_edit.status_confirm_description', { label: statusLabel(state.draft), name })}
-          onConfirm={() => commit('status', state.draft)} />
+          description={t('product_edit.status_confirm_description', { label: statusLabel(confirming || state.draft), name })}
+          // Only the status the question named: the store's may have come in under it.
+          onConfirm={() => { if (confirming && confirming === state.draft && canSave(statusRow)) send(statusRow, 'status', confirming); }} />
       </> : readOnly('status', readOnlyStatus || undefined)}
       {rowNotice('status')}
     </>);
@@ -325,9 +375,10 @@ function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencyS
   const meta = snapshot?.meta;
   const writableMeta = meta && writable('meta');
   if (writableMeta || snapshot?.readOnly?.meta) {
-    const [state] = metaRow;
-    const keys = Object.keys(state.base).sort();
-    const newKeyNotices = notices.filter((item) => item.field === 'meta' && (item.key === undefined || !Object.hasOwn(state.base, item.key)));
+    const keys = Object.keys(metaRows).sort();
+    const newKeyNotices = notices.filter((item) => item.field === 'meta' && (item.key === undefined || !Object.hasOwn(metaRows, item.key)));
+    // Not while the row asks.
+    const canRemove = (key: string) => phase === 'open' && (offers(metaHandle(key)) || !dirty(metaHandle(key)));
     const addField = () => {
       if (!meta) return;
       const key = add.key.trim();
@@ -343,15 +394,16 @@ function TargetSheet({ doc, edit, traits, open, onOpenChange, context, currencyS
         {keys.map((key) => <View key={key} testID={id(`meta-${key}`)} className="gap-2">
           <View className="flex-row items-center gap-2">
             <Text className="w-28 text-sm text-foreground" numberOfLines={1}>{key}</Text>
-            <FontTextInput testID={id(`meta-${key}-value`)} accessibilityLabel={key} className={`flex-1 ${INPUT}`} value={state.draft[key] ?? ''}
-              onChangeText={(text) => setDraft(metaRow, { ...state.draft, [key]: text })} />
+            <FontTextInput key={metaRows[key].field} testID={id(`meta-${key}-value`)} accessibilityLabel={key} className={`flex-1 ${INPUT}`} value={metaRows[key].draft}
+              onChangeText={(text) => setDraft(metaHandle(key), text)} />
           </View>
+          {question(`meta-${key}`, metaHandle(key), textLine)}
           <View className="flex-row justify-end gap-2">
-            <Button testID={id(`meta-${key}-remove`)} variant="ghost" size="sm" disabled={phase !== 'open'}
-              accessibilityState={{ disabled: phase !== 'open', busy: phase === 'saving' }} onPress={() => commit('meta', { key, value: null })}>
+            <Button testID={id(`meta-${key}-remove`)} variant="ghost" size="sm" disabled={!canRemove(key)}
+              accessibilityState={{ disabled: !canRemove(key), busy: phase === 'saving' }} onPress={() => { if (canRemove(key)) commit('meta', { key, value: null }); }}>
               <Text>{t('common.remove')}</Text>
             </Button>
-            {verb(`meta-${key}-save`, !unchangedTrimmed(state.draft[key] ?? '', state.base[key]), () => commit('meta', { key, value: state.draft[key] ?? '' }))}
+            {verb(`meta-${key}-save`, metaHandle(key), () => send(metaHandle(key), 'meta', metaRows[key].draft, { key, value: metaRows[key].draft }))}
           </View>
           {rowNotice('meta', key)}
         </View>)}
