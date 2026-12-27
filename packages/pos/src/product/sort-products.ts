@@ -3,7 +3,10 @@ import { resolvePrice, resolvePriceRange, type ProductTraits, type TraitContext 
 /** A sort on one field: ascending or descending. */
 export interface ProductSort { field: string; dir: 'asc' | 'desc' }
 export type ProductSortValue = string | number | undefined;
-/** The fields productSortValue knows, in the default column order. */
+/**
+ * The default columns, in order. Where the traits provide them, productSortValue also knows
+ * `sales`, `created`, `modified` and `menuOrder`.
+ */
 export const PRODUCT_SORT_FIELDS = ['name', 'sku', 'barcode', 'price', 'stock', 'category'] as const;
 
 export function productSortValue<Doc>(
@@ -23,6 +26,16 @@ export function productSortValue<Doc>(
     }
     case 'stock': value = traits.getStock(doc).quantity; break;
     case 'category': value = traits.getCategoryNames(doc).join(', '); break;
+    case 'sales': value = traits.getSalesCount?.(doc); break;
+    case 'created': {
+      const created = traits.getCreatedAt?.(doc);
+      return created ? Date.parse(created) : undefined;
+    }
+    case 'modified': {
+      const modified = traits.getModifiedAt?.(doc);
+      return modified ? Date.parse(modified) : undefined;
+    }
+    case 'menuOrder': value = traits.getMenuOrder?.(doc); break;
     default: return undefined;
   }
   return value === '' ? undefined : value;
