@@ -9,6 +9,17 @@ async function longPress(page: Page, target: Locator) {
   await page.mouse.up();
 }
 
+// The sub menu opens inside its menu, and the menu that grew is placed again up to 150 ms after the first sub item is
+// visible (#3382). A position read before that is wrong after it, so wait until it is the same at three reads.
+async function settled(item: Locator) {
+  const seen: (number | undefined)[] = [];
+  await expect.poll(async () => {
+    seen.push((await item.boundingBox())?.y);
+    const last = seen.slice(-3);
+    return last.length === 3 && last[0] !== undefined && last.every((y) => y === last[0]);
+  }, { intervals: [250] }).toBe(true);
+}
+
 test.use({ viewport: { width: 1280, height: 800 } });
 
 test.describe('DropdownMenu', () => {
@@ -28,6 +39,7 @@ test.describe('DropdownMenu', () => {
     const share = page.getByRole('menuitem', { name: 'Share via...' });
     await share.hover({ position: { x: 10, y: 14 } });
     await expect(page.getByRole('menuitem', { name: 'Email' })).toBeVisible();
+    await settled(share);
     const link = page.getByRole('menuitem', { name: 'Copy Link' });
     const trigger = (await share.boundingBox())!;
     const target = (await link.boundingBox())!;
@@ -86,6 +98,7 @@ test.describe('ContextMenu', () => {
     const more = page.getByRole('menuitem', { name: 'More Tools', exact: true });
     await more.hover({ position: { x: 10, y: 14 } });
     await expect(page.getByRole('menuitem', { name: 'Save As...', exact: true })).toBeVisible();
+    await settled(more);
     const print = page.getByRole('menuitem', { name: 'Print', exact: true });
     const trigger = (await more.boundingBox())!;
     const target = (await print.boundingBox())!;
