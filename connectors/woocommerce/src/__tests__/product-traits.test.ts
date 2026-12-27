@@ -422,6 +422,25 @@ describe('WooCommerce product traits', () => {
     });
   });
 
+  describe('getBrands', () => {
+    it('B1 returns brand ids as text and decodes brand names', () => {
+      expect(wooProductTraits.getBrands!({ brands: [
+        { id: 30, name: 'Acme &amp; Sons', slug: 'acme-sons' },
+      ] })).toEqual([{ id: '30', name: 'Acme & Sons' }]);
+    });
+
+    it('B2 returns an empty array when brands are empty or missing', () => {
+      expect(wooProductTraits.getBrands!({ brands: [] })).toEqual([]);
+      expect(wooProductTraits.getBrands!(minimalProduct)).toEqual([]);
+    });
+
+    it('B3 drops nameless brands and uses the name for a missing id', () => {
+      expect(wooProductTraits.getBrands!({ brands: [
+        { id: 1, name: '' }, { name: 'Acme' }, { id: 3 },
+      ] })).toEqual([{ id: 'Acme', name: 'Acme' }]);
+    });
+  });
+
   describe('getTerms', () => {
     it('returns Tag terms with string ids in document order', () => {
       expect(wooProductTraits.getTerms!({ tags: [
