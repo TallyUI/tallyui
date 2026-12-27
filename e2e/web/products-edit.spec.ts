@@ -775,3 +775,30 @@ test('on a phone the foot stacks Close above Sync', async ({ page }) => {
   expect(Math.abs(syncBox.width - closeBox.width)).toBeLessThan(2);
   expect(Math.abs(syncBox.x - closeBox.x)).toBeLessThanOrEqual(1);
 });
+
+for (const { keys, typed, held } of [
+  { keys: ['5', '2', '0', 'Backspace'], typed: '52', held: '51' },
+  { keys: ['4', '0'], typed: '40', held: '40' },
+]) {
+  test(`stock typed as ${keys.join(' ')} during the read leaves ${held} at a store that sold one`, async ({ page }) => {
+    await page.goto('/pos/products-edit?read=1500&sold=1');
+    const row = page.getByTestId('product-row-beanie');
+    const stock = row.getByTestId('product-edit-stockOnHand');
+    const value = page.getByTestId('product-edit-stockOnHand-value');
+    await expect(stock).toHaveText('52');
+    await stock.click();
+    for (const key of keys) await page.keyboard.press(key);
+    await expect(value).toHaveText(typed);
+    await expect(row.getByTestId('product-edit-busy')).not.toHaveCount(0);
+    await page.keyboard.press('Enter');
+    await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+    await expect(stock).toHaveText(held);
+    // The typed 40 can still be on its way to the store here.
+    await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+    // The next read shows what the store holds.
+    await stock.click();
+    await expect(row.getByTestId('product-edit-busy')).not.toHaveCount(0);
+    await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+    await expect(value).toHaveText(held);
+  });
+}
