@@ -5,7 +5,7 @@ export { OrderDetail, type OrderDetailProps, type OrderDetailLineItem, type Orde
 export { OrderDetailActions, type OrderDetailActionsProps } from './order-detail-actions';
 export {
   OrderEditForm, type OrderEditFormProps, type OrderEditRow, type OrderEditChange, type OrderEditSaveResult, type OrderEditCustomer,
-  type OrderEditStatusOption, type OrderEditStatusUnavailable,
+  type OrderEditRowName, type OrderEditStatusOption, type OrderEditStatusUnavailable,
 } from './order-edit-form';
 export { RefundForm, type RefundFormProps, type RefundFormValue } from './refund-form';
 export { RefundModal, type RefundModalProps } from './refund-modal';

@@ -183,6 +183,7 @@ export {
   type OrderDetailActionsProps,
   OrderEditForm,
   type OrderEditFormProps,
+  type OrderEditRowName,
   type OrderEditRow,
   type OrderEditChange,
   type OrderEditSaveResult,
