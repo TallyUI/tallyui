@@ -122,6 +122,7 @@ All four connectors ship with pull-only product replication adapters. Each adapt
 | `receiptTemplates(context, kind?)` | no | Reads renderable store print templates online in store order for a kind (default `receipt`), returning `[]` when none exist; when absent, the till keeps its built-in layouts. |
 | `searchCustomers(context, query, options?)` | no | Searches customers online; an empty or whitespace query may list a first page, or returns `[]` if the connector cannot list customers. |
 | `searchCustomersPage(context, query, options?)` | no | Searches customers online with a total match count and a 1-based page number that defaults to 1. |
+| `customerSorts` | no | Declares the fields the customer search sorts by, each in both directions, through `options.sort`; when absent or empty, the connector ignores `sort` and an app shows none. [CustomersList](/docs/components/customers-list) reports its heads in the same shape. |
 | `createCustomer(context, input)` | no | Creates a customer online when the connector supports customers. |
 | `updateCustomer(context, id, patch)` | no | Edits a customer online and returns the store's updated customer, rejecting credential failures with `ConnectorUnauthorizedError` and invalid, server or network failures with `CustomerServiceError`. |
 | `getCustomer(context, id)` | no | Looks up a customer online when the connector supports customers. |

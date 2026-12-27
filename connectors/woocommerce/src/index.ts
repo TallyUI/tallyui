@@ -8,7 +8,7 @@ import { wooProductReplication } from './replication/products';
 import { wooCatalogueReconcile } from './reconcile/catalogue';
 import { createWooReconcileFeed, MAX_IDS_PER_REQUEST } from './reconcile/feed';
 import { createWooCouponFeed, wooCouponReconcile } from './reconcile/coupons';
-import { createWooCustomers } from './customers';
+import { createWooCustomers, WOO_CUSTOMER_SORTS } from './customers';
 import { createWooOrders, WOO_ORDER_FILTERS, WOO_ORDER_SORTS } from './orders';
 import { createWooRefunds } from './refunds';
 import { wooStoreSettings, readWooCapabilities } from './store-settings';
@@ -61,6 +61,7 @@ export function createWooCommerceConnector(): TallyConnector {
     ...wooConnectorParts,
     // WCPOS wcpos/v2/customers, push/customers and orders/<id>/email.
     ...customers,
+    customerSorts: WOO_CUSTOMER_SORTS,
     // WCPOS wcpos/v2/orders: order history (ADR-081).
     ...createWooOrders(),
     // WCPOS wcpos/v2/refunds: refunds dated by when they were made (ADR-081 decision 7).
