@@ -1,0 +1,114 @@
+/** OrderEditForm on the real useOrderEdit: the order in which the hook passes a new value and answers the save (#3356). */
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import type { OrderEdit, OrderEditSnapshot, StoreOrder, SyncContext, TallyConnector } from '@tallyui/core';
+import { useOrderEdit } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
+import { OrderEditForm, type OrderEditCustomer } from '../order/order-edit-form';
+
+const context: SyncContext = { connectorId: 'fake', baseUrl: 'https://store.test', headers: {} };
+const ORDER: StoreOrder = { id: '1', reference: '1', status: 'pending', placedAt: '2026-12-01T10:00:00Z', currency: 'USD', pricesIncludeTax: false,
+  customer: null, lines: [], fees: [], shipping: [], coupons: [], taxLines: [], discountMinor: 0, discountTaxMinor: 0, taxMinor: 0, totalMinor: 100,
+  payments: [], refunds: [] };
+const options = [{ value: 'pending', label: 'Pending' }, { value: 'on-hold', label: 'On hold' }];
+const SNAPSHOT: OrderEditSnapshot = { customerNote: 'Front door', customer: { id: '12', label: 'Brenda' }, billingAddress: { city: 'Hull' },
+  shippingAddress: { city: 'Hull' }, status: { ...options[0]!, options } };
+const ANN = { customer: { id: '7', label: 'Ann' }, billingAddress: { city: 'Leeds' }, shippingAddress: { city: 'Bath' } };
+const LOCK = { online: true, storageDegraded: false, rows: [] };
+
+const byId = (id: string) => screen.getByTestId(`order-edit-form-${id}`);
+const off = (row: string) => byId(`${row}-save`).getAttribute('aria-disabled') === 'true';
+const boxes = () => screen.queryAllByTestId(/-conflict$/).length;
+const type = (id: string, value: string) => fireEvent.change(byId(id), { target: { value } });
+const read = (id: string) => (byId(id) as HTMLInputElement).value;
+const flush = () => act(async () => { for (let i = 0; i < 20; i++) await Promise.resolve(); });
+const press = async (id: string) => { fireEvent.click(byId(id)); await flush(); };
+let pickCustomer: (next: OrderEditCustomer) => void;
+const pickAnn = () => act(() => { pickCustomer({ ...ANN.customer, billingAddress: ANN.billingAddress, shippingAddress: ANN.shippingAddress }); });
+
+function Till({ connector }: { connector: Pick<TallyConnector, 'orderEdit' | 'getOrders'> }) {
+  const { edit } = useOrderEdit({ connector, context, orderId: '1', order: ORDER, lock: LOCK });
+  if (edit.kind !== 'open') return null;
+  const { customer, ...rows } = edit.form;
+  return <><OrderEditForm {...rows} customer={customer && { ...customer, renderPicker: ({ onSelect }) => { pickCustomer = onSelect; return null; } }} /><PortalHost /></>;
+}
+async function open() {
+  const readEdit = vi.fn<OrderEdit['read']>().mockResolvedValue(SNAPSHOT);
+  const update = vi.fn<OrderEdit['update']>();
+  const getOrders = vi.fn<NonNullable<TallyConnector['getOrders']>>().mockResolvedValue([ORDER]);
+  const connector = { orderEdit: { fields: ['customerNote', 'customer', 'billingAddress', 'shippingAddress', 'status'], read: readEdit, update } as OrderEdit, getOrders };
+  render(<Till connector={connector} />);
+  await flush();
+  return { readEdit, update, getOrders };
+}
+
+afterEach(cleanup);
+
+describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
+  it("H1 a failed note save whose re-read brings a colleague's note asks before the next save", async () => {
+    const { readEdit, update } = await open();
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue({ ...SNAPSHOT, customerNote: 'Back door' });
+    type('note-input', 'Side door');
+    await press('note-save');
+    expect(byId('note-conflict').textContent).toContain('Back door');
+    expect(byId('note-error')).toBeTruthy();
+    expect(off('note')).toBe(true);
+    await press('note-save');
+    expect(update).toHaveBeenCalledTimes(1);
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...SNAPSHOT, customerNote: 'Side door' } });
+    await press('note-keep-mine');
+    await press('note-save');
+    expect(update).toHaveBeenLastCalledWith(context, '1', { field: 'customerNote', from: 'Back door', to: 'Side door' });
+    expect(boxes()).toBe(0);
+  });
+
+  it('H2 a failed note save that had landed is clean after the re-read', async () => {
+    const { readEdit, update } = await open();
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue({ ...SNAPSHOT, customerNote: 'Side door' });
+    type('note-input', 'Side door');
+    await press('note-save');
+    expect(readEdit).toHaveBeenCalledTimes(2);
+    expect(boxes()).toBe(0);
+    expect(screen.queryByTestId('order-edit-form-note-error')).toBeNull();
+    expect(off('note')).toBe(true);
+  });
+
+  it("H3 a billing address typed for the previous customer is never written over the new customer's", async () => {
+    const { update } = await open();
+    update.mockResolvedValue({ status: 'saved', snapshot: { ...SNAPSHOT, ...ANN } });
+    type('billing-fields-city', 'York');
+    pickAnn();
+    await press('customer-save');
+    expect(read('billing-fields-city')).toBe('Leeds');
+    expect(boxes()).toBe(0);
+    expect(off('billing')).toBe(true);
+    await press('billing-save');
+    expect(update).toHaveBeenCalledTimes(1);
+  });
+
+  // A note save reads no order again, so the note is held in the update itself.
+  it.each([
+    { row: 'note', stored: { customerNote: 'Side door' }, stage: () => type('note-input', 'Side door') },
+    { row: 'status', stored: { status: { ...options[1]!, options } }, stage: () => { fireEvent.click(byId('status-select')); fireEvent.click(byId('status-select-on-hold')); } },
+    { row: 'customer', stored: ANN, stage: () => { type('billing-fields-city', 'York'); pickAnn(); } },
+  ])('H4 $row: no box while its save is held in the hook, and none after', async ({ row, stored, stage }) => {
+    const { update, getOrders } = await open();
+    let release!: () => void;
+    const gate = new Promise<void>((resolve) => { release = resolve; });
+    update.mockImplementation(async () => { if (row === 'note') await gate; return { status: 'saved', snapshot: { ...SNAPSHOT, ...stored } }; });
+    getOrders.mockImplementation(async () => { await gate; return [ORDER]; });
+    stage();
+    await press(`${row}-save`);
+    expect(getOrders).toHaveBeenCalledTimes(row === 'note' ? 0 : 1);
+    expect(update).toHaveBeenCalledTimes(1);
+    if (row === 'status') expect(byId('status-value').textContent).toBe('On hold'); // the new value has arrived
+    expect(boxes()).toBe(0);
+    await act(async () => { release(); });
+    await flush();
+    expect(boxes()).toBe(0);
+    expect(off(row)).toBe(true);
+    if (row === 'customer') expect(read('billing-fields-city')).toBe('Leeds');
+  });
+});

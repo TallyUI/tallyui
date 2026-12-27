@@ -5,7 +5,7 @@ import { View } from 'react-native';
 import type { CustomerAddress } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
-import { AddressFields } from '../customer/address-fields';
+import { ADDRESS_LABELS, AddressFields } from '../customer/address-fields';
 import { Button } from '../ui/button';
 import { Notice } from '../ui/notice';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -56,31 +56,50 @@ export interface OrderEditFormProps {
   className?: string;
 }
 
-/** `base` is what the next call sends as `from` (E4); `seen` is the last `value` prop, to notice a host re-read. */
-interface RowState<T> { seen: T; base: T; draft: T; fresh?: { value: T }; error?: string }
-type RowHandle<T> = readonly [RowState<T>, Dispatch<SetStateAction<RowState<T>>>];
+/** `base` is what the next call sends as `from` (E4); `seen` is the last `value` prop, to notice a host re-read. `fresh` is the store's value
+ * in the box: a conflict answer's, or with `meanwhile` one that arrived under a changed draft; `count` numbers the questions in one open box.
+ * While `saving` covers the row, `arrived` waits. */
+interface RowState<T> { seen: T; base: T; draft: T; fresh?: { value: T; meanwhile?: boolean; count?: number }; error?: string; saving?: boolean; arrived?: { value: T } }
+/** `unchanged` is one test for a clean draft, the verb and a host re-read. `resets`: another store value drops the pick; else the draft stays. */
+interface RowKind<T> { same: (a: T, b: T) => boolean; unchanged: (draft: T, base: T) => boolean; resets: boolean }
+type RowHandle<T> = readonly [RowState<T>, Dispatch<SetStateAction<RowState<T>>>, RowKind<T>];
 
 const ADDRESS_KEYS: readonly (keyof CustomerAddress)[] = ['firstName', 'lastName', 'company', 'address1', 'address2', 'city', 'state',
   'postcode', 'country', 'phone', 'email'];
 /** By value over the address keys; '' reads as absent. */
 const sameAddress = (a: CustomerAddress, b: CustomerAddress) => ADDRESS_KEYS.every((key) => (a[key] ?? '') === (b[key] ?? ''));
-const sameCustomer = (a: OrderEditCustomer, b: OrderEditCustomer) => a.id === b.id && a.label === b.label;
 const sameText = (a: string, b: string) => a === b;
-/** A row's "unchanged" test: the clean check on a host re-read and the verb's dirty test use the same one. */
-const unchangedNote = (draft: string, base: string) => draft.trim() === base.trim();
-const unchangedCustomer = (draft: OrderEditCustomer, base: OrderEditCustomer) => draft.id === base.id;
+const NOTE: RowKind<string> = { same: sameText, unchanged: (draft, base) => draft.trim() === base.trim(), resets: false };
+const STATUS: RowKind<string> = { same: sameText, unchanged: sameText, resets: true };
+const ADDRESS: RowKind<CustomerAddress> = { same: sameAddress, unchanged: sameAddress, resets: false };
+const CUSTOMER: RowKind<OrderEditCustomer> = { same: (a, b) => a.id === b.id && a.label === b.label, unchanged: (draft, base) => draft.id === base.id, resets: true };
 const addressLine = (address: CustomerAddress) => [address.address1, address.city, address.postcode, address.country].filter(Boolean).join(', ');
 // Stable stand-ins for an absent row, so its state never sees a "new" value.
 const NO_ADDRESS: CustomerAddress = {};
 const NO_CUSTOMER: OrderEditCustomer = { id: null, label: '' };
 
-function useRowState<T>(value: T, same: (a: T, b: T) => boolean, unchanged: (draft: T, base: T) => boolean = same): RowHandle<T> {
-  const [state, setState] = useState<RowState<T>>(() => ({ seen: value, base: value, draft: value }));
-  if (same(state.seen, value)) return [state, setState];
-  // E4: the host re-read the order. The base follows it; a clean draft follows too, a dirty one is kept.
-  const next = { ...state, seen: value, base: value, draft: unchanged(state.draft, state.base) ? value : state.draft };
+/** E4: the store's value changed. The base takes it, but a changed draft never follows unseen: the cashier is asked, or the pick is dropped. */
+function follow<T>(state: RowState<T>, value: T, { unchanged, resets }: RowKind<T>): RowState<T> {
+  const clean = unchanged(state.draft, state.base);
+  if (unchanged(value, state.base)) return { ...state, seen: value, base: value, draft: clean ? value : state.draft };
+  if (clean) return { ...state, seen: value, base: value, draft: value, fresh: undefined };
+  // The store already holds the draft: a failed save had landed, or someone wrote the same.
+  if (unchanged(state.draft, value)) return { ...state, seen: value, base: value, draft: value, fresh: undefined, error: undefined };
+  return { ...state, seen: value, base: value, draft: resets ? value : state.draft, fresh: { value, meanwhile: true, count: (state.fresh?.count ?? 0) + 1 } };
+}
+
+/** The save that covered the row has its answer. `judge`: the answer said nothing newer about this row, so what arrived under it counts now. */
+function settle<T>({ arrived, ...state }: RowState<T>, answer: Partial<RowState<T>>, judge: boolean, kind: RowKind<T>): RowState<T> {
+  const next = { ...state, ...answer, saving: false };
+  return judge && arrived ? follow(next, arrived.value, kind) : next;
+}
+
+function useRowState<T>(value: T | undefined, absent: T, kind: RowKind<T>): RowHandle<T> {
+  const [state, setState] = useState<RowState<T>>(() => ({ seen: value ?? absent, base: value ?? absent, draft: value ?? absent }));
+  if (value === undefined || kind.same(state.seen, value)) return [state, setState, kind];
+  const next = state.saving ? { ...state, seen: value, arrived: { value } } : follow(state, value, kind);
   setState(next);
-  return [next, setState];
+  return [next, setState, kind];
 }
 
 function Row({ id, title, reason, verb, conflict, error, children }: {
@@ -88,17 +107,24 @@ function Row({ id, title, reason, verb, conflict, error, children }: {
   title: string;
   reason?: string;
   verb?: { label: string; disabled: boolean; busy: boolean; onPress: () => void };
-  conflict?: { text: string; fresh: string };
+  conflict?: { text: string; fresh: readonly string[]; count?: number; locked: boolean; choose?: (keep: boolean) => void };
   error?: string;
   children: ReactNode;
 }) {
+  const t = useT();
+  const choice = (key: string, label: string, keep: boolean) => <Button testID={`${id}-${key}`} variant="outline" disabled={conflict?.locked}
+    onPress={() => conflict?.choose?.(keep)}><Text>{label}</Text></Button>;
   return <View testID={id} role="group" accessibilityLabel={title} className="gap-2 border-b border-border px-4 py-3">
     <Text className="text-sm font-medium text-muted-foreground">{title}</Text>
     {children}
     {reason ? <Text testID={`${id}-reason`} className="text-sm text-muted-foreground">{reason}</Text> : null}
     {conflict ? <View testID={`${id}-conflict`} role="alert" className="gap-1 rounded-md border border-warning/45 bg-warning-bg px-3 py-2">
       <Text className="text-sm text-foreground">{conflict.text}</Text>
-      <Text className="text-sm font-medium text-foreground">{conflict.fresh}</Text>
+      {conflict.fresh.map((line) => <Text key={line} className="text-sm font-medium text-foreground">{line}</Text>)}
+      {/* A new question gets new buttons: React Native runs the newest handler at the end of a press, so one held for the last value must go. */}
+      {conflict.choose ? <View key={conflict.count} className="flex-row flex-wrap gap-2 pt-1">
+        {choice('use-store', t('order_edit.use_store'), false)}{choice('keep-mine', t('order_edit.keep_mine'), true)}
+      </View> : null}
     </View> : null}
     {error ? <Text role="alert" testID={`${id}-error`} className="text-sm text-destructive">{error}</Text> : null}
     {verb ? <Button testID={`${id}-save`} variant="outline" className="self-end" disabled={verb.disabled}
@@ -115,25 +141,31 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
   const busy = useRef(false);
   const mounted = useRef(true);
   useEffect(() => { mounted.current = true; return () => { mounted.current = false; }; }, []);
-  const noteRow = useRowState(note?.value ?? '', sameText, unchangedNote);
-  const customerRow = useRowState(customer?.value ?? NO_CUSTOMER, sameCustomer, unchangedCustomer);
-  const statusRow = useRowState(status?.value ?? '', sameText);
-  const billingRow = useRowState(billingAddress?.value ?? NO_ADDRESS, sameAddress);
-  const shippingRow = useRowState(shippingAddress?.value ?? NO_ADDRESS, sameAddress);
+  const noteRow = useRowState(note?.value, '', NOTE);
+  const customerRow = useRowState(customer?.value, NO_CUSTOMER, CUSTOMER);
+  const statusRow = useRowState(status?.value, '', STATUS);
+  const billingRow = useRowState(billingAddress?.value, NO_ADDRESS, ADDRESS);
+  const shippingRow = useRowState(shippingAddress?.value, NO_ADDRESS, ADDRESS);
   const blocked = !!locked || pending;
 
-  async function send<T>(row: OrderEditRow<T> | undefined, [state, setState]: RowHandle<T>, to: T, resetOnConflict: boolean) {
+  /** `carried`: the address rows a customer change writes too. */
+  async function send<T>(row: OrderEditRow<T> | undefined, handle: RowHandle<T>, to: T, carried: readonly RowHandle<CustomerAddress>[]) {
+    const [state, setState, kind] = handle;
     const onSave = row?.onSave;
-    if (!onSave || locked || busy.current) return;
+    // `offers` again, not only `disabled`: React Native checks that at the start of a press and runs the newest handler at its end.
+    if (!onSave || locked || busy.current || !offers(handle)) return;
     busy.current = true;
     setPending(true);
-    setState((current) => ({ ...current, fresh: undefined, error: undefined }));
+    // A handler drawn before the newest value sends the old `from`, so that value waits for the answer as if it came during the save.
+    setState((current) => ({ ...current, ...(current.base === state.base ? {}
+      : { base: state.base, arrived: { value: current.base }, ...(kind.resets ? { draft: state.draft } : {}) }), fresh: undefined, error: undefined, saving: true }));
+    for (const [, setAddress] of carried) setAddress((current) => ({ ...current, saving: true }));
     let next: Partial<RowState<T>>;
     try {
       const result = await onSave({ from: state.base, to });
       if (result.kind === 'conflict') {
         // E5: the fresh value is the next `from`; status and customer reset their pick, text and address keep the draft.
-        next = { base: result.fresh, fresh: { value: result.fresh }, ...(resetOnConflict ? { draft: result.fresh } : {}) };
+        next = { base: result.fresh, fresh: { value: result.fresh }, ...(kind.resets ? { draft: result.fresh } : {}) };
       } else if (result.kind === 'refused') next = { error: result.message || t('order_edit.refused') };
       else next = { base: to };
     } catch {
@@ -142,14 +174,37 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     busy.current = false;
     if (!mounted.current) return;
     setPending(false);
-    setState((current) => ({ ...current, ...next }));
+    setState((current) => settle(current, next, next.error !== undefined, kind));
+    // Written for the new customer: a typed address was the previous customer's, so it goes.
+    const written = !next.error && !next.fresh;
+    for (const [, setAddress] of carried) setAddress((current) => {
+      const { value } = current.arrived ?? { value: current.base };
+      return settle(current, written ? { base: value, draft: value, fresh: undefined, error: undefined } : {}, !written, ADDRESS);
+    });
   }
 
   const setDraft = <T,>([, setState]: RowHandle<T>, draft: T) => setState((current) => ({ ...current, draft }));
-  const verb = <T,>(label: string, handle: RowHandle<T>, dirty: boolean, row: OrderEditRow<T>, to: T, reset: boolean) =>
-    ({ label, disabled: blocked || !dirty, busy: pending, onPress: () => { void send(row, handle, to, reset); } });
-  const conflictOf = <T,>([state]: RowHandle<T>, text: (value: T) => string) =>
-    state.fresh ? { text: t('order_edit.conflict'), fresh: text(state.fresh.value) } : undefined;
+  const dirty = <T,>([state, , kind]: RowHandle<T>) => !kind.unchanged(state.draft, state.base);
+  /** The store's value arrived under a changed draft that is kept: the cashier chooses before the next save. */
+  const asks = <T,>([state, , kind]: RowHandle<T>) => !!state.fresh?.meanwhile && !kind.resets;
+  /** The one condition for the verb and for `send`. */
+  const offers = <T,>(handle: RowHandle<T>) => dirty(handle) && !asks(handle);
+  const verb = <T,>(label: string, handle: RowHandle<T>, row: OrderEditRow<T>, to: T, carried: readonly RowHandle<CustomerAddress>[] = []) =>
+    ({ label, disabled: blocked || !offers(handle), busy: pending, onPress: () => { void send(row, handle, to, carried); } });
+  const conflictOf = <T,>(handle: RowHandle<T>, editable: boolean, lines: (value: T) => readonly string[]) => {
+    const [{ fresh }, setState] = handle;
+    if (!fresh || (asks(handle) && !(editable && dirty(handle)))) return undefined;
+    const choose = (keep: boolean) => setState((current) => (current.fresh !== fresh ? current // drawn for an older value
+      : { ...current, draft: keep ? current.draft : current.base, fresh: undefined, error: undefined }));
+    return { text: t(fresh.meanwhile ? 'order_edit.changed_meanwhile' : 'order_edit.conflict'), fresh: lines(fresh.value), count: fresh.count, locked: !!locked,
+      choose: asks(handle) ? choose : undefined };
+  };
+  /** Save sends the whole address, so each part it would overwrite is named. */
+  const addressLines = (value: CustomerAddress, draft: CustomerAddress) => {
+    const parts = ADDRESS_KEYS.filter((key) => (value[key] ?? '') !== (draft[key] ?? ''));
+    return parts.length ? parts.map((key) => t('common.attribute_value', { name: t(ADDRESS_LABELS[key]), value: value[key] || t('order_edit.empty_value') }))
+      : [addressLine(value)];
+  };
   const id = (row: string) => `${testID}-${row}`;
   const customerText = (value: OrderEditCustomer) => (value.id === null ? t('order_edit.guest') : value.label);
   // A value in both lists is a connector bug: it reads as unavailable.
@@ -162,9 +217,11 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
   if (customer) {
     const [state] = customerRow;
     const editable = !!customer.onSave && !!customer.renderPicker;
+    const carried = [...(state.draft.billingAddress && billingAddress?.onSave ? [billingRow] : []),
+      ...(state.draft.shippingAddress && shippingAddress?.onSave ? [shippingRow] : [])];
     rows.push(<Row key="customer" id={id('customer')} title={t('order_edit.customer')} reason={editable ? undefined : customer.reason}
-      verb={editable ? verb(t('order_edit.change_customer'), customerRow, !unchangedCustomer(state.draft, state.base), customer, state.draft, true) : undefined}
-      conflict={conflictOf(customerRow, customerText)} error={state.error}>
+      verb={editable ? verb(t('order_edit.change_customer'), customerRow, customer, state.draft, carried) : undefined}
+      conflict={conflictOf(customerRow, editable, (value) => [customerText(value)])} error={state.error}>
       <Text testID={`${id('customer')}-value`} className="text-sm text-foreground">{customerText(state.base)}</Text>
       {editable ? customer.renderPicker?.({ selected: state.draft, onSelect: (next) => setDraft(customerRow, next), disabled: blocked }) : null}
     </Row>);
@@ -173,8 +230,8 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const [state] = statusRow;
     const editable = !!status.onSave && options.length > 0;
     rows.push(<Row key="status" id={id('status')} title={t('order_edit.status')} reason={editable ? undefined : status.reason}
-      verb={editable ? verb(t('order_edit.update_status'), statusRow, state.draft !== state.base, status, state.draft, true) : undefined}
-      conflict={conflictOf(statusRow, statusText)} error={state.error}>
+      verb={editable ? verb(t('order_edit.update_status'), statusRow, status, state.draft) : undefined}
+      conflict={conflictOf(statusRow, editable, (value) => [statusText(value)])} error={state.error}>
       <Text testID={`${id('status')}-value`} className="text-sm text-foreground">{status.label}</Text>
       {editable ? <Select value={{ value: state.draft, label: statusText(state.draft) }} disabled={!!locked}
         onValueChange={(option) => { if (option) setDraft(statusRow, option.value); }}>
@@ -198,8 +255,8 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const editable = !!note.onSave;
     const to = state.draft.trim();
     rows.push(<Row key="note" id={id('note')} title={t('order_edit.note')} reason={editable ? undefined : note.reason}
-      verb={editable ? verb(t('common.save'), noteRow, !unchangedNote(state.draft, state.base), note, to, false) : undefined}
-      conflict={conflictOf(noteRow, (value) => value)} error={state.error}>
+      verb={editable ? verb(t('common.save'), noteRow, note, to) : undefined}
+      conflict={conflictOf(noteRow, editable, (value) => [value.trim() ? value : t('order_edit.empty_value')])} error={state.error}>
       {editable ? <Textarea testID={`${id('note')}-input`} accessibilityLabel={t('order_edit.note')} value={state.draft} editable={!locked}
         onChangeText={(text) => setDraft(noteRow, text)} className={cn(locked && 'opacity-50')} />
         : <Text testID={`${id('note')}-value`} className="text-sm text-foreground">{note.value}</Text>}
@@ -210,8 +267,8 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const [state] = handle;
     const editable = !!row.onSave;
     rows.push(<Row key={key} id={id(key)} title={t(`order_edit.${key}`)} reason={editable ? undefined : row.reason}
-      verb={editable ? verb(t('common.save'), handle, !sameAddress(state.draft, state.base), row, state.draft, false) : undefined}
-      conflict={conflictOf(handle, addressLine)} error={state.error}>
+      verb={editable ? verb(t('common.save'), handle, row, state.draft) : undefined}
+      conflict={conflictOf(handle, editable, (value) => addressLines(value, state.draft))} error={state.error}>
       {editable ? <AddressFields value={state.draft} onChange={(next) => setDraft(handle, next)} showEmail={showEmail} testID={`${id(key)}-fields`} disabled={!!locked} />
         : <Text testID={`${id(key)}-value`} className="text-sm text-foreground">{addressLine(row.value)}</Text>}
     </Row>);
