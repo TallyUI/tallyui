@@ -302,7 +302,7 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     expect(screen.queryAllByRole('option')).toHaveLength(0);
   });
 
-  it('(f14) the base follows the host: a clean draft takes the new value, a dirty one stays and saves from it', async () => {
+  it('(f14) the base follows the host: a clean draft takes the new value, a dirty one stays and saves from it after Keep mine', async () => {
     const onSave = saver<string>();
     const { rerender } = render(<OrderEditForm note={{ value: 'old', onSave }} />);
     rerender(<OrderEditForm note={{ value: 'store 1', onSave }} />);
@@ -311,6 +311,9 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     typeNote('mine');
     rerender(<OrderEditForm note={{ value: 'store 2', onSave }} />);
     expect(noteInput().value).toBe('mine');
+    await press(`${ID}-note-save`);
+    expect(onSave).not.toHaveBeenCalled();
+    await press(`${ID}-note-keep-mine`);
     await press(`${ID}-note-save`);
     expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: 'store 2', to: 'mine' });
   });
@@ -384,5 +387,383 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
     expect(container.querySelector(`[data-testid^="${ID}-status-unavailable"]`)).toBeNull();
     fireEvent.click(byId(`${ID}-status-select`));
     for (const option of OPTIONS) expect(byId(`${ID}-status-select-${option.value}`)).toBeTruthy();
+  });
+
+  describe('a store value that arrives while the cashier edits (#3356)', () => {
+    const MEANWHILE = 'Changed in the store while you were editing.';
+    const ANSWERED = 'Changed in the store since you opened it; nothing was saved.';
+    const FAILED = 'Could not save. Check the connection and try again.';
+    const at = (city: string, more: CustomerAddress = {}): CustomerAddress => ({ address1: '1 Main St', city, country: 'GB', ...more });
+    const PEOPLE: Record<string, string> = { '12': 'Brenda', '7': 'Ann', '31': 'Cy', '40': 'Dee' };
+    const person = (id: string): OrderEditCustomer => ({ id, label: PEOPLE[id]! });
+    const STATUSES = [...OPTIONS, { value: 'processing', label: 'Processing' }];
+    let picker: PickerProps | undefined;
+    const renderPicker = (props: PickerProps) => { picker = props; return null; };
+    const choose = (next: OrderEditCustomer) => act(() => { picker?.onSelect(next); });
+    const type = (id: string, value: string) => fireEvent.change(byId(`${ID}-${id}`), { target: { value } });
+    const read = (id: string) => (byId(`${ID}-${id}`) as HTMLInputElement).value;
+    const box = (id: string) => screen.queryByTestId(`${ID}-${id}-conflict`);
+    const boxes = () => screen.queryAllByTestId(/-conflict$/).length;
+    const choices = () => screen.queryAllByTestId(/-(use-store|keep-mine)$/).length;
+    const verbOff = (id: string) => disabled(`${ID}-${id}-save`);
+
+    type Save = (change: { from: unknown; to: unknown }) => Promise<OrderEditSaveResult<unknown>>;
+    /** One row type: four different values, how the cashier stages one, what the row shows, and the line the box draws for one. */
+    interface Kind { id: string; base: unknown; mine: unknown; theirs: unknown; newest: unknown; props: (value: unknown, onSave?: Save) => OrderEditFormProps;
+      edit: (value: unknown) => void; shows: () => string | undefined; name: (value: unknown) => string; line: (value: unknown) => string }
+    const asIs = (value: unknown) => value as string;
+    const cityOf = (value: unknown) => (value as CustomerAddress).city!;
+    const addressKind = (id: 'billing' | 'shipping'): Kind => ({ id, base: at('Hull'), mine: at('York'), theirs: at('Leeds'), newest: at('Bath'),
+      props: (value, onSave) => ({ [`${id}Address`]: { value, onSave } }), edit: (value) => type(`${id}-fields-city`, cityOf(value)),
+      shows: () => read(`${id}-fields-city`), name: cityOf, line: (value) => `City: ${cityOf(value)}` });
+    const statusName = (value: unknown) => STATUSES.find((option) => option.value === value)!.label;
+    const customerName = (value: unknown) => (value as OrderEditCustomer).label;
+    const NOTE: Kind = { id: 'note', base: 'old', mine: 'mine', theirs: 'theirs', newest: 'newest', name: asIs, line: asIs,
+      props: (value, onSave) => ({ note: { value, onSave } }) as OrderEditFormProps, edit: (value) => typeNote(asIs(value)), shows: () => noteInput().value };
+    const BILLING = addressKind('billing');
+    const TYPED = [NOTE, BILLING, addressKind('shipping')];
+    const PICKED: Kind[] = [
+      { id: 'status', base: 'pending', mine: 'on-hold', theirs: 'cancelled', newest: 'processing', name: statusName, line: statusName,
+        props: (value, onSave) => ({ status: { value, label: statusName(value), options: STATUSES, onSave } }) as OrderEditFormProps,
+        edit: (value) => pick(asIs(value)), shows: () => byId(`${ID}-status-select`).textContent ?? undefined },
+      { id: 'customer', base: person('12'), mine: person('7'), theirs: person('31'), newest: person('40'), name: customerName, line: customerName,
+        props: (value, onSave) => ({ customer: { value, onSave, renderPicker } }) as OrderEditFormProps,
+        edit: (value) => choose(value as OrderEditCustomer), shows: () => picker?.selected.label },
+    ];
+    const EVERY = [...TYPED, ...PICKED];
+
+    /** The row at its base with `mine` staged; `give` is the host passing another value. */
+    function start(kind: Kind, onSave: Save = saver<unknown>(), base = kind.base) {
+      const { rerender } = render(<OrderEditForm {...kind.props(base, onSave)} />);
+      kind.edit(kind.mine);
+      const give = (value: unknown, more: OrderEditFormProps = {}) => rerender(<OrderEditForm {...kind.props(value, onSave)} {...more} />);
+      return { give, rerender, onSave, save: () => press(`${ID}-${kind.id}-save`) };
+    }
+    function held() {
+      let resolve!: (value: OrderEditSaveResult<unknown>) => void;
+      let reject!: (error: Error) => void;
+      const answer = new Promise<OrderEditSaveResult<unknown>>((yes, no) => { resolve = yes; reject = no; });
+      return { onSave: vi.fn<Save>(() => answer), resolve: (value: OrderEditSaveResult<unknown>) => act(async () => { resolve(value); }),
+        reject: () => act(async () => { reject(new Error('network')); }) };
+    }
+    /** D1: the box with the store's value and both buttons, the draft kept, the verb off. */
+    function expectQuestion(kind: Kind, value: unknown, draft = kind.mine) {
+      expect(box(kind.id)?.getAttribute('role')).toBe('alert');
+      expect(box(kind.id)?.textContent).toBe(`${MEANWHILE}${kind.line(value)}Use the store'sKeep mine`);
+      expect(kind.shows()).toBe(kind.name(draft));
+      expect(verbOff(kind.id)).toBe(true);
+    }
+    /** D2: the box without buttons, the pick reset, the verb off. */
+    function expectReset(kind: Kind, value: unknown) {
+      expect(box(kind.id)?.textContent).toBe(`${MEANWHILE}${kind.line(value)}`);
+      expect(kind.shows()).toContain(kind.name(value));
+      expect(choices()).toBe(0);
+      expect(verbOff(kind.id)).toBe(true);
+    }
+    const expectTold = (kind: Kind, value: unknown) => (TYPED.includes(kind) ? expectQuestion(kind, value) : expectReset(kind, value));
+    const expectClean = (kind: Kind, value: unknown) => {
+      expect(boxes()).toBe(0);
+      expect(kind.shows()).toContain(kind.name(value));
+      expect(verbOff(kind.id)).toBe(true);
+    };
+
+    it.each(TYPED)('R1 $id: a new store value under a changed draft asks, and Save is off', async (kind) => {
+      const { give, onSave, save } = start(kind);
+      give(kind.theirs);
+      expectQuestion(kind, kind.theirs);
+      await save();
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it.each(TYPED)('R2 $id: Keep mine sends the draft from the new store value', async (kind) => {
+      const { give, onSave, save } = start(kind);
+      give(kind.theirs);
+      await press(`${ID}-${kind.id}-keep-mine`);
+      expect(boxes()).toBe(0);
+      expect(verbOff(kind.id)).toBe(false);
+      await save();
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: kind.theirs, to: kind.mine });
+    });
+
+    it.each(TYPED)("R3 $id: Use the store's shows the store's value and sends nothing", async (kind) => {
+      const { give, onSave } = start(kind);
+      give(kind.theirs);
+      await press(`${ID}-${kind.id}-use-store`);
+      expectClean(kind, kind.theirs);
+      expect(onSave).not.toHaveBeenCalled();
+    });
+
+    it.each(PICKED)('R4 $id: the pick is reset and the box says so', (kind) => {
+      start(kind).give(kind.theirs);
+      expectReset(kind, kind.theirs);
+    });
+
+    it.each(EVERY)('R5 $id: a failed save that had landed is clean once the value arrives', async (kind) => {
+      const { give, save } = start(kind, vi.fn<Save>(async () => { throw new Error('network'); }));
+      await save();
+      expect(byId(`${ID}-${kind.id}-error`).textContent).toBe(FAILED);
+      give(kind.mine);
+      expectClean(kind, kind.mine);
+      expect(screen.queryByTestId(`${ID}-${kind.id}-error`)).toBeNull();
+    });
+
+    it.each(EVERY)('R6 $id: a clean row follows, and a box already open goes', (kind) => {
+      const { give } = start(kind);
+      kind.edit(kind.base);
+      give(kind.newest);
+      expectClean(kind, kind.newest);
+      kind.edit(kind.mine);
+      give(kind.theirs);
+      expectTold(kind, kind.theirs);
+      kind.edit(kind.theirs);
+      give(kind.newest);
+      expectClean(kind, kind.newest);
+    });
+
+    it.each([...EVERY.map((kind) => ({ kind, id: kind.id, how: 'as sent', arrives: kind.mine })), { kind: NOTE, id: 'note', how: 'tidied', arrives: 'Mine.' },
+      { kind: BILLING, id: 'billing', how: 'tidied', arrives: at('YORK') }])('R7 $id: its own save brings the value $how: no box', async ({ kind, arrives }) => {
+      const answer = held();
+      const { give, save } = start(kind, answer.onSave);
+      await save();
+      give(arrives);
+      expect(boxes()).toBe(0);
+      await answer.resolve({ kind: 'saved' });
+      expectClean(kind, kind.mine);
+    });
+
+    it.each([{ kind: NOTE, id: 'note', arrives: 'Mine.', more: 'mine, more' }, { kind: BILLING, id: 'billing', arrives: at('YORK'), more: at('Yorkshire') }])(
+      'R7 $id: typed on during its own save: no box, the longer draft can be saved', async ({ kind, arrives, more }) => {
+        const answer = held();
+        const { give, save } = start(kind, answer.onSave);
+        await save();
+        kind.edit(more);
+        give(arrives);
+        await answer.resolve({ kind: 'saved' });
+        expect(boxes()).toBe(0);
+        expect(verbOff(kind.id)).toBe(false);
+        await save();
+        expect(answer.onSave).toHaveBeenLastCalledWith({ from: kind.mine, to: more });
+      });
+
+    it.each([...EVERY.map((kind) => ({ kind, id: kind.id, how: 'fails' })), { kind: NOTE, id: 'note', how: 'is refused' }])(
+      'R8 $id: another value arrives during a save that $how: told after the answer, with the error', async ({ kind, how }) => {
+        const answer = held();
+        const { give, save } = start(kind, answer.onSave);
+        await save();
+        give(kind.theirs);
+        expect(boxes()).toBe(0);
+        expect(kind.shows()).toContain(kind.name(kind.mine));
+        await (how === 'fails' ? answer.reject() : answer.resolve({ kind: 'refused', message: 'No' }));
+        expectTold(kind, kind.theirs);
+        expect(byId(`${ID}-${kind.id}-error`).textContent).toBe(how === 'fails' ? FAILED : 'No');
+      });
+
+    it.each([NOTE, BILLING].flatMap((kind) => ['during', 'after'].map((when) => ({ kind, id: kind.id, when }))))(
+      'R9 $id: a conflict answer whose value arrives $when the save has no buttons; a later value asks', async ({ kind, when }) => {
+        const answer = held();
+        const { give, save } = start(kind, answer.onSave);
+        await save();
+        if (when === 'during') give(kind.theirs);
+        await answer.resolve({ kind: 'conflict', fresh: kind.theirs });
+        if (when === 'after') give(kind.theirs);
+        expect(box(kind.id)?.textContent).toBe(`${ANSWERED}${kind.line(kind.theirs)}`);
+        expect(verbOff(kind.id)).toBe(false);
+        give(kind.newest);
+        expectQuestion(kind, kind.newest);
+      });
+
+    it.each(TYPED)('R10 $id: the open question takes the newest value', async (kind) => {
+      const { give, onSave, save } = start(kind);
+      for (const value of [kind.theirs, kind.newest, kind.theirs, kind.newest]) {
+        give(value);
+        expectQuestion(kind, value);
+      }
+      await press(`${ID}-${kind.id}-keep-mine`);
+      await save();
+      expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: kind.newest, to: kind.mine });
+    });
+
+    it.each(TYPED)('R11 $id: after Keep mine another value asks again', async (kind) => {
+      const { give } = start(kind);
+      give(kind.theirs);
+      await press(`${ID}-${kind.id}-keep-mine`);
+      give(kind.newest);
+      expectQuestion(kind, kind.newest);
+    });
+
+    it('R12 a note save that brings a changed billing address asks in billing at once, not in note', async () => {
+      const answer = held();
+      const { give, save } = start(NOTE, answer.onSave, 'old');
+      give('old', { billingAddress: { value: at('Hull'), onSave: saver() } });
+      BILLING.edit(BILLING.mine);
+      await save();
+      give('mine', { billingAddress: { value: at('Leeds'), onSave: saver() } });
+      expectQuestion(BILLING, BILLING.theirs);
+      await answer.resolve({ kind: 'saved' });
+      expectQuestion(BILLING, BILLING.theirs);
+      expect(box('note')).toBeNull();
+    });
+
+    it('R13 the address box names every part that differs from the draft, in a question and in a conflict answer', async () => {
+      const base = at('Hull', { company: 'Acme', phone: '1' });
+      const stored = at('Hull', { phone: '2' });
+      const lines = 'Company: (empty)City: HullPhone: 2';
+      start(BILLING, undefined, base).give(stored);
+      expect(box('billing')?.textContent).toContain(`${MEANWHILE}${lines}`);
+      cleanup();
+      const { save } = start(BILLING, saver<unknown>({ kind: 'conflict', fresh: stored }), base);
+      await save();
+      expect(box('billing')?.textContent).toBe(`${ANSWERED}${lines}`);
+      for (const [part, value] of [['company', ''], ['city', 'Hull'], ['phone', '2']]) type(`billing-fields-${part}`, value!);
+      expect(box('billing')?.textContent).toBe(`${ANSWERED}1 Main St, Hull, GB`);
+    });
+
+    it('R14 a note the store emptied reads as (empty)', async () => {
+      start(NOTE).give('');
+      expect(box('note')?.textContent).toContain(`${MEANWHILE}(empty)`);
+      cleanup();
+      await start(NOTE, saver<unknown>({ kind: 'conflict', fresh: '' })).save();
+      expect(box('note')?.textContent).toBe(`${ANSWERED}(empty)`);
+    });
+
+    it.each([{ kind: PICKED[1]!, id: 'customer', what: 'another label', same: { id: '12', label: 'Brenda Walsh' } }, { kind: NOTE, id: 'note', what: 'outer whitespace', same: ' old\n' },
+      { kind: BILLING, id: 'billing', what: "'' for an absent part", same: at('Hull', { company: '' }) }])('R15 $id: $what is not a change', ({ kind, same }) => {
+      start(kind).give(same);
+      expect(boxes()).toBe(0);
+      expect(kind.shows()).toBe(kind.name(kind.mine));
+      expect(verbOff(kind.id)).toBe(false);
+    });
+
+    it('R16 locked: both buttons are off', () => {
+      const { give } = start(NOTE);
+      give('theirs');
+      const off = () => ['use-store', 'keep-mine'].map((key) => disabled(`${ID}-note-${key}`));
+      expect(off()).toStrictEqual([false, false]);
+      give('theirs', { locked: 'offline' });
+      expect(off()).toStrictEqual([true, true]);
+    });
+
+    it.each(TYPED)('R17 $id: a row that turns read-only draws no question; editable again, it is back', (kind) => {
+      const { give, rerender } = start(kind);
+      give(kind.theirs);
+      rerender(<OrderEditForm {...kind.props(kind.theirs)} />);
+      expect(boxes() + choices()).toBe(0);
+      give(kind.theirs);
+      expectQuestion(kind, kind.theirs);
+    });
+
+    it.each(EVERY)('R18 $id: a row not passed for a while keeps its draft and compares with the last value seen', (kind) => {
+      const { give, rerender } = start(kind);
+      rerender(<OrderEditForm />);
+      give(kind.base);
+      expect(boxes()).toBe(0);
+      expect(kind.shows()).toContain(kind.name(kind.mine));
+      expect(verbOff(kind.id)).toBe(false);
+      rerender(<OrderEditForm />);
+      give(kind.theirs);
+      expectTold(kind, kind.theirs);
+    });
+
+    it.each(TYPED)("R19 $id: typing the store's value hides the question; typing away shows it", (kind) => {
+      const { give } = start(kind);
+      give(kind.theirs);
+      kind.edit(kind.theirs);
+      expectClean(kind, kind.theirs);
+      kind.edit(kind.newest);
+      expectQuestion(kind, kind.theirs, kind.newest);
+    });
+
+    describe('a customer change', () => {
+      const BOTH = { billingAddress: at('Ann bill'), shippingAddress: at('Ann ship') };
+      const cities = () => ['billing', 'shipping'].map((key) => read(`${key}-fields-city`));
+      const verbsOff = () => ['billing', 'shipping'].map(verbOff);
+      /** Both addresses typed for Brenda, then Ann picked with `carried` and Change customer pressed; the answer is held. */
+      async function change(carried: Partial<OrderEditCustomer>, before: (give: (rows: OrderEditFormProps) => void) => void = () => {}) {
+        const answer = held();
+        const billing = saver<CustomerAddress>();
+        const customer = { value: person('12'), onSave: answer.onSave, renderPicker } as OrderEditFormProps['customer'];
+        const rows = (bill = 'Hull', ship = 'Hull'): OrderEditFormProps =>
+          ({ customer, billingAddress: { value: at(bill), onSave: billing }, shippingAddress: { value: at(ship), onSave: saver() } });
+        const { rerender } = render(<OrderEditForm {...rows()} />);
+        const give = (next: OrderEditFormProps) => rerender(<OrderEditForm {...next} />);
+        type('billing-fields-city', 'York');
+        type('shipping-fields-city', 'Leeds');
+        before((next) => give({ ...rows(), ...next }));
+        choose({ ...person('7'), ...carried });
+        await press(`${ID}-customer-save`);
+        expect(answer.onSave).toHaveBeenCalledTimes(1);
+        return { answer, billing, give, arrive: (bill: string, ship: string) => give(rows(bill, ship)) };
+      }
+
+      it.each(['saved', 'already'] as const)('C1 %s: both typed addresses go and the new ones show, with no box at any time', async (kind) => {
+        const { answer, billing, arrive } = await change(BOTH);
+        arrive('Ann bill', 'Ann ship');
+        expect(boxes()).toBe(0);
+        await answer.resolve({ kind });
+        expect(boxes()).toBe(0);
+        expect(cities()).toStrictEqual(['Ann bill', 'Ann ship']);
+        expect(verbsOff()).toStrictEqual([true, true]);
+        type('billing-fields-city', 'Bath');
+        await press(`${ID}-billing-save`);
+        expect(billing).toHaveBeenCalledExactlyOnceWith({ from: at('Ann bill'), to: at('Bath') });
+      });
+
+      it('C2 the new addresses arrive after the answer: shown, no box', async () => {
+        const { answer, arrive } = await change(BOTH);
+        await answer.resolve({ kind: 'saved' });
+        expect(cities()).toStrictEqual(['Hull', 'Hull']);
+        arrive('Ann bill', 'Ann ship');
+        expect(cities()).toStrictEqual(['Ann bill', 'Ann ship']);
+        expect(boxes()).toBe(0);
+      });
+
+      it('C3 only billing carried: the typed shipping address stays', async () => {
+        const { answer, arrive } = await change({ billingAddress: BOTH.billingAddress });
+        arrive('Ann bill', 'Hull');
+        await answer.resolve({ kind: 'saved' });
+        expect(cities()).toStrictEqual(['Ann bill', 'Leeds']);
+        expect(verbsOff()).toStrictEqual([true, false]);
+        expect(boxes()).toBe(0);
+      });
+
+      it.each(['conflict', 'refused', 'failed'])('C4 %s: both typed addresses stay; one that changed meanwhile asks', async (how) => {
+        for (const arrives of [false, true]) {
+          const { answer, arrive } = await change(BOTH);
+          if (arrives) arrive('Bath', 'Hull');
+          expect(boxes()).toBe(0);
+          await (how === 'failed' ? answer.reject() : answer.resolve(how === 'conflict' ? { kind: how, fresh: person('31') } : { kind: 'refused' }));
+          expect(cities()).toStrictEqual(['York', 'Leeds']);
+          expect(verbsOff()).toStrictEqual([arrives, false]);
+          expect(!!box('billing')).toBe(arrives);
+          expect(choices()).toBe(arrives ? 2 : 0);
+          expect(box('shipping')).toBeNull();
+          cleanup();
+        }
+      });
+
+      it('C5 a pick without addresses keeps both typed addresses', async () => {
+        const { answer } = await change({});
+        await answer.resolve({ kind: 'saved' });
+        expect(cities()).toStrictEqual(['York', 'Leeds']);
+        expect(verbsOff()).toStrictEqual([false, false]);
+      });
+
+      it('C6 a carried address whose row is read-only or not passed drops nothing', async () => {
+        const { answer, arrive } = await change(BOTH, (give) => give({ billingAddress: { value: at('Hull') }, shippingAddress: undefined }));
+        await answer.resolve({ kind: 'saved' });
+        arrive('Hull', 'Hull');
+        expect(cities()).toStrictEqual(['York', 'Leeds']);
+        expect(boxes()).toBe(0);
+      });
+
+      it('C7 an address typed during the customer save goes too', async () => {
+        const { answer, arrive } = await change(BOTH);
+        arrive('Ann bill', 'Ann ship');
+        type('billing-fields-city', 'Bath');
+        await answer.resolve({ kind: 'saved' });
+        expect(cities()).toStrictEqual(['Ann bill', 'Ann ship']);
+        expect(boxes()).toBe(0);
+      });
+    });
   });
 });
