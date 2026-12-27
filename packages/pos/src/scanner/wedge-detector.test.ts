@@ -1,5 +1,30 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWedgeDetector, DEFAULT_WEDGE_SETTINGS, replayWedgeDetector, stripBoundary, WEDGE_END_OF_SCAN_MS } from './wedge-detector';
+import { createWedgeDetector, DEFAULT_WEDGE_SETTINGS, replayWedgeDetector, stripBoundary, WEDGE_END_OF_SCAN_MS, wedgeKeyTime } from './wedge-detector';
+
+describe('wedgeKeyTime', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.advanceTimersByTime(60); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function keyTime(value: number | undefined) {
+    const event = new KeyboardEvent('keydown', { key: '4' });
+    Object.defineProperty(event, 'timeStamp', { value });
+    return wedgeKeyTime(event);
+  }
+
+  it('T1 a key made 30 ms ago is timed 30 ms before handling', () => {
+    expect(keyTime(performance.now() - 30)).toBe(Date.now() - 30);
+  });
+
+  it('T2 a future or Date.now() timestamp uses handling time', () => {
+    expect(keyTime(performance.now() + 30)).toBe(Date.now());
+    expect(keyTime(Date.now())).toBe(Date.now());
+  });
+
+  it('T3 NaN and undefined timestamps use handling time', () => {
+    expect(keyTime(NaN)).toBe(Date.now());
+    expect(keyTime(undefined)).toBe(Date.now());
+  });
+});
 
 function trace(code: string, gap = 5) {
   return [...code].map((key, index) => ({ key, timeMs: index * gap }));

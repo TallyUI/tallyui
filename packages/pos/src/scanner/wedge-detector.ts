@@ -20,6 +20,12 @@ export const DEFAULT_MIN_SCAN_CHARS = 8;
 /** End-of-scan settle: a burst is complete this long after its last key. */
 export const WEDGE_END_OF_SCAN_MS = 150;
 
+/** A busy page handles keys late, so measure gaps between the times the keys were made. */
+export function wedgeKeyTime(event: { timeStamp: number }): number {
+  const age = performance.now() - event.timeStamp;
+  return Date.now() - (age > 0 ? age : 0);
+}
+
 export interface WedgeState {
   avg: number;
   detecting: boolean;

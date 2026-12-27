@@ -38,6 +38,42 @@ function press(key: string, gap: number) {
   wait(gap);
 }
 
+function stockKeys(keys: string[], madeGap: number, handledGap: number) {
+  const { commit, onScan, answerRead } = setup(true);
+  answerRead();
+  const trigger = screen.getByTestId('product-edit-stockOnHand');
+  act(() => trigger.focus());
+  fireEvent.click(trigger);
+  wait(300);
+  expect(screen.getByTestId('product-edit-stockOnHand-value').textContent).toBe('52');
+  const start = performance.now();
+  if (madeGap > handledGap) wait(keys.length * madeGap);
+  keys.forEach((key, index) => {
+    wait(handledGap);
+    const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+    Object.defineProperty(event, 'timeStamp', { value: start + index * madeGap });
+    fireEvent(document.activeElement ?? document.body, event);
+  });
+  wait(1000);
+  return { commit, onScan };
+}
+
+it('K5 a delayed scan closes the stock keypad without writing and reports the whole code', () => {
+  const code = '4006381333931';
+  const { commit, onScan } = stockKeys([...code, 'Enter'], 4, 30);
+  expect(screen.queryByTestId('product-edit-stockOnHand-value')).toBeNull();
+  expect(commit).not.toHaveBeenCalled();
+  expect(screen.getByTestId('product-edit-stockOnHand').textContent).toBe('52');
+  expect(onScan).toHaveBeenCalledExactlyOnceWith(code);
+});
+
+it('K6 queued typing stays visible in the open stock keypad', () => {
+  const { commit, onScan } = stockKeys([...'12345678'], 120, 1);
+  expect(screen.getByTestId('product-edit-stockOnHand-value').textContent).toBe('12345678');
+  expect(commit).not.toHaveBeenCalled();
+  expect(onScan).not.toHaveBeenCalled();
+});
+
 describe.each([['stockOnHand', '52'], ['basePrice', '€18.00'], ['salePrice', '€15.00']])('%s cell', (field, stored) => {
   const name = `product-edit-${field}`;
   it.each([false, true])('L11 00000123 with a slow first gap and Enter closes without writing, hook %s', (hook) => {

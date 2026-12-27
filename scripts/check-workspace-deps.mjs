@@ -25,7 +25,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // Pure pairing of a method with its registered driver (#1741).
   'driverForMethod',
   // a scan into an open keypad (#3375): the wedge detector, its settle time and the reader of the running rule, never the hook.
-  'createWedgeDetector', 'wedgeRule', 'WEDGE_END_OF_SCAN_MS',
+  'createWedgeDetector', 'wedgeKeyTime', 'wedgeRule', 'WEDGE_END_OF_SCAN_MS',
   // the scanner UUID field (#1619): v2's pure UUID check and device key BarcodeInputSources builds a stub profile with, never a hook or the store.
   'normalizeUuid', 'isCanonicalUuid', 'scannerDeviceKey',
   'buildReceiptData', 'changeLeftMinor', 'searchProducts', 'catalogueEntries', 'findEntryByCode', 'variantPriceLabel', 'needsAttention', 'storeOrderLeft',

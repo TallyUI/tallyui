@@ -3,7 +3,7 @@ import { merge, Subject } from 'rxjs';
 import { dedupeScans, SCAN_DEDUP_WINDOW_MS, scanTimeOf } from './scan-dedup';
 import type { ScanEvent } from './scan-events';
 import { useScanHub } from './scan-hub-context';
-import { createWedgeDetector, DEFAULT_MIN_SCAN_CHARS, DEFAULT_WEDGE_SETTINGS, type WedgeScanMeta } from './wedge-detector';
+import { createWedgeDetector, DEFAULT_MIN_SCAN_CHARS, DEFAULT_WEDGE_SETTINGS, wedgeKeyTime, type WedgeScanMeta } from './wedge-detector';
 
 export interface UseBarcodeScannerOptions {
   onScan: (code: string) => void;
@@ -121,7 +121,7 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions): void {
     };
     // A printable key into a money field is held; the run decides whether it is a scan or typing.
     const holdKey = (e: KeyboardEvent, target: HTMLInputElement) => {
-      const accepted = detector.handleKey(e.key);
+      const accepted = detector.handleKey(e.key, wedgeKeyTime(e));
       // A key the detector did not take starts a new run: the old run was typing (or a dropped 'every' burst).
       if (!accepted && held) flush();
       field = target;
@@ -162,7 +162,7 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions): void {
           // A scanner sends Shift for a capital.
         } else if ((e.key === 'Enter' || e.key === 'Tab') && latched) {
           // The scanner's terminator, inside a latched run of this field.
-          if (detector.handleKey(e.key)) {
+          if (detector.handleKey(e.key, wedgeKeyTime(e))) {
             e.preventDefault();
             e.stopPropagation();
           }
@@ -179,7 +179,7 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions): void {
         || (policy !== 'reset' && (tagName === 'SELECT' || target?.isContentEditable === true))
       ) {
         resetDetector();
-      } else if (detector.handleKey(e.key)) {
+      } else if (detector.handleKey(e.key, wedgeKeyTime(e))) {
         e.preventDefault();
         e.stopPropagation();
       }

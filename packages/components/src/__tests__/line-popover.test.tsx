@@ -1,8 +1,8 @@
-import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
-import { afterEach, expect, it, vi, type Mock } from 'vitest';
+import { act, cleanup, fireEvent, render, renderHook, screen, within } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi, type Mock } from 'vitest';
 import { formatMoney, MoneyFormatProvider } from '@tallyui/core';
 import { Popover, PortalHost } from '@tallyui/primitives';
-import { SPLIT_PART_QUANTITY } from '@tallyui/pos';
+import { SPLIT_PART_QUANTITY, useBarcodeScanner } from '@tallyui/pos';
 import { I18nProvider } from '../i18n';
 import { LinePopover, type LinePopoverProps } from '../sale/line-popover';
 import { findFiber, renderedClasses } from './fiber';
@@ -23,6 +23,46 @@ function open(props: Partial<LinePopoverProps> & Pick<LinePopoverProps, 'kind'>)
 const keys = (...names: string[]) => names.forEach((name) =>
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name })));
 const physical = (...names: string[]) => names.forEach((key) => act(() => { fireEvent.keyDown(document, { key }); }));
+
+describe('cart keypad with the scanner enabled', () => {
+  afterEach(() => { vi.useRealTimers(); });
+
+  function cartKeys(keys: string[], madeGap: number, handledGap: number) {
+    vi.useFakeTimers();
+    const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+    const onScan = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan }));
+    const onApply = open({ kind: 'quantity', commit: 'close' });
+    wait(300);
+    expect(screen.getByTestId('quantity-popover-qty-value').textContent).toBe('1');
+    const start = performance.now();
+    if (madeGap > handledGap) wait(keys.length * madeGap);
+    keys.forEach((key, index) => {
+      wait(handledGap);
+      const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+      Object.defineProperty(event, 'timeStamp', { value: start + index * madeGap });
+      fireEvent(document.activeElement ?? document.body, event);
+    });
+    wait(1000);
+    return { onApply, onScan };
+  }
+
+  it('K5 a delayed scan closes the cart keypad without writing and reports the whole code', () => {
+    const code = '4006381333931';
+    const { onApply, onScan } = cartKeys([...code, 'Enter'], 4, 30);
+    expect(screen.queryByRole('dialog')).toBeNull();
+    expect(onApply).not.toHaveBeenCalled();
+    expect(screen.getByTestId('quantity-popover-trigger-value').textContent).toBe('1');
+    expect(onScan).toHaveBeenCalledExactlyOnceWith(code);
+  });
+
+  it('K6 queued typing stays visible in the open cart keypad', () => {
+    const { onApply, onScan } = cartKeys([...'12345678'], 120, 1);
+    expect(screen.getByTestId('quantity-popover-qty-value').textContent).toBe('12345678');
+    expect(onApply).not.toHaveBeenCalled();
+    expect(onScan).not.toHaveBeenCalled();
+  });
+});
 
 it('R22 quantity ignores Cmd, Ctrl and Alt digits but takes plain digits', () => {
   open({ kind: 'quantity', value: 2 });

@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, Dimensions, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
-import { createWedgeDetector, wedgeRule, WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
+import { createWedgeDetector, wedgeKeyTime, wedgeRule, WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
@@ -427,13 +427,13 @@ export function Panel({ testID, className, children, ...keys }: PanelKeys & { te
 
 let endBurst = () => {};
 /** Keeps the rest of a scanner's burst from the trigger the focus went back to, until no key came for the settle time or a keypad opens. */
-function swallowBurst(ofBurst: (key: string) => boolean = () => true) {
+function swallowBurst(ofBurst: (event: KeyboardEvent) => boolean = () => true) {
   const end = () => { clearTimeout(timer); window.removeEventListener('keydown', onBurstKey, true); };
   let timer = setTimeout(end, WEDGE_END_OF_SCAN_MS);
   function onBurstKey(event: KeyboardEvent) {
     clearTimeout(timer);
     timer = setTimeout(end, WEDGE_END_OF_SCAN_MS);
-    if (!ofBurst(event.key)) return;
+    if (!ofBurst(event)) return;
     event.preventDefault();
     event.stopPropagation();
   }
@@ -480,7 +480,7 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
     let typedAt = 0; // 0 after a key that types nothing
     const onScanKey = (event: KeyboardEvent) => {
       typedAt = event.key.length === 1 ? Date.now() : 0;
-      marked = detector.handleKey(event.key) ? marked + 1 : 0;
+      marked = detector.handleKey(event.key, wedgeKeyTime(event)) ? marked + 1 : 0;
       if (marked < wedgeRule().minChars - 1) return;
       typedAt = 0;
       event.preventDefault();
@@ -498,7 +498,7 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       window.removeEventListener('keydown', onScanKey, true);
       detector.dispose();
       if (left || (closeOpenPopover && closeOpenPopover !== owner)) return;
-      if (Date.now() - typedAt < WEDGE_END_OF_SCAN_MS) swallowBurst(detector.handleKey); // closed by a scan's first keys, e.g. a refused digit
+      if (Date.now() - typedAt < WEDGE_END_OF_SCAN_MS) swallowBurst((event) => detector.handleKey(event.key, wedgeKeyTime(event))); // closed by a scan's first keys, e.g. a refused digit
       previous?.focus?.();
     };
   }, [panel, overlay, active]);
