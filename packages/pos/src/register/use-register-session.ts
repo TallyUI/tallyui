@@ -438,8 +438,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const database = orders?.database ?? sessions?.database;
   const closing = useSyncExternalStore(subscribeClosing, () => isRegisterClosing(registerId ?? '', database));
   const storeRow = options.storeRegister?.id === registerId ? options.storeRegister : undefined;
-  const mismatch = useRef(storeRow?.currencyMismatch);
-  mismatch.current = storeRow?.currencyMismatch;
+  // By register, as last seen: an `actions` object kept from before a register switch opens the register it was made for.
+  const mismatches = useRef(new Map<string, RegisterInfo['currencyMismatch']>());
+  if (storeRow) mismatches.current.set(storeRow.id, storeRow.currencyMismatch);
   const [observed, setObserved] = useState<{ source: typeof source; snapshot: Snapshot } | null>(null);
   const [failedSource, setFailedSource] = useState<typeof source>(null);
   useEffect(() => {
@@ -488,7 +489,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const askTotals = useRef(() => {});
   askTotals.current = () => {
     if (!storeRow || !readStoreTotals || !register || !sessions || !orders) return;
-    adoptTotals(storeRow.id, () => adoptStoreTotals({ host: register, storeKey, row: storeRow, read: () => readStoreTotals(storeRow.id), sessions, orders }));
+    adoptTotals(storeRow.id, () => adoptStoreTotals({ host: register, storeKey, row: storeRow, read: () => readStoreTotals(storeRow.id), sessions, orders,
+      refunds: refunds ?? undefined }));
   };
   // Not on the row or the reader themselves: an app may make either anew on each render.
   useEffect(() => {
@@ -754,7 +756,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         if (entryOf(openingByRegister, key, database)) throw new RegisterSessionAlreadyOpenError();
         const run = (async () => {
           const { sessions, closures, orders, registerId, register } = live();
-          if (mismatch.current === 'other') throw new RegisterOtherCurrencyError();
+          const refuseOtherCurrency = () => { if (mismatches.current.get(registerId) === 'other') throw new RegisterOtherCurrencyError(); };
+          refuseOtherCurrency();
           await sweep(true);
           // The storage, not the rendered snapshot or a cached query, which can lag a new write.
           const rows = await readFresh(sessions, { selector: { register_id: registerId } });
@@ -799,6 +802,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
                 })) {
               throw new RegisterLateRefundsChangedError();
             }
+            refuseOtherCurrency(); // Again, right before the first write: the store's row may have changed during the reads.
             id = mintUuid();
             const at = new Date().toISOString();
             // A crash or failed insert leaves answers for a missing session. The next opening finds them again.
@@ -816,7 +820,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
                 return { ...stored, lateAnswer, ...(answer === 'not_yet' ? { appliedSessionId: lateAnswer.sessionId } : {}) };
               });
             }
-          }
+          } else refuseOtherCurrency();
           const orderIds = waiting.filter((sale) => heldOrderPayCashMinor([sale], registerId, options.currency) > 0).map((sale) => sale.id);
           const [year, month, day] = store.businessDayOf(new Date().toISOString(), timezone).split('-').map(Number);
           const row = await store.openSession(sessions, {

@@ -2581,6 +2581,50 @@ describe("the store's currency and running totals (#3335)", () => {
     await open(view);
   });
 
+  const mixed = (id: string) => info(id, { currencyMismatch: 'other' });
+  const refund = (sessionId: string): PosRefund => ({ id: 'r', commandId: 'r', orderId: 'sale', sessionId, registerId: 'till-1', status: 'applied',
+    createdAt: '2026-12-20T11:00:00.000Z', updatedAt: '2026-12-20T11:00:00.000Z', result: { byMethod: { cash: 500 }, totalMinor: 500, refunds: [] },
+    envelope: { payload: {} } as PosRefund['envelope'] });
+
+  it.each([[false, 'no refund to answer for'], [true, 'a late refund answer']])(
+    'F15 the row turns to another currency while the opening waits (late refund %s): refused, with nothing written', async (late) => {
+      await bind(info('till-1'));
+      if (late) {
+        await db.register_sessions.insert({ id: 'B', register_id: 'till-1', status: 'superseded', opened_at_gmt: '2026-12-20T08:00:00.000Z', counted_float_minor: 0 });
+        await db.pos_refunds.insert(refund('B'));
+      }
+      const props = (row: RegisterInfo) => on('till-1', { refunds: db.pos_refunds, storeRegister: row });
+      const view = await shown(props(info('till-1')));
+      expect(view.result.current.unlistedRefunds).toHaveLength(late ? 1 : 0);
+      const stored = async () => [await readFresh(db.register_sessions, { selector: {} }), await readFresh(db.pos_refunds, { selector: {} }), await ledger()];
+      const before = await stored();
+      // The opening's read of the orders waits until the row has changed.
+      const { storageInstance } = db.pos_orders, query = storageInstance.query.bind(storageInstance);
+      let go = () => {};
+      const gate = new Promise<void>((resolve) => { go = resolve; });
+      const held = vi.spyOn(storageInstance, 'query').mockImplementation(async (...args) => { await gate; return query(...args); });
+      const refused = expect(view.result.current.actions.openSession({ ...openInput,
+        ...(late ? { lateRefunds: [{ refundId: 'r', cashMinor: 500, answer: 'not_yet' as const }] } : {}) })).rejects.toBeInstanceOf(RegisterOtherCurrencyError);
+      await waitFor(() => expect(held).toHaveBeenCalled());
+      view.rerender(options(props(mixed('till-1'))));
+      await act(async () => { go(); await refused; });
+      expect(await stored()).toStrictEqual(before);
+    });
+
+  it('F15 actions kept from before a register switch are refused by their own register, not by the new one', async () => {
+    await bind(info('till-1'));
+    await bind(info('till-2'));
+    const view = await shown(on('till-1', { storeRegister: mixed('till-1') }));
+    const first = view.result.current.actions;
+    view.rerender(options(on('till-2', { storeRegister: info('till-2') })));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    await act(async () => { await expect(first.openSession(openInput)).rejects.toBeInstanceOf(RegisterOtherCurrencyError); });
+    const own = view.result.current.actions;
+    view.rerender(options(on('till-1', { storeRegister: mixed('till-1') })));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    await act(async () => { expect(await own.openSession(openInput)).toMatchObject({ register_id: 'till-2', status: 'open' }); });
+  });
+
   it.each([['cashier', { id: '7', name: 'Pat' }], ['manager', { id: '1', name: 'Max' }]])(
     "R2b a currency that is not known, as a %s: the day is as without it, but for the store's number", async (_, who) => {
       noon();
@@ -2730,6 +2774,29 @@ describe("the store's currency and running totals (#3335)", () => {
       await waitFor(() => expect(read).toHaveBeenCalledTimes(3));
       await answer(answers[2], all);
       expect(await bucket('till-1')).toMatchObject({ ...raised, last_closure_number: 42 });
+    });
+
+    it("F16 answered after a refund and no sale, the till's own totals stay", async () => {
+      await bind(row);
+      const { read, answers } = waiting();
+      const view = await shown(on('till-1', { storeRegister: row, readStoreTotals: read, refunds: db.pos_refunds }));
+      const id = await open(view);
+      await act(async () => { await db.pos_refunds.insert(refund(id)); });
+      await answer(answers[0], all);
+      expect(await bucket('till-1')).toStrictEqual({ commands_since: expect.any(String), last_closure_number: 41 });
+    });
+
+    it('F17 another number on the row asks again; the same number on a new row does not', async () => {
+      await bind(row);
+      const read = vi.fn(async () => undefined);
+      const props = (lastClosureNumber: number) => on('till-1', { storeRegister: info('till-1', { counters: { lastClosureNumber } }), readStoreTotals: read });
+      const view = await shown(props(41));
+      await waitFor(() => expect(read).toHaveBeenCalledTimes(1));
+      const again = async (number: number) => { view.rerender(options(props(number))); await act(async () => { await new Promise((done) => setTimeout(done, 30)); }); };
+      await again(41);
+      expect(read).toHaveBeenCalledTimes(1);
+      await again(42);
+      expect(read).toHaveBeenCalledTimes(2);
     });
 
     it('R4b a read that throws: no notice and no failed opening', async () => {

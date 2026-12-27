@@ -15,7 +15,8 @@ import { closeSession, openSession, recordMovement, startCounting, writeClosure,
 import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
 import { uuidv7 } from '../pos-order/uuidv7';
-import type { PosRefund } from '../refund/pos-refund';
+import { addPosRefundCollection } from '../refund/open';
+import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 
 describe('adoptRegisterResults', () => {
   let db: RxDatabase<{
@@ -1617,8 +1618,12 @@ describe('adoptRegisterResults', () => {
 
       it('T14: an applied answer without counters is final: no second send and the register document stays', async () => {
         const id = await first();
+        // Refused with the store's last number alone, so it was sent again as number 10.
+        await refuse(id, 'register_closure_number_invalid', { counters: { lastClosureNumber: 9 } });
+        await settle();
+        expect(await report(id)).toMatchObject({ number: 10, sales: 3000, refunds: 1200, syncStatus: 'pending' });
         // The connector hands the store's total_mismatch finding on as this: applied under the same number, no counters.
-        await (await submit(id)).incrementalPatch({ syncStatus: 'applied', result: { closure: { serverClosureId: 'x', number: 1 } } });
+        await (await submit(id)).incrementalPatch({ syncStatus: 'applied', result: { closure: { serverClosureId: 'x', number: 10 } } });
         const before = [(await submit(id)).toJSON(), await closure(id), await readRegister(db.register_sessions)];
         await settle();
         await reconcile();
@@ -1638,11 +1643,16 @@ describe('adoptRegisterResults', () => {
     const totals = { lastClosureNumber: 9, perpetualSalesTotalMinor: 50000, perpetualRefundsTotalMinor: 2000 };
     const row: RegisterInfo = { id: 'register', name: 'Till', storeId: '18', counters: { lastClosureNumber: 9 } };
     const raised = { last_closure_number: 9, perpetual_sales_total_minor: 50000, perpetual_refunds_total_minor: 2000 };
-    let orders: RxCollection<PosOrder>;
-    beforeEach(async () => { orders = (await db.addCollections({ pos_orders: posOrderCollection() })).pos_orders; });
+    let orders: RxCollection<PosOrder>, refunds: PosRefundCollection;
+    beforeEach(async () => {
+      orders = (await db.addCollections({ pos_orders: posOrderCollection() })).pos_orders;
+      refunds = await addPosRefundCollection(db as unknown as RxDatabase);
+    });
     const bucket = async () => (await readRegister(db.register_sessions))?.stores.store?.registers?.register;
     const take = (read: () => Promise<RegisterInfo['counters'] | undefined>, info = row) => adoptStoreTotals({ host: db.register_sessions,
-      storeKey: 'store', row: info, read, sessions: db.register_sessions, orders });
+      storeKey: 'store', row: info, read, sessions: db.register_sessions, orders, refunds });
+    const refund = (sessionId: string, more: Partial<PosRefund> = {}) => refunds.insert({ id: uuidv7(), commandId: uuidv7(), orderId: 'sale', sessionId,
+      registerId: 'register', envelope: {} as PosRefund['envelope'], status: 'pending', createdAt: now, updatedAt: now, ...more });
     const sell = (sessionId: string) => orders.insert({ id: uuidv7(), commandId: uuidv7(), createdAt: now, updatedAt: now, currency: 'EUR', pricesIncludeTax: false,
       lines: [], payments: [], customer: null, subtotalMinor: 0, discountMinor: 0, taxMinor: 0, totalMinor: 0, syncStatus: 'pending',
       taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' }, sessionId });
@@ -1693,6 +1703,29 @@ describe('adoptRegisterResults', () => {
     it('T16: an order of an earlier session does not count', async () => {
       const { id } = await open();
       await sell(id);
+      await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
+      await open();
+      await take(async () => totals);
+      expect(await bucket()).toMatchObject(raised);
+    });
+
+    it.each<[string, (id: string) => Promise<unknown>]>([['taken in it', (id) => refund(id)], ['refused', (id) => refund(id, { status: 'rejected' })],
+      ['of an earlier session that it counts', (id) => refund('earlier', { status: 'applied', appliedSessionId: id })],
+    ])('F16: the session closes while the store answers, with only a refund %s: nothing is written', async (_, refundIn) => {
+      const { id } = await open();
+      const before = await readRegister(db.register_sessions);
+      await take(async () => {
+        await refundIn(id);
+        await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
+        return totals;
+      });
+      expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+    });
+
+    it('F16: a refund of an earlier session does not count', async () => {
+      const { id } = await open();
+      await refund(id);
+      await refund('earlier', { appliedSessionId: id });
       await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
       await open();
       await take(async () => totals);

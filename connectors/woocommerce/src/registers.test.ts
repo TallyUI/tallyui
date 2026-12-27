@@ -202,12 +202,19 @@ describe('wooListRegisters', () => {
         { id: 'a', name: 'Till a', counters: { lastClosureNumber: 6 }, currencyMismatch: 'unknown' }]);
     });
 
-    it.each([401, 403, 500])('S5: throws when the default store answers %i', async (status) => {
-      defaultStoreResponse = () => new Response(null, { status });
-      const error = await listed([shop(1, 'USD', '17:30')], till('a', null, '150.0000')).catch((caught: unknown) => caught);
-      expect(error).toBeInstanceOf(Error);
-      expect(error instanceof ConnectorUnauthorizedError).toBe(status !== 500);
-      expect((error as Error).message).toBe(`WooCommerce stores/0: HTTP ${status}`);
+    it.each<[string, () => Response]>([['403', () => new Response(null, { status: 403 })], ['500', () => new Response(null, { status: 500 })],
+      ['no connection', () => { throw new TypeError('Failed to fetch'); }], ['not JSON', () => new Response('<html>')],
+    ])('F1: the default store failing (%s) is unknown and leaves the other registers whole', async (_, answer) => {
+      defaultStoreResponse = answer;
+      expect(await listed([shop(1, 'USD', '17:30')], till('a', null, '150.0000'), till('b', 1, '80.0000'))).toStrictEqual([
+        { id: 'a', name: 'Till a', counters: { lastClosureNumber: 6 }, currencyMismatch: 'unknown' },
+        { id: 'b', name: 'Till b', storeId: '1', expectedCloseTime: '17:30', ...numbered(8000) },
+      ]);
+    });
+
+    it('F1: a 401 of the default store is the unauthorized error', async () => {
+      defaultStoreResponse = () => new Response(null, { status: 401 });
+      await expect(listed([shop(1, 'USD', '17:30')], till('a', null, '150.0000'))).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
     });
 
     it('S6: a register of a store that is not listed is asked for by its id, never the default store', async () => {
@@ -337,6 +344,10 @@ describe('wooListRegisters', () => {
       expect((await totals([...reports(1, 2), ...reports(4, 4)], { n: 4 })).counters).toBeUndefined();
       expect((await totals(reports(1, 10), { n: 9 })).counters).toBeUndefined();
       expect((await totals([], { n: 9 })).counters).toBeUndefined();
+    });
+
+    it('F14: a report that comes twice does not stand in for a missing one', async () => {
+      expect((await totals([...reports(3, 3), ...reports(3, 3), ...reports(1, 1)], { n: 3 })).counters).toBeUndefined();
     });
 
     it.each<[string, Report]>([['no breakdowns', { number: 2 }], ['null breakdowns', { number: 2, breakdowns: null }],

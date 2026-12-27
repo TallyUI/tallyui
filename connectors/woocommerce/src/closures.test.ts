@@ -16,7 +16,11 @@ let sent: Sent[];
 let store: Record<string, unknown>;
 let routes: Record<string, () => Response>;
 const fetchMock = vi.fn<typeof fetch>();
-const ctx = () => ({ ...context, fetch: fetchMock });
+let base = baseUrl;
+const ctx = () => ({ ...context, baseUrl: base, fetch: fetchMock });
+/** The reads of a register's reports for its running totals (#3335) and their answer, apart from `sent` and `routes`. */
+let pages: string[];
+let reportPage: (query: URLSearchParams) => Response;
 
 const fullRow = () => ({
   id: closureId, register_id: registerId, session_id: '9c3d4e5f-3333-4c3d-9e2f-000000000051', store_id: 2, number: 12,
@@ -48,12 +52,20 @@ const refusal = (status: number, code: string) => () => Response.json({ code, me
 
 beforeEach(() => {
   sent = [];
+  pages = [];
+  base = baseUrl;
   store = { id: 2, currency: 'usd' };
   routes = {};
+  // Reports 1 to 12, all in the till's currency.
+  reportPage = () => Response.json(Array.from({ length: 12 }, (_, index) => ({ number: 12 - index, breakdowns: { currency: store.currency } })));
   fetchMock.mockReset().mockImplementation(async (input, init) => {
     const url = new URL(String(input));
     const path = `${url.pathname.slice(new URL(baseUrl).pathname.length + 1)}${url.search}`;
     const method = init?.method ?? 'GET';
+    if (url.search.includes('_fields=number,breakdowns.currency')) {
+      pages.push(path);
+      return reportPage(url.searchParams);
+    }
     sent.push({ method, path, ...(typeof init?.body === 'string' ? { body: JSON.parse(init.body) } : {}) });
     if (path === 'stores') return routes['GET stores'] ? routes['GET stores']() : Response.json([store]);
     const answer = routes[`${method} ${url.pathname.slice(new URL(baseUrl).pathname.length + 1)}`];
@@ -635,7 +647,210 @@ describe('wooClosures', () => {
         { method: 'GET', path: 'stores/0' }]);
     });
 
-    it('S13: a one-store site reads, recounts and prints as before', async () => {
+    describe('running totals against every report of the register', () => {
+      // What a site proved is kept, so each test has its own.
+      let sites = 0;
+      let served: Record<string, unknown[]>, answers: Record<number, () => Response>;
+      const site = () => { base = `https://reports-${++sites}.test/wp-json/wcpos/v2`; pages = []; };
+      const second = '0b6f8e2a-2222-4c3d-9e2f-000000000002';
+      beforeEach(() => {
+        site();
+        served = {};
+        answers = {};
+        stores(usd, usdToo);
+        reportPage = (query) => {
+          const page = Number(query.get('page'));
+          return answers[page]?.() ?? Response.json(served[query.get('register_id')!].slice((page - 1) * 100, page * 100));
+        };
+      });
+      /** Reports `from` to `to`, newest first, as the page read gives them. */
+      const wrote = (from: number, to: number, currency?: string) =>
+        Array.from({ length: to - from + 1 }, (_, index) => ({ number: to - index, breakdowns: currency ? { currency } : {} }));
+      const report = (number: number, extra: Record<string, unknown> = {}) => row('USD', { number, ...extra });
+      /** 'given', or why the running totals are left out. The report's own money is there in both cases. */
+      const says = (closure: StoreClosure | null | { refused: string }) => {
+        const { perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds, runningTotalsMismatch: why, ...rest } = closure as StoreClosure;
+        const { perpetualSalesTotalMinor: _sales, perpetualRefundsTotalMinor: _refunds, ...own } = whole;
+        expect(rest).toStrictEqual({ ...own, number: rest.number, registerId: rest.registerId, storeId: rest.storeId });
+        expect([sales, refunds]).toStrictEqual(why ? [undefined, undefined] : [900000, 40000]);
+        return why ?? 'given';
+      };
+      const list = async (...rows: unknown[]) => {
+        routes['GET closures'] = () => Response.json(rows);
+        return (await wooClosures.list(ctx())).items.map(says);
+      };
+      const asked = (page: number, id = registerId) => `closures?register_id=${id}&_fields=number,breakdowns.currency&per_page=100&page=${page}`;
+      const input = { correctionId, counted: { cash: 15000 }, reason: 'x' };
+
+      it.each(reads)('F3: three reports in one currency give the totals in %s', async (_name, read) => {
+        served[registerId] = wrote(1, 3, 'usd');
+        expect(says(await read(report(3)))).toBe('given');
+        expect(pages).toStrictEqual([asked(1)]);
+      });
+
+      it('F3: a list of three rows makes one extra request', async () => {
+        served[registerId] = wrote(1, 3, 'USD');
+        expect(await list(report(3), report(2), report(1))).toStrictEqual(['given', 'given', 'given']);
+        expect(pages).toStrictEqual([asked(1)]);
+      });
+
+      it.each<(typeof reads)[number]>([...reads,
+        ['recount', async (answer) => {
+          routes[`GET closures/${closureId}`] = () => Response.json(answer);
+          routes[`POST closures/${closureId}/recount`] = () => Response.json({ id: 44 }, { status: 201 });
+          return (await wooClosures.recount(ctx(), closureId, input) as { closure: StoreClosure }).closure;
+        }],
+        ['markPrinted', async (answer) => {
+          routes[`POST closures/${closureId}/print`] = () => Response.json(answer);
+          return await wooClosures.markPrinted(ctx(), closureId) as StoreClosure;
+        }],
+      ])('F4: nine yen reports and a tenth in dollars: %s gives no running totals', async (_name, read) => {
+        served[registerId] = [...wrote(10, 10, 'USD'), ...wrote(1, 9, 'JPY')];
+        const closure = await read(report(10, { perpetual_sales_total: '132.0000' }));
+        expect(says(closure)).toBe('other');
+        expect(closure).toMatchObject({ periodSalesTotalMinor: 30000, periodRefundsTotalMinor: 1250 });
+        expect(pages).toStrictEqual([asked(1)]);
+      });
+
+      it('F5: a report after it in another currency leaves a total, one at or before it does not', async () => {
+        served[registerId] = [...wrote(5, 5, 'USD'), ...wrote(4, 4, 'JPY'), ...wrote(1, 3, 'USD')];
+        expect(await list(report(5), report(3))).toStrictEqual(['other', 'given']);
+        expect(says(await reads[1][1](row(undefined, { number: 4 })))).toBe('other');
+        expect(pages).toStrictEqual([asked(1)]);
+      });
+
+      it('F5: a number the store gives in two currencies is in another one', async () => {
+        served[registerId] = [...wrote(2, 2, 'USD'), ...wrote(2, 2, 'JPY'), ...wrote(1, 1, 'USD')];
+        expect(await list(report(2), report(1))).toStrictEqual(['other', 'given']);
+      });
+
+      it.each<[string, () => Response]>([
+        ['a missing number', () => Response.json([...wrote(3, 3, 'USD'), ...wrote(1, 1, 'USD')])],
+        ['a report without a currency', () => Response.json([...wrote(3, 3, 'USD'), { number: 2, breakdowns: [] }, ...wrote(1, 1, 'USD')])],
+        ['a row without a number', () => Response.json([...wrote(3, 3, 'USD'), null, ...wrote(1, 2, 'USD')])],
+        ['a 500', () => new Response(null, { status: 500 })], ['a 403', () => new Response(null, { status: 403 })],
+        ['no connection', () => { throw new TypeError('Failed to fetch'); }],
+        ['not JSON', () => new Response('<html>')], ['not a list', () => Response.json({})],
+      ])('F6: %s is unknown, and asked again at the next call', async (_name, answer) => {
+        served[registerId] = wrote(1, 3, 'USD');
+        answers = { 1: answer };
+        expect(await list(report(3))).toStrictEqual(['unknown']);
+        answers = {};
+        expect(await list(report(3))).toStrictEqual(['given']);
+        expect(pages).toStrictEqual([asked(1), asked(1)]);
+      });
+
+      it('F7: 150 reports are read on two pages; a second page that fails is unknown, but what the first proved counts', async () => {
+        served[registerId] = wrote(1, 150, 'USD');
+        answers = { 2: () => new Response(null, { status: 500 }) };
+        expect(await list(report(150))).toStrictEqual(['unknown']);
+        answers = {};
+        expect(await list(report(150))).toStrictEqual(['given']);
+        expect(pages).toStrictEqual([asked(1), asked(2), asked(1), asked(2)]);
+        site();
+        served[registerId] = [...wrote(121, 150, 'USD'), ...wrote(120, 120, 'JPY'), ...wrote(1, 119, 'USD')];
+        answers = { 2: () => new Response(null, { status: 500 }) };
+        expect(await list(report(150), report(119))).toStrictEqual(['other', 'unknown']);
+      });
+
+      it('F8: 1,000 reports are given; with 1,001 the limit of ten pages is the reason, unless a report it read is', async () => {
+        const ten = Array.from({ length: 10 }, (_, index) => asked(index + 1));
+        served[registerId] = wrote(1, 1000, 'USD');
+        expect(await list(report(1000))).toStrictEqual(['given']);
+        expect(pages).toStrictEqual(ten);
+        // The first 1,000 are proven, so one page tells the next.
+        served[registerId] = wrote(1, 1001, 'USD');
+        pages = [];
+        expect(await list(report(1001))).toStrictEqual(['given']);
+        expect(pages).toStrictEqual([asked(1)]);
+        site();
+        expect(await list(report(1001))).toStrictEqual(['too_many']);
+        expect(pages).toStrictEqual(ten);
+        // Not remembered: asked again.
+        expect(await list(report(1001))).toStrictEqual(['too_many']);
+        expect(pages).toStrictEqual([...ten, ...ten]);
+        for (const [currency, why] of [['JPY', 'other'], [undefined, 'unknown']] as const) {
+          site();
+          served[registerId] = [...wrote(1000, 1001, 'USD'), ...wrote(999, 999, currency), ...wrote(1, 998, 'USD')];
+          expect(await list(report(1001))).toStrictEqual([why]);
+        }
+        expect(pages).toStrictEqual(ten);
+        // Below the one without a currency only the limit is in the way.
+        expect(await list(report(1000), report(998))).toStrictEqual(['unknown', 'too_many']);
+      });
+
+      it('F9: what was proven is not asked again, and a new report asks one page', async () => {
+        served[registerId] = wrote(1, 3, 'USD');
+        expect(await list(report(3), report(2))).toStrictEqual(['given', 'given']);
+        expect(await list(report(3), report(1))).toStrictEqual(['given', 'given']);
+        expect(pages).toStrictEqual([asked(1)]);
+        served[registerId] = [...wrote(4, 4, 'JPY'), ...wrote(1, 3, 'USD')];
+        expect(says(await reads[1][1](row(undefined, { number: 4 })))).toBe('other');
+        expect(pages).toStrictEqual([asked(1), asked(1)]);
+        expect(await list(report(5), report(3))).toStrictEqual(['other', 'given']);
+        expect(pages).toHaveLength(2);
+      });
+
+      it('F9: another register, site or till currency does not use it', async () => {
+        const euro = { id: 2, currency: 'EUR' };
+        served = { [registerId]: wrote(1, 3, 'USD'), [second]: wrote(1, 3, 'JPY') };
+        const other = report(3, { register_id: second });
+        expect(await list(report(3), other)).toStrictEqual(['given', 'other']);
+        expect(pages).toStrictEqual([asked(1), asked(1, second)]);
+        stores(euro);
+        expect(await list(row(undefined, { number: 3 }))).toStrictEqual(['other']);
+        stores(usd, usdToo);
+        expect(await list(report(3), other)).toStrictEqual(['given', 'other']);
+        expect(pages).toHaveLength(3);
+        site();
+        served = { [registerId]: wrote(2, 3, 'USD'), [second]: wrote(1, 3, 'USD') };
+        expect(await list(report(3), other)).toStrictEqual(['unknown', 'given']);
+      });
+
+      it('F10: a report without running totals, or with a currency mismatch of its own, asks for none', async () => {
+        routes['GET closures'] = () => Response.json([blind(row(undefined)), row('JPY')]);
+        const { items } = await wooClosures.list(ctx());
+        expect(items.map(({ currencyMismatch }) => currencyMismatch)).toStrictEqual([undefined, 'other']);
+        for (const closure of items) expect(closure).not.toHaveProperty('runningTotalsMismatch');
+        expect(pages).toStrictEqual([]);
+      });
+
+      it('F12: a 401 on the page rejects in a list, and is unknown after a counted print', async () => {
+        served[registerId] = wrote(1, 3, 'USD');
+        answers = { 1: () => new Response(null, { status: 401 }) };
+        await expect(list(report(3))).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
+        routes[`POST closures/${closureId}/print`] = () => Response.json(report(3));
+        expect(says(await wooClosures.markPrinted(ctx(), closureId))).toBe('unknown');
+      });
+
+      it('F13: Pro stores seen through the last row alone count for the first rows too', async () => {
+        stores({ id: 0, currency: 'USD' });
+        served = { [registerId]: [...wrote(10, 10, 'USD'), ...wrote(1, 9, 'JPY')], [second]: wrote(1, 3, 'USD') };
+        expect(await list(report(10, { store_id: 0 }), report(3, { store_id: 18, register_id: second }))).toStrictEqual(['other', 'given']);
+      });
+    });
+
+    it.each<[string, () => Response]>([['403', () => new Response(null, { status: 403 })], ['500', () => new Response(null, { status: 500 })],
+      ['no connection', () => { throw new TypeError('Failed to fetch'); }], ['not JSON', () => new Response('<html>')],
+    ])('F2: the default store failing (%s) leaves only the reports that need it without money', async (_name, answer) => {
+      stores(usd);
+      defaultStore(answer);
+      routes['GET closures'] = () => Response.json([row(undefined, { store_id: null }), row('USD')]);
+      const { items } = await wooClosures.list(ctx());
+      const { storeId: _storeId, ...unknown } = withoutMoney('unknown');
+      expect(items).toStrictEqual([unknown, whole]);
+    });
+
+    it('F2: a 401 of the default store rejects the list', async () => {
+      stores(usd);
+      defaultStore(() => new Response(null, { status: 401 }));
+      routes['GET closures'] = () => Response.json([row(undefined, { store_id: null }), row('USD')]);
+      await expect(wooClosures.list(ctx())).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
+    });
+
+    it('S13, F11: a one-store site reads, recounts and prints as before, with the same requests', async () => {
+      // A site no other test showed Pro stores of.
+      base = 'https://plain.test/wp-json/wcpos/v2';
       stores({ id: 0, currency: 'USD' });
       const own = row('USD', { store_id: 0 });
       const before = { id: closureId, number: 12, registerId, sessionId: '9c3d4e5f-3333-4c3d-9e2f-000000000051', storeId: '0', reason: 'end_of_day',
@@ -647,15 +862,21 @@ describe('wooClosures', () => {
         corrections: [{ id: 44, type: 'recount', actor: { id: '3', name: 'Pat' }, approver: null, reason: 'Found a note', created_at: '2026-11-20T18:30:00Z',
           figures: { expected_delta: { cash: 100 }, counted: { cash: 15000 }, variance: { cash: -100 }, cash_delta: -250, sales_delta: 100, refunds_delta: 0 } }] };
       for (const [, report] of reads) expect(await report(own)).toStrictEqual(before);
+      const get = (path: string) => ({ method: 'GET', path });
+      expect(sent).toStrictEqual([get('closures?per_page=50'), get('stores'), get(`closures/${closureId}`), get('stores'),
+        get(`closures/last?register_id=${registerId}`), get('stores')]);
       sent = [];
       routes[`POST closures/${closureId}/recount`] = () => Response.json({ id: 44 });
       routes[`POST closures/${closureId}/print`] = () => Response.json(own);
       expect(await wooClosures.recount(ctx(), closureId, { correctionId, counted: { cash: 0, card: 2005 }, reason: 'x' })).toStrictEqual({ closure: before });
       expect(await wooClosures.markPrinted(ctx(), closureId)).toStrictEqual(before);
-      expect(sent.filter(({ method }) => method === 'POST')).toStrictEqual([
+      expect(sent).toStrictEqual([
+        get(`closures/${closureId}`), get('stores'),
         { method: 'POST', path: `closures/${closureId}/recount`, body: { id: correctionId, counted: { cash: '0.00', card: '20.05' }, reason: 'x' } },
+        get(`closures/${closureId}`), get('stores'),
         { method: 'POST', path: `closures/${closureId}/print`, body: {} },
       ]);
+      expect(pages).toStrictEqual([]);
     });
   });
 

@@ -3,6 +3,7 @@ import type { RxCollection } from 'rxdb';
 import { CLOSURE_HOLDING_REJECTIONS, isRegisterRequeueable, NON_BLOCKING_REJECTIONS, REGISTER_COMMAND_DROPPED } from '../outbox/register-outbox';
 import { readFresh } from '../rxdb';
 import type { PosOrder } from '../pos-order/types';
+import type { PosRefundCollection } from '../refund/pos-refund';
 import { uuidv7 } from '../pos-order/uuidv7';
 import { countVariance, overThreshold } from './register-count.helpers';
 import { adoptStoreCounters, renumberClosures, settleStoreRefunds, type RegisterHost } from './register-document';
@@ -226,20 +227,25 @@ const OVER = ['closed', 'superseded', 'abandoned'];
 /**
  * Raises a register's counters to the store's running totals, for a row `listRegisters` gave without them (#3335): `read`
  * is the connector's `registerTotals`, asked only for such a row. Nothing is written when it fails or gives none, nor when
- * a session that was live when it was asked, or has been since, has an order by the time it answers. A host may leave it
- * running; the till sells meanwhile.
+ * a session that was live when it was asked, or has been since, has an order or a refund by the time it answers. A host may
+ * leave it running; the till sells meanwhile.
  */
-export async function adoptStoreTotals({ host, storeKey, row, read, sessions, orders }: {
+export async function adoptStoreTotals({ host, storeKey, row, read, sessions, orders, refunds }: {
   host: RegisterHost; storeKey: string; row: RegisterInfo; read: () => Promise<RegisterInfo['counters'] | undefined>;
   sessions: RegisterSessionCollection; orders: RxCollection<PosOrder>;
+  /** `pos_refunds`; leave it out when the app takes no refunds. */
+  refunds?: PosRefundCollection;
 }): Promise<void> {
   if (row.currencyMismatch || !row.counters || row.counters.perpetualSalesTotalMinor !== undefined) return;
   const over = new Set((await readFresh(sessions, { selector: { register_id: row.id, status: { $in: OVER } } })).map(({ id }) => id));
   let counters: RegisterInfo['counters'];
   try { counters = await read(); } catch { return; }
   if (!counters) return;
-  const live = (await readFresh(sessions, { selector: { register_id: row.id } })).filter(({ id }) => !over.has(id));
-  if (live.length && (await readFresh(orders, { selector: { sessionId: { $in: live.map(({ id }) => id) } }, limit: 1 })).length) return;
+  const live = { $in: (await readFresh(sessions, { selector: { register_id: row.id } })).map(({ id }) => id).filter((id) => !over.has(id)) };
+  if (live.$in.length) {
+    if ((await readFresh(orders, { selector: { sessionId: live }, limit: 1 })).length) return;
+    if (refunds && (await readFresh(refunds, { selector: { $or: [{ sessionId: live }, { appliedSessionId: live }] }, limit: 1 })).length) return;
+  }
   await adoptStoreCounters(host, storeKey, row.id, [counters]);
 }
 

@@ -26,10 +26,10 @@ export const wooGet = (context: SyncContext, path: string): Promise<Response> =>
 
 const proSites = new Set<string>();
 // A trailing slash does not make another site.
-const site = (baseUrl: string) => baseUrl.split('/').filter(Boolean).join('/');
+export const siteOf = (baseUrl: string): string => baseUrl.split('/').filter(Boolean).join('/');
 /** Pro stores were seen at this site since the app started: a register without a store may once have belonged to one. */
-export const sawProStores = (baseUrl: string): boolean => proSites.has(site(baseUrl));
-export const noteProStores = (baseUrl: string): void => { proSites.add(site(baseUrl)); };
+export const sawProStores = (baseUrl: string): boolean => proSites.has(siteOf(baseUrl));
+export const noteProStores = (baseUrl: string): void => { proSites.add(siteOf(baseUrl)); };
 
 /** The stores one call reads its rows against. */
 export interface WooStores {
@@ -45,25 +45,15 @@ export interface WooStores {
 
 /** `GET stores`, once. */
 export async function wooStores(context: SyncContext): Promise<WooStores> {
-  const get = async (path: string) => {
-    const response = await wooGet(context, path);
-    throwIfUnauthorized(response, path);
-    return response;
-  };
-  const response = await get('stores');
+  const response = await wooGet(context, 'stores');
+  throwIfUnauthorized(response, 'stores');
   if (!response.ok) throw new Error(`WooCommerce stores: HTTP ${response.status}`);
   const stores = await response.json();
   if (!Array.isArray(stores) || stores.length === 0) throw new Error('WooCommerce stores: expected a non-empty array');
   if (typeof stores[0]?.currency !== 'string') throw new Error('WooCommerce stores: expected a currency');
   const currency = stores[0].currency.toUpperCase();
 
-  const readDefault = async (): Promise<Store | undefined> => {
-    const answer = await get('stores/0');
-    if (answer.status === 404) return undefined;
-    if (!answer.ok) throw new Error(`WooCommerce stores/0: HTTP ${answer.status}`);
-    return answer.json();
-  };
-  // Never fails the rows of other stores. With Pro not activated a manager is given store 0's data for any id, so the id is compared.
+  // One store, the default one (id 0) too. A failed read never fails the rows of other stores; only a 401 throws. With Pro not activated a manager is given store 0's data for any id, so the id is compared.
   const readStore = async (id: unknown): Promise<Store | undefined> => {
     const path = `stores/${encodeURIComponent(String(id))}`;
     const answer = await wooGet(context, path).catch(() => undefined);
@@ -73,7 +63,7 @@ export async function wooStores(context: SyncContext): Promise<WooStores> {
   };
   const asked = new Map<unknown, Promise<Store | undefined>>();
   const ask = (id: unknown) => {
-    const answer = asked.get(id) ?? (id === 0 ? readDefault() : readStore(id));
+    const answer = asked.get(id) ?? readStore(id);
     asked.set(id, answer);
     return answer;
   };

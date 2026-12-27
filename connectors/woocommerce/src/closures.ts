@@ -1,7 +1,8 @@
 // Woo 24: the store's Z closures against WCPOS 2.0.4 (API/V2/Closures_Controller.php, Services/Closure_Store.php), ADR-093.
 import { ConnectorUnauthorizedError, countNoteOf, minorUnitDigits, noResponse, type ClosureReads, type Correction, type StoreClosure, type SyncContext } from '@tallyui/core';
 import { wooDecimal, wooSignedMinor } from './commands/register-transport';
-import { storeCurrency, wooStores, type CurrencyMismatch, type WooStores } from './row-store';
+import { noteProStores, sawProStores, storeCurrency, wooStores, type CurrencyMismatch, type WooStores } from './row-store';
+import { withholdMixedTotals, wooRead } from './running-totals';
 import { throwIfUnauthorized } from './unauthorized';
 
 type Row = Record<string, unknown>;
@@ -114,7 +115,22 @@ async function mismatchOf(row: unknown, stores: WooStores): Promise<CurrencyMism
   return stores.oneCurrency ? (await stores.of(row.store_id)).mismatch : 'unknown';
 }
 
-const readClosure = async (row: unknown, stores: WooStores) => toClosure(row, stores.currency, await mismatchOf(row, stores));
+/**
+ * The rows of one answer. At a site with Pro stores a register may have moved between them, so its reports are asked for
+ * their currency before a running total is given. `printed`: the print is counted, so a 401 only leaves money out.
+ */
+async function readClosures(context: SyncContext, rows: unknown[], stores: WooStores, printed = false): Promise<StoreClosure[]> {
+  const closures = await Promise.all(rows.map(async (row) => {
+    const mismatch = mismatchOf(row, stores);
+    return toClosure(row, stores.currency, await (printed ? mismatch.catch(() => 'unknown' as const) : mismatch));
+  }));
+  // Settled for the whole answer first, so a report without a store reads the same wherever it stands in the list.
+  if (rows.some((row) => stores.pro((row as Row).store_id))) noteProStores(context.baseUrl);
+  if (!sawProStores(context.baseUrl)) return closures;
+  const read = wooRead(context);
+  await withholdMixedTotals(context, closures, stores.currency, printed ? (path) => read(path).catch(() => undefined) : read);
+  return closures;
+}
 
 /** A closures read: the parsed body, or `null` for a 404. */
 async function read(context: SyncContext, path: string): Promise<unknown> {
@@ -129,7 +145,7 @@ async function read(context: SyncContext, path: string): Promise<unknown> {
 // The route is read before `stores`, so a store without it never needs `stores`; recount passes the stores it holds.
 async function getClosure(context: SyncContext, id: string, stores?: WooStores): Promise<StoreClosure | null> {
   const body = await read(context, `closures/${encodeURIComponent(id)}`);
-  return body === null ? null : readClosure(body, stores ?? await wooStores(context));
+  return body === null ? null : (await readClosures(context, [body], stores ?? await wooStores(context)))[0];
 }
 
 export const wooClosures: ClosureReads = {
@@ -148,7 +164,7 @@ export const wooClosures: ClosureReads = {
     if (!Array.isArray(body)) throw unexpected();
     const stores = await wooStores(context);
     // The list sends no paging header (Closures_Controller.php:209), so a full page means there may be more.
-    return { items: await Promise.all(body.map((row) => readClosure(row, stores))), hasMore: body.length === perPage };
+    return { items: await readClosures(context, body, stores), hasMore: body.length === perPage };
   },
 
   async get(context, id) {
@@ -159,7 +175,7 @@ export const wooClosures: ClosureReads = {
   async last(context, registerId) {
     // Needs register_id; with no closure the store answers 200 with `null` (Closures_Controller.php:187-207).
     const body = await read(context, `closures/last?${new URLSearchParams({ register_id: registerId })}`);
-    return body === null ? null : readClosure(body, await wooStores(context));
+    return body === null ? null : (await readClosures(context, [body], await wooStores(context)))[0];
   },
 
   async recount(context, id, input) {
@@ -178,7 +194,7 @@ export const wooClosures: ClosureReads = {
     });
     if (report === null) return { refused: 'not_found' };
     const stores = await wooStores(context);
-    const mismatch = report !== undefined ? (await readClosure(report, stores)).currencyMismatch : stores.oneCurrency ? undefined : 'unknown';
+    const mismatch = report !== undefined ? toClosure(report, stores.currency, await mismatchOf(report, stores)).currencyMismatch : stores.oneCurrency ? undefined : 'unknown';
     if (mismatch) {
       throw new Error(`WooCommerce closure recount: the report's currency ${mismatch === 'other' ? "is not the till's" : 'cannot be told'}`);
     }
@@ -221,8 +237,7 @@ export const wooClosures: ClosureReads = {
     const response = await request(context, `closures/${encodeURIComponent(id)}/print`, {});
     if (response.status === 200) {
       const row: unknown = await response.json().catch(() => { throw unexpected(); });
-      // The print is counted, so a failing `stores/0` only leaves the money out.
-      return toClosure(row, stores.currency, await mismatchOf(row, stores).catch(() => 'unknown' as const));
+      return (await readClosures(context, [row], stores, true))[0];
     }
     const code = await errorCode(response);
     // A print needs manage_woocommerce_pos_cash and view_woocommerce_pos_reports (Closures_Controller.php:77-86).

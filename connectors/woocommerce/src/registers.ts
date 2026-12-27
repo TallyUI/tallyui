@@ -1,6 +1,7 @@
 import { ConnectorUnauthorizedError, type RegisterInfo, type SyncContext } from '@tallyui/core';
 import { wooMinorFromDecimal } from './commands/transport';
-import { isDefaultStore, noteProStores, storeCurrency, wooGet, wooStores } from './row-store';
+import { isDefaultStore, noteProStores, wooGet, wooStores } from './row-store';
+import { REPORT_PAGES, REPORTS_PER_PAGE, wooRead, wooReportPage, type WooRead } from './running-totals';
 import { throwIfUnauthorized } from './unauthorized';
 
 /** The store currency (`stores[0].currency`), upper-cased. */
@@ -23,27 +24,22 @@ export function wooRegisterCounters(row: unknown, currency?: string): RegisterIn
   return { lastClosureNumber, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds };
 }
 
-// A page of closing reports, and the most pages one read asks for: a register with more reports than that gives no totals.
-const REPORTS_PER_PAGE = 100, REPORT_PAGES = 10;
-
 /**
  * A register row's counters with both totals, only when every closing report of the register, 1 to its last number, is
  * there and in the till's currency; else undefined (#3335). A register that moved between stores adds up two currencies in
  * one total, and the store cuts the list to the user's own stores without saying so, so a missing number is a no.
- * `read` gives the body of a 200, or undefined.
  */
 export async function wooReportedCounters(row: unknown, registerId: string, currency: string,
-  read: (path: string) => Promise<unknown>): Promise<RegisterInfo['counters']> {
+  read: WooRead): Promise<RegisterInfo['counters']> {
   const counters = wooRegisterCounters(row, currency);
   if (!counters || counters.lastClosureNumber > REPORTS_PER_PAGE * REPORT_PAGES) return undefined;
   const last = counters.lastClosureNumber, seen = new Set<number>();
   for (let page = 1; last > 0 && page <= REPORT_PAGES; page++) {
-    const reports = await read(`closures?register_id=${encodeURIComponent(registerId)}&_fields=number,breakdowns.currency&per_page=${REPORTS_PER_PAGE}&page=${page}`);
-    if (!Array.isArray(reports)) return undefined;
+    const reports = await wooReportPage(registerId, page, read);
+    if (!reports) return undefined;
     for (const report of reports) {
-      const number = report?.number;
-      if (!Number.isInteger(number) || number < 1 || number > last || storeCurrency(report.breakdowns) !== currency.toUpperCase()) return undefined;
-      seen.add(number);
+      if (report.number > last || report.currency !== currency.toUpperCase()) return undefined;
+      seen.add(report.number);
     }
     if (reports.length < REPORTS_PER_PAGE) break;
   }
@@ -52,11 +48,7 @@ export async function wooReportedCounters(row: unknown, registerId: string, curr
 
 /** `registerTotals`: the counters of one register with both totals, or undefined when they may not be taken. */
 export async function wooRegisterTotals(context: SyncContext, registerId: string): Promise<RegisterInfo['counters']> {
-  const read = async (path: string): Promise<unknown> => {
-    const response = await wooGet(context, path);
-    if (response.status === 401) throwIfUnauthorized(response, path);
-    return response.status === 200 ? response.json() : undefined;
-  };
+  const read = wooRead(context);
   try {
     const row = await read(`registers/${encodeURIComponent(registerId)}`) as { store_id?: unknown } | null | undefined;
     if (!row) return undefined;
