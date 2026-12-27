@@ -513,6 +513,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // App configuration is checked on every render (so on mount and on each change), by finalize's own rule, which
   // stays the backstop: while it's bad, `error` shows it and complete() refuses, before the first sale's money.
   const configError = referenceError('cashierRef', opts.cashierRef) ?? referenceError('cashierCheckId', opts.cashierCheckId) ?? referenceError('registerId', opts.registerId);
+  /** A close of this register in the sale's own database, or in any while `orders` doesn't tell which that is (#3326). */
+  const registerClosing = () => isRegisterClosing(opts.registerId, opts.orders?.database);
   // The pending completion: the order complete() built for this tender attempt. The ref is read
   // synchronously by complete() and the lock; `saving` mirrors it (true from complete()'s entry) for rendering.
   const pending = useRef<{ order: Order; posOrder: PosOrder; askOrders: boolean } | null>(null);
@@ -1305,7 +1307,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         : settleOnlyNow.current ? settleOnlySentence(sale) : enteredSentence() ?? (paymentInMotion(sale) ? PAYMENT_IN_MOTION : null));
       if (sentence) return setError(sentence);
       if (!successors.length) return setError((current) => current === PAYMENT_IN_MOTION ? null : current);
-      if (isRegisterClosing(opts.registerId)) return setError(REGISTER_CLOSING);
+      if (registerClosing()) return setError(REGISTER_CLOSING);
       // The payment was voided meanwhile: the copy is cleared under complete()'s own lock.
       await once(async () => {
         setSaving(true);
@@ -2107,7 +2109,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return { ...base, collect, failureReason: 'invalid_amount' };
         }
         const differs = typeof server === 'number' && server !== leg.amountMinor;
-        if ((unknown || differs) && isRegisterClosing(opts.registerId)) {
+        if ((unknown || differs) && registerClosing()) {
           if (unknown) result.noteTenderTaken(legId);
           setError(REGISTER_CLOSING); return { ...base, collect, failureReason: 'register_closing' };
         }
@@ -2132,7 +2134,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return { ...base, outcome: 'captured', collect };
       }
       if (collect.outcome === 'declined' || collect.outcome === 'cancelled') {
-        if (isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return { ...base, collect, failureReason: 'register_closing' }; }
+        if (registerClosing()) { setError(REGISTER_CLOSING); return { ...base, collect, failureReason: 'register_closing' }; }
         if (unknown && collect.outcome === 'declined') {
           builderNow.current.setPaymentStatus(legId, 'failed');
           return { ...base, collect, outcome: 'failed', failureReason: collect.failureReason ?? null };
@@ -2265,7 +2267,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         || collecting.current > 0 || settling.current.has(paymentId)) return PAYMENT_NOT_RELEASABLE;
       const reason = input.reason.trim().slice(0, 500).replace(/[\uD800-\uDBFF]$/, '');
       if (!reason) return RELEASE_NEEDS_REASON;
-      if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+      if (registerClosing()) return REGISTER_CLOSING;
       const approvedBy = input.approvedBy.slice(0, 255).replace(/[\uD800-\uDBFF]$/, '');
       const approvedByName = input.approvedByName?.slice(0, 255).replace(/[\uD800-\uDBFF]$/, '');
       const release: NonNullable<Payment['release']> = { reason, approvedBy, ...(approvedByName !== undefined && { approvedByName }),
@@ -2299,7 +2301,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return false;
         }
       }
-      if (isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return false; }
+      if (registerClosing()) { setError(REGISTER_CLOSING); return false; }
       const snapshot = builderNow.current.getSnapshot(), leg = snapshot.payments.find(payment => payment.id === paymentId)!;
       try {
         recordRegisterFact({ kind: 'restart-leg-released', orderId: snapshot.id, legId: leg.id, amountMinor: leg.amountMinor,
@@ -2326,7 +2328,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (!isReopenedHold(leg)) return { outcome: 'refused', error: 'leg_locked' };
       const refuse = (error: string) => { setError(error); return { outcome: 'refused' as const, error }; };
       if (moving.current > 0) return refuse(SALE_SAVING);
-      if (isRegisterClosing(opts.registerId)) return refuse(REGISTER_CLOSING);
+      if (registerClosing()) return refuse(REGISTER_CLOSING);
       if (typeof driver.void !== 'function') return { outcome: 'refused', error: 'void_unsupported' };
       const { paymentIntentId } = leg, { orders, session } = opts;
       setSaving(true);
@@ -2391,7 +2393,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (!isReopenedHold(leg)) return { outcome: 'refused', error: 'leg_locked' };
       const refuse = (error: string) => { setError(error); return { outcome: 'refused' as const, error }; };
       if (moving.current > 0) return refuse(SALE_SAVING);
-      if (isRegisterClosing(opts.registerId)) return refuse(REGISTER_CLOSING);
+      if (registerClosing()) return refuse(REGISTER_CLOSING);
       if (unknownVoids.current.get(legId) !== leg.paymentIntentId) return refuse(HOLD_RELEASE_UNCONFIRMED);
       const { paymentIntentId } = leg, { orders, session } = opts;
       setSaving(true);
@@ -2494,7 +2496,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const askOrders = mustAskOrders(builderNow.current.getSnapshot());
       return moving.current > 0 ? (setError(SALE_SAVING), Promise.resolve())
       : configError && !pending.current && !inFlight.current ? Promise.resolve()
-      : isRegisterClosing(opts.registerId) ? (setError(REGISTER_CLOSING), Promise.resolve())
+      : registerClosing() ? (setError(REGISTER_CLOSING), Promise.resolve())
       : !busy() && stageNow.current.kind !== 'receipt' && askOrders && opts.orders === null ? (setError(SALE_UNCHECKED), Promise.resolve())
       : opts.orders && !busy() && (asking.current?.builder === builderNow.current || finishedInMotion()
         || ((enteredNow.current || settleOnlyNow.current) && askOrders)) ? answerInMotion(opts.orders)
@@ -2705,7 +2707,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      */
     async park(): Promise<string | null> {
       if (locked()) return SALE_SAVING;
-      if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+      if (registerClosing()) return REGISTER_CLOSING;
       if (collecting.current > 0) return 'Finish or cancel the payment before parking the sale';
       startMove();
       try {
@@ -2759,7 +2761,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      */
     async resume(draftId: string, options?: { keepParkedPrices?: boolean }): Promise<string | null> {
       if (busy()) { setError(SALE_SAVING); return SALE_SAVING; }
-      if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+      if (registerClosing()) return REGISTER_CLOSING;
       startMove();
       let lookUp: OrderBuilder | undefined;
       try {
@@ -2939,7 +2941,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      */
     async switchSale(draftId: string | null): Promise<string | null> {
       if (locked()) return SALE_SAVING;
-      if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+      if (registerClosing()) return REGISTER_CLOSING;
       if (!opts.drafts) throw new Error('useSale: switchSale() needs the drafts option');
       const asked = builderNow.current;
       if (draftId === asked.getSnapshot().id) return null;
@@ -2948,7 +2950,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (opts.orders && stageNow.current.kind !== 'receipt' && canBeFinishedElsewhere(asked.getSnapshot())) {
         successors = await successorsOf(opts.orders, asked.getSnapshot().id).catch(() => []);
         if (builderNow.current !== asked || locked()) return SALE_SAVING;
-        if (isRegisterClosing(opts.registerId)) return REGISTER_CLOSING;
+        if (registerClosing()) return REGISTER_CLOSING;
       }
       startMove();
       try {
@@ -2988,7 +2990,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     async discardAndPayBack(): Promise<string | null> {
       if (locked()) return SALE_SAVING;
       if (moving.current > 0) { setError(SALE_SAVING); return SALE_SAVING; }
-      if (isRegisterClosing(opts.registerId)) { setError(REGISTER_CLOSING); return REGISTER_CLOSING; }
+      if (registerClosing()) { setError(REGISTER_CLOSING); return REGISTER_CLOSING; }
       const entry = enteredSentence();
       if (entry) { setError(entry); return entry; }
       setSaving(true);

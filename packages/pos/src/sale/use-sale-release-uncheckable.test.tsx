@@ -258,7 +258,7 @@ it('B4: both settles of this payment must answer, another payment is free', asyn
 
 it('B5 B6 B7: blank reason, closing and a throwing sink leave the payment intact for retry', async () => {
   const leg = card(), { result } = await resume(cart([leg]));
-  closingByRegister.set(registerId, Promise.resolve() as never);
+  closingByRegister.set(registerId, new Map([[db, Promise.resolve() as never]]));
   refuse(result, leg.id, RELEASE_NEEDS_REASON, { ...approval, reason: ' \n ' });
   refuse(result, leg.id, REGISTER_CLOSING);
   closingByRegister.delete(registerId);

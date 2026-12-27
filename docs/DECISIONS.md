@@ -6290,7 +6290,8 @@ interface OrderCreatePayload {
       before.
     - Only the till that took the payment, and only on the same register, can list it. If that register never closes again on that
       till, the payment is on no Z.
-    - After 7 days the till asks only when the outbox opens and when it comes back online.
+    - After 7 days the till asks only when the outbox opens and when it comes back online, and every 15 minutes after such a
+      read failed, until one succeeds.
     - A failed capture the till had already heard of before this version, and whose state does not change again, is not listed: it
       stays in its Z's figures if that Z counted it, as before this version. It still shows in Needs attention.
     - The money of a card whose session has no closure on this till is on no Z of this till, before and after this version.
@@ -9115,9 +9116,17 @@ this reason (`closure-wait.ts`).
   not help: it is not sent again until someone acts.
 - After 30 minutes, or 24 hours out of reach, the report goes and WCPOS adds the late sales as corrections, as before this decision. From a
   day after the close, 30 minutes with the app open in one go are enough, whatever the reason. A till that was offline that long often sends the
-  report first when the connection is back, before its sales. A device that only slept keeps the time it had counted, so its report can leave
-  as soon as it wakes.
-- The report's age is read from the till's clock. A clock set forward by a day makes a new report count as old; a report dated in the future is
+  report first when the connection is back, before its sales.
+- "In one go" ends with a gap of 30 minutes or more in which nothing was counted: the device slept, the outbox was stopped or switched off. The
+  30 minutes then start again, so a till that wakes gives its sales time to go first. The two full limits, 30 answered minutes and 24 hours out
+  of reach, keep what they had counted. A device that is never awake for 30 minutes between such sleeps has only those two. They
+  count time awake: at two hours a day out of reach, in short stretches, the 24 hours take about 12 days.
+- An old report that was let go and whose sending keeps failing for 30 minutes is held again, for up to 30 minutes at a
+  time, until one of the two full limits is reached. If the connection comes back in such a time, the report waits for its sales
+  again, for the rest of the 30 minutes at most.
+- A failed read of the till's own updates does not end the minute checks, also while a sign-in is wanted.
+- The report's age is read from the till's clock. A clock set forward by a day makes a new report count as old, but the jump is a gap,
+  so it still waits its 30 minutes; a report dated in the future is
   not old, so it gets the longer limits until the clock has caught up.
 - A sale holds the report of the session it is bound to. When part of its money was taken in another session, or it is carried to another
   session's check, that session's report does not wait for it.

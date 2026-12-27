@@ -559,7 +559,8 @@ take over and supersede are ADR-078.
   then waits until its session's pending sales are answered, for 30 minutes at
   most. Time the store cannot be reached or asks for a sign-in is counted apart,
   for 24 hours at most; from a day after the close, 30 minutes with the app open
-  in one go are enough, also after a restart. The
+  in one go are enough, also after a restart. A gap of 30 minutes or more, such as
+  a device that slept, starts those 30 minutes again. The
   register's next opening stays behind it, and the cashier can open and sell
   meanwhile. Until the report goes, the store has the session open, so another
   till cannot open that register. `OutboxState.closureWaitsForSales` is how many
@@ -688,7 +689,7 @@ take over and supersede are ADR-078.
 
 Collected from a real app's first integration:
 
-- **Same database.** Add the register collections in the **same** per-backend database as `pos_orders`, after `addPosOrderCollection`, and call `ensureRegister` once per open. They share one instance, one close and one storage watchdog with the rest of that database.
+- **Same database.** Add the register collections in the **same** per-backend database as `pos_orders`, after `addPosOrderCollection`, and call `ensureRegister` once per open. They share one instance, one close and one storage watchdog with the rest of that database. A close waits for held cash work, and refuses sales, only in the database of the `orders` and `sessions` it was given: with those two from different databases it can miss some. Cash work and sales whose database is not known count for every database.
 - **One hook instance.** Run one `useRegisterSession` per backend connection, high enough (in a provider, say) that the sale screen and the count screen share it. `tenderInProgress` has to be reported up from wherever tender actually starts and ends.
 - **Same `storeKey`.** Use the same `storeKey` for the register as for everything else scoped to that backend connection.
 - **`registerId` means the drawer.** `useRegisterSession`'s `registerId` is the cash drawer. If the app already has a device or till id (for example the value it passes as `PosOrder.registerId`), give the drawer a distinct name in app code, such as `boundRegisterId`.
