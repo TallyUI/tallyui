@@ -166,7 +166,10 @@ export async function readWooRefund(
   }
 }
 
-/** For a refund the store refused, so none of the order's refunds is this one: has the order had another refund since it was built (#3417)? */
+/**
+ * For an `unsent` refund: has the order had another refund since it was built (#3417)? After a lost answer our own refund
+ * can still arrive; it then counts as another one, and nothing is sent.
+ */
 export async function readWooRefundedSince(
   envelope: OrderRefundEnvelope,
   call: ReturnType<typeof createWooCall>['call'],

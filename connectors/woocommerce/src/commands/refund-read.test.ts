@@ -547,6 +547,7 @@ it.each([
   ['only a new refund', [], [refund], refundedSince],
   ['a known refund, then a new one', [refund], [refund, refund91], refundedSince],
   ['a new refund, then a known one', [refund], [refund91, refund], refundedSince],
+  ['a known refund deleted and a new one made', [refund], [refund91], refundedSince],
 ] as const)('RS1 absent says whether the order has had another refund: %s', async (_title, known, rows, expected) => {
   const { result, calls } = await read(early, { known: [...known], rows: [...rows] });
   expect(result).toStrictEqual(expected);
@@ -580,6 +581,7 @@ it.each([
   ['a new refund, id as text', [], [{ id: '91' }], 'yes'],
   ['a known refund, then a new one', [refund], [{ id: 90 }, { id: 91 }], 'yes'],
   ['a new refund, then a known one', [refund], [{ id: 91 }, { id: 90 }], 'yes'],
+  ['a known refund deleted and a new one made', [refund], [{ id: 91 }], 'yes'],
 ] as const)('RS2 refunded since: %s', async (_title, known, refunds, expected) => {
   expect(await since(listing(refunds), [...known])).toEqual({ result: expected, calls: [getOrder] });
 });

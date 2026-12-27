@@ -6309,7 +6309,8 @@ interface OrderCreatePayload {
     which items the new refund covers: any new refund stops the send. A parked refund stays parked."
   - **What the till does.** Nothing is sent, the record becomes or stays `unsent` with the error `refunded_since`, the order is free, and
     the outcome is `refunded_since` with a message for the cashier. An app must show it ("never a silent drop"); `RefundNotSentNotice` does.
-    A refund that is still owed is made again, under a new id. A parked refund (`needs_admin`) is not sent either and stays as it is.
+    A refund that is still owed is made again, under a new id. A parked refund (`needs_admin`) is not sent either and stays parked;
+    as in amendment 6, one parked as `session_closed` gets the reason `resent` before the read.
   - **Where "gained" comes from.** From the store, at the time of the resend: a refund of the order that was not there when this one was built.
     - After a lost answer it is part of the `absent` reading (`refundedSince`), from the same look at the store. A second look could meet
       our own refund arriving late, take it for another one and free the order, and the customer could be paid twice.
@@ -6318,8 +6319,10 @@ interface OrderCreatePayload {
   - **Which stores.** WooCommerce. A transport without these answers sends as before.
   - **Limits.**
     - A refund made between the read and the send is not seen.
-    - The refunds known at build are those of the till's copy of the order. If that copy was already behind, the resend stops too, and the
-      cashier makes the refund again.
+    - The refunds known at build are read from the store when the refund is built. A refund made between the build and the first send is not
+      seen by that send. A later resend sees it and stops.
+    - A first request that is still running 5 minutes later can arrive after the order was freed. If the cashier has made the refund again
+      by then, both can be paid: the new one was built from a read that did not have the first one yet.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
