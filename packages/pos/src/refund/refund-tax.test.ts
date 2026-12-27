@@ -449,4 +449,20 @@ describe('refundTaxOf', () => {
     }
     expect(totals).toEqual([300, 200]);
   });
+
+  it('RTP3: a few cents of tax land on the right row at each half unit, so an earlier part is counted', () => {
+    const line = { id: 'a', quantity: 2.5, totalMinor: 25, taxMinor: 5, taxLines: [
+      { code: 'GST', ratePpm: 120000, amountMinor: 3 }, { code: 'PST', ratePpm: 80000, amountMinor: 2 },
+    ] };
+    const refunds: EarlierRefund[] = [];
+    const totals = [0, 0];
+    for (let step = 0; step < 5; step++) {
+      const request = [{ ...requestA, quantity: 0.5 }];
+      const { taxMinor, rates } = refundTaxOf({ lines: [line], refunds: [...refunds], request, partQuantities: true })!;
+      expect(taxMinor).toBe(1);
+      rates!.forEach((rate, index) => { totals[index] += rate.taxMinor; });
+      refunds.push({ lines: request });
+    }
+    expect(totals).toEqual([3, 2]);
+  });
 });
