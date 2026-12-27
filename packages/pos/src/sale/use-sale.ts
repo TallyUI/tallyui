@@ -1591,7 +1591,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const index = list.findIndex((item) => item.id === id);
       return index < 0 ? null : { kind, id, item: list[index], index, orderId: order.id, taxContext: taxNow.current.taxContext, epoch: removalEpoch.current };
     },
-    /** #1095, v2's Undo: puts a removal back at its old index (clamped); returns a refusal or null. Any customer change, a re-tax, a reset (park, resume, new sale) or the receipt voids it (RESTORE_STALE). */
+    /** #1095, v2's Undo: puts a removal back at its old index (clamped); returns a refusal or null. Any customer change, a re-tax, a reset (park, resume, new sale) or the receipt voids it (RESTORE_STALE).
+     * With `preventOverselling`, a line the stock no longer covers is refused with the stock message. */
     restore(removal: SaleRemoval): string | null {
       const held = editRefusal(); if (held) return held;
       const order = builderNow.current.getSnapshot();
@@ -1600,7 +1601,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const ids = [removal.item, ...(removal.kind === 'line' ? (removal.item as LineItem).discounts : [])].map((entry) => entry.id);
       if ([...order.lineItems.flatMap((li) => [li, ...li.discounts]), ...order.fees ?? [], ...order.shipping ?? [], ...order.discounts, ...order.payments]
         .some((entry) => ids.includes(entry.id))) return RESTORE_STALE; // already back
+      const line = removal.kind === 'line' ? removal.item as LineItem : undefined;
+      let pendingWarning: 'backorder' | null | undefined; // undefined when stock was not checked
+      if (settings.preventOverselling && opts.stockFor && line && !line.custom && line.variantId !== undefined) {
+        const stock = opts.stockFor(line.variantId);
+        const requested = unitsInPool(poolOf(line.variantId, line.stockPoolId), undefined, line.variantId) + line.quantity;
+        const refused = stockRefusal(stock, requested, line.name);
+        if (refused) { stockRefused.current = refused; setError(refused); return refused; }
+        pendingWarning = stockWarning(stock, requested);
+      }
       builderNow.current.restoreItem(removal.kind, removal.item, removal.index);
+      if (pendingWarning === 'backorder' && line) warn(line.name);
+      if (pendingWarning !== undefined) setError((current) => current !== null && current === stockRefused.current ? null : current);
       return null;
     },
     /** A line's discount, or the order's without a line; returns the refusal to show, or null once applied. */
