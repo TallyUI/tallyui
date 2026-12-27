@@ -20,7 +20,7 @@ const [values, setValues] = useState({ threshold: 24, minChars: 8, prefix: '', s
 />
 ```
 
-Renders a "Scanning" group with four rows, in WCPOS v2's order and with its labels: Barcode Average Time Input Threshold (ms), Barcode Minimum Length, Barcode Scanner Prefix and Barcode Scanner Suffix. These are the `threshold`, `minChars`, `prefix` and `suffix` options of the `@tallyui/pos` barcode scanner. WCPOS v2's defaults are 24 ms, 8 characters and no prefix or suffix.
+Renders a "Scanning" group with four rows, in WCPOS v2's order and with its labels: Barcode Average Time Input Threshold (ms), Barcode Minimum Length, Barcode Scanner Prefix and Barcode Scanner Suffix. These are the `threshold`, `minChars`, `prefix` and `suffix` options of the `@tallyui/pos` barcode scanner. WCPOS v2's defaults are 24 ms, 8 characters and no prefix or suffix. The threshold and the minimum length also decide when keys typed into an open price, quantity or stock keypad are a scan; the keypad then closes and writes nothing.
 
 The component is controlled and has no Save button: as in v2, every change is reported at once through `onChange`, with only the field that changed, and the app saves it.
 

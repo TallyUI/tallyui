@@ -4,7 +4,7 @@ export { analyzeScanTrace } from './analyze-trace';
 export type { ScanTraceSettings, TraceSuggestion, TraceAnalysis } from './analyze-trace';
 export { DEFAULT_COOLDOWN_MS, normalizeRetailCode, hasValidRetailCheckDigit, retailCodeTwin, createScanSession } from './scan-session';
 export type { ScanRejectReason, ScanOfferResult, ScanSessionOptions, ScanSession } from './scan-session';
-export { useBarcodeScanner } from './use-barcode-scanner';
+export { useBarcodeScanner, wedgeRule } from './use-barcode-scanner';
 export type { UseBarcodeScannerOptions } from './use-barcode-scanner';
 export { SCANNER_DEVICE_KEY_MAX_LENGTH, normalizeUuid, isCanonicalUuid, scannerDeviceKey, scannerTransport } from './device-identity';
 export type { ScannerConnectionType, ScannerIdentity, ScannerTransport } from './device-identity';

@@ -1,7 +1,7 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { createScanHub } from './scan-events';
-import { useBarcodeScanner } from './use-barcode-scanner';
+import { useBarcodeScanner, wedgeRule } from './use-barcode-scanner';
 import { useState, type ReactNode } from 'react';
 import type { ScannerProfileStore } from './device-scanner';
 import { ScanHubProvider, useScanHub } from './scan-hub-context';
@@ -411,5 +411,36 @@ describe('fieldPolicy hold-money', () => {
     act(() => { vi.advanceTimersByTime(100); });
 
     expect(money.value).toBe('42');
+  });
+});
+
+describe('wedgeRule', () => {
+  afterEach(cleanup);
+  const onScan = vi.fn();
+  const defaults = { threshold: 24, gapRule: undefined, minChars: 8 };
+
+  it('answers for the hook enabled last, whatever order they leave in', () => {
+    expect(wedgeRule()).toEqual(defaults);
+    const first = renderHook((options) => useBarcodeScanner({ onScan, ...options }), { initialProps: { minChars: 4 } as Partial<UseBarcodeScannerOptions> });
+    expect(wedgeRule()).toEqual({ ...defaults, minChars: 4 });
+    const second = renderHook(() => useBarcodeScanner({ onScan, minChars: 6, threshold: 40, gapRule: 'every' }));
+    expect(wedgeRule()).toEqual({ threshold: 40, gapRule: 'every', minChars: 6 });
+    first.rerender({ minChars: 5 });
+    expect(wedgeRule().minChars).toBe(6);
+    first.rerender({ minChars: 5, enabled: false });
+    expect(wedgeRule().minChars).toBe(6);
+    first.rerender({ minChars: 5, enabled: true });
+    expect(wedgeRule().minChars).toBe(5);
+    first.unmount();
+    expect(wedgeRule().minChars).toBe(6);
+    second.unmount();
+    expect(wedgeRule()).toEqual(defaults);
+  });
+
+  it('reads changed options at once, and never takes one key for a scan', () => {
+    const { rerender } = renderHook(({ minChars }) => useBarcodeScanner({ onScan, minChars }), { initialProps: { minChars: 12 } });
+    expect(wedgeRule().minChars).toBe(12);
+    rerender({ minChars: 1 });
+    expect(wedgeRule().minChars).toBe(2);
   });
 });

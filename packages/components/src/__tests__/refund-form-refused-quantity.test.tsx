@@ -412,7 +412,7 @@ it('R23: a step refused in the keypad is not kept when a too large number then c
 it('R24: Enter on a too large number shows the refusal in the open keypad', () => {
   setup({ chosen: { a: 1 } });
   open('a');
-  for (const key of '9780201379624') fireEvent.keyDown(document.activeElement!, { key });
+  type('9780201379624'); // on the screen's keys: this many from a keyboard with no pause is a scan, and that closes the keypad
   fireEvent.keyDown(document.activeElement!, { key: 'Enter' });
   expect(isOpen()).toBe(true);
   expect(keypadError()).toBe(TOO_LARGE);

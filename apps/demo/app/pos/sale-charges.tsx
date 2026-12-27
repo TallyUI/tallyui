@@ -1,8 +1,9 @@
+import { useState } from 'react';
 import { Pressable, ScrollView, Text, View, useWindowDimensions } from 'react-native';
 import { Stack, useLocalSearchParams } from 'expo-router';
 import { Cart, Receipt, Tender } from '@tallyui/components';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { TaxProvider, catalogueEntries, taxProviderProps, useSale } from '@tallyui/pos';
+import { TaxProvider, catalogueEntries, taxProviderProps, useBarcodeScanner, useSale } from '@tallyui/pos';
 import type { ServerCapabilities, StoreSettings } from '@tallyui/core';
 
 // A real sale under a real TaxProvider, as packages/components' sale-harness builds one: EUR, prices excluding tax,
@@ -53,6 +54,15 @@ function Sale({ capabilities, editor, commit, cartWidth, dense }: { capabilities
   </View>;
 }
 
+/** `?scanner=1` reads a keyboard-wedge scanner and lists its codes; `&min=4` is its shortest barcode. */
+export function ScannedCodes() {
+  const { scanner, min } = useLocalSearchParams<{ scanner?: string; min?: string }>();
+  const [codes, setCodes] = useState<string[]>([]);
+  const enabled = scanner === '1';
+  useBarcodeScanner({ enabled, minChars: min ? Number(min) : undefined, onScan: (code) => setCodes((all) => [...all, code]) });
+  return enabled ? <Text testID="scanned-codes" className="text-foreground">{codes.join(' ')}</Text> : null;
+}
+
 /** `?v=4` is a store on order.create 4, which takes no fees, shipping or custom lines: the Cart offers no "Add charge".
  * `?editor=popover` opens each line's quantity and price in v2's keypad popover, with 5/10/15% quick discounts.
  * `&commit=close` makes that popover v2's grow keypad: −, + and trash, no Apply; Done writes and Escape discards.
@@ -65,6 +75,7 @@ export default function SaleChargesScreen() {
   return (
     <View className="flex-1 bg-background" testID="sale-charges-screen">
       <Stack.Screen options={{ title: 'Cart charges' }} />
+      <ScannedCodes />
       <TaxProvider {...taxProviderProps(settings)}>
         <Sale key={orderCreate} capabilities={{ orderCreate, lineTax: { none: true, classes: true } }} editor={editor} commit={commit} dense={dense}
           cartWidth={Number.isInteger(cartWidth) && cartWidth >= 1 ? cartWidth : undefined} />

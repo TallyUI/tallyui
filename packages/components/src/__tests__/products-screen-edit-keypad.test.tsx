@@ -88,7 +88,8 @@ it('P19 typed fields with keypads off, including the P17 move from stock to pric
 const click = (name: string) => fireEvent.click(id(name));
 const key = (key: string) => fireEvent.keyDown(document, { key });
 function type(digits: string) {
-  for (const digit of digits) key(digit);
+  for (const digit of digits) { vi.setSystemTime(Date.now() + 40); key(digit); }
+  vi.useRealTimers();
 }
 function clear(field: string) {
   const text = id(field + '-value').textContent!;

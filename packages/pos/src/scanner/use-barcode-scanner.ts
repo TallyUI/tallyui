@@ -25,6 +25,15 @@ export interface UseBarcodeScannerOptions {
   onScanEvent?: (event: ScanEvent) => void;
 }
 
+/** The enabled hooks' options, the hook enabled last at the end. */
+const enabledHooks: { current: UseBarcodeScannerOptions }[] = [];
+
+/** What makes a run of keys a scan: the options of the hook enabled last, or v2's defaults when none is enabled. */
+export function wedgeRule(): { threshold: number; gapRule?: 'folded' | 'every'; minChars: number } {
+  const { threshold = DEFAULT_WEDGE_SETTINGS.threshold, gapRule, minChars = DEFAULT_MIN_SCAN_CHARS } = enabledHooks.at(-1)?.current ?? {};
+  return { threshold, gapRule, minChars: Math.max(2, minChars) };
+}
+
 /** Listen for keyboard-wedge scans according to fieldPolicy, with a minimum length gate. Inside a ScanHubProvider the
  * hub's device scans (serial, HID-POS) join them, and a copy of one physical scan from a second source is dropped.
  * Ported from WCPOS v2 packages/core/src/screens/main/hooks/barcodes/use-barcode-detection.ts (monorepo 5ac185b0).
@@ -44,6 +53,11 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions): void {
   latest.current = options;
   const enabled = options.enabled ?? true;
   const hub = useScanHub();
+  useEffect(() => {
+    if (!enabled) return;
+    enabledHooks.push(latest);
+    return () => { enabledHooks.splice(enabledHooks.indexOf(latest), 1); };
+  }, [enabled]);
   useEffect(() => {
     if (!enabled) return;
     const wedge$ = new Subject<ScanEvent>();
