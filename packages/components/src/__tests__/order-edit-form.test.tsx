@@ -4,7 +4,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { CustomerAddress } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { OrderEditForm, type OrderEditCustomer, type OrderEditFormProps, type OrderEditSaveResult } from '../order/order-edit-form';
-import { renderedClasses } from './fiber';
+import { findFiber, renderedClasses } from './fiber';
 
 const ID = 'order-edit-form';
 // The status Select opens into a portal.
@@ -671,6 +671,110 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
       expectClean(kind, kind.theirs);
       kind.edit(kind.newest);
       expectQuestion(kind, kind.theirs, kind.newest);
+    });
+
+    describe('a press that began before the value arrived (#3372)', () => {
+      /** The `onPress` the button has now; kept in a variable, it is the one drawn before what comes next. */
+      const handler = (testID: string) => findFiber(byId(testID), ({ memoizedProps }) =>
+        memoizedProps?.testID === testID && typeof memoizedProps.onPress === 'function')!.memoizedProps!.onPress as () => void;
+      const run = (onPress: () => void) => act(async () => { onPress(); });
+      const saveOf = (kind: Kind) => handler(`${ID}-${kind.id}-save`);
+      const STATUS = PICKED[0]!;
+
+      it.each(TYPED)('P1/P2 $id: the newest Save handler sends nothing while the question is open; after Keep mine it does', async (kind) => {
+        const { give, onSave } = start(kind);
+        give(kind.theirs);
+        expectQuestion(kind, kind.theirs);
+        await run(saveOf(kind));
+        expect(onSave).not.toHaveBeenCalled();
+        expectQuestion(kind, kind.theirs);
+        await run(handler(`${ID}-${kind.id}-keep-mine`));
+        await run(saveOf(kind));
+        expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: kind.theirs, to: kind.mine });
+      });
+
+      it.each(PICKED)('P3 $id: the newest handler sends nothing after the pick was reset; with a new pick it does', async (kind) => {
+        const { give, onSave } = start(kind);
+        give(kind.theirs);
+        expectReset(kind, kind.theirs);
+        await run(saveOf(kind));
+        expect(onSave).not.toHaveBeenCalled();
+        expectReset(kind, kind.theirs);
+        kind.edit(kind.newest);
+        await run(saveOf(kind));
+        expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: kind.theirs, to: kind.newest });
+      });
+
+      /** Save's handler taken, `theirs` arrived and told, then that handler run: one call with the old `from`. */
+      async function late(kind: Kind, onSave: Save) {
+        const row = start(kind, onSave);
+        const old = saveOf(kind);
+        row.give(kind.theirs);
+        expectTold(kind, kind.theirs);
+        await run(old);
+        expect(onSave).toHaveBeenCalledExactlyOnceWith({ from: kind.base, to: kind.mine });
+        return row;
+      }
+
+      it.each([{ p: 'P4', kind: NOTE, id: 'note', how: 'refused' }, { p: 'P5', kind: BILLING, id: 'billing', how: 'failed' },
+        { p: 'P8', kind: STATUS, id: 'status', how: 'refused' }])('$p $id: the older handler sends the old from; $how, the newer value is told with the error', async ({ kind, how }) => {
+        const answer = held();
+        await late(kind, answer.onSave);
+        expect(boxes()).toBe(0);
+        expect(kind.shows()).toContain(kind.name(kind.mine));
+        await (how === 'failed' ? answer.reject() : answer.resolve({ kind: 'refused', message: 'No' }));
+        expectTold(kind, kind.theirs);
+        expect(byId(`${ID}-${kind.id}-error`).textContent).toBe(how === 'failed' ? FAILED : 'No');
+      });
+
+      it.each(EVERY)('P6 $id: the older handler, saved: no box, clean on what was sent', async (kind) => {
+        const { onSave, save } = await late(kind, saver<unknown>());
+        expectClean(kind, kind.mine);
+        kind.edit(kind.newest);
+        await save();
+        expect(onSave).toHaveBeenLastCalledWith({ from: kind.mine, to: kind.newest });
+      });
+
+      it('P7 note: the older handler, a conflict with a third value: the box is the answer about that one', async () => {
+        await late(NOTE, saver<unknown>({ kind: 'conflict', fresh: NOTE.newest }));
+        expect(box('note')?.textContent).toBe(`${ANSWERED}newest`);
+        expect(noteInput().value).toBe('mine');
+        expect(verbOff('note')).toBe(false);
+      });
+
+      it.each(TYPED)('P9 $id: a choice drawn for one value does not answer for the next', async (kind) => {
+        const { give } = start(kind);
+        give(kind.theirs);
+        expectQuestion(kind, kind.theirs);
+        const old = ['use-store', 'keep-mine'].map((key) => handler(`${ID}-${kind.id}-${key}`));
+        give(kind.newest);
+        expectQuestion(kind, kind.newest);
+        for (const choice of old) {
+          await run(choice);
+          expectQuestion(kind, kind.newest);
+        }
+        await run(handler(`${ID}-${kind.id}-use-store`));
+        expectClean(kind, kind.newest);
+      });
+
+      // The company is a part the box did not name yet, so its lines change with that letter.
+      it.each([{ kind: NOTE, id: 'note', more: () => typeNote('mine!'), line: 'newest' },
+        { kind: BILLING, id: 'billing', more: () => type('billing-fields-company', 'A'), line: 'Company: (empty)' }])(
+        'P10 $id: another value brings new buttons in the same box; typing keeps them', ({ kind, more, line }) => {
+          const { give } = start(kind);
+          const keep = () => byId(`${ID}-${kind.id}-keep-mine`);
+          give(kind.theirs);
+          expectQuestion(kind, kind.theirs);
+          const [first, alert] = [keep(), box(kind.id)];
+          give(kind.newest);
+          expectQuestion(kind, kind.newest);
+          const second = keep();
+          expect(second).not.toBe(first);
+          expect(box(kind.id)).toBe(alert);
+          more();
+          expect(box(kind.id)?.textContent).toContain(line);
+          expect(keep()).toBe(second);
+        });
     });
 
     describe('a customer change', () => {
