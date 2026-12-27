@@ -142,6 +142,22 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
     expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
   });
 
+  it('F12 a retry that lands ends the incomplete save message, also when the store keeps another number', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { update } = await open({ ...SNAPSHOT, taxIds });
+    const pick = () => act(() => { pickCustomer({ ...ANN.customer, taxIds: [] }); });
+    update.mockRejectedValueOnce(new Error('net'));
+    pick();
+    await press('customer-save');
+    expect(byId('customer-error').textContent).toBe('Could not save. Check the connection and try again.');
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...SNAPSHOT, customer: ANN.customer, taxIds } });
+    pick();
+    await press('customer-save');
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-tax-ids-differ')).toBeTruthy();
+    expect(screen.queryByTestId('order-edit-form-customer-error')).toBeNull();
+  });
+
   it("H1 a failed note save whose re-read brings a colleague's note asks before the next save", async () => {
     const { readEdit, update } = await open();
     update.mockRejectedValueOnce(new Error('net'));
