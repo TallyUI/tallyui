@@ -52,6 +52,8 @@ Put it in an `Edit` tab of [RecordTabs](/docs/components/record-tabs), after Vie
 
 **A customer's addresses.** Your picker can hand `onSelect` a customer with `billingAddress` and `shippingAddress`. They go to `onSave` in `to`, with the customer. With `useOrderEdit` the order then takes them in the same change. Once that change is `saved` or `already`, an address typed in the form for the previous customer is dropped, and the row shows the new one. Without them the order keeps the address it has, which is the previous customer's.
 
+**A customer's tax IDs.** A pick can carry `taxIds` too, and they go to `onSave` with the customer. The row shows `customer.taxIds`, the numbers the order holds now, under the customer's name. Pass `taxIdsDiffer` when the order names the new customer but does not hold exactly the numbers that were sent: the row then says "Some tax IDs on this order are not this customer's. Correct them at the store." `useOrderEdit` gives you both. A pick without tax IDs leaves the order's as they are, which are the previous customer's.
+
 **One call at a time.** While any row's call is pending, every verb in the form is disabled, and a double press sends once.
 
 **What `from` is.** Each call is `{ from, to }`, and `from` is the row's base. The base starts as the row's `value`, becomes the store's fresh value after a conflict, and becomes the sent `to` after `saved` or `already`. When the host passes a new `value` (it re-read the order), the base follows it, and a draft the cashier has not touched follows too. What happens to a changed draft is the next paragraph.
@@ -86,7 +88,7 @@ const [unsaved, setUnsaved] = useState<readonly OrderEditRowName[]>([]);
 
 **Refused.** The store's message, or "The store refused this change." when there is none, shows under the row as an alert. The draft and the base are kept.
 
-**Failed.** When `onSave` throws or rejects, the row shows "Could not save. Check the connection and try again." The draft and the base are kept.
+**Failed.** When `onSave` throws or rejects, the row shows "Could not save. Check the connection and try again." The draft and the base are kept. When the value read after a failed customer save is the picked customer but `taxIdsDiffer` is set, the row shows "The save may be incomplete." instead.
 
 **Locked.** `locked` disables every verb, the note input and the status select, and passes `disabled` to the customer picker, and shows its reason above the rows: `'offline'`, `'storage'` (local storage degraded), `'held'` (a live or parked sale on this till holds the reopened order; the cashier finishes or discards it) or `'reopen'` (a reopened sale's update is still unsent). The host decides when. The billing and shipping parts are read-only too: `AddressFields` gets `disabled`, so its inputs take no typing and its Country and State pickers do not open.
 
@@ -94,7 +96,7 @@ const [unsaved, setUnsaved] = useState<readonly OrderEditRowName[]>([]);
 
 | Prop | Type | Default | Description |
 |------|------|---------|-------------|
-| `customer` | `OrderEditRow<OrderEditCustomer>` and `renderPicker?` | — | The customer row. Editable only with both `onSave` and `renderPicker`; `renderPicker` receives `selected`, `onSelect` and `disabled`. A pick through the `onSelect` of an earlier render, such as one that waited for a new customer to be created, is dropped when the store's customer changed in between. A pick may carry the customer's `billingAddress` and `shippingAddress`, so the order takes them with the customer |
+| `customer` | `OrderEditRow<OrderEditCustomer>` and `renderPicker?` | — | The customer row. Editable only with both `onSave` and `renderPicker`; `renderPicker` receives `selected`, `onSelect` and `disabled`. A pick through the `onSelect` of an earlier render, such as one that waited for a new customer to be created, is dropped when the store's customer changed in between. A pick may carry the customer's `billingAddress`, `shippingAddress` and `taxIds`, so the order takes them with the customer. `taxIds?` on the row itself are the IDs the order holds, and `taxIdsDiffer?` adds the sentence that some are not this customer's |
 | `status` | `OrderEditRow<string>` and `label`, `options`, `unavailable` | — | The status row. Editable only with `onSave` and at least one option. `unavailable` lists targets the order cannot take now, each shown under the select as a muted line with its reason; a value in both lists is unavailable |
 | `note` | `OrderEditRow<string>` | — | The customer note. Save sends the trimmed text |
 | `billingAddress` | `OrderEditRow<CustomerAddress>` and `showEmail?` | — | The billing address, with an Email input when `showEmail` |

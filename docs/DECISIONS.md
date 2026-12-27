@@ -8496,7 +8496,8 @@ interface OrderCreatePayload {
      - A core `decideOrderEdit` applies ADR-095's table in this order: invalid, then not_found, then field absent (conflict), then fresh equals `to` (already), then fresh equals `from` (write), otherwise conflict.
      - Addresses compare by value over the `OrderAddress` keys.
      - One compound case is allowed. A `customer` change may carry the picked customer's billing and shipping (v2 `form.tsx:421-428`), but only where the connector lists those address fields. Each part carries its own `from`; any mismatch makes the whole call a conflict, and nothing is written.
-     - Tax ids, currency and meta_data are out of scope.
+     - The same change carries the picked customer's tax ids (added 2026-12-27, #3349; v2 `form.tsx:395-435`). `OrderEditSnapshot.taxIds` is there only when the connector can write them on this order now, so they are no field of their own and `fields` does not list them. They compare by number only, because the plugin writes a number in its own form (`Tax_Id_Writer.php:343-368` at v2.0.11). The row shows the ids the order holds, and says so when the order names the new customer but not exactly the ids that were sent: an id of another plugin stays on the order, and a save can stop between the customer and the ids. Limits: a pick without ids leaves the previous customer's on the order (its own step under #3349), and an id written this way has no verification.
+     - Currency and meta_data are out of scope, and tax ids outside a customer change.
      - No `force`, `overwrite` or retry-with-force goes in any type.
   4. **Conflict: what the cashier sees.**
      - The row shows the store's fresh value under "Changed in the store since you opened it; nothing was saved."
@@ -8505,7 +8506,7 @@ interface OrderCreatePayload {
      - A value can also arrive with no conflict answer: the order is read again after a failed save, or a customer change brings new addresses. A changed draft never takes it unseen (#3356). Text and address rows show it, keep the draft and hold Save until the cashier picks "Use the store's" or "Keep mine". Status and customer rows drop the pick and show it. Text typed on the old value that reaches the form after the new one counts as typed first (#3373). A pick from a list that stayed open counts as made on the new value: the row shows that value, and the pick still needs its button.
      - When that read after a failed save fails too, the form stays open on the last snapshot, so nothing typed is lost. A save refused with `not_found` closes the form: the order is gone (#3359).
      - A customer change that writes an address drops what was typed in that address row: it was meant for the previous customer. The note's draft stays, because the change does not touch the note. v2 does the same with its form.
-     - Woo's revision conflict is narrowed to the field, as in ADR-095's Woo C2. On a 409 the connector builds a snapshot from the answer's `current` and runs `decideOrderEdit` on it again. Only when that decision is still `write` does it retry, once, with `currentRevision` and a new `mutationId`; otherwise it returns that decision. Comparing the field alone is not enough: a capture that lands between read and write moves the revision but not the status, and would let a cancel through over captured money. v2's blind rebase is not copied.
+     - Woo's revision conflict is narrowed to the field, as in ADR-095's Woo C2. On a 409 the connector reads the order again and runs `decideOrderEdit` on that read. Only when that decision is still `write` does it retry, once, with that read's revision and a new `mutationId`; otherwise it returns that decision. (Amended 2026-12-27, #3349: it used the answer's `current` before, but that record has no `tax_ids` at v2.0.11, so a customer change with ids became a false conflict and the next save sent none.) Comparing the field alone is not enough: a capture that lands between read and write moves the revision but not the status, and would let a cancel through over captured money. v2's blind rebase is not copied.
   5. **Offline: refused, never queued.**
      - The Edit tab's inputs are disabled while offline or while storage is degraded, with the reason shown. The rule is the same as `isReopenOffered` (`packages/pos/src/reopen/send-order-reopen.ts:57-60`).
      - Why: a store order is not stored on the till (ADR-081), and the order outbox is driven by `pos_orders` rows (`order-outbox.ts:59`). So a queued edit would need a new local collection and a new outbox.
@@ -8550,7 +8551,7 @@ interface OrderCreatePayload {
       | Field | Woo (WCPOS ≥ 2.0.4, protocol 3) | Medusa 2.21 | Vendure 3.7 | Shopify |
       |---|---|---|---|---|
       | customerNote | yes (`customer_note`) | no: no field (no metadata emulation) | no | none |
-      | customer | yes (`customer_id`, plus addresses as one compound write) | no, until a transfer fixture proves it | yes (`setOrderCustomer`) | none |
+      | customer | yes (`customer_id`, plus addresses and tax ids as one compound write) | no, until a transfer fixture proves it | yes (`setOrderCustomer`) | none |
       | billingAddress | yes | yes, no country change | no: `Modifying` only (later slice) | none |
       | shippingAddress | yes | yes, no country change | no: `Modifying` only (later slice) | none |
       | status | pending / on-hold / cancelled, from a pushable status | read-only | read-only | none |

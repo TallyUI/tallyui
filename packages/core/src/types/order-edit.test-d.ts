@@ -2,6 +2,13 @@ import { describe, expectTypeOf, it } from 'vitest';
 import type { OrderEdit, OrderEditChange, OrderEditResult, OrderEditSnapshot, OrderEditStatus, OrderEditStatusUnavailable, TallyConnector } from '@tallyui/core';
 
 describe('Order edit types', () => {
+  it('C3 allows the tax IDs part only on a customer change', () => {
+    // @ts-expect-error a note change cannot carry tax IDs
+    const stray: OrderEditChange = { field: 'customerNote', from: '', to: 'Ring', taxIds: { from: [], to: [] } };
+    expectTypeOf(stray).toEqualTypeOf<OrderEditChange>();
+    expectTypeOf<Extract<OrderEditChange, { field: 'customer' }>>().toHaveProperty('taxIds');
+  });
+
   it('allows compound address parts only on a customer change', () => {
     // @ts-expect-error a status change carries no compound address part
     const stray: OrderEditChange = { field: 'status', from: 'pending', to: 'on-hold', billingAddress: { from: {}, to: {} } };

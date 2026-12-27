@@ -8,6 +8,7 @@ import type { StoreSettings, StoreSettingsChoice } from './store-settings';
 import type { Customer, CustomerInput, CustomerPage, CustomerPatch } from './customers';
 import type { ListOrdersQuery, ListRefundsQuery, OrderFilterField, OrderSort, StoreOrder, StoreOrderPage, StoreRefundPage } from './orders';
 import type { PaymentMethodDescriptor } from './payment-methods';
+import type { ShippingMethodOption } from './shipping-methods';
 import type { ReceiptTemplate, ReceiptTemplateKind } from './receipt-templates';
 import type { RegisterInfo } from './registers';
 import type { ClosureReads } from './closures';
@@ -502,6 +503,12 @@ export interface TallyConnector {
    * the store. `undefined` when the connector has none of its own: the till offers `defaultPaymentMethods()`.
    */
   paymentMethods?: (context: SyncContext) => Promise<PaymentMethodDescriptor[]>;
+  /**
+   * Shipping methods in the store's own order. Online only and read-only. Returns `[]` when the store has none.
+   * Rejects when the store cannot be read so the app can keep the list it has. When the connector has no such
+   * list, this is `undefined` and the till's shipping form shows no select.
+   */
+  shippingMethods?: (context: SyncContext) => Promise<ShippingMethodOption[]>;
   /**
    * The store's print templates of one kind (default `receipt`), in the store's own order: online only, read-only.
    * Only templates the till can render are returned; `[]` when the store has none. `undefined` when the connector

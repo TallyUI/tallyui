@@ -1,6 +1,7 @@
 import { useCallback, useEffect, useRef, useState } from 'react';
+import { sameOrderEditTaxIds } from '@tallyui/core';
 import type {
-  OrderEdit, OrderEditAddress, OrderEditChange, OrderEditCustomer, OrderEditField, OrderEditSnapshot, OrderEditStatus,
+  CustomerTaxId, OrderEdit, OrderEditAddress, OrderEditChange, OrderEditCustomer, OrderEditField, OrderEditSnapshot, OrderEditStatus,
   OrderEditStatusOption, OrderEditStatusUnavailable, StoreOrder, SyncContext, TallyConnector,
 } from '@tallyui/core';
 import { orderEditLock, type OrderEditLock } from '../reopen/order-edit-lock';
@@ -17,12 +18,12 @@ export interface OrderEditRowProps<T> {
 }
 
 /** What the host's picker hands the customer row: the customer, and the addresses the order takes with it (absent: left as they are). */
-type CustomerPick = OrderEditCustomer & { billingAddress?: OrderEditAddress; shippingAddress?: OrderEditAddress };
+type CustomerPick = OrderEditCustomer & { billingAddress?: OrderEditAddress; shippingAddress?: OrderEditAddress; taxIds?: CustomerTaxId[] };
 
 /** Spread into <OrderEditForm>. The customer row has no picker: the host adds `renderPicker`. */
 export interface OrderEditFormRows {
   note?: OrderEditRowProps<string>;
-  customer?: Omit<OrderEditRowProps<CustomerPick>, 'value'> & { value: OrderEditCustomer };
+  customer?: Omit<OrderEditRowProps<CustomerPick>, 'value'> & { value: OrderEditCustomer; taxIds?: CustomerTaxId[]; taxIdsDiffer?: true };
   billingAddress?: OrderEditRowProps<OrderEditAddress> & { showEmail: boolean };
   shippingAddress?: OrderEditRowProps<OrderEditAddress>;
   status?: OrderEditRowProps<string> & { label: string; options: readonly OrderEditStatusOption[]; unavailable?: readonly OrderEditStatusUnavailable[] };
@@ -113,6 +114,7 @@ function customerChange(from: CustomerPick, to: CustomerPick, snapshot: OrderEdi
     if (key === 'shippingAddress') delete address.email;
     change[key] = { from: current, to: address };
   }
+  if (to.taxIds?.length && snapshot.taxIds) change.taxIds = { from: snapshot.taxIds, to: to.taxIds };
   return change;
 }
 
@@ -124,6 +126,7 @@ function customerChange(from: CustomerPick, to: CustomerPick, snapshot: OrderEdi
 export function useOrderEdit({ connector, context, orderId, order: given, lock }: UseOrderEditOptions): UseOrderEditResult {
   const active = !!(connector?.orderEdit && connector.getOrders && context);
   const live = useRef<Run | null>(null);
+  const sentTaxIds = useRef(new Map<string | null, CustomerTaxId[]>());
   const givenRef = useRef(given);
   givenRef.current = given;
   const shown = useRef(orderId);
@@ -192,6 +195,7 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
     if (!givenRef.current) void readOrder(run);
     return () => {
       live.current = null;
+      sentTaxIds.current = new Map();
       // A read cut short by the run's end did not land: `order` is the one before it.
       setViewed((current) => (current.orderId === run.orderId && current.read === 'reading' ? { ...current, read: 'failed' } : current));
     };
@@ -218,6 +222,13 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
       const change = field === 'customer'
         ? customerChange(from as CustomerPick, to as CustomerPick, snapshot, run.orderEdit.fields)
         : { field, from, to } as OrderEditChange;
+      const sent = sentTaxIds.current;
+      const customer = change.field === 'customer' && live.current === run ? change : undefined;
+      const previous = customer && sent.get(customer.to.id);
+      if (customer) {
+        if (customer.taxIds) sent.set(customer.to.id, customer.taxIds.to);
+        else sent.delete(customer.to.id);
+      }
       let answer;
       try {
         answer = await withinWait(() => run.orderEdit.update(run.context, run.orderId, change));
@@ -226,6 +237,14 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
         void readSnapshot(run, false);
         if (view) void readOrder(run);
         throw error;
+      }
+      if (customer) {
+        if (answer.status === 'refused' || answer.status === 'conflict') {
+          if (previous) sent.set(customer.to.id, previous);
+          else sent.delete(customer.to.id);
+        } else {
+          for (const id of sent.keys()) if (id !== customer.to.id) sent.delete(id);
+        }
       }
       if (answer.status === 'refused') {
         // The order is gone at the store: as new as any saved answer, so a read started before it cannot reopen the form.
@@ -259,6 +278,11 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
         break;
       case 'customer':
         form.customer = row(value as OrderEditCustomer);
+        if (snapshot.taxIds) {
+          form.customer.taxIds = snapshot.taxIds;
+          const sent = snapshot.customer && sentTaxIds.current.get(snapshot.customer.id);
+          if (sent && !sameOrderEditTaxIds(snapshot.taxIds, sent)) form.customer.taxIdsDiffer = true;
+        }
         break;
       case 'billingAddress':
         form.billingAddress = { ...row(value as OrderEditAddress), showEmail: (value as OrderEditAddress).email !== undefined };
