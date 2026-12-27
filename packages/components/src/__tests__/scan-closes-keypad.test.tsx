@@ -4,6 +4,7 @@ import { useBarcodeScanner } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { EntryKeypad } from '../product/entry-keypad';
 import { LinePopover } from '../sale/line-popover';
+import { QuantityKeypad } from '../sale/quantity-keypad';
 
 vi.mock('react-native', async (importOriginal) => ({
   ...await importOriginal<typeof import('react-native')>(),
@@ -91,6 +92,24 @@ describe.each([['K1', 'price', 'close'], ['K2', 'price', 'apply'], ['K3', 'quant
       expect(heard).toHaveBeenCalledTimes(hook ? 1 : least - 1);
     });
   });
+  describe.each([['Enter', undefined], ['Tab', undefined], ['Enter', {}], ['Tab', {}]])('%s, hook %j', (end, hook) => {
+    it.each([
+      ['L1 00000123 with a slow first gap closes only on the end key', ZEROS],
+      ['L2 seven fast digits close only on the end key', '4006381'],
+    ])('%s', (_title, code) => {
+      const { open, onApply, onScan } = setup(kind, commit, hook && { hook });
+      open();
+      scan(code.slice(0, 1), code === ZEROS ? 40 : 4, []);
+      scan(code.slice(1), 4, []);
+      expect(isOpen(kind)).toBe(true);
+      expect(press(end).defaultPrevented).toBe(true);
+      expect(isOpen(kind)).toBe(false);
+      wait(1000);
+      expect(onApply).not.toHaveBeenCalled();
+      expect(onScan).not.toHaveBeenCalled();
+      expect(id(`${kind}-popover-trigger-value`).textContent).toBe(kind === 'price' ? '€12.50' : '1');
+    });
+  });
 });
 
 it.each([['Enter', undefined], ['Tab', undefined], ['Enter', {}], ['Tab', {}]])('K5 the scanner\'s %s (hook %j) presses nothing, and an Enter 300 ms later opens the keypad', (end, hook) => {
@@ -155,7 +174,7 @@ it('K7 the shortest barcode closes it: 8 keys, or the hook\'s minChars', () => {
   expect(closesAt(open)).toBe(4);
 });
 
-it.each([['price', undefined, 471100], ['quantity', undefined, 4711], ['price', {}, 400], ['quantity', {}, 4]] as const)('%s, hook %j: Enter or Done writes %i', (kind, hook, written) => {
+it.each([['price', undefined, 471100], ['quantity', undefined, 4711], ['price', {}, 400], ['quantity', {}, 4]] as const)('K8 known limit (#3378): %s, hook %j: Enter or Done writes %i', (kind, hook, written) => {
   const { open, onApply } = setup(kind, 'close', hook && { hook });
   open();
   scan(SHORT);
@@ -217,6 +236,97 @@ it.each([[undefined, 100], [{}, 200]])('K11 a second scan right after the first 
   wait(1000);
   expect(isOpen('price')).toBe(false);
   expect(onApply).not.toHaveBeenCalled();
+});
+
+it('L3 Enter writes six fast digits without a hook', () => {
+  const { open, onApply } = setup('quantity', 'close');
+  open();
+  scan('400638');
+  expect(onApply.mock.calls).toEqual([[400638]]);
+});
+
+it('L3 six fast digits and Enter with the hook leave the keypad open with the first digit', () => {
+  setup('quantity', 'close', { hook: {} }).open();
+  scan('400638');
+  wait(300);
+  expect(isOpen('quantity')).toBe(true);
+  expect(typed()).toBe('4');
+});
+
+it('L4 Enter 200 ms after seven fast digits writes the quantity once', () => {
+  const { open, onApply } = setup('quantity', 'close');
+  open();
+  scan('000012', 4, []);
+  press('3');
+  wait(200);
+  press('Enter');
+  expect(onApply.mock.calls).toEqual([[123]]);
+});
+
+it('L5 4711 and Enter close without writing when minChars is 5', () => {
+  const { open, onApply } = setup('quantity', 'close', { hook: { minChars: 5 } });
+  open();
+  scan(SHORT);
+  wait(1000);
+  expect(isOpen('quantity')).toBe(false);
+  expect(onApply).not.toHaveBeenCalled();
+});
+
+it('L6 a 300 ms pause after seven fast digits leaves all eight digits on the open keypad', () => {
+  setup('quantity', 'close').open();
+  scan('400638', 4, []);
+  press('1');
+  wait(300);
+  press('3');
+  expect(isOpen('quantity')).toBe(true);
+  expect(typed()).toBe('40063813');
+});
+
+it('L7 Done after typing 2 lets a 7 through 60 ms later', () => {
+  setup('quantity', 'close').open();
+  press('2');
+  fireEvent.click(id('quantity-popover-done'));
+  expect(isOpen('quantity')).toBe(false);
+  wait(60);
+  expect(press('7').defaultPrevented).toBe(false);
+});
+
+it('L8 clicking the trigger 100 ms after a scan opens a keypad that takes the next digit', () => {
+  setup('quantity', 'close').open();
+  scan(LONG, 4, []);
+  press('Enter');
+  expect(isOpen('quantity')).toBe(false);
+  wait(100);
+  fireEvent.click(id('quantity-popover-trigger'));
+  press('5');
+  expect(typed()).toBe('5');
+});
+
+it('L9 Escape after two fast digits lets a 7 through 60 ms later', () => {
+  setup('quantity', 'close').open();
+  scan('23', 4, []);
+  press('Escape');
+  expect(isOpen('quantity')).toBe(false);
+  wait(60);
+  expect(press('7').defaultPrevented).toBe(false);
+});
+
+it('L10 a 200 ms threshold closes at key six with keys 180 ms apart', () => {
+  const { open } = setup('quantity', 'close', { hook: { minChars: 6, threshold: 200 } });
+  expect(closesAt(open, 180)).toBe(6);
+});
+
+it.each([[LONG, 4], [ZEROS, 40]])('L12 a refund row\'s quantity keypad: %s with a first gap of %i ms closes it and writes nothing', (code, gap) => {
+  const onCommit = vi.fn(() => null);
+  render(<><QuantityKeypad name="Shirt" value={1} onCommit={onCommit} /><PortalHost /></>);
+  act(() => id('quantity-popover-trigger').focus());
+  fireEvent.click(id('quantity-popover-trigger'));
+  wait(300);
+  scan(code.slice(0, 1), gap, []);
+  scan(code.slice(1));
+  wait(1000);
+  expect(isOpen('quantity')).toBe(false);
+  expect(onCommit).not.toHaveBeenCalled();
 });
 
 it('a keypad that closes on a refused key keeps the rest of the burst from its trigger', () => {

@@ -40,6 +40,20 @@ function press(key: string, gap: number) {
 
 describe.each([['stockOnHand', '52'], ['basePrice', '€18.00'], ['salePrice', '€15.00']])('%s cell', (field, stored) => {
   const name = `product-edit-${field}`;
+  it.each([false, true])('L11 00000123 with a slow first gap and Enter closes without writing, hook %s', (hook) => {
+    const { commit, answerRead } = setup(hook);
+    answerRead();
+    act(() => screen.getByTestId(name).focus());
+    fireEvent.click(screen.getByTestId(name));
+    wait(300);
+    expect(screen.queryByTestId(`${name}-value`)).not.toBeNull();
+    press('0', 40);
+    for (const key of [...'0000123', 'Enter']) press(key, 4);
+    wait(1000);
+    expect(screen.queryByTestId(`${name}-value`)).toBeNull();
+    expect(commit).not.toHaveBeenCalled();
+    expect(screen.getByTestId(name).textContent).toBe(stored);
+  });
   describe.each(['4006381333931', '00000123'])('%s', (code) => {
     const rows = [false, true].flatMap((hook) => [false, true].flatMap((read) => ['', '2'].map((before) => [hook, read, before] as const)));
     it.each(rows)('hook %s, store read %s, "%s" typed before: closed, nothing sent, the stored number', (hook, read, before) => {

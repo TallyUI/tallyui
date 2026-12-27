@@ -472,6 +472,7 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
     };
     // v2's use-scanner-burst-dismiss.ts: a barcode scanned into the keypad closes it and writes nothing. On window, where
     // useBarcodeScanner stops the keys it takes: that does not keep them from another listener there.
+    // v2 counts the scanner's Enter or Tab too.
     endBurst();
     let run = createWedgeState();
     let typedAt = 0; // 0 after a key that types nothing
@@ -483,7 +484,9 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
     };
     const onScanKey = (event: KeyboardEvent) => {
       typedAt = event.key.length === 1 ? Date.now() : 0;
-      if (!isScanning(event.key) || run.stack.length < wedgeRule().minChars) return;
+      if (!isScanning(event.key)) return;
+      const length = run.stack.length + (event.key === 'Enter' || event.key === 'Tab' ? 1 : 0);
+      if (length < wedgeRule().minChars) return;
       typedAt = 0;
       event.preventDefault();
       event.stopPropagation();

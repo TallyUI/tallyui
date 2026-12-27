@@ -16,7 +16,7 @@ vi.mock('react-native', async (importOriginal) => ({
   useWindowDimensions: () => ({ width: 1024, height: 768, scale: 1, fontScale: 1 }),
 }));
 
-// A barcode scanner in keyboard mode types its digits and then Enter, which is Done in an open keypad.
+// Digits typed one after another and then Enter, slower than a scanner.
 afterEach(cleanup);
 afterEach(() => { vi.useRealTimers(); });
 
