@@ -7643,10 +7643,16 @@ interface OrderCreatePayload {
   - The host asks for part quantities, only while the capability is there, read afresh. With `decimal_qty` off the same
     store cuts the quantity to a whole number (0.5 to 0, 1.5 to 1), pays the money in full and puts only the whole units
     back into stock. It reads earlier part refunds the same way.
-  - **Known gap: the till counts what is left of a line by quantity, never by money.** Once the store has cut the
-    quantity of an earlier refund, the till offers those goods again. When the order has more money on it than that line,
-    from other items, shipping or fees, one line can then be refunded for more than it cost. The last such refund needs no part quantity, so the option does not protect
-    against it. The till needs a limit by money for each line before a host turns the option on.
+  - **A WooCommerce refund line is limited by money too (#3422).** The store cuts quantities and takes an amount without
+    any quantity, so a line can read as not refunded while its money is already back. When the order has more money on it
+    than that line, from other items, shipping or fees, the line could then be refunded for more than it cost. The till
+    now adds up what every refund of the order gave back for the line, net and tax, and refuses a refund that would take
+    the line above what it was sold for. Each earlier refund with a quantity may differ by one minor unit for the net
+    and one for each tax rate, because the store rounds each on its own. This holds with and without the option.
+  - An item the merchant has part-refunded in the store admin is therefore not refunded in full by the till. Front desk,
+    2026-12-27: "the words say how much is left for it and "refund the rest in your store". If the till can work out what
+    is left for that item, it offers that amount instead of only refusing; if it cannot, refusing is right." The refusal
+    names the amount. The offer is not built yet.
   - Without the option, and with an unrounded basis, everything stays as it was: whole quantities, anything
     else refused.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older

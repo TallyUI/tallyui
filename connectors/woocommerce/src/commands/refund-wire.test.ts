@@ -304,27 +304,32 @@ function limited({ sold = rope, given = [], quantity = 1, lines = [['41', quanti
   return build({ lines: lines.map(([orderLineId, count]) => ({ orderLineId, quantity: count, restock: true })), totalMinor },
     raw, [Response.json(rows)], currency, undefined, part);
 }
-const overLimit = (name: string) => ({ name: 'WooRefundBuildError', field: 'lines',
-  message: `The store has already refunded part of the money for ${name}. Refund the rest in your store.` });
+const overLimit = (left: string | null, name: string) => ({ name: 'WooRefundBuildError', field: 'lines',
+  message: left === null ? `The store has already refunded all the money for ${name}.`
+    : `The store has already refunded part of the money for ${name}. ${left} is left for it. Refund the rest in your store.` });
 
-const refusedRows: Array<[string, LimitCase, string?]> = [
-  ['M1 an amount without a quantity, then the whole line', { given: [[-0, '-5.000000']], quantity: 2.5, totalMinor: 2498 }],
-  ['M1 the same for a line without a name', { sold: { ...rope, name: '' }, given: [[-0, '-5.000000']], quantity: 2.5, totalMinor: 2498 }, 'this item'],
-  ['M20 the same with no other item, only shipping', { shipping: '10.000000', given: [[-0, '-5.000000']], quantity: 2.5, totalMinor: 2498 }],
-  ['M2 a quantity the store cut from 1.5 to 1, then the other 1.5', { given: [[-1, '-14.990000']], quantity: 1.5, totalMinor: 1499 }],
+/** The third entry is the money left for the line, worked out by hand; null when nothing is left. */
+const refusedRows: Array<[string, LimitCase, string | null, string?]> = [
+  ['M1 an amount without a quantity, then the whole line', { given: [[-0, '-5.000000']], quantity: 2.5, totalMinor: 2498 }, '19.98 USD'],
+  ['M1 the same for a line without a name', { sold: { ...rope, name: '' }, given: [[-0, '-5.000000']], quantity: 2.5, totalMinor: 2498 }, '19.98 USD', 'this item'],
+  ['M20 the same with no other item, only shipping', { shipping: '10.000000', given: [[-0, '-5.000000']], quantity: 2.5, totalMinor: 2498 }, '19.98 USD'],
+  ['M2 a quantity the store cut from 1.5 to 1, then the other 1.5', { given: [[-1, '-14.990000']], quantity: 1.5, totalMinor: 1499 }, '9.99 USD'],
   ['M4 three amounts on a line that reads 2, without the option', { sold: { ...rope, quantity: 2 }, part: false,
-    given: [[-0, '-5.000000'], [-0, '-5.000000'], [-0, '-5.000000']], quantity: 2, totalMinor: 2498 }],
-  ['M9 an amount with tax, then the whole line', { sold: taxed, part: false, given: [[-0, '-4.000000', '-0.800000']], totalMinor: 1200 }],
+    given: [[-0, '-5.000000'], [-0, '-5.000000'], [-0, '-5.000000']], quantity: 2, totalMinor: 2498 }, '9.98 USD'],
+  ['M9 an amount with tax, then the whole line', { sold: taxed, part: false, given: [[-0, '-4.000000', '-0.800000']], totalMinor: 1200 }, '7.20 USD'],
   ['M11 one minor unit above the allowance', { sold: taxedThree, part: false,
-    given: [[-1, '-3.350000', '-0.670000'], [-1, '-3.360000', '-0.670000']], totalMinor: 400 }],
-  ['M11 one minor unit above, where an amount alone allows nothing', { given: [[-0, '-10.000000']], quantity: 1.5, totalMinor: 1499 }],
-  ['M13 only the second line is over', { given: [[-0, '-10.000000', '0.000000', 42]], lines: [['41', 0.5], ['42', 1]], totalMinor: 5500 }, '"Paint"'],
-  ['M14 whole yen', { sold: { ...rope, quantity: 1, total: '1000.000000' }, other: { ...paint, total: '5000.000000' }, currency: 'JPY',
-    given: [[-0, '-400.000000']], totalMinor: 1000 }],
-  ['M15 one fils over', { sold: { ...rope, quantity: 1, total: '1.200000' }, currency: 'KWD', given: [[-0, '-0.001000']], totalMinor: 1200 }],
+    given: [[-1, '-3.350000', '-0.670000'], [-1, '-3.360000', '-0.670000']], totalMinor: 400 }, '3.95 USD'],
+  ['M11 one minor unit above, where an amount alone allows nothing', { given: [[-0, '-10.000000']], quantity: 1.5, totalMinor: 1499 }, '14.98 USD'],
+  ['M13 only the second line is over', { given: [[-0, '-10.000000', '0.000000', 42]], lines: [['41', 0.5], ['42', 1]], totalMinor: 5500 }, '40.00 USD', '"Paint"'],
+  ['M14 (W5) whole yen', { sold: { ...rope, quantity: 1, total: '1000.000000' }, other: { ...paint, total: '5000.000000' }, currency: 'JPY',
+    given: [[-0, '-400.000000']], totalMinor: 1000 }, '600 JPY'],
+  ['M15 (W6) one fils over', { sold: { ...rope, quantity: 1, total: '1.200000' }, currency: 'KWD', given: [[-0, '-0.001000']], totalMinor: 1200 }, '1.199 KWD'],
+  ['W3 exactly nothing left', { given: [[-0, '-24.980000']], quantity: 2.5, totalMinor: 2498 }, null],
+  ['W4 more given back than the line cost', { given: [[-0, '-30.000000']], quantity: 2.5, totalMinor: 2498 }, null],
+  ['W7 one minor unit left', { given: [[-0, '-24.970000']], quantity: 2.5, totalMinor: 2498 }, '0.01 USD'],
 ];
-it.each(refusedRows)('%s is refused', async (_, row, name = '"Rope"') => {
-  await expect(limited(row)).rejects.toMatchObject(overLimit(name));
+it.each(refusedRows)('%s is refused', async (_, row, left, name = '"Rope"') => {
+  await expect(limited(row)).rejects.toMatchObject(overLimit(left, name));
 });
 
 const twoRates = { ...taxedThree, taxes: [{ id: 9, total: '1.500000' }, { id: 3, total: '0.500000' }] };

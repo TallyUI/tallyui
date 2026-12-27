@@ -102,7 +102,7 @@ function refundTax(taxes: unknown, taxMinor: number, digits: number) {
 export async function wooRefundToStore(context: SyncContext, payload: OrderRefundPayload,
   { currency, partQuantities }: {
     currency: string;
-    /** Pass true only while the store's decimalQuantity capability is 1, read afresh: with the setting off WooCommerce cuts a quantity to a whole number and still pays all the money. Do not pass it before #3422 item 1 is in: until then one line can be refunded for more than it cost. */
+    /** Pass true only while the store's decimalQuantity capability is 1, read afresh: with the setting off WooCommerce cuts a quantity to a whole number and still pays all the money. */
     partQuantities?: boolean;
   }): Promise<OrderRefundWire> {
   const { orderId, lines, totalMinor, destination, reason } = payload;
@@ -167,7 +167,11 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
     const back = given.get(orderLineId) ?? { minor: 0, counted: 0 };
     const soldMinor = sold.totalMinor + sold.taxMinor; // totalMinor is without tax.
     if (soldMinor >= 0 && back.minor + netMinor + taxMinor > soldMinor + back.counted * (1 + (line.taxes ?? []).length)) {
-      throw new WooRefundBuildError('lines', `The store has already refunded part of the money for ${line.name ? `"${line.name}"` : 'this item'}. Refund the rest in your store.`);
+      const name = line.name ? `"${line.name}"` : 'this item';
+      const left = soldMinor - back.minor; // Without the allowance for rounding.
+      throw new WooRefundBuildError('lines', left > 0
+        ? `The store has already refunded part of the money for ${name}. ${wooDecimal(left, digits)} ${currency} is left for it. Refund the rest in your store.`
+        : `The store has already refunded all the money for ${name}.`);
     }
     return { id: line.id, quantity, refund_total: wooDecimal(netMinor, digits), refund_tax };
   });
