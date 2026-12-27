@@ -70,6 +70,26 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
     expect(byId('customer-error').textContent).toBe('Could not save. Check the connection and try again.');
   });
 
+  it("F7 a rejected pick followed by the old customer keeps the connection error and the old customer's warning", async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { readEdit, update } = await open({ ...SNAPSHOT, customer: ANN.customer, taxIds });
+    const brenda = { ...SNAPSHOT, taxIds };
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: brenda });
+    act(() => { pickCustomer({ ...SNAPSHOT.customer!, taxIds: [{ type: 'eu_vat', value: 'DE123' }] }); });
+    await press('customer-save');
+    const warning = "Some tax IDs on this order are not this customer's. Correct them at the store.";
+    expect(byId('customer-tax-ids-differ').textContent).toBe(warning);
+
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue(brenda);
+    pickAnn();
+    await press('customer-save');
+    expect(readEdit).toHaveBeenCalledTimes(2);
+    expect(byId('customer-value').textContent).toBe('Brenda');
+    expect(byId('customer-error').textContent).toBe('Could not save. Check the connection and try again.');
+    expect(byId('customer-tax-ids-differ').textContent).toBe(warning);
+  });
+
   it("H1 a failed note save whose re-read brings a colleague's note asks before the next save", async () => {
     const { readEdit, update } = await open();
     update.mockRejectedValueOnce(new Error('net'));
