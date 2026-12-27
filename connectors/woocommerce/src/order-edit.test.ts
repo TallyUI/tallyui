@@ -377,6 +377,18 @@ describe('wooOrderEdit customer tax IDs', () => {
       const order = withMeta([{ ...owned, value: ['_shop_own_key'] }, { key: '_shop_own_key', value: 'FR111111111' }], { tax_ids: listed });
       expect((await shop({ order }).read())?.taxIds).toEqual([...listed, { type: 'other', value: 'FR111111111' }]);
     });
+
+    it('V17 shows an unchanged number of the till once and saves the next customer change without a conflict', async () => {
+      const british = [{ type: 'gb_vat', value: 'GB123456789', country: 'GB' }];
+      for (const [ids, stored] of [[listed, 'DE111111111'], [british, 'GB123456789'], [british, '123456789']] as const) {
+        const order = withMeta([{ key, value: stored }, owned], { tax_ids: ids });
+        const store = shop({ order, pushes: [saved()] });
+        const from = (await store.read())?.taxIds;
+        expect(from).toEqual(ids);
+        expect((await store.update({ ...customer, taxIds: { from: from!, to } })).status).toBe('saved');
+        expect(store.posts().map((post) => post.payload)).toEqual([{ ...pushCustomer.payload, tax_ids: to }]);
+      }
+    });
   });
 });
 
