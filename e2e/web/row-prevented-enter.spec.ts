@@ -18,9 +18,10 @@ type AppWindow = Window & { appHeard?: number; appScanner?: (event: KeyboardEven
 test('a scan whose Enter the app prevents does not select the focused row again', async ({ page }) => {
   await page.goto('/pos/product-table');
   const row = page.getByTestId('product-row-shirt');
+  // Read by its label: the badge keeps the count before, faded out, in its text.
   const count = page.getByTestId('product-row-in-cart-shirt');
   await row.getByText('Shirt', { exact: true }).click();
-  await expect(count).toHaveText('1');
+  await expect(count).toHaveAttribute('aria-label', '1 in cart');
   await expect(row).toBeFocused();
 
   await page.evaluate(() => {
@@ -32,10 +33,10 @@ test('a scan whose Enter the app prevents does not select the focused row again'
   await scan(await page.context().newCDPSession(page), '4006381333931');
   expect(await page.evaluate(() => (window as AppWindow).appHeard)).toBe(1);
   await page.waitForTimeout(500);
-  await expect(count).toHaveText('1');
+  await expect(count).toHaveAttribute('aria-label', '1 in cart');
   await expect(row).toBeFocused();
 
   await page.evaluate(() => window.removeEventListener('keydown', (window as AppWindow).appScanner!, true));
   await page.keyboard.press('Enter');
-  await expect(count).toHaveText('2');
+  await expect(count).toHaveAttribute('aria-label', '2 in cart');
 });
