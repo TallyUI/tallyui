@@ -1,5 +1,5 @@
 import { describe, expect, it } from 'vitest';
-import { addQuantities, formatQuantity, isValidQuantity, isWireQuantity, lineGrossMinor, QUANTITY_PLACES } from './quantity';
+import { addQuantities, formatQuantity, isValidQuantity, isWireQuantity, lineGrossMinor, QUANTITY_PLACES, quantityUnits } from './quantity';
 
 describe('formatQuantity', () => {
   it.each([
@@ -128,5 +128,23 @@ describe('lineGrossMinor and addQuantities', () => {
     for (const [a, b] of [[1.5, -1], [-0.5, 1], [-1.5, -0.5], [2.5, -0.5]]) expect(() => addQuantities(a, b)).toThrow(RangeError);
     expect(lineGrossMinor(100, -2)).toBe(-200);
     expect(addQuantities(3, -1)).toBe(2);
+  });
+});
+
+describe('quantityUnits', () => {
+  it('(U1) turns 0 into 0 units', () => {
+    expect(quantityUnits(0)).toBe(0n);
+  });
+  it('(U2) turns a whole quantity into a million units each', () => {
+    expect([1, 3, 8].map(quantityUnits)).toEqual([1000000n, 3000000n, 8000000n]);
+  });
+  it('(U3) is exact at 2^33', () => {
+    expect(quantityUnits(2 ** 33)).toBe(8589934592000000n);
+  });
+  it('(U4) is exact at the largest safe integer', () => {
+    expect(quantityUnits(Number.MAX_SAFE_INTEGER)).toBe(9007199254740991000000n);
+  });
+  it('(U5) keeps the units of decimal quantities', () => {
+    expect([0.5, 2.5, 0.000001].map(quantityUnits)).toEqual([500000n, 2500000n, 1n]);
   });
 });

@@ -30,8 +30,11 @@ function decimalPlaces(quantity: number): number {
   return dot < 0 ? 0 : text.length - dot - 1;
 }
 
+/** Units of 10^-6 in one whole quantity. */
+const UNITS_PER_WHOLE = 10n ** BigInt(QUANTITY_PLACES);
 /** A quantity of 0 or more in units of 10^-6: from its shortest decimal when that has at most six places (exact for every decimal below 2^33), else the nearest unit of the scaled float (a float sum such as 0.1 + 0.2). */
 export function quantityUnits(quantity: number): bigint {
+  if (Number.isSafeInteger(quantity)) return BigInt(quantity) * UNITS_PER_WHOLE;
   if (decimalPlaces(quantity) > QUANTITY_PLACES) return BigInt(Math.round(quantity * 10 ** QUANTITY_PLACES));
   const [whole, fraction = ''] = String(quantity).split('.');
   return BigInt(whole) * 10n ** BigInt(QUANTITY_PLACES) + BigInt(fraction.padEnd(QUANTITY_PLACES, '0'));
