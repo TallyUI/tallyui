@@ -184,6 +184,17 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
     expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
   });
 
+  it('F15 a rejected pick with an empty list followed by Ann with the old number shows the incomplete save message', async () => {
+    const taxIds = [{ type: 'gb_vat', value: 'GB789' }];
+    const { readEdit, update } = await open({ ...SNAPSHOT, taxIds });
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue({ ...SNAPSHOT, ...ANN, taxIds });
+    act(() => { pickCustomer({ ...ANN.customer, taxIds: [] }); });
+    await press('customer-save');
+    expect(byId('customer-value').textContent).toBe('Ann');
+    expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
+  });
+
   it("H1 a failed note save whose re-read brings a colleague's note asks before the next save", async () => {
     const { readEdit, update } = await open();
     update.mockRejectedValueOnce(new Error('net'));

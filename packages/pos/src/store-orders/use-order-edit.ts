@@ -236,19 +236,21 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
       const { sent, known } = taxIds.current;
       const customer = change.field === 'customer' && live.current === run ? change : undefined;
       const previous = customer && sent.get(customer.to.id);
-      if (customer) {
-        if (snapshot.customer && snapshot.taxIds && !taxIdsInDoubt(snapshot, sent)) {
-          known.set(snapshot.customer.id, snapshot.taxIds);
+      function rememberTaxIds(ids: CustomerTaxId[] | undefined) {
+        if (!customer) return;
+        if (snapshot.customer && ids && !taxIdsInDoubt({ ...snapshot, taxIds: ids }, sent)) {
+          known.set(snapshot.customer.id, ids);
         }
         if (customer.taxIds) {
           sent.set(customer.to.id, { exact: customer.taxIds.to });
           known.set(customer.to.id, customer.taxIds.to);
         } else if (customer.to.id !== snapshot.customer?.id) {
           const theirs = known.get(customer.to.id);
-          const stray = (snapshot.taxIds ?? []).filter((a) => !theirs?.some((b) => sameOrderEditTaxIds([a], [b])));
+          const stray = (ids ?? []).filter((a) => !theirs?.some((b) => sameOrderEditTaxIds([a], [b])));
           sent.set(customer.to.id, { stray });
         }
       }
+      rememberTaxIds(snapshot.taxIds);
       let answer;
       try {
         answer = await withinWait(() => run.orderEdit.update(run.context, run.orderId, change));
@@ -263,6 +265,10 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
           if (previous) sent.set(customer.to.id, previous);
           else sent.delete(customer.to.id);
         } else {
+          if (answer.status === 'saved' && customer.to.id !== null && customer.to.id !== snapshot.customer?.id && !(to as CustomerPick).taxIds) {
+            // No tax IDs were sent, so the store did not compare them: the answer can hold newer ones than the screen did.
+            rememberTaxIds(answer.snapshot.taxIds);
+          }
           for (const id of sent.keys()) if (id !== customer.to.id) sent.delete(id);
         }
       }

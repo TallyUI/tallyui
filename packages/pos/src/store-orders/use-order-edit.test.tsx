@@ -1117,6 +1117,31 @@ describe('useOrderEdit', () => {
         await save(result, 'customer', { from: HOMER, to: BRENDA });
         expect(form(result).customer).toMatchObject({ value: BRENDA, taxIds: old, taxIdsDiffer: true });
       });
+
+      it('H37 a number added at the store warns for Homer but not on returning to Brenda', async () => {
+        const { connector, result } = await open(ALL, { ...OPEN, taxIds: [] });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: before });
+        await save(result, 'customer', { from: HOMER, to: BRENDA });
+        expect(form(result).customer).toMatchObject({ value: BRENDA, taxIds: old });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H38 a number corrected at the store warns for Marge but not on returning to Homer', async () => {
+        const { connector, result } = await open(ALL, before);
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...AFTER, taxIds: old } });
+        await save(result, 'customer', { from: BRENDA, to: PICK });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old, taxIdsDiffer: true });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...after, customer: marge } });
+        await save(result, 'customer', { from: HOMER, to: marge });
+        expect(form(result).customer).toMatchObject({ value: marge, taxIds: ids, taxIdsDiffer: true });
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: after });
+        await save(result, 'customer', { from: marge, to: HOMER });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: ids });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
     });
 
     // toStrictEqual: an unsent address must not be a key at all, not even one holding undefined.
