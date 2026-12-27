@@ -138,7 +138,13 @@ export const wooProductTraits: ProductTraits = {
     (doc.categories ?? []).filter((cat: any) => cat.name)
       .map((cat: any) => ({ id: cat.id != null ? String(cat.id) : cat.name, name: decodeHtmlEntities(cat.name) })),
 
-  // WooCommerce product tags are the product's terms; brands are not synced yet.
+  getBrands: (doc) =>
+    (doc.brands ?? []).filter((brand: { name?: string | null }) => brand.name)
+      .map((brand: { id?: number | string | null; name: string }) => ({
+        id: brand.id != null ? String(brand.id) : brand.name, name: decodeHtmlEntities(brand.name),
+      })),
+
+  // WooCommerce product tags are the product's terms. Brands are read by getBrands.
   getTerms: (doc) => {
     const tags: { id?: number | string | null; name?: string | null }[] = doc.tags ?? [];
     return tags.flatMap((tag) => tag.name ? [{

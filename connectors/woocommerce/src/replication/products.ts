@@ -84,10 +84,10 @@ export function wooProductBarcode(product: any): string | undefined {
 }
 
 export function toVariationDocument(payload: any) {
-  const { id, sku, price, regular_price, sale_price, on_sale, stock_status,
+  const { id, menu_order, sku, price, regular_price, sale_price, on_sale, stock_status,
     stock_quantity, low_stock_amount, manage_stock, backorders, status, purchasable, tax_class, tax_status } = payload;
   return Object.fromEntries(Object.entries({
-    id, sku, barcode: wooProductBarcode(payload), price, regular_price, sale_price, on_sale,
+    id, menu_order, sku, barcode: wooProductBarcode(payload), price, regular_price, sale_price, on_sale,
     stock_status, stock_quantity, low_stock_amount, manage_stock, backorders, status, purchasable,
     tax_class, tax_status,
     attributes: (payload.attributes ?? []).map(({ id, name, option }: any) => ({
@@ -177,7 +177,8 @@ export async function hydrateVariations(
     }
   }
   for (const doc of variableProducts) {
-    doc.variation_docs = (variations.get(doc.id) ?? []).sort((a, b) => a.id - b.id);
+    doc.variation_docs = (variations.get(doc.id) ?? []).sort((a, b) =>
+      (a.menu_order ?? 0) - (b.menu_order ?? 0) || a.id - b.id);
   }
 }
 
