@@ -124,6 +124,13 @@ reports no session rather than throwing.
 - `timezone` — an IANA zone, or `'device'`, deciding which business day a
   session opens on.
 - `softwareVersion` — the app's version, stamped on the closure.
+- `storeRegister` (optional) — the bound register's row from the app's last
+  `listRegisters`. Leave it out while the app does not know it. The hook reads
+  the row's `currencyMismatch`, see **Several currencies** below.
+- `readStoreTotals` (optional) — the connector's `registerTotals`, as
+  `(registerId) => connector.registerTotals(context, registerId)`. Leave it out
+  when the connector has none. The hook asks in the background and nothing waits
+  for it.
 - `drafts` (required) — the sale's `order_drafts` collection, or `null` if
   the app never parks a sale. A parked sale's taken legs count on the Z of
   the session that took them.
@@ -325,10 +332,12 @@ All from `packages/components/src/register/`. Each takes `register`
 
 - **`RegisterPicker`** — the register-choice screen, shown before a till is
   bound. Takes the app's own list of registers (`registers`) and `onPick`;
-  binding on the pick is the app's job.
+  binding on the pick is the app's job. Pass each row's `currencyMismatch` on: a
+  register whose store has another currency then says so and cannot be chosen.
 - **`OpenRegisterCard`** — opens a session, prefilled from
   `configuredFloatMinor` or the last counted cash. Takes `register`,
-  `currency` and `configuredFloatMinor?`.
+  `currency` and `configuredFloatMinor?`. Pass `onChooseRegister` too, to open
+  your picker when the register's store has another currency.
 - **`RegisterBar`** — the till's one status bar: register name (multi-register
   stores only), a status pill, and a button to open the register panel. The
   pill's states are `'Choose a register'`, `'Offline'`, `'Approval needed'`,
@@ -670,11 +679,54 @@ take over and supersede are ADR-078.
   - **Late sales and refunds.** When WCPOS adds one to a report, its running
     totals differ from the till's while the number is the same. The till takes
     the higher ones at the next pick or start-up call.
-  - **Several currencies.** On a Pro site whose stores have different currencies,
-    the WooCommerce connector reads every register's totals in the first store's
-    currency. A till in a store with other decimals then gets a wrong running
-    total: leave `counters` out of the row there. Sites with several stores are not
-    supported at all until the till names its store (#3339).
+  - **Several currencies (#3335).** The till's currency is that of the first store
+    the site lists. The till takes money from the store only when it is known to be
+    in that currency. An amount is never converted, and one that is left out is
+    never shown as 0. A row says why its money is missing in `currencyMismatch`:
+    - `other`: the register's store has another currency. The row has no float and
+      no counters, `bindRegister` throws `RegisterOtherCurrencyError`, and
+      `openSession` throws it for a till that was bound before. A session that is
+      already open goes on and can be closed. Offer the picker when
+      `registerRefused` is true.
+    - `unknown`: the currency could not be told. The till opens and sells. It takes
+      the closure number only, and `storeTotalsUnused` is true.
+  - **WooCommerce with Pro stores.** The rows of `listRegisters` have the closure
+    number in `counters` but no running totals, because the store adds the reports
+    of a register that moved between stores into one total, whatever their
+    currencies. `registerTotals` reads the register's reports, up to 1,000, and
+    gives the totals only when every report from number 1 is there and in the till's
+    currency. The till takes them only if they arrive before the session's first
+    sale; otherwise it counts on from its own and asks again after the next close. A
+    cashier who may not see the reports of every store the register was in gets the
+    number only. A site without Pro stores works as before; only a recount asks for
+    one thing more, because it reads the report before it sends the count.
+  - **Running totals that differ.** The till always sends the running total it
+    counted itself. When that differs from the store's, WCPOS notes a
+    `total_mismatch` finding on the report and keeps its own total. Don't correct
+    this by sending the store's figure.
+  - **Closing reports.** A report in another or an unknown currency has no money and
+    its own `currencyMismatch`. The closures screens show the reason, leave the
+    report out of the sums and say how many were left out. It cannot be recounted.
+  - **Running totals on a report.** The report's own money can be right while its
+    running totals (`perpetualSalesTotalMinor`, `perpetualRefundsTotalMinor`) add up
+    two currencies, because the register moved between stores. Those two are then
+    left out, and `runningTotalsMismatch` says why. Show the reason that is given:
+    - `other`: a report they add up is in another currency.
+    - `unknown`: that could not be told. It is asked again at each read, and stays
+      `unknown` as long as a report number is missing: WCPOS allows gaps in the
+      numbers, and it leaves out the reports of stores the user may not see. So a
+      register that only ever worked in one currency can stay without these two
+      totals (#3371).
+    - `too_many`: the register has more than 1,000 reports, too many to check. It
+      does not mean that currencies differ (#3371).
+
+    At a site with Pro stores a read of reports with running totals asks for the
+    currencies of that register's reports, up to ten requests for each register.
+    Once all reports are known to be in one currency, that is remembered until the
+    app restarts, and a new report costs one request. `unknown` and `too_many` are
+    not remembered: every read asks again. A site without Pro stores is not asked.
+  - **Several stores are not supported yet.** The till's orders do not name their
+    store (#3339).
 
 ### Not built yet
 

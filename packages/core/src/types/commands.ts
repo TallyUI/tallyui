@@ -281,8 +281,8 @@ export interface RegisterCommandResult {
   resumed?: { fromSessionId: string };
   /** The session this open took over (register v2). */
   superseded?: { sessionId: string; openedAt?: string; deviceId?: string; deviceName?: string };
-  /** The register's counters: a floor for the till's own, never lowered, with two exceptions for perpetual refunds. The till raises refunds only from answers at the highest closure number among the store's answers, and sets them to the largest store figure at its newest applied closure once nothing of its own is unsent (@tallyui/pos settleStoreRefunds). A closure refused for its number resets the counters outright (@tallyui/pos renumberClosures). */
-  counters?: { lastClosureNumber: number; perpetualSalesTotalMinor: number; perpetualRefundsTotalMinor: number };
+  /** The register's counters: a floor for the till's own, never lowered, with two exceptions for perpetual refunds. The till raises refunds only from answers at the highest closure number among the store's answers, and sets them to the largest store figure at its newest applied closure once nothing of its own is unsent (@tallyui/pos settleStoreRefunds). A closure refused for its number resets the counters outright (@tallyui/pos renumberClosures). Without the two totals, the store's running totals are not known to be in the till's currency; the number still counts. */
+  counters?: { lastClosureNumber: number; perpetualSalesTotalMinor?: number; perpetualRefundsTotalMinor?: number };
   /** `register.closure.submit` only. */
   closure?: { serverClosureId: string; number: number; expected?: Record<string, number>; variance?: Record<string, number> };
 }
@@ -313,9 +313,9 @@ export interface RegisterApprovalRequiredData {
 export interface RegisterApprovalInvalidData {
   reason: 'unknown' | 'expired' | 'used' | 'session_mismatch' | 'variance_mismatch';
 }
-/** error.data for register_closure_number_invalid: the store's counters, which the till renumbers its unsent closures from (@tallyui/pos renumberClosures). */
+/** error.data for register_closure_number_invalid: the store's counters, which the till renumbers its unsent closures from (@tallyui/pos renumberClosures). Without the two totals, the store's running totals are not known to be in the till's currency; the number still counts. */
 export interface RegisterClosureNumberInvalidData {
-  counters: { lastClosureNumber: number; perpetualSalesTotalMinor: number; perpetualRefundsTotalMinor: number };
+  counters: { lastClosureNumber: number; perpetualSalesTotalMinor?: number; perpetualRefundsTotalMinor?: number };
 }
 export interface RegisterSessionTransitionPayload {
   sessionId: string; status: 'open' | 'counting' | 'closed'; at: string;

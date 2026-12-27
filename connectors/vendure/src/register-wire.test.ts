@@ -83,6 +83,16 @@ it('converts only the money counters in a closure-number refusal', async () => {
     lastClosureNumber: 7, perpetualSalesTotalMinor: sales, perpetualRefundsTotalMinor: refunds } });
   expect(await setup('JPY', 2, results(invalid(10049, 150))).wire.send(batch(10))).toStrictEqual(results(invalid(100, 2)));
 });
+it('T17: a command result and a number refusal without the totals keep them missing', async () => {
+  const number = { lastClosureNumber: 7 };
+  const rows = (counters: object) => [applied({ counters }), failure('rejected', 'register_closure_number_invalid', { counters })];
+  for (const [store, till] of [[number, number], [{ ...number, perpetualSalesTotalMinor: 10049 }, { ...number, perpetualSalesTotalMinor: 100 }],
+    [{ ...number, perpetualSalesTotalMinor: 10049, perpetualRefundsTotalMinor: 150 }, { ...number, perpetualSalesTotalMinor: 100, perpetualRefundsTotalMinor: 2 }]]) {
+    for (const [index, row] of rows(store).entries()) {
+      expect(await setup('JPY', 2, results(row)).wire.send(batch(10))).toStrictEqual(results(rows(till)[index]));
+    }
+  }
+});
 it.each([failure('rejected', 'other', { x: 19950 }), applied({ session: { openingFloatMinor: 1.5 } }),
   { ...applied({ session: { openingFloatMinor: 150 } }), id: 'not-sent' }])('preserves unchanged result %j', async row => {
   const outcome = await setup('JPY', 2, results(row)).wire.send(batch(10));

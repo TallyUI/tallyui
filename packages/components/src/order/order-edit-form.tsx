@@ -58,8 +58,8 @@ export interface OrderEditFormProps {
 
 /** `base` is what the next call sends as `from` (E4); `seen` is the last `value` prop, to notice a host re-read. `fresh` is the store's value
  * in the box: a conflict answer's, or with `meanwhile` one that arrived under a changed draft; `count` numbers the questions in one open box.
- * While `saving` covers the row, `arrived` waits. */
-interface RowState<T> { seen: T; base: T; draft: T; fresh?: { value: T; meanwhile?: boolean; count?: number }; error?: string; saving?: boolean; arrived?: { value: T } }
+ * While `saving` covers the row, `arrived` waits. `moves` counts the changes to `base` that came as a new `value`, so an older handler is known; `field` keys the input. */
+interface RowState<T> { seen: T; base: T; draft: T; moves: number; field: number; fresh?: { value: T; meanwhile?: boolean; count?: number }; error?: string; saving?: boolean; arrived?: { value: T } }
 /** `unchanged` is one test for a clean draft, the verb and a host re-read. `resets`: another store value drops the pick; else the draft stays. */
 interface RowKind<T> { same: (a: T, b: T) => boolean; unchanged: (draft: T, base: T) => boolean; resets: boolean }
 type RowHandle<T> = readonly [RowState<T>, Dispatch<SetStateAction<RowState<T>>>, RowKind<T>];
@@ -82,10 +82,12 @@ const NO_CUSTOMER: OrderEditCustomer = { id: null, label: '' };
 function follow<T>(state: RowState<T>, value: T, { unchanged, resets }: RowKind<T>): RowState<T> {
   const clean = unchanged(state.draft, state.base);
   if (unchanged(value, state.base)) return { ...state, seen: value, base: value, draft: clean ? value : state.draft };
-  if (clean) return { ...state, seen: value, base: value, draft: value, fresh: undefined };
+  const next = { ...state, seen: value, base: value, moves: state.moves + 1 };
+  // A new field: React Native gives the newest handler a key that was pressed on the old text.
+  if (clean) return { ...next, draft: value, field: state.field + 1, fresh: undefined };
   // The store already holds the draft: a failed save had landed, or someone wrote the same.
-  if (unchanged(state.draft, value)) return { ...state, seen: value, base: value, draft: value, fresh: undefined, error: undefined };
-  return { ...state, seen: value, base: value, draft: resets ? value : state.draft, fresh: { value, meanwhile: true, count: (state.fresh?.count ?? 0) + 1 } };
+  if (unchanged(state.draft, value)) return { ...next, draft: value, fresh: undefined, error: undefined };
+  return { ...next, draft: resets ? value : state.draft, fresh: { value, meanwhile: true, count: (state.fresh?.count ?? 0) + 1 } };
 }
 
 /** The save that covered the row has its answer. `judge`: the answer said nothing newer about this row, so what arrived under it counts now. */
@@ -95,7 +97,7 @@ function settle<T>({ arrived, ...state }: RowState<T>, answer: Partial<RowState<
 }
 
 function useRowState<T>(value: T | undefined, absent: T, kind: RowKind<T>): RowHandle<T> {
-  const [state, setState] = useState<RowState<T>>(() => ({ seen: value ?? absent, base: value ?? absent, draft: value ?? absent }));
+  const [state, setState] = useState<RowState<T>>(() => ({ seen: value ?? absent, base: value ?? absent, draft: value ?? absent, moves: 0, field: 0 }));
   if (value === undefined || kind.same(state.seen, value)) return [state, setState, kind];
   const next = state.saving ? { ...state, seen: value, arrived: { value } } : follow(state, value, kind);
   setState(next);
@@ -177,13 +179,13 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     setState((current) => settle(current, next, next.error !== undefined, kind));
     // Written for the new customer: a typed address was the previous customer's, so it goes.
     const written = !next.error && !next.fresh;
-    for (const [, setAddress] of carried) setAddress((current) => {
-      const { value } = current.arrived ?? { value: current.base };
-      return settle(current, written ? { base: value, draft: value, fresh: undefined, error: undefined } : {}, !written, ADDRESS);
-    });
+    for (const [, setAddress] of carried) setAddress((current) =>
+      settle(current, written ? { draft: current.base, fresh: undefined, error: undefined } : {}, true, ADDRESS));
   }
 
-  const setDraft = <T,>([, setState]: RowHandle<T>, draft: T) => setState((current) => ({ ...current, draft }));
+  /** An edit made before the store's last change counts as made first: `follow` brings that change to it. */
+  const setDraft = <T,>([drawn, setState, kind]: RowHandle<T>, draft: T) => setState((current) => (current.moves === drawn.moves ? { ...current, draft }
+    : { ...follow({ ...current, base: drawn.base, draft }, current.base, kind), seen: current.seen }));
   const dirty = <T,>([state, , kind]: RowHandle<T>) => !kind.unchanged(state.draft, state.base);
   /** The store's value arrived under a changed draft that is kept: the cashier chooses before the next save. */
   const asks = <T,>([state, , kind]: RowHandle<T>) => !!state.fresh?.meanwhile && !kind.resets;
@@ -257,7 +259,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     rows.push(<Row key="note" id={id('note')} title={t('order_edit.note')} reason={editable ? undefined : note.reason}
       verb={editable ? verb(t('common.save'), noteRow, note, to) : undefined}
       conflict={conflictOf(noteRow, editable, (value) => [value.trim() ? value : t('order_edit.empty_value')])} error={state.error}>
-      {editable ? <Textarea testID={`${id('note')}-input`} accessibilityLabel={t('order_edit.note')} value={state.draft} editable={!locked}
+      {editable ? <Textarea key={state.field} testID={`${id('note')}-input`} accessibilityLabel={t('order_edit.note')} value={state.draft} editable={!locked}
         onChangeText={(text) => setDraft(noteRow, text)} className={cn(locked && 'opacity-50')} />
         : <Text testID={`${id('note')}-value`} className="text-sm text-foreground">{note.value}</Text>}
     </Row>);
@@ -269,7 +271,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     rows.push(<Row key={key} id={id(key)} title={t(`order_edit.${key}`)} reason={editable ? undefined : row.reason}
       verb={editable ? verb(t('common.save'), handle, row, state.draft) : undefined}
       conflict={conflictOf(handle, editable, (value) => addressLines(value, state.draft))} error={state.error}>
-      {editable ? <AddressFields value={state.draft} onChange={(next) => setDraft(handle, next)} showEmail={showEmail} testID={`${id(key)}-fields`} disabled={!!locked} />
+      {editable ? <AddressFields key={state.field} value={state.draft} onChange={(next) => setDraft(handle, next)} showEmail={showEmail} testID={`${id(key)}-fields`} disabled={!!locked} />
         : <Text testID={`${id(key)}-value`} className="text-sm text-foreground">{addressLine(row.value)}</Text>}
     </Row>);
   };

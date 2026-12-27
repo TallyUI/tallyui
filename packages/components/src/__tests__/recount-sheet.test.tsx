@@ -364,3 +364,23 @@ describe('RecountSheet', () => {
     expect(field('recount-reason').getAttribute('aria-label')).toBe('Reason for recount');
   });
 });
+
+it.each([
+  ['other', "This report is in another store's currency, so it cannot be recounted here."],
+  ['unknown', "This report's currency is not known, so it cannot be recounted here."],
+] as const)('R7 a report with currency mismatch %s: the reason is shown and nothing is sent', (currencyMismatch, reason) => {
+  const { onRecount } = show({ closure: closureOf({ currencyMismatch, expected: undefined, counted: undefined, variance: undefined }) });
+  expect(screen.getByTestId('recount-currency').textContent).toBe(reason);
+  fillValid();
+  expect(disabled()).toBe(true);
+  fireEvent.click(save());
+  expect(onRecount).not.toHaveBeenCalled();
+});
+
+it('R7 a report without a mismatch shows no currency reason and records', async () => {
+  const { onRecount } = show();
+  expect(screen.queryByTestId('recount-currency')).toBeNull();
+  fillValid();
+  fireEvent.click(save());
+  await waitFor(() => expect(onRecount).toHaveBeenCalledTimes(1));
+});

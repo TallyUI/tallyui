@@ -30,7 +30,7 @@ export interface RegisterColumnProps {
   /** ISO 4217 code, forwarded to `OpenRegisterCard`. */
   currency: string;
   configuredFloatMinor?: number | null;
-  openCard?: Pick<OpenRegisterCardProps, 'keypad' | 'onLastClosure' | 'onOpened'>;
+  openCard?: Pick<OpenRegisterCardProps, 'keypad' | 'onLastClosure' | 'onOpened' | 'onChooseRegister'>;
   /** Rendered instead of `children` while a session is counting (Job B fills this), and while its close is in flight
    * (`register.closing`). A closed session that isn't closing shows the Finish-closing card instead, whose button has
    * `nativeID="register-column-finish-close-button"`, so an app's `onPressPill` can focus it on the web. */

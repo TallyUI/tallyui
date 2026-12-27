@@ -99,6 +99,21 @@ it.each([true, false])('renders the open card keypad only when requested (keypad
   else expect(screen.queryByTestId('open-register-keypad')).toBeNull();
 });
 
+it('F18: a refused register offers to choose another through openCard', async () => {
+  const onChooseRegister = vi.fn();
+  render(
+    <RegisterHarness db={db} overrides={{ storeRegister: { id: 'register', name: 'Front', currencyMismatch: 'other' } }}>
+      {(register) => (
+        <RegisterColumn register={register} registerId="register" registers={registers} onPick={vi.fn()} currency="EUR" openCard={{ onChooseRegister }}>
+          <div>Cart</div>
+        </RegisterColumn>
+      )}
+    </RegisterHarness>,
+  );
+  fireEvent.click(await screen.findByTestId('open-register-choose'));
+  expect(onChooseRegister).toHaveBeenCalledTimes(1);
+});
+
 it.each([true, false])('shows three skeletons instead of the open card while loading (open session: %s)', async (open) => {
   if (open) await seedSession(db);
   render(

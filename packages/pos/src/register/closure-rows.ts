@@ -93,7 +93,7 @@ export function storeClosureOf(row: Closure): StoreClosure {
   };
 }
 
-/** v2's merge (use-closure-rows.ts:241-258) within `scope`, excluding store rows that name a different `storeId` when set. */
+/** v2's merge (use-closure-rows.ts:241-258) within `scope`, excluding store rows that name a different `storeId` when set, and the till's own copies of those unless still pending. */
 export function mergeClosureRows({ server, local, pendingIds, scope, timezone, storeId }: {
   server: readonly StoreClosure[];
   local: readonly Closure[];
@@ -105,13 +105,18 @@ export function mergeClosureRows({ server, local, pendingIds, scope, timezone, s
 }): ClosureListRow[] {
   const scoped = selectClosureRows(local, scope, timezone);
   const byId = new Map<string, ClosureListRow>();
+  const elsewhere = new Set<string>();
   for (const closure of server) {
-    if (storeId !== undefined && closure.storeId !== undefined && closure.storeId !== storeId) continue;
+    if (storeId !== undefined && closure.storeId !== undefined && closure.storeId !== storeId) {
+      elsewhere.add(closure.id);
+      continue;
+    }
     byId.set(closure.id, { closure, day: closure.businessDay || businessDayOf(closure.openedAt, timezone), unsynced: false });
   }
   for (const row of scoped) {
     const key = row.server_closure_id ?? row.id;
     const pending = pendingIds.has(row.id);
+    if (elsewhere.has(key) && !pending) continue;
     const listed = byId.get(key);
     if (!listed || pending) {
       byId.set(key, { closure: storeClosureOf(row), day: row.business_day, unsynced: pending });

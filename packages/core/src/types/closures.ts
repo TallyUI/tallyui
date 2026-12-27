@@ -26,6 +26,13 @@ export interface StoreClosure {
   expected?: Record<string, number>; tillExpected?: Record<string, number>; counted?: Record<string, number>; variance?: Record<string, number>;
   periodSalesTotalMinor?: number; periodRefundsTotalMinor?: number; perpetualSalesTotalMinor?: number; perpetualRefundsTotalMinor?: number;
   unsyncedCount: number; unsyncedTotalMinor?: number; correctionsCount?: number; corrections?: Correction[];
+  /** Every money figure is left out, a correction's too, never converted: the closure's store works in another currency than the till's
+   * (`other`), or that cannot be told (`unknown`). Absent: the money is the till's, or the connector does not say. */
+  currencyMismatch?: 'other' | 'unknown';
+  /** Why the two `perpetual*` totals are left out of a report whose own money is given. `other`: a report they add up is in another currency than the
+   * till's. `unknown`: that cannot be told. `too_many`: the register has too many reports to check them all (Woo: 1,000); it does not say that
+   * currencies differ. Absent when they are given, when this user may not see them, and when `currencyMismatch` says it already. */
+  runningTotalsMismatch?: 'other' | 'unknown' | 'too_many';
 }
 
 /** The store's Z closures (ADR-093): online, read-through. Reads reject with `ConnectorUnauthorizedError` for a 401 or 403. */

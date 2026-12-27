@@ -696,3 +696,47 @@ it('omits the keypad by default', () => {
   );
   expect(screen.queryByTestId('open-register-keypad')).toBeNull();
 });
+
+describe('a register whose store may have another currency', () => {
+  const card = (currencyMismatch: 'other' | 'unknown' | undefined, props: Partial<OpenRegisterCardProps> = {}) => render(
+    <RegisterHarness db={db} overrides={{ storeRegister: { id: 'register', name: 'Front', currencyMismatch } }}>
+      {(register) => <OpenRegisterCard register={register} currency="EUR" configuredFloatMinor={10000} keypad {...props} />}
+    </RegisterHarness>,
+  );
+  const notice = "The currency of this register's store could not be checked, so the store's totals are not used. This till counts its own.";
+
+  it('R6 another currency: the reason and a way to another register, nothing to open with', async () => {
+    const onChooseRegister = vi.fn();
+    card('other', { onChooseRegister });
+    expect((await screen.findByTestId('open-register-refused')).textContent)
+      .toBe('This register belongs to a store with another currency. Choose another register.');
+    for (const id of ['open-register-button', 'open-register-amount', 'open-register-keypad']) expect(screen.queryByTestId(id)).toBeNull();
+    expect(screen.queryByText(notice)).toBeNull();
+    const choose = screen.getByTestId('open-register-choose');
+    expect(choose.textContent).toBe('Choose another register');
+    fireEvent.click(choose);
+    expect(onChooseRegister).toHaveBeenCalledTimes(1);
+  });
+
+  it('R6 without onChooseRegister there is no button', async () => {
+    card('other');
+    await screen.findByTestId('open-register-refused');
+    expect(screen.getByTestId('open-register-card').querySelector('button, [role="button"]')).toBeNull();
+  });
+
+  it('R6 a currency that is not known: one line, and the register opens', async () => {
+    const onOpened = vi.fn();
+    card('unknown', { onOpened });
+    expect(await screen.findAllByText(notice)).toHaveLength(1);
+    expect(screen.queryByTestId('open-register-refused')).toBeNull();
+    await waitFor(() => expect(screen.getByTestId('open-register-button').getAttribute('aria-disabled')).not.toBe('true'));
+    fireEvent.click(screen.getByTestId('open-register-button'));
+    await waitFor(() => expect(onOpened).toHaveBeenCalledWith(10000));
+  });
+
+  it('R6 a till without a mismatch shows neither', async () => {
+    card(undefined, { onChooseRegister: vi.fn() });
+    expect(await screen.findByTestId('open-register-button')).toBeTruthy();
+    for (const id of ['open-register-refused', 'open-register-choose', 'open-register-totals-unused']) expect(screen.queryByTestId(id)).toBeNull();
+  });
+});

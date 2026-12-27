@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { combineLatest, map, of, switchMap } from 'rxjs';
 import type { RxCollection } from 'rxdb';
-import { neutralFailureClass, type RegisterHeldPayment, type RegisterSessionAlreadyOpenData, type ServerCapabilities } from '@tallyui/core';
+import { neutralFailureClass, type RegisterHeldPayment, type RegisterInfo, type RegisterSessionAlreadyOpenData, type ServerCapabilities } from '@tallyui/core';
 import { CLOSURE_HOLDING_REJECTIONS } from '../outbox/register-outbox';
 import { safeErrorString } from '../outbox/safe-error';
 import type { CashRounding, Payment } from '../order/types';
@@ -38,10 +38,10 @@ import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { refundedOrderSelector, splitPageRefunds } from './page-refunds';
 import { closeNeedsApproval, closureVariance } from './register-count.helpers';
 import {
-  abandonSession, adoptRegisterResults, closureApprovalStatus, isLiveAtStore, reapproveClosure, takeOverSession, type ClosureApprovalStatus,
+  abandonSession, adoptRegisterResults, adoptStoreTotals, closureApprovalStatus, isLiveAtStore, reapproveClosure, takeOverSession, type ClosureApprovalStatus,
 } from './register-adoption';
 import { reconcileRegisterCommands, registerCommandsLogger, sendableHeldPayments, sendableRefundIds, type RegisterCommand, type RegisterCommandCollection } from './register-commands';
-import { mintUuid, observeRegister$, readRegister, type RegisterBucket, type RegisterDocument, type RegisterHost } from './register-document';
+import { mintUuid, observeRegister$, readRegister, RegisterOtherCurrencyError, type RegisterBucket, type RegisterDocument, type RegisterHost } from './register-document';
 import type { CashMovement, Closure, RegisterSession } from './schemas';
 import * as store from './session-store';
 import { unlistedRefunds, type UnlistedRefund } from './unlisted-refunds';
@@ -148,6 +148,14 @@ export interface UseRegisterSessionOptions {
   storeKey: string;
   /** The register (drawer) this till is bound to, or `null` when it isn't bound. */
   registerId: string | null;
+  /**
+   * The bound register's row from the app's last `listRegisters`; leave it out when the app does not know it (offline).
+   * A row for another register is ignored. Its `currencyMismatch` refuses an opening (`registerRefused`) or is told
+   * (`storeTotalsUnused`).
+   */
+  storeRegister?: RegisterInfo;
+  /** The connector's `registerTotals`, asked in the background when `storeRegister` came without running totals (#3335). */
+  readStoreTotals?: (registerId: string) => Promise<RegisterInfo['counters'] | undefined>;
   /** The store uses register sessions; `false` turns everything off, as WCPOS's `sessionsOn`. */
   enabled: boolean;
   /** The signed-in cashier, for the facts and `opened_by`/`closed_by`. */
@@ -429,6 +437,10 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // Whose guards this hook meets: `orders` can be null while it opens, and `sessions` lives in the same database (#3326).
   const database = orders?.database ?? sessions?.database;
   const closing = useSyncExternalStore(subscribeClosing, () => isRegisterClosing(registerId ?? '', database));
+  const storeRow = options.storeRegister?.id === registerId ? options.storeRegister : undefined;
+  // By register, as last seen: an `actions` object kept from before a register switch opens the register it was made for.
+  const mismatches = useRef(new Map<string, RegisterInfo['currencyMismatch']>());
+  if (storeRow) mismatches.current.set(storeRow.id, storeRow.currencyMismatch);
   const [observed, setObserved] = useState<{ source: typeof source; snapshot: Snapshot } | null>(null);
   const [failedSource, setFailedSource] = useState<typeof source>(null);
   useEffect(() => {
@@ -454,6 +466,36 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const data = source && observed?.source === source ? observed.snapshot : null;
 
   const session = data ? currentSession(data.rows, data.closureRows, data.reservation) : null;
+  // The store's running totals, asked at start, on another number, and after a session opened or closed. One run at a
+  // time for a register; a request during it schedules one more. Nothing waits for them.
+  const totals = useRef(new Map<string, (() => Promise<void>) | undefined>());
+  const adoptTotals = (id: string, run: () => Promise<void>) => {
+    const running = totals.current.has(id);
+    totals.current.set(id, running ? run : undefined);
+    if (running) return;
+    void run().catch((error: unknown) => {
+      registerFactsLogger.error('Register totals read failed', { context: { registerId: id, error: safeErrorString(error) } });
+    }).finally(() => {
+      const next = totals.current.get(id);
+      totals.current.delete(id);
+      if (next) adoptTotals(id, next);
+    });
+  };
+  const settled = data !== null && !closing;
+  const liveId = data?.rows.find((row) => row.status === 'open' || row.status === 'counting')?.id;
+  const { readStoreTotals } = options;
+  const withoutTotals = !!storeRow?.counters && !storeRow.currencyMismatch && storeRow.counters.perpetualSalesTotalMinor === undefined;
+  const storeNumber = storeRow?.counters?.lastClosureNumber, readable = !!readStoreTotals;
+  const askTotals = useRef(() => {});
+  askTotals.current = () => {
+    if (!storeRow || !readStoreTotals || !register || !sessions || !orders) return;
+    adoptTotals(storeRow.id, () => adoptStoreTotals({ host: register, storeKey, row: storeRow, read: () => readStoreTotals(storeRow.id), sessions, orders,
+      refunds: refunds ?? undefined }));
+  };
+  // Not on the row or the reader themselves: an app may make either anew on each render.
+  useEffect(() => {
+    if (settled && withoutTotals && readable) askTotals.current();
+  }, [source, settled, withoutTotals, storeNumber, liveId, readable]);
   // The orphan-stamp sweep (`store.sweepOrphanStamps`): one run at a time, and a request during a
   // run schedules one more, which reads afresh (carrying `full` forward if any waiting call asked
   // for it). A failure is logged, never thrown into the UI.
@@ -624,6 +666,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     if (tender.current) throw new RegisterTenderInProgressError();
     if (live().liveSale?.().saving) throw new RegisterSaleSavingError();
   };
+  const needsUpgrade = data?.rows.some((row) => !store.isKnownSessionStatus(row.status)) ?? false;
   const nameOf = (id: string | null | undefined) => !id ? '' : id === actor.id ? actor.name : labels?.resolveCashierName?.(id) ?? '';
 
   return {
@@ -634,8 +677,12 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     lastCountHeldCashMinor: data?.lastCountHeldCashMinor ?? 0,
     /** The other till's live session, or the session this till is waiting to take over. Offer Take over only when `canTakeOver`. */
     conflict,
+    /** This register's store has another currency and no session is live here: `openSession` refuses, so offer another register. */
+    registerRefused: data !== null && session === null && !needsUpgrade && !closing && storeRow?.currencyMismatch === 'other',
+    /** The currency of this register's store could not be told: its totals are not used, and this till counts its own. */
+    storeTotalsUnused: storeRow?.currencyMismatch === 'unknown',
     /** Any unknown session status in the current snapshot means the register needs upgrade. */
-    needsUpgrade: data?.rows.some((row) => !store.isKnownSessionStatus(row.status)) ?? false,
+    needsUpgrade,
     movements: entries,
     expected,
     /** `expected`'s drawer ledger, term by term with row counts (`deriveDrawerTerms`); `null` without a session. */
@@ -691,6 +738,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * another open is running (in any hook instance), and with `RegisterCloseIncompleteError`
        * while an earlier close hasn't finished: a new session would lock the till behind it.
        * An unknown stored status refuses with `RegisterNeedsUpgradeError`.
+       * A register whose store has another currency refuses with `RegisterOtherCurrencyError`.
        * A conflict session refuses with `RegisterSessionConflictError`; superseded and abandoned sessions do not block.
        */
       openSession: async (input: {
@@ -708,6 +756,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         if (entryOf(openingByRegister, key, database)) throw new RegisterSessionAlreadyOpenError();
         const run = (async () => {
           const { sessions, closures, orders, registerId, register } = live();
+          const refuseOtherCurrency = () => { if (mismatches.current.get(registerId) === 'other') throw new RegisterOtherCurrencyError(); };
+          refuseOtherCurrency();
           await sweep(true);
           // The storage, not the rendered snapshot or a cached query, which can lag a new write.
           const rows = await readFresh(sessions, { selector: { register_id: registerId } });
@@ -752,6 +802,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
                 })) {
               throw new RegisterLateRefundsChangedError();
             }
+            refuseOtherCurrency(); // Again, right before the first write: the store's row may have changed during the reads.
             id = mintUuid();
             const at = new Date().toISOString();
             // A crash or failed insert leaves answers for a missing session. The next opening finds them again.
@@ -769,7 +820,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
                 return { ...stored, lateAnswer, ...(answer === 'not_yet' ? { appliedSessionId: lateAnswer.sessionId } : {}) };
               });
             }
-          }
+          } else refuseOtherCurrency();
           const orderIds = waiting.filter((sale) => heldOrderPayCashMinor([sale], registerId, options.currency) > 0).map((sale) => sale.id);
           const [year, month, day] = store.businessDayOf(new Date().toISOString(), timezone).split('-').map(Number);
           const row = await store.openSession(sessions, {

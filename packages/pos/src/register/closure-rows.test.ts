@@ -1,7 +1,7 @@
 // TallyUI-only: WCPOS covers `clampClosureScope` and `selectClosureRows` only through the
 // `useClosureRows` hook's server-merge tests (job c), which are not ported. These exercise the
 // two pure selectors directly.
-import { expect, it } from 'vitest';
+import { describe, expect, it } from 'vitest';
 import { clampClosureScope, mergeClosureRows, selectClosureRows, storeClosureOf, type ClosureScope } from './closure-rows';
 import type { Closure } from './schemas';
 
@@ -185,4 +185,25 @@ it("merge: filters the store's rows by day, register and closer", () => {
     server: [closure, { ...closure, id: 'wrong-day', businessDay: '2026-09-18' },
       { ...closure, id: 'wrong-register', registerId: 'r2' }, { ...closure, id: 'wrong-closer', closedBy: { id: 'other' } }] });
   expect(rows).toEqual([{ closure, day: '2026-09-17', unsynced: false }]);
+});
+
+describe("S11: the till's copy of a report the store lists under another store (#3335)", () => {
+  const local = [row({ id: 'device', server_closure_id: 'server' }), row({ id: 'own-id' }), row({ id: 'not-listed' })];
+  const elsewhere = [{ ...storeClosureOf(local[0]), storeId: '2' }, { ...storeClosureOf(local[1]), storeId: '2' }];
+  const list = (options: Partial<Parameters<typeof mergeClosureRows>[0]>) => mergeClosureRows({ ...mergeOptions, local, server: elsewhere, ...options })
+    .map(({ closure, unsynced }) => [closure.id, unsynced]);
+
+  it('S11: is left out with it, by server id and by its own id; a copy the store does not list stays', () => {
+    expect(list({ storeId: '1' })).toEqual([['not-listed', false]]);
+  });
+
+  it('S11: stays, marked as not sent, while it is pending', () => {
+    expect(list({ storeId: '1', pendingIds: new Set(['device', 'own-id']) })).toEqual([['server', true], ['own-id', true], ['not-listed', false]]);
+  });
+
+  it('S11: a store row without a store id stays, and without storeId nothing is left out', () => {
+    const unnamed = storeClosureOf(local[1]);
+    expect(list({ storeId: '1', server: [elsewhere[0], unnamed] })).toEqual([['own-id', false], ['not-listed', false]]);
+    expect(list({})).toEqual([['server', false], ['own-id', false], ['not-listed', false]]);
+  });
 });

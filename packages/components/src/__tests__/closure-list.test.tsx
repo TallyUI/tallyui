@@ -262,3 +262,34 @@ describe('ClosureList', () => {
     expect(get('closure-row-a')).toBeTruthy();
   });
 });
+
+describe.each([[1280, 800], [390, 844]])('R8 reports in another or an unknown currency (%i x %i)', (width, height) => {
+  const left = (id: string, currencyMismatch: 'other' | 'unknown', day = yesterday) =>
+    row(id, day, { currencyMismatch }); // Figures and all: the list leaves them out itself, whatever a connector gives.
+  const show = (rows: readonly ClosureRow[]) => { dimensions = { ...tablet, width, height }; setup(rows); };
+
+  it.each([['other', "Another store's currency"], ['unknown', 'Currency not known']] as const)('%s: dashes and the reason, never 0', (mismatch, reason) => {
+    show([left('a', mismatch)]);
+    expect(text('closure-currency-a')).toBe(reason);
+    if (width === 1280) for (const id of ['expected', 'counted', 'difference']) expect(text(`closure-${id}-a`)).toBe('—');
+    else expect(text('closure-figures-a')).toBe('Expected — · Counted — · Difference —');
+    expect(screen.queryByTestId('closure-result-a')).toBeNull();
+    expect(text('closure-row-a')).not.toContain('0.00');
+  });
+
+  it('one of three: the day sums the other two and says one is left out', () => {
+    show([row('a', yesterday), left('b', 'other'), row('c', yesterday)]);
+    expect(text(`closure-day-${yesterday}`)).toBe(`Yesterday${money(1950)} counted · ${money(50)} short · 1 report left out`);
+  });
+
+  it('only such reports: no sum, and how many', () => {
+    show([left('a', 'other'), left('b', 'unknown')]);
+    expect(text(`closure-day-${yesterday}`)).toBe('Yesterday2 reports left out');
+  });
+
+  it('beside a report whose figures are withheld: no sum, as today', () => {
+    show([left('a', 'other'), row('b', yesterday, { counted: undefined })]);
+    expect(text(`closure-day-${yesterday}`)).toBe('Yesterday1 report left out');
+    expect(screen.queryByTestId('closure-currency-b')).toBeNull();
+  });
+});
