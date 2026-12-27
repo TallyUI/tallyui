@@ -259,6 +259,120 @@ describe('wooOrderEdit customer tax IDs', () => {
     const payload = { ...pushCustomer.payload, tax_ids: [] };
     expect(store.posts().map((post) => post.payload)).toEqual([payload, payload]);
   });
+
+  describe('VAT numbers in keys owned by WCPOS (#3407)', () => {
+    const listed = [{ type: 'eu_vat', value: 'DE111111111', country: 'DE' }];
+    const hidden = { type: 'other', value: 'DE888888888' };
+    const both = [...listed, hidden];
+    const key = '_billing_vat_number';
+    const aelia = '_eu_vat_data';
+    const owned = { key: '_wcpos_tax_ids_owned_keys', value: [key] };
+    const vat = { key, value: hidden.value };
+    const listedOrder = withMeta([{ key, value: 'DE111111111' }, owned], { tax_ids: listed });
+    const hiddenOrder = withMeta([vat, owned], { tax_ids: listed });
+    const replace = { ...customer, taxIds: { from: listed, to } };
+
+    it('V1 reads the hidden VAT number after the listed one', async () => {
+      expect((await shop({ order: hiddenOrder }).read())?.taxIds).toEqual(both);
+    });
+
+    it('V2 counts the listed number once regardless of case, spaces or country prefix', async () => {
+      for (const value of ['DE111111111', 'de 111 111 111', '111111111']) {
+        const order = withMeta([{ key, value }, owned], { tax_ids: listed });
+        expect((await shop({ order }).read())?.taxIds).toEqual(listed);
+      }
+    });
+
+    it('V3 adds an unlisted Aelia vat_number as stored without the country prefix', async () => {
+      for (const vat_number of ['888888888', '111111111']) {
+        const entry = { key: aelia, value: { vat_number, country: 'DE' } };
+        const order = withMeta([entry, { ...owned, value: [aelia] }], { tax_ids: listed });
+        const expected = vat_number === '888888888' ? [...listed, { type: 'other', value: '888888888' }] : listed;
+        expect((await shop({ order }).read())?.taxIds).toEqual(expected);
+      }
+    });
+
+    it('V4 ignores a key outside the owned list or with no owned list', async () => {
+      for (const meta of [[vat, { ...owned, value: [aelia] }], [vat]]) {
+        const order = withMeta(meta, { tax_ids: listed });
+        expect((await shop({ order }).read())?.taxIds).toEqual(listed);
+      }
+    });
+
+    it('V5 ignores absent, blank, null or incomplete VAT data', async () => {
+      for (const meta of [[], ...['', '   ', null, { country: 'DE' }].map((value) => [{ key, value }])]) {
+        const order = withMeta([...meta, owned], { tax_ids: listed });
+        expect((await shop({ order }).read())?.taxIds).toEqual(listed);
+      }
+    });
+
+    it('V6 reads every row of each owned key and adds each new number once in meta order', async () => {
+      const repeated = withMeta([{ key, value: 'DE111111111' }, vat, owned], { tax_ids: listed });
+      expect((await shop({ order: repeated }).read())?.taxIds).toEqual(both);
+      const keys = { ...owned, value: [aelia, key] };
+      const duplicate = withMeta([vat, { key: aelia, value: { vat_number: hidden.value } }, keys], { tax_ids: listed });
+      expect((await shop({ order: duplicate }).read())?.taxIds).toEqual(both);
+      const distinct = withMeta([{ key, value: ' DE888888888 ' }, { key: aelia, value: { vat_number: 999999999 } }, keys], { tax_ids: listed });
+      expect((await shop({ order: distinct }).read())?.taxIds).toEqual([...both, { type: 'other', value: '999999999' }]);
+    });
+
+    it('V7 adds to an empty tax_ids array but leaves missing or non-array tax_ids absent', async () => {
+      const order = withMeta([vat, owned]);
+      expect((await shop({ order: { ...order, tax_ids: [] } }).read())?.taxIds).toEqual([hidden]);
+      expect(await shop({ order }).read()).not.toHaveProperty('taxIds');
+      expect(await shop({ order: { ...order, tax_ids: null } }).read()).not.toHaveProperty('taxIds');
+    });
+
+    it('V8 checks the owned number against both listed IDs', async () => {
+      for (const { value } of to) {
+        const order = withMeta([{ key, value }, owned], { tax_ids: to });
+        expect((await shop({ order }).read())?.taxIds).toEqual(to);
+      }
+    });
+
+    it('V9 ignores null meta entries and malformed owned lists', async () => {
+      for (const value of [key, { key }]) {
+        const order = withMeta([null, vat, { ...owned, value }], { tax_ids: listed });
+        expect((await shop({ order }).read())?.taxIds).toEqual(listed);
+      }
+    });
+
+    it('V10 conflicts before posting a replacement that missed the hidden number', async () => {
+      const store = shop({ order: hiddenOrder, pushes: [saved()] });
+      expect(await store.update(replace)).toMatchObject({ status: 'conflict', snapshot: { taxIds: both } });
+      expect(store.posts()).toHaveLength(0);
+    });
+
+    it('V11 conflicts before posting a clear that missed the hidden number', async () => {
+      const store = shop({ order: hiddenOrder, pushes: [saved()] });
+      expect(await store.update({ ...customer, taxIds: { from: listed, to: [] } })).toMatchObject({ status: 'conflict', snapshot: { taxIds: both } });
+      expect(store.posts()).toHaveLength(0);
+    });
+
+    it('V12 posts the chosen IDs once when the cashier saw both numbers', async () => {
+      const store = shop({ order: hiddenOrder, pushes: [saved()] });
+      expect((await store.update({ ...customer, taxIds: { from: both, to } })).status).toBe('saved');
+      expect(store.posts().map((post) => post.payload)).toEqual([{ ...pushCustomer.payload, tax_ids: to }]);
+    });
+
+    it('V13 stops after one post when the 409 re-read reveals a changed VAT number', async () => {
+      const store = shop({ order: listedOrder, pushes: [conflict(hiddenOrder), saved()] });
+      expect(await store.update(replace)).toMatchObject({ status: 'conflict', snapshot: { taxIds: both } });
+      expect(store.posts()).toHaveLength(1);
+    });
+
+    it('V14 posts customer and note changes without tax_ids when neither edits them', async () => {
+      const store = shop({ order: hiddenOrder, pushes: [saved(), saved()] });
+      expect((await store.update(customer)).status).toBe('saved');
+      expect((await store.update(note('Ring the bell'))).status).toBe('saved');
+      expect(store.posts().map((post) => post.payload)).toEqual([pushCustomer.payload, { customer_note: 'Ring the bell' }]);
+    });
+
+    it('V15 includes the hidden number from the saved document', async () => {
+      const store = shop({ order: listedOrder, pushes: [json(200, { ...answerSaved, document: hiddenOrder })] });
+      expect(await store.update(note('Ring the bell'))).toMatchObject({ status: 'saved', snapshot: { taxIds: both } });
+    });
+  });
 });
 
 describe('wooOrderEdit read and snapshot', () => {
