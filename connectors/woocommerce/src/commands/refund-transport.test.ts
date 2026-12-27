@@ -357,6 +357,8 @@ it.each([
   ['V21 another amount', (wire: WooRefundData) => ({ body: { ...wire.body, amount: '11.00' } })],
   ['V22 zero quantity', badLine({ quantity: 0 })],
   ['SP2 a quantity below the grid', badLine({ quantity: 0.0000001 })],
+  ['SP2 a quantity with seven places', badLine({ quantity: 0.5000001 })],
+  ['SP2 a quantity with float noise', badLine({ quantity: 0.30000000000000004 })],
   ['SP2 a negative part quantity', badLine({ quantity: -0.5 })],
   ['SP2 a quantity as text', badLine({ quantity: '0.5' })],
   ['V22 unreadable refund total', badLine({ refund_total: 'bad' })],
