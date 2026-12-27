@@ -55,9 +55,19 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
     await press('customer-save');
     expect(readEdit).toHaveBeenCalledTimes(2);
     expect(byId('customer-value').textContent).toBe('Ann');
-    expect(byId('customer-error').textContent).toBe('Could not save. Check the connection and try again.');
+    expect(byId('customer-error').textContent).toBe('The save may be incomplete.');
     expect(byId('customer-tax-ids').textContent).toBe('Tax IDs: GB789');
     expect(byId('customer-tax-ids-differ').textContent).toBe("Some tax IDs on this order are not this customer's. Correct them at the store.");
+  });
+
+  it('F6 a rejected write followed by the old customer keeps the connection error', async () => {
+    const { readEdit, update } = await open({ ...SNAPSHOT, taxIds: [{ type: 'gb_vat', value: 'GB789' }] });
+    update.mockRejectedValueOnce(new Error('net'));
+    act(() => { pickCustomer({ ...ANN.customer, taxIds: [{ type: 'eu_vat', value: 'DE123' }] }); });
+    await press('customer-save');
+    expect(readEdit).toHaveBeenCalledTimes(2);
+    expect(byId('customer-value').textContent).toBe('Brenda');
+    expect(byId('customer-error').textContent).toBe('Could not save. Check the connection and try again.');
   });
 
   it("H1 a failed note save whose re-read brings a colleague's note asks before the next save", async () => {

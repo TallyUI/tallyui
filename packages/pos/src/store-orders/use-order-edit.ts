@@ -126,7 +126,7 @@ function customerChange(from: CustomerPick, to: CustomerPick, snapshot: OrderEdi
 export function useOrderEdit({ connector, context, orderId, order: given, lock }: UseOrderEditOptions): UseOrderEditResult {
   const active = !!(connector?.orderEdit && connector.getOrders && context);
   const live = useRef<Run | null>(null);
-  const sentTaxIds = useRef<{ id: string | null; ids: CustomerTaxId[] } | null>(null);
+  const sentTaxIds = useRef(new Map<string | null, CustomerTaxId[]>());
   const givenRef = useRef(given);
   givenRef.current = given;
   const shown = useRef(orderId);
@@ -195,7 +195,7 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
     if (!givenRef.current) void readOrder(run);
     return () => {
       live.current = null;
-      sentTaxIds.current = null;
+      sentTaxIds.current = new Map();
       // A read cut short by the run's end did not land: `order` is the one before it.
       setViewed((current) => (current.orderId === run.orderId && current.read === 'reading' ? { ...current, read: 'failed' } : current));
     };
@@ -222,17 +222,29 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
       const change = field === 'customer'
         ? customerChange(from as CustomerPick, to as CustomerPick, snapshot, run.orderEdit.fields)
         : { field, from, to } as OrderEditChange;
+      const sent = sentTaxIds.current;
+      const customer = change.field === 'customer' && live.current === run ? change : undefined;
+      const previous = customer && sent.get(customer.to.id);
+      if (customer) {
+        if (customer.taxIds) sent.set(customer.to.id, customer.taxIds.to);
+        else sent.delete(customer.to.id);
+      }
       let answer;
       try {
-        if (change.field === 'customer' && live.current === run) {
-          sentTaxIds.current = change.taxIds ? { id: change.to.id, ids: change.taxIds.to } : null;
-        }
         answer = await withinWait(() => run.orderEdit.update(run.context, run.orderId, change));
       } catch (error) {
         // A rejection does not prove nothing was written (ADR-100): read again before the cashier retries.
         void readSnapshot(run, false);
         if (view) void readOrder(run);
         throw error;
+      }
+      if (customer) {
+        if (answer.status === 'refused' || answer.status === 'conflict') {
+          if (previous) sent.set(customer.to.id, previous);
+          else sent.delete(customer.to.id);
+        } else {
+          for (const id of sent.keys()) if (id !== customer.to.id) sent.delete(id);
+        }
       }
       if (answer.status === 'refused') {
         // The order is gone at the store: as new as any saved answer, so a read started before it cannot reopen the form.
@@ -268,8 +280,8 @@ export function useOrderEdit({ connector, context, orderId, order: given, lock }
         form.customer = row(value as OrderEditCustomer);
         if (snapshot.taxIds) {
           form.customer.taxIds = snapshot.taxIds;
-          const sent = sentTaxIds.current;
-          if (sent && snapshot.customer?.id === sent.id && !sameOrderEditTaxIds(snapshot.taxIds, sent.ids)) form.customer.taxIdsDiffer = true;
+          const sent = snapshot.customer && sentTaxIds.current.get(snapshot.customer.id);
+          if (sent && !sameOrderEditTaxIds(snapshot.taxIds, sent)) form.customer.taxIdsDiffer = true;
         }
         break;
       case 'billingAddress':

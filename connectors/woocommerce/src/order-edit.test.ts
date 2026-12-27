@@ -22,7 +22,10 @@ const rev = (c: string) => `sha256:${c.repeat(64)}`;
 const json = (status: number, body: unknown) => new Response(JSON.stringify(body), { status, headers: { 'Content-Type': 'application/json' } });
 
 type Reply = () => Response | Error | Promise<Response | Error>;
-interface Store { order?: Row | null; version?: unknown; site?: Reply; orders?: Reply; pushes?: Array<Response | Error> }
+interface Store {
+  order?: Row | null; version?: unknown; site?: Reply; orders?: Reply;
+  pushes?: Array<Response | Error | { response: Response; orders: Reply }>;
+}
 
 /** A fake WCPOS 2.0.7 store: /site, the orders proxy and push/orders, recording every request. */
 function shop({ order = onHold, version = '2.0.7', site, orders, pushes = [] }: Store = {}) {
@@ -36,6 +39,10 @@ function shop({ order = onHold, version = '2.0.7', site, orders, pushes = [] }: 
         : href === `${baseUrl}/push/orders` ? pushes.shift() ?? new Error('no reply queued')
           : new Error(`unexpected ${href}`));
     if (reply instanceof Error) throw reply;
+    if ('orders' in reply) {
+      orders = reply.orders;
+      return reply.response;
+    }
     return reply;
   });
   const context: SyncContext = { connectorId: 'woocommerce', baseUrl, headers: { Authorization: 'Bearer t' }, fetch };
@@ -62,7 +69,10 @@ const LIVE = { id: '7', label: 'Live Test' };
 const withMeta = (meta: unknown[], over: Row = {}): Row => ({ ...onHold, meta_data: [...onHold.meta_data.slice(0, 2), ...meta], ...over });
 const ledger = (payments: unknown, schema: unknown = 1) => ({ id: 503, key: '_wcpos_payments', value: { schema, payments } });
 const payment = (status: unknown) => ({ id: '91078e8d-57c2-4d7f-91d9-84f2dd94c920', method_id: 'pos_cash', amount: '10.00', currency: 'AUD', status });
-const conflict = (current: Row, currentRevision = rev('6')) => json(409, { ...answerConflict, current, currentRevision });
+const conflict = (current: Row, currentRevision = rev('6')) => ({
+  response: json(409, { ...answerConflict, current: { ...current, tax_ids: undefined }, currentRevision }),
+  orders: () => json(200, [{ ...current, _rxdb_revision: currentRevision }]),
+});
 const saved = () => json(200, answerSaved);
 const note = (to: string, from = 'Leave at the door'): OrderEditChange => ({ field: 'customerNote', from, to });
 const status = (to: string, from = 'on-hold'): OrderEditChange => ({ field: 'status', from, to });
@@ -176,16 +186,60 @@ describe('wooOrderEdit customer tax IDs', () => {
     const changed = shop({ order, pushes: [conflict({ ...order, tax_ids: moved }), saved()] });
     expect(await changed.update(change)).toMatchObject({ status: 'conflict', snapshot: { taxIds: moved } });
     expect(changed.posts()).toHaveLength(1);
-    const same = shop({ order, pushes: [conflict(order), saved()] });
+    const document = { ...onHold, ...pushCustomer.payload, tax_ids: to };
+    const same = shop({ order, pushes: [conflict(order), json(200, { ...answerSaved, document })] });
     expect((await same.update(change)).status).toBe('saved');
     expect(same.posts().map((post) => post.baseRevision)).toEqual([rev('1'), rev('6')]);
-    expect(same.posts()[1]!.payload).toEqual({ ...pushCustomer.payload, tax_ids: to });
+    expect(same.posts().map((post) => post.payload)).toEqual([{ ...pushCustomer.payload, tax_ids: to }, { ...pushCustomer.payload, tax_ids: to }]);
+    expect(same.posts()[1]!.mutationId).not.toBe(same.posts()[0]!.mutationId);
   });
 
   it('W6 returns the invalid tax IDs refusal with the store message', async () => {
     const message = 'Invalid VAT number';
     const store = shop({ order, pushes: [json(400, { code: 'woocommerce_pos_rest_invalid_tax_ids', message })] });
     expect(await store.update(change)).toEqual({ status: 'refused', code: 'invalid', message });
+    expect(store.posts()).toHaveLength(1);
+  });
+
+  it('W7 a note conflict keeps the tax IDs from the re-read', async () => {
+    const store = shop({ order, pushes: [conflict({ ...order, customer_note: 'Moved note', tax_ids: to })] });
+    expect(await store.update(note('Ring the bell'))).toMatchObject({ status: 'conflict', snapshot: { taxIds: to } });
+    expect(store.posts()).toHaveLength(1);
+  });
+
+  it('W8 two conflicts return the third read with its tax IDs and revision', async () => {
+    const latest = { ...order, tax_ids: to, _rxdb_revision: rev('8') };
+    const store = shop({ order, pushes: [conflict(order), { ...conflict(order, rev('7')), orders: () => json(200, [latest]) }] });
+    expect(await store.update(change)).toMatchObject({ status: 'conflict', snapshot: { taxIds: to, revision: rev('8') } });
+    expect(store.posts()).toHaveLength(2);
+  });
+
+  it.each([1, 2])('W9 a missing order after POST %i gives not_found', async (count) => {
+    const gone = { ...conflict(order), orders: () => json(200, []) };
+    const store = shop({ order, pushes: count === 1 ? [gone] : [conflict(order), gone] });
+    expect(await store.update(change)).toEqual({ status: 'refused', code: 'not_found' });
+    expect(store.posts()).toHaveLength(count);
+  });
+
+  it('W10 a failed re-read throws its own error without a resend', async () => {
+    for (const [reply, error] of [[json(500, {}), 'order edit read failed (HTTP 500)'],
+      [new Error('offline'), 'order edit read failed (HTTP 0)'], [json(401, {}), ConnectorUnauthorizedError]] as const) {
+      const store = shop({ order, pushes: [{ ...conflict(order), orders: () => reply }] });
+      await expect(store.update(change)).rejects.toThrow(error);
+      expect(store.posts()).toHaveLength(1);
+    }
+  });
+
+  it('W11 the resend uses the newer revision from the re-read', async () => {
+    const newer = { ...order, _rxdb_revision: rev('7') };
+    const store = shop({ order, pushes: [{ ...conflict(order), orders: () => json(200, [newer]) }, saved()] });
+    expect((await store.update(change)).status).toBe('saved');
+    expect(store.posts().map((post) => post.baseRevision)).toEqual([rev('1'), rev('7')]);
+  });
+
+  it('W12 a capture visible only on the re-read blocks cancellation', async () => {
+    const store = shop({ pushes: [{ ...conflict(onHold), orders: () => json(200, [onHoldCaptured]) }] });
+    expect(await store.update(status('cancelled'))).toEqual({ status: 'refused', code: 'order_state' });
     expect(store.posts()).toHaveLength(1);
   });
 });
@@ -537,7 +591,7 @@ describe('wooOrderEdit 409 narrowing', () => {
   });
 
   it('n1 409: current still has the field at from: one retry with currentRevision and a new mutationId, saved', async () => {
-    const store = shop({ pushes: [json(409, answerConflict), saved()] });
+    const store = shop({ pushes: [conflict(answerConflict.current), saved()] });
     expect((await store.update(status('pending'))).status).toBe('saved');
     const [first, second] = store.posts();
     expect(store.posts()).toHaveLength(2);
@@ -562,7 +616,7 @@ describe('wooOrderEdit 409 narrowing', () => {
   });
 
   it('n4 409 twice: conflict after exactly two POSTs', async () => {
-    const store = shop({ pushes: [json(409, answerConflict), conflict(answerConflict.current, rev('7')), saved()] });
+    const store = shop({ pushes: [conflict(answerConflict.current), conflict(answerConflict.current, rev('7')), saved()] });
     expect(await store.update(status('pending'))).toEqual({
       status: 'conflict', snapshot: expect.objectContaining({ status: expect.objectContaining({ value: 'on-hold' }), revision: rev('7') }),
     });
@@ -570,7 +624,7 @@ describe('wooOrderEdit 409 narrowing', () => {
   });
 
   it('n5 409 on another field only: the note retry goes through', async () => {
-    const store = shop({ pushes: [json(409, answerConflict), saved()] });
+    const store = shop({ pushes: [conflict(answerConflict.current), saved()] });
     expect((await store.update(note('Ring the bell'))).status).toBe('saved');
     expect(store.posts().map(({ baseRevision }) => baseRevision)).toEqual([rev('1'), rev('6')]);
   });

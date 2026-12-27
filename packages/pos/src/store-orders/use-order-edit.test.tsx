@@ -714,8 +714,8 @@ describe('useOrderEdit', () => {
       const connector = fake(fields);
       connector.orderEdit.read.mockResolvedValue(snapshot);
       connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: AFTER });
-      const { result } = await mount(connector);
-      return { connector, result, sent: () => connector.orderEdit.update.mock.calls.map(([, , change]) => change) };
+      const { result, rerender } = await mount(connector);
+      return { connector, result, rerender, sent: () => connector.orderEdit.update.mock.calls.map(([, , change]) => change) };
     }
     const base = { field: 'customer', from: BRENDA, to: HOMER };
     const billing = { from: STORED_BILLING, to: BILLING };
@@ -728,6 +728,8 @@ describe('useOrderEdit', () => {
       const after = { ...AFTER, taxIds: ids };
       const extra = { ...after, taxIds: [...ids, ...old] };
       const pick = { from: BRENDA, to: { ...PICK, taxIds: ids } };
+      const marge = { id: '14', label: 'Marge' };
+      const next = { from: HOMER, to: { ...marge, taxIds: old } };
       const withoutIds = { ...base, billingAddress: billing, shippingAddress: shipping };
 
       async function mismatched() {
@@ -833,6 +835,115 @@ describe('useOrderEdit', () => {
         rerender({ connector, context, orderId: '2', order: { ...ORDER, id: '2' }, lock: clear });
         await flush();
         expect(form(result).customer?.value).toEqual(HOMER);
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H12 a thrown change keeps the warning when the re-read still shows Homer', async () => {
+        const { connector, result } = await mismatched();
+        connector.orderEdit.update.mockRejectedValueOnce(new Error('net'));
+        connector.orderEdit.read.mockResolvedValue(extra);
+        await act(async () => { await expect(saveOf(result, 'customer')(next)).rejects.toThrow('net'); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIdsDiffer: true });
+      });
+
+      it('H13 a refusal keeps the warning for Homer on refresh', async () => {
+        const { connector, result } = await mismatched();
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'refused', code: 'invalid' });
+        expect(await save(result, 'customer', next)).toEqual({ kind: 'refused' });
+        connector.orderEdit.read.mockResolvedValue(extra);
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer?.taxIdsDiffer).toBe(true);
+      });
+
+      it('H14 a conflict still showing Homer keeps his warning', async () => {
+        const { connector, result } = await mismatched();
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'conflict', snapshot: extra });
+        expect(await save(result, 'customer', next)).toMatchObject({ kind: 'conflict' });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIdsDiffer: true });
+      });
+
+      it('H15 after a thrown save and failed re-read a refresh warns for Marge with the old IDs', async () => {
+        const { connector, result } = await mismatched();
+        connector.orderEdit.update.mockRejectedValueOnce(new Error('net'));
+        connector.orderEdit.read.mockRejectedValueOnce(new Error('net')).mockResolvedValue({ ...extra, customer: marge });
+        await act(async () => { await expect(saveOf(result, 'customer')(next)).rejects.toThrow('net'); });
+        await flush();
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: marge, taxIds: extra.taxIds, taxIdsDiffer: true });
+      });
+
+      it('H16 a refused second pick of Homer restores the first list', async () => {
+        const { connector, result } = await mismatched();
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'refused', code: 'invalid' });
+        await save(result, 'customer', { from: HOMER, to: { ...HOMER, taxIds: extra.taxIds } });
+        connector.orderEdit.read.mockResolvedValue(extra);
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer?.taxIdsDiffer).toBe(true);
+      });
+
+      it.each(['saved', 'already'] as const)('H17 a change to Marge (%s) ends the warning for Homer', async (status) => {
+        const { connector, result } = await mismatched();
+        connector.orderEdit.update.mockResolvedValueOnce({ status, snapshot: { ...before, customer: marge } });
+        expect(await save(result, 'customer', next)).toEqual({ kind: status });
+        connector.orderEdit.read.mockResolvedValue(extra);
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer?.value).toEqual(HOMER);
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H19 a later pick of the same customer without IDs ends the warning', async () => {
+        const { connector, result } = await mismatched();
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: extra });
+        await save(result, 'customer', { from: HOMER, to: HOMER });
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: extra.taxIds });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H20 a refused pick leaves nothing behind for that customer', async () => {
+        const { connector, result } = await mismatched();
+        connector.orderEdit.update.mockResolvedValueOnce({ status: 'refused', code: 'invalid' });
+        await save(result, 'customer', next);
+        connector.orderEdit.read.mockResolvedValue({ ...extra, customer: marge });
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer?.value).toEqual(marge);
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H21 a save from the form of an earlier order is not remembered for the order on screen', async () => {
+        const { connector, result, rerender } = await open(ALL, before);
+        const earlier = saveOf(result, 'customer');
+        connector.orderEdit.read.mockResolvedValue({ ...after, taxIds: old });
+        rerender({ connector, context, orderId: '2', order: { ...ORDER, id: '2' }, lock: clear });
+        await flush();
+        await act(async () => { await earlier(pick); });
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old });
+        expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
+      });
+
+      it('H18 a late refusal cannot restore IDs from the first order on another order', async () => {
+        const { connector, result, rerender } = await mismatched();
+        const writing = deferred<OrderEditResult>();
+        connector.orderEdit.update.mockReturnValueOnce(writing.promise);
+        let pendingSave!: Promise<OrderEditSaveOutcome<unknown>>;
+        await act(async () => { pendingSave = saveOf(result, 'customer')({ from: HOMER, to: { ...HOMER, taxIds: extra.taxIds } }); });
+        connector.orderEdit.read.mockResolvedValue({ ...after, taxIds: old });
+        rerender({ connector, context, orderId: '2', order: { ...ORDER, id: '2' }, lock: clear });
+        await flush();
+        await act(async () => {
+          writing.resolve({ status: 'refused', code: 'invalid' });
+          expect(await pendingSave).toEqual({ kind: 'refused' });
+        });
+        act(() => { result.current.refresh(); });
+        await flush();
+        expect(form(result).customer).toMatchObject({ value: HOMER, taxIds: old });
         expect(form(result).customer).not.toHaveProperty('taxIdsDiffer');
       });
     });

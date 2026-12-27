@@ -175,14 +175,6 @@ const isConflict = (answer: Answer) => answer.status === 409 && isRow(answer.bod
 const ORDER_STATE_CODES = ['wcpos_status_not_pushable', 'wcpos_money_in_motion', 'reopen_required', 'wcpos_currency_locked', 'wcpos_tax_location_locked'];
 const failed = (what: string) => new Error(`connector-woocommerce: order edit write failed (${what})`);
 
-/** The store's current record from a stale-revision 409. */
-function conflictBody(answer: Answer, version: unknown): { snapshot: OrderEditSnapshot; revision: string } {
-  const body = answer.body as Row;
-  const revision = text(body.currentRevision);
-  if (!isRow(body.current) || !revision) throw failed('woo_rxdb_sync_conflict');
-  return { snapshot: toSnapshot(body.current, revision, version), revision };
-}
-
 /** Any answer other than a stale-revision 409. Only the store's known refusals are terminal; the rest throws, never queued. */
 function answerResult(answer: Answer, version: unknown): OrderEditResult {
   const { status } = answer;
@@ -278,18 +270,19 @@ export function createWooOrderEdit(options?: { newId?: () => string }): OrderEdi
       const revision = fresh!.snapshot.revision;
       if (!uuid || !revision) throw failed('no revision');
       const { call } = createWooCall({ baseUrl: context.baseUrl, getHeaders: () => context.headers, fetch: context.fetch });
-      const push = (baseRevision: string) => call('push/orders', { method: 'POST',
-        body: { mutationId: newId(), operation: 'update', collection: 'orders', recordId: uuid, baseRevision, payload: payload(change) } });
-      const answer = await push(revision);
+      const push = (recordId: string, baseRevision: string) => call('push/orders', { method: 'POST',
+        body: { mutationId: newId(), operation: 'update', collection: 'orders', recordId, baseRevision, payload: payload(change) } });
+      const answer = await push(uuid, revision);
       if (!isConflict(answer)) return answerResult(answer, version);
-      // A stale revision is resent once, only when the core still decides `write` on the store's current record: a capture
-      // that landed since the read moves the revision but not the status, and must not let a cancel through.
-      const current = conflictBody(answer, version);
-      const again = decideOrderEdit(change, current.snapshot, WOO_ORDER_EDIT_FIELDS);
+      // WCPOS 2.0.11 omits tax_ids from the 409's current record, so read the full order after each conflict.
+      const current = await readRow(context, orderId);
+      const again = decideOrderEdit(change, current?.snapshot ?? null, WOO_ORDER_EDIT_FIELDS);
       if (!('action' in again)) return again;
-      const retried = await push(current.revision);
-      if (isConflict(retried)) return { status: 'conflict', snapshot: conflictBody(retried, version).snapshot };
-      return answerResult(retried, version);
+      if (!current?.uuid || !current.snapshot.revision) throw failed('no revision');
+      const retried = await push(current.uuid, current.snapshot.revision);
+      if (!isConflict(retried)) return answerResult(retried, current.version);
+      const latest = await readRow(context, orderId);
+      return latest ? { status: 'conflict', snapshot: latest.snapshot } : { status: 'refused', code: 'not_found' };
     },
   };
 }

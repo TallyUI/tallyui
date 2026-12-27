@@ -61,12 +61,15 @@ describe('OrderEditForm', { timeout: 20_000 }, () => {
       const { rerender } = render(<OrderEditForm customer={{ ...customer, taxIds }} />);
       const warning = `${ID}-customer-tax-ids-differ`;
       expect(screen.queryByTestId(warning)).toBeNull();
+      expect(screen.queryByTestId(`${ID}-customer-error`)).toBeNull();
       rerender(<OrderEditForm customer={{ ...customer, taxIds, taxIdsDiffer: true }} />);
       expect(byId(warning).textContent).toBe("Some tax IDs on this order are not this customer's. Correct them at the store.");
       expect(renderedClasses(byId(warning))).toContain('text-foreground');
       expect(byId(`${ID}-customer-tax-ids`).nextElementSibling).toBe(byId(warning));
+      expect(screen.queryByTestId(`${ID}-customer-error`)).toBeNull();
       rerender(<OrderEditForm customer={{ ...customer, taxIds: [], taxIdsDiffer: true }} />);
       expect(byId(warning)).toBeTruthy();
+      expect(screen.queryByTestId(`${ID}-customer-error`)).toBeNull();
     });
   });
 

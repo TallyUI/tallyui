@@ -536,6 +536,7 @@
 	"order_edit.empty": "Nothing on this order can be edited here.",
 	"order_edit.empty_value": "(empty)",
 	"order_edit.failed": "Could not save. Check the connection and try again.",
+	"order_edit.failed_part": "The save may be incomplete.",
 	"order_edit.guest": "Guest",
 	"order_edit.keep_mine": "Keep mine",
 	"order_edit.locked_held": "This order is open in a sale on this till. Finish or discard that sale to edit it.",

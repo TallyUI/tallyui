@@ -216,7 +216,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const carried = [...(state.draft.billingAddress && billingAddress?.onSave ? [billingRow] : []),
       ...(state.draft.shippingAddress && shippingAddress?.onSave ? [shippingRow] : [])];
     // A re-read matching the picked customer clears the row error even if the tax IDs did not land.
-    const error = state.saveFailed && customer.taxIdsDiffer ? t('order_edit.failed') : state.error;
+    const error = state.saveFailed && customer.taxIdsDiffer ? t('order_edit.failed_part') : state.error;
     rows.push(<Row key="customer" id={id('customer')} title={t('order_edit.customer')} reason={editable ? undefined : customer.reason}
       verb={editable ? verb(t('order_edit.change_customer'), customerRow, customer, state.draft, carried) : undefined}
       conflict={conflictOf(customerRow, editable, (value) => [customerText(value)])} error={error}>
