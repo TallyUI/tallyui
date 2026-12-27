@@ -2625,6 +2625,15 @@ describe("the store's currency and running totals (#3335)", () => {
     await act(async () => { expect(await own.openSession(openInput)).toMatchObject({ register_id: 'till-2', status: 'open' }); });
   });
 
+  it('F15 a register last seen in another currency stays refused when its row is no longer given', async () => {
+    await bind(info('till-1'));
+    const view = await shown(on('till-1', { storeRegister: mixed('till-1') }));
+    view.rerender(options(on('till-1')));
+    await waitFor(() => expect(view.result.current.loading).toBe(false));
+    await act(async () => { await expect(view.result.current.actions.openSession(openInput)).rejects.toBeInstanceOf(RegisterOtherCurrencyError); });
+    expect(await readFresh(db.register_sessions, { selector: {} })).toStrictEqual([]);
+  });
+
   it.each([['cashier', { id: '7', name: 'Pat' }], ['manager', { id: '1', name: 'Max' }]])(
     "R2b a currency that is not known, as a %s: the day is as without it, but for the store's number", async (_, who) => {
       noon();

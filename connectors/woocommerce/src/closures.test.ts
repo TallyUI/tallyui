@@ -807,6 +807,16 @@ describe('wooClosures', () => {
         expect(await list(report(3), other)).toStrictEqual(['unknown', 'given']);
       });
 
+      it('F19: a missing number above the proven reports does not read the proven pages again', async () => {
+        served[registerId] = wrote(1, 150, 'USD');
+        expect(await list(report(150))).toStrictEqual(['given']);
+        expect(pages).toStrictEqual([asked(1), asked(2)]);
+        pages = [];
+        served[registerId] = [...wrote(152, 152, 'USD'), ...wrote(1, 150, 'USD')];
+        expect(await list(report(152), report(150))).toStrictEqual(['unknown', 'given']);
+        expect(pages).toStrictEqual([asked(1)]);
+      });
+
       it('F10: a report without running totals, or with a currency mismatch of its own, asks for none', async () => {
         routes['GET closures'] = () => Response.json([blind(row(undefined)), row('JPY')]);
         const { items } = await wooClosures.list(ctx());
