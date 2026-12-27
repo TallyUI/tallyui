@@ -1,11 +1,11 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { act, cleanup, render, renderHook } from '@testing-library/react';
 import { createScanHub } from './scan-events';
-import { useBarcodeScanner, wedgeRule } from './use-barcode-scanner';
+import { useBarcodeScanner, useWedgeRule, wedgeRule } from './use-barcode-scanner';
 import { useState, type ReactNode } from 'react';
 import type { ScannerProfileStore } from './device-scanner';
 import { ScanHubProvider, useScanHub } from './scan-hub-context';
-import type { UseBarcodeScannerOptions } from './use-barcode-scanner';
+import type { UseBarcodeScannerOptions, UseWedgeRuleOptions } from './use-barcode-scanner';
 
 vi.mock('./scan-hub-context', async (importOriginal) => {
   const actual = await importOriginal<typeof import('./scan-hub-context')>();
@@ -537,7 +537,7 @@ describe('fieldPolicy hold-money', () => {
 });
 
 describe('wedgeRule', () => {
-  afterEach(cleanup);
+  afterEach(() => { cleanup(); vi.useRealTimers(); vi.restoreAllMocks(); });
   const onScan = vi.fn();
   const defaults = { threshold: 24, gapRule: undefined, minChars: 8 };
 
@@ -564,5 +564,76 @@ describe('wedgeRule', () => {
     expect(wedgeRule().minChars).toBe(12);
     rerender({ minChars: 1 });
     expect(wedgeRule().minChars).toBe(2);
+  });
+
+  const mountRule = (rule: UseWedgeRuleOptions) => renderHook((now) => useWedgeRule(now), { initialProps: rule });
+
+  it('W1, W2 useWedgeRule states the rule while mounted, with defaults for the rest', () => {
+    expect(wedgeRule()).toEqual(defaults);
+    const { unmount } = mountRule({ minChars: 4 });
+    expect(wedgeRule()).toEqual({ ...defaults, minChars: 4 });
+    unmount();
+    expect(wedgeRule()).toEqual(defaults);
+    mountRule({ threshold: 40, gapRule: 'every' });
+    expect(wedgeRule()).toEqual({ threshold: 40, gapRule: 'every', minChars: 8 });
+  });
+
+  it('W3 useWedgeRule mounted after useBarcodeScanner wins until it unmounts', () => {
+    renderHook(() => useBarcodeScanner({ onScan, minChars: 6 }));
+    const { unmount } = mountRule({ minChars: 4 });
+    expect(wedgeRule().minChars).toBe(4);
+    unmount();
+    expect(wedgeRule().minChars).toBe(6);
+  });
+
+  it('W4 useBarcodeScanner mounted after useWedgeRule wins until it unmounts', () => {
+    mountRule({ minChars: 4 });
+    const { unmount } = renderHook(() => useBarcodeScanner({ onScan, minChars: 6 }));
+    expect(wedgeRule().minChars).toBe(6);
+    unmount();
+    expect(wedgeRule().minChars).toBe(4);
+  });
+
+  it('W5 a disabled useWedgeRule states nothing', () => {
+    const { rerender } = mountRule({ minChars: 4, enabled: false });
+    expect(wedgeRule()).toEqual(defaults);
+    rerender({ minChars: 4, enabled: true });
+    expect(wedgeRule().minChars).toBe(4);
+    rerender({ minChars: 4, enabled: false });
+    expect(wedgeRule()).toEqual(defaults);
+  });
+
+  it('W6 a re-render changes the rule and keeps its place in the order', () => {
+    const { rerender } = mountRule({ minChars: 4 });
+    rerender({ minChars: 5 });
+    expect(wedgeRule().minChars).toBe(5);
+    const { unmount } = mountRule({ minChars: 6 });
+    rerender({ minChars: 7 });
+    expect(wedgeRule().minChars).toBe(6);
+    unmount();
+    expect(wedgeRule().minChars).toBe(7);
+  });
+
+  it('W7 useWedgeRule never takes one key for a scan', () => {
+    mountRule({ minChars: 1 });
+    expect(wedgeRule().minChars).toBe(2);
+  });
+
+  it('W8 useWedgeRule listens to no keys and leaves a scan at the page alone', () => {
+    vi.useFakeTimers();
+    const added = [window, document, document.body].map((target) => vi.spyOn(target, 'addEventListener'));
+    const keydowns = () => added.flatMap((spy) => spy.mock.calls as unknown[][]).filter(([type]) => type === 'keydown').length;
+    mountRule({ minChars: 4 });
+    expect(keydowns()).toBe(0);
+    const heard = vi.fn();
+    window.addEventListener('keydown', heard);
+    const events = [...pressBurst(document.body, LONG), press(document.body, 'Enter')];
+    window.removeEventListener('keydown', heard);
+    expect(events.some((event) => event.defaultPrevented)).toBe(false);
+    expect(heard).toHaveBeenCalledTimes(events.length);
+    // The control: the spies see the listener of useBarcodeScanner.
+    const before = keydowns();
+    renderHook(() => useBarcodeScanner({ onScan }));
+    expect(keydowns()).toBe(before + 1);
   });
 });
