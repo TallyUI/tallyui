@@ -24,6 +24,10 @@ describe('wedgeKeyTime', () => {
     expect(keyTime(NaN)).toBe(Date.now());
     expect(keyTime(undefined)).toBe(Date.now());
   });
+
+  it('T4 an age with a fraction gives a whole millisecond', () => {
+    expect(keyTime(performance.now() - 30.4)).toBe(Date.now() - 30);
+  });
 });
 
 function trace(code: string, gap = 5) {
