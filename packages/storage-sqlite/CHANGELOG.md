@@ -1,5 +1,17 @@
 # @tallyui/storage-sqlite
 
+## 6.59.0
+
+### Patch Changes
+
+- Updated dependencies [1ab613f]
+- Updated dependencies [9f3ed2f]
+- Updated dependencies [d2c2822]
+- Updated dependencies [3dd578a]
+- Updated dependencies [6edbc7c]
+- Updated dependencies [ad3b1d4]
+  - @tallyui/core@6.59.0
+
 ## 6.58.0
 
 ### Patch Changes

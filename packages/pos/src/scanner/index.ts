@@ -1,10 +1,10 @@
-export { DEFAULT_WEDGE_SETTINGS, DEFAULT_MIN_SCAN_CHARS, WEDGE_END_OF_SCAN_MS, createWedgeState, foldWedgeKey, stripBoundary, replayWedgeDetector, createWedgeDetector } from './wedge-detector';
+export { DEFAULT_WEDGE_SETTINGS, DEFAULT_MIN_SCAN_CHARS, WEDGE_END_OF_SCAN_MS, createWedgeState, foldWedgeKey, stripBoundary, replayWedgeDetector, createWedgeDetector, wedgeKeyTime } from './wedge-detector';
 export type { WedgeSettings, WedgeState, TraceKey, WedgeReplayResult, WedgeDetectorOptions, WedgeDetector } from './wedge-detector';
 export { analyzeScanTrace } from './analyze-trace';
 export type { ScanTraceSettings, TraceSuggestion, TraceAnalysis } from './analyze-trace';
 export { DEFAULT_COOLDOWN_MS, normalizeRetailCode, hasValidRetailCheckDigit, retailCodeTwin, createScanSession } from './scan-session';
 export type { ScanRejectReason, ScanOfferResult, ScanSessionOptions, ScanSession } from './scan-session';
-export { useBarcodeScanner } from './use-barcode-scanner';
+export { useBarcodeScanner, wedgeRule } from './use-barcode-scanner';
 export type { UseBarcodeScannerOptions } from './use-barcode-scanner';
 export { SCANNER_DEVICE_KEY_MAX_LENGTH, normalizeUuid, isCanonicalUuid, scannerDeviceKey, scannerTransport } from './device-identity';
 export type { ScannerConnectionType, ScannerIdentity, ScannerTransport } from './device-identity';

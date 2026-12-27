@@ -1,6 +1,7 @@
 import { act, cleanup, fireEvent, render, screen, within } from '@testing-library/react';
 import { useLayoutEffect } from 'react';
 import { afterEach, expect, it, vi } from 'vitest';
+import { WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { CartFoot } from '../cart/cart-foot';
 import { RefundModal } from '../order/refund-modal';
@@ -148,7 +149,10 @@ it('B8 blocks checkout while the line keypad is open', () => {
   fireEvent.click(screen.getByRole('button', { name: 'Edit quantity of Shirt' }));
   expect(altP()).toBe(true);
   expect(run).not.toHaveBeenCalled();
+  // Closed sooner after a key, the keypad would take the next fast keys for the rest of a scan, in later tests too.
+  const now = vi.spyOn(Date, 'now').mockReturnValue(Date.now() + WEDGE_END_OF_SCAN_MS);
   fireEvent.click(within(screen.getByRole('dialog')).getByRole('button', { name: 'Cancel' }));
+  now.mockRestore();
   expect(altP()).toBe(false);
   expect(run).toHaveBeenCalledTimes(1);
 });

@@ -1,5 +1,38 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
-import { createWedgeDetector, DEFAULT_WEDGE_SETTINGS, replayWedgeDetector, stripBoundary, WEDGE_END_OF_SCAN_MS } from './wedge-detector';
+import { createWedgeDetector, DEFAULT_WEDGE_SETTINGS, replayWedgeDetector, stripBoundary, WEDGE_END_OF_SCAN_MS, wedgeKeyTime } from './wedge-detector';
+
+describe('wedgeKeyTime', () => {
+  beforeEach(() => { vi.useFakeTimers(); vi.advanceTimersByTime(60); });
+  afterEach(() => { vi.useRealTimers(); });
+
+  function keyTime(value: number | undefined) {
+    const event = new KeyboardEvent('keydown', { key: '4' });
+    Object.defineProperty(event, 'timeStamp', { value });
+    return wedgeKeyTime(event);
+  }
+
+  it('T1 a key made 30 ms ago is timed 30 ms before handling', () => {
+    expect(keyTime(performance.now() - 30)).toBe(Date.now() - 30);
+  });
+
+  it('T2 a future or Date.now() timestamp uses handling time', () => {
+    expect(keyTime(performance.now() + 30)).toBe(Date.now());
+    expect(keyTime(Date.now())).toBe(Date.now());
+  });
+
+  it('T3 NaN and undefined timestamps use handling time', () => {
+    expect(keyTime(NaN)).toBe(Date.now());
+    expect(keyTime(undefined)).toBe(Date.now());
+  });
+
+  it('T4 an age with a fraction gives a whole millisecond', () => {
+    expect(keyTime(performance.now() - 30.4)).toBe(Date.now() - 30);
+  });
+
+  it('T5 a zero timestamp uses handling time', () => {
+    expect(keyTime(0)).toBe(Date.now());
+  });
+});
 
 function trace(code: string, gap = 5) {
   return [...code].map((key, index) => ({ key, timeMs: index * gap }));
@@ -33,6 +66,100 @@ function createClock() {
 
 describe('wedge detector', () => {
   const code = '036000291452';
+
+  it('T6 a key made 160 ms later emits the finished burst and starts a new run', () => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => DEFAULT_WEDGE_SETTINGS, onScan });
+    clock.advance(175);
+    detector.handleKey('1', 10);
+    detector.handleKey('2', 15);
+    expect(detector.handleKey('3', 175)).toBe(false);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('12', expect.anything());
+    clock.advance(5);
+    detector.handleKey('4', 180);
+    clock.advance(WEDGE_END_OF_SCAN_MS);
+    expect(onScan).toHaveBeenNthCalledWith(2, '34', expect.anything());
+  });
+
+  it.each(['Tab', 'Enter'])('T10 %s made 155 ms later emits the finished burst without terminating it', (key) => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => DEFAULT_WEDGE_SETTINGS, onScan });
+    clock.advance(170);
+    detector.handleKey('1', 10);
+    detector.handleKey('2', 15);
+    expect(detector.handleKey(key, 170)).toBe(false);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('12', { terminated: false, startedAtMs: 170 });
+    clock.advance(WEDGE_END_OF_SCAN_MS);
+    expect(onScan).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['Tab', 'Enter'])('T11 %s made 150 ms later marks the burst terminated until the timer emits it', (key) => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => DEFAULT_WEDGE_SETTINGS, onScan });
+    clock.advance(165);
+    detector.handleKey('1', 10);
+    detector.handleKey('2', 15);
+    expect(detector.handleKey(key, 165)).toBe(true);
+    clock.advance(WEDGE_END_OF_SCAN_MS - 1);
+    expect(onScan).not.toHaveBeenCalled();
+    clock.advance(1);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('12', { terminated: true, startedAtMs: 165 });
+  });
+
+  it('T12 Tab made 160 ms later leaves the burst open under a 200 ms threshold', () => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => ({ ...DEFAULT_WEDGE_SETTINGS, threshold: 200 }), onScan });
+    clock.advance(175);
+    detector.handleKey('1', 10);
+    detector.handleKey('2', 15);
+    expect(detector.handleKey('Tab', 175)).toBe(false);
+    expect(onScan).not.toHaveBeenCalled();
+    clock.advance(5);
+    detector.handleKey('3', 180);
+    clock.advance(2 * WEDGE_END_OF_SCAN_MS);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('123', { terminated: false, startedAtMs: 175 });
+  });
+
+  it('T7 a 160 ms gap keeps the burst together under a 200 ms threshold', () => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => ({ ...DEFAULT_WEDGE_SETTINGS, threshold: 200 }), onScan });
+    clock.advance(175);
+    detector.handleKey('1', 10);
+    detector.handleKey('2', 15);
+    detector.handleKey('3', 175);
+    clock.advance(WEDGE_END_OF_SCAN_MS);
+    expect(onScan).not.toHaveBeenCalled();
+    clock.advance(WEDGE_END_OF_SCAN_MS);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('123', expect.anything());
+  });
+
+  it("T8 gapRule 'every' emits a finished burst before a key made 160 ms later", () => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => ({ ...DEFAULT_WEDGE_SETTINGS, gapRule: 'every' }), onScan });
+    clock.advance(175);
+    detector.handleKey('1', 10);
+    detector.handleKey('2', 15);
+    expect(detector.handleKey('3', 175)).toBe(false);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('12', expect.anything());
+  });
+
+  it('T9 startedAtMs uses the detector clock when the first key was handled', () => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => DEFAULT_WEDGE_SETTINGS, onScan });
+    clock.advance(600);
+    detector.handleKey('1', 10);
+    clock.advance(30);
+    detector.handleKey('2', 15);
+    clock.advance(WEDGE_END_OF_SCAN_MS);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('12', { terminated: false, startedAtMs: 600 });
+  });
 
   it('reads a fast burst as a scan', () => {
     expect(replayWedgeDetector(trace(code), DEFAULT_WEDGE_SETTINGS)).toMatchObject({

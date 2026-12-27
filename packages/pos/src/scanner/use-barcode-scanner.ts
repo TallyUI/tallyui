@@ -3,7 +3,7 @@ import { merge, Subject } from 'rxjs';
 import { dedupeScans, SCAN_DEDUP_WINDOW_MS, scanTimeOf } from './scan-dedup';
 import type { ScanEvent } from './scan-events';
 import { useScanHub } from './scan-hub-context';
-import { createWedgeDetector, DEFAULT_MIN_SCAN_CHARS, DEFAULT_WEDGE_SETTINGS, type WedgeScanMeta } from './wedge-detector';
+import { createWedgeDetector, DEFAULT_MIN_SCAN_CHARS, DEFAULT_WEDGE_SETTINGS, wedgeKeyTime, type WedgeScanMeta } from './wedge-detector';
 
 export interface UseBarcodeScannerOptions {
   onScan: (code: string) => void;
@@ -25,6 +25,15 @@ export interface UseBarcodeScannerOptions {
   onScanEvent?: (event: ScanEvent) => void;
 }
 
+/** The enabled hooks' options, the hook enabled last at the end. */
+const enabledHooks: { current: UseBarcodeScannerOptions }[] = [];
+
+/** What makes a run of keys a scan: the options of the hook enabled last, or v2's defaults when none is enabled. */
+export function wedgeRule(): { threshold: number; gapRule?: 'folded' | 'every'; minChars: number } {
+  const { threshold = DEFAULT_WEDGE_SETTINGS.threshold, gapRule, minChars = DEFAULT_MIN_SCAN_CHARS } = enabledHooks.at(-1)?.current ?? {};
+  return { threshold, gapRule, minChars: Math.max(2, minChars) };
+}
+
 /** Listen for keyboard-wedge scans according to fieldPolicy, with a minimum length gate. Inside a ScanHubProvider the
  * hub's device scans (serial, HID-POS) join them, and a copy of one physical scan from a second source is dropped.
  * Ported from WCPOS v2 packages/core/src/screens/main/hooks/barcodes/use-barcode-detection.ts (monorepo 5ac185b0).
@@ -44,6 +53,11 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions): void {
   latest.current = options;
   const enabled = options.enabled ?? true;
   const hub = useScanHub();
+  useEffect(() => {
+    if (!enabled) return;
+    enabledHooks.push(latest);
+    return () => { enabledHooks.splice(enabledHooks.indexOf(latest), 1); };
+  }, [enabled]);
   useEffect(() => {
     if (!enabled) return;
     const wedge$ = new Subject<ScanEvent>();
@@ -107,7 +121,7 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions): void {
     };
     // A printable key into a money field is held; the run decides whether it is a scan or typing.
     const holdKey = (e: KeyboardEvent, target: HTMLInputElement) => {
-      const accepted = detector.handleKey(e.key);
+      const accepted = detector.handleKey(e.key, wedgeKeyTime(e));
       // A key the detector did not take starts a new run: the old run was typing (or a dropped 'every' burst).
       if (!accepted && held) flush();
       field = target;
@@ -148,7 +162,7 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions): void {
           // A scanner sends Shift for a capital.
         } else if ((e.key === 'Enter' || e.key === 'Tab') && latched) {
           // The scanner's terminator, inside a latched run of this field.
-          if (detector.handleKey(e.key)) {
+          if (detector.handleKey(e.key, wedgeKeyTime(e))) {
             e.preventDefault();
             e.stopPropagation();
           }
@@ -165,7 +179,7 @@ export function useBarcodeScanner(options: UseBarcodeScannerOptions): void {
         || (policy !== 'reset' && (tagName === 'SELECT' || target?.isContentEditable === true))
       ) {
         resetDetector();
-      } else if (detector.handleKey(e.key)) {
+      } else if (detector.handleKey(e.key, wedgeKeyTime(e))) {
         e.preventDefault();
         e.stopPropagation();
       }

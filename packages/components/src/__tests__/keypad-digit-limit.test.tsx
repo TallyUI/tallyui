@@ -16,8 +16,9 @@ vi.mock('react-native', async (importOriginal) => ({
   useWindowDimensions: () => ({ width: 1024, height: 768, scale: 1, fontScale: 1 }),
 }));
 
-// A barcode scanner in keyboard mode types its digits and then Enter, which is Done in an open keypad.
+// Digits typed one after another and then Enter, slower than a scanner.
 afterEach(cleanup);
+afterEach(() => { vi.useRealTimers(); });
 
 const ISBN = '9780201379624';
 const UPC = '036000291452';
@@ -31,8 +32,8 @@ interface Setup { kind: Kind; commit?: Commit; value?: number; currency?: string
 
 const byId = (id: string) => screen.getByTestId(id);
 const focus = (element: HTMLElement) => act(() => element.focus());
-/** A key goes to what has the focus, as the browser sends it. */
-const press = (key: string) => fireEvent.keyDown(document.activeElement!, { key });
+/** A key goes to what has the focus, as the browser sends it, 40 ms after the last: faster is a scan, which closes the keypad. */
+const press = (key: string) => { vi.setSystemTime(Date.now() + 40); fireEvent.keyDown(document.activeElement!, { key }); };
 const type = (keys: string) => [...keys].forEach(press);
 /** A pointer press focuses the button first. */
 const point = (id: string) => { focus(byId(id)); fireEvent.click(byId(id)); };
