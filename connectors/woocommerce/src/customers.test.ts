@@ -549,7 +549,9 @@ describe('WooCommerce customers', () => {
       const second = { type: 'other', value: 'IT12345678901' };
       const fresh = { ...row, meta_data: [vat, ...meta, { key: 'billing_piva', value: second.value }] };
       await refused(fresh, { taxIds: [] }, [listed, hidden, second]);
+      vi.restoreAllMocks(); // each refusal leaves its unused push answer queued
       await refused(fresh, { taxIds: [], seenTaxIds: [listed, hidden] }, [listed, hidden, second]);
+      vi.restoreAllMocks();
       vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([fresh]));
       expect((await customers.getCustomer(context, '3'))!.unlistedTaxIds).toStrictEqual([hidden, second]);
     });
