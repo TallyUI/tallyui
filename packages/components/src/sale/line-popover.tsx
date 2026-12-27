@@ -474,7 +474,8 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
     // keys marked by the detector, including the scanner's Enter or Tab. Any unmarked key ends the run.
     // Listen on window so we also see the keys useBarcodeScanner stops there.
     endBurst();
-    const detector = createWedgeDetector({ getSettings: () => ({ ...wedgeRule(), prefix: '', suffix: '' }), onScan: () => {} });
+    // Look up Date.now on each key in case a test replaced it after the keypad opened.
+    const detector = createWedgeDetector({ getSettings: () => ({ ...wedgeRule(), prefix: '', suffix: '' }), onScan: () => {}, now: () => Date.now() });
     let marked = 0;
     let typedAt = 0; // 0 after a key that types nothing
     const onScanKey = (event: KeyboardEvent) => {
