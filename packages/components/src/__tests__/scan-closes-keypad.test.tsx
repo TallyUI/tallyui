@@ -28,9 +28,10 @@ const STORED = { price: 1250, quantity: 1 };
 const id = (name: string) => screen.getByTestId(name);
 const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
 /** A real keydown at what has the focus. An Enter nothing prevented presses a focused button, as the browser does. */
-function press(key: string) {
+function press(key: string, timeStamp?: number) {
   const target = document.activeElement ?? document.body;
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  if (timeStamp !== undefined) Object.defineProperty(event, 'timeStamp', { value: timeStamp });
   act(() => { target.dispatchEvent(event); });
   if (key === 'Enter' && !event.defaultPrevented && (target.tagName === 'BUTTON' || target.getAttribute('role') === 'button')) fireEvent.click(target);
   return event;
@@ -387,6 +388,28 @@ it('a keypad that closes on a refused key keeps the rest of the burst from its t
   wait(300);
   expect(scan(LONG).slice(1).every((event) => event.defaultPrevented)).toBe(true);
   wait(1000);
+  expect(onClose.mock.calls).toEqual([[true]]);
+  expect(screen.queryByTestId('entry-value')).toBeNull();
+  expect(document.activeElement).toBe(id('entry'));
+});
+
+it('K8 a refused digit keeps the rest of a delayed scan from pressing the trigger', () => {
+  const onOpen = vi.fn(), onClose = vi.fn();
+  render(<><EntryKeypad kind="count" testID="entry" label="Stock" text="5" rest="5" places={0} busy={false}
+    onOpen={onOpen} onText={() => false} onClose={onClose} /><PortalHost /></>);
+  act(() => id('entry').focus());
+  fireEvent.click(id('entry'));
+  wait(300);
+  wait(1);
+  const start = performance.now();
+  wait(200);
+  const events = [...LONG, 'Enter'].map((key, index) => {
+    wait(30);
+    return press(key, start + index * 4);
+  });
+  expect(events.slice(1).every((event) => event.defaultPrevented)).toBe(true);
+  wait(1000);
+  expect(onOpen).toHaveBeenCalledTimes(1);
   expect(onClose.mock.calls).toEqual([[true]]);
   expect(screen.queryByTestId('entry-value')).toBeNull();
   expect(document.activeElement).toBe(id('entry'));
