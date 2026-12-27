@@ -32,7 +32,7 @@ export function entryLineName<Doc>(entry: CatalogueEntry<Doc>, traits: ProductTr
 }
 
 export function addEntryToCart<Doc>(builder: OrderBuilder, entry: CatalogueEntry<Doc>,
-  traits: ProductTraits<Doc>, currency: string, stockPoolId?: string): string {
+  traits: ProductTraits<Doc>, currency: string, stockPoolId?: string, options?: { separate?: boolean }): string {
   const { product, variant } = entry;
   const resolved = assertForSale(entry, traits, currency);
   const picks = entry.picks ?? {};
@@ -47,16 +47,19 @@ export function addEntryToCart<Doc>(builder: OrderBuilder, entry: CatalogueEntry
   const anyAttributes = Object.keys(picks).sort((a, b) => position(a) - position(b));
   const attributes = { ...variant.options, ...Object.fromEntries(anyAttributes.map((name) => [name, picks[name]])) };
   const name = entryLineName(entry, traits);
-  const existing = builder.getSnapshot().lineItems.find((line) => line.variantId === variant.id && samePicks(line, { anyAttributes, attributes })
+  const matches = builder.getSnapshot().lineItems.filter((line) => line.variantId === variant.id && samePicks(line, { anyAttributes, attributes })
     // An edited name or SKU never merges (ADR-092 6b), so a later scan adds a new line.
     && line.name === name && line.sku === (variant.sku ?? ''));
-  if (existing) {
+  // Like v2, start a new line for multiple matches: a split line may have its own price or discount.
+  if (!options?.separate && matches.length === 1) {
+    const [existing] = matches;
     builder.updateQuantity(existing.id, existing.quantity + 1);
     return existing.id;
   }
   const unitPrice = resolved.current, regularPrice = regularUnitPriceMinor(resolved);
   return builder.addLine({
     productId: traits.getId(product), variantId: variant.id, name,
+    ...(matches.length ? { separate: true as const } : {}),
     ...(stockPoolId !== undefined ? { stockPoolId } : {}),
     ...(Object.keys(attributes).length ? { attributes } : {}),
     ...(anyAttributes.length ? { anyAttributes } : {}),

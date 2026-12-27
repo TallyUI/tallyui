@@ -101,6 +101,17 @@ describe('useSale stock guard', () => {
     expect(result.current.order.lineItems[0].quantity).toBe(2);
   });
 
+  it('A10 counts separate lines towards the stock limit', () => {
+    const { result } = renderSale(guarded);
+    const shirt = withStock({ status: 'in_stock', quantity: 2 });
+    act(() => { result.current.add(shirt, traits); });
+    act(() => { expect(result.current.add(shirt, traits, { separate: true })).toEqual({ lineId: expect.any(String) }); });
+    const before = result.current.order.lineItems;
+    expect(before.map((line) => line.quantity)).toEqual([1, 1]);
+    act(() => { expect(result.current.add(shirt, traits, { separate: true })).toBe('Only 2 available for Shirt · Blue'); });
+    expect(result.current.order.lineItems).toEqual(before);
+  });
+
   it('counts every line of the variant, split lines included', () => {
     const { result } = renderSale(guarded);
     const shirt = withStock({ status: 'in_stock', quantity: 2 });

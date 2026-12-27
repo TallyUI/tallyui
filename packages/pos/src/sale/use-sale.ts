@@ -1429,8 +1429,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     canContinue,
     /** #2036: `park`, `resume` or `switchSale` is in flight (unlike `saving`, which is a completion). Lock anything that unmounts the sale (Sign out, Hand over) on `saving || switching`. */
     switching,
-    /** Adds the entry, as a new line or one more on its line; returns that line's id, or the refusal `error` now shows. On the receipt it starts the next sale first (v2 #2861). */
-    add(entry: CatalogueEntry<any>, traits: ProductTraits<any>): { lineId: string } | string {
+    /** Adds one more on the matching line when exactly one line matches, otherwise starts a new line.
+     * `separate: true` always starts a new line. Returns that line's id, or the refusal `error` now shows.
+     * On the receipt it starts the next sale first (v2 #2861). */
+    add(entry: CatalogueEntry<any>, traits: ProductTraits<any>, options?: { separate?: boolean }): { lineId: string } | string {
       if (stageNow.current.kind === 'receipt') {
         resetSale();
         if (stageNow.current.kind === 'receipt') return SALE_SAVING; // resetSale refused, with this as its error
@@ -1459,7 +1461,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (refused) { stockRefused.current = refused; setError(refused); return refused; }
           pendingWarning = stockWarning(stock, requested);
         }
-        const lineId = addEntryToCart(builder, entry, traits, madeWith.current.currency, entryStock?.poolId);
+        const lineId = addEntryToCart(builder, entry, traits, madeWith.current.currency, entryStock?.poolId, options);
         // A new line whose id or v3 tax code finalize would refuse is taken off at once, in finalize's
         // message shape; finalize stays the backstop.
         const line = builder.getSnapshot().lineItems.find((item) => item.id === lineId && !known.has(item.id));
