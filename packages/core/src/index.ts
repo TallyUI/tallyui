@@ -53,6 +53,7 @@ export type {
   PaymentMethodDescriptor, PaymentKind, CaptureMode, CaptureModeEntry, PaymentHardware, PaymentTransport,
   PaymentOfflineMode, PaymentTipsMode, PaymentRounding,
 } from './types/payment-methods';
+export type { ShippingMethodOption } from './types/shipping-methods';
 export type {
   ServerTerminalState, ServerTerminalRefusalCode, ServerTerminalCollectRequest, ServerTerminalRef, ServerTerminalAnswer, ServerTerminalClient,
 } from './types/server-terminal';
