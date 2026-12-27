@@ -81,7 +81,8 @@ it.each([
   const visit = (text: string, held: number) => {
     fireEvent.focus(field);
     put({ phase: 'reading', snapshot: of(held), notice: null });
-    type(text);
+    // A different text first: the field may already show `text`, and then a change to it is no change.
+    type('9', text);
     fireEvent.blur(field);
     put({ phase: 'open', snapshot: of(held), notice: null });
   };
