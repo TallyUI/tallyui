@@ -1,5 +1,5 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
-import { ConnectorUnauthorizedError, CustomerServiceError, type CustomerInput, type CustomerSort } from '@tallyui/core';
+import { ConnectorUnauthorizedError, CustomerServiceError, CustomerTaxIdsChangedError, type CustomerInput, type CustomerPatch, type CustomerSort, type CustomerTaxId } from '@tallyui/core';
 import { createWooCustomers, toWooCustomer } from './customers';
 import { createWooCommerceConnector, WooTillUpdateRequiredError, WooTokenRefusedError } from './index';
 import search from './__tests__/fixtures/customers-1.10.20/search-name-first.json';
@@ -453,6 +453,150 @@ describe('WooCommerce customers', () => {
       expect((await customers.getCustomer(context, '3'))!.taxIds).toStrictEqual(read);
       expect((await customers.createCustomer(context, input)).taxIds).toStrictEqual(read);
       expect((await customers.updateCustomer(context, '3', { firstName: 'Gee' })).taxIds).toStrictEqual(read);
+    });
+  });
+
+  describe('unlisted customer tax ids', () => {
+    const listed = { type: 'eu_vat', value: 'DE111111111', country: 'DE' };
+    const changed = { ...listed, value: 'DE222222222' };
+    const hidden = { type: 'other', value: 'DE888888888' };
+    const vat = { key: 'billing_vat_number', value: hidden.value };
+    const meta = included[0]!.meta_data;
+    const row = { ...included[0]!, tax_ids: [listed], meta_data: [vat, ...meta] };
+    const echo = (document: object) => Response.json({ document, currentRevision: 'sha256:next' });
+
+    async function refused(fresh: object, patch: CustomerPatch, stored: CustomerTaxId[]) {
+      const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([fresh])).mockResolvedValueOnce(echo(fresh));
+      const result = customers.updateCustomer(context, '3', patch);
+      await expect(result).rejects.toBeInstanceOf(CustomerTaxIdsChangedError);
+      await expect(result).rejects.toMatchObject({ code: 'invalid' });
+      await expect(result).rejects.toHaveProperty('taxIds', stored);
+      expect(spy).toHaveBeenCalledExactlyOnceWith(`${context.baseUrl}/customers?include=3&per_page=1&role=all`, {
+        method: 'GET', headers: context.headers, signal: context.signal,
+      });
+    }
+
+    async function sent(fresh: object, patch: CustomerPatch) {
+      const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([fresh])).mockResolvedValueOnce(echo(fresh));
+      await customers.updateCustomer(context, '3', patch);
+      expect(spy.mock.calls.map(([, init]) => init?.method)).toStrictEqual(['GET', 'POST']);
+      const body = JSON.parse(spy.mock.lastCall![1]!.body as string);
+      expect(body).not.toHaveProperty('seenTaxIds');
+      return body.payload;
+    }
+
+    it.each([[[]], [[changed]]])('H1: refuses to replace an unseen number with %j', async (taxIds) => {
+      await refused(row, { taxIds }, [listed, hidden]);
+    });
+
+    it.each([[[]], [[changed]]])('H2: sends only %j after seeing both numbers in reverse order', async (taxIds) => {
+      expect(await sent(row, { taxIds, seenTaxIds: [hidden, listed] })).toStrictEqual({ tax_ids: taxIds });
+    });
+
+    it('H3: refuses when only the listed number was seen', async () => {
+      await refused(row, { taxIds: [], seenTaxIds: [listed] }, [listed, hidden]);
+    });
+
+    it.each([listed.value, 'de 111 111 111', '111111111', undefined])('H4: accepts matching or absent metadata %j', async (value) => {
+      const meta_data = value === undefined ? meta : [...meta, { key: 'vat_number', value }];
+      expect(await sent({ ...row, meta_data }, { taxIds: [] })).toStrictEqual({ tax_ids: [] });
+    });
+
+    it.each([
+      { tax_ids: [changed], seenTaxIds: [listed] },
+      { tax_ids: [], seenTaxIds: [listed] },
+      { tax_ids: [listed], seenTaxIds: [] },
+    ])('H5: refuses a changed, removed or added number %j', async ({ tax_ids, seenTaxIds }) => {
+      await refused({ ...row, tax_ids, meta_data: meta }, { taxIds: [changed], seenTaxIds }, tax_ids);
+    });
+
+    it('H6: sends a new number when both lists were empty', async () => {
+      expect(await sent(included[0]!, { taxIds: [listed], seenTaxIds: [] })).toStrictEqual({ tax_ids: [listed] });
+    });
+
+    it.each([{}, { seenTaxIds: [listed] }])('H7: sends only the name with %j', async (patch) => {
+      expect(await sent(row, { firstName: 'Geo', ...patch })).toStrictEqual({ first_name: 'Geo' });
+    });
+
+    it.each([
+      { tax_ids: undefined }, { tax_ids: undefined, seenTaxIds: [listed] },
+      { tax_ids: null }, { tax_ids: null, seenTaxIds: [] },
+    ])('H8: sends the list when the store supplies no array %j', async ({ tax_ids, ...patch }) => {
+      expect(await sent({ ...row, tax_ids }, { taxIds: [changed], ...patch })).toStrictEqual({ tax_ids: [changed] });
+    });
+
+    it('H9: ignores numbers outside the customer tax keys', async () => {
+      const meta_data = [{ key: 'billing_phone', value: hidden.value }, ...meta, { key: 'my_vat', value: hidden.value }];
+      expect(await sent({ ...row, meta_data }, { taxIds: [] })).toStrictEqual({ tax_ids: [] });
+    });
+
+    it.each(['888888888', '111111111'])('H10: compares the vat_number in eu_vat_data %s', async (vat_number) => {
+      const fresh = { ...row, meta_data: [...meta, { key: 'eu_vat_data', value: { vat_number, country: 'DE' } }] };
+      if (vat_number === '888888888') await refused(fresh, { taxIds: [] }, [listed, { type: 'other', value: vat_number }]);
+      else expect(await sent(fresh, { taxIds: [] })).toStrictEqual({ tax_ids: [] });
+    });
+
+    it.each([
+      'eu_vat_data', 'vat_number', 'billing_vat_number', 'billing_eu_vat_number', 'billing_vat', 'vat_id', 'billing_vat_id',
+      'billing_cpf', 'billing_cnpj', 'billing_gstin', 'billing_cf', 'billing_codice_fiscale', 'billing_piva', 'billing_partita_iva',
+      'billing_nif', 'billing_dni', 'billing_cuit', 'billing_tax_number',
+    ])('H11: refuses an unseen number in %s alone', async (key) => {
+      const value = key === 'eu_vat_data' ? { vat_number: hidden.value, country: 'DE' } : hidden.value;
+      await refused({ ...row, meta_data: [...meta, { key, value }] }, { taxIds: [] }, [listed, hidden]);
+    });
+
+    it('H17: gives and names every unlisted number when two are stored', async () => {
+      const second = { type: 'other', value: 'IT12345678901' };
+      const fresh = { ...row, meta_data: [vat, ...meta, { key: 'billing_piva', value: second.value }] };
+      await refused(fresh, { taxIds: [] }, [listed, hidden, second]);
+      vi.restoreAllMocks(); // each refusal leaves its unused push answer queued
+      await refused(fresh, { taxIds: [], seenTaxIds: [listed, hidden] }, [listed, hidden, second]);
+      vi.restoreAllMocks();
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([fresh]));
+      expect((await customers.getCustomer(context, '3'))!.unlistedTaxIds).toStrictEqual([hidden, second]);
+    });
+
+    it('H12: returns unlisted numbers separately only when the store lists tax ids', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([row]))
+        .mockResolvedValueOnce(Response.json([{ ...row, meta_data: meta }]))
+        .mockResolvedValueOnce(Response.json([{ ...row, tax_ids: undefined }]));
+      const read = await customers.getCustomer(context, '3');
+      expect(read!.taxIds).toStrictEqual([listed]);
+      expect(read!.unlistedTaxIds).toStrictEqual([hidden]);
+      expect(await customers.getCustomer(context, '3')).not.toHaveProperty('unlistedTaxIds');
+      const missing = await customers.getCustomer(context, '3');
+      expect(missing).not.toHaveProperty('taxIds');
+      expect(missing).not.toHaveProperty('unlistedTaxIds');
+    });
+
+    it('H13: keeps unlisted numbers out of search and creation', async () => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([row]))
+        .mockResolvedValueOnce(echo({ ...created.document, meta_data: row.meta_data }));
+      const match = (await customers.searchCustomersPage(context, 'Gee')).customers[0]!;
+      expect(match.taxIds).toStrictEqual([listed]);
+      expect(match).not.toHaveProperty('unlistedTaxIds');
+      const result = await customers.createCustomer(context, input);
+      expect(result).not.toHaveProperty('taxIds');
+      expect(result).not.toHaveProperty('unlistedTaxIds');
+    });
+
+    it('H14: returns unlisted numbers from the update echo or the empty patch read', async () => {
+      const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(included)).mockResolvedValueOnce(echo(row))
+        .mockResolvedValueOnce(Response.json([row]));
+      expect((await customers.updateCustomer(context, '3', { firstName: 'Geo' })).unlistedTaxIds).toStrictEqual([hidden]);
+      expect((await customers.updateCustomer(context, '3', {})).unlistedTaxIds).toStrictEqual([hidden]);
+      expect(spy.mock.calls.map(([, init]) => init?.method)).toStrictEqual(['GET', 'POST', 'GET']);
+    });
+
+    it('H15: finds the number past null and non-text metadata keys', async () => {
+      const meta_data = [null, { key: 42, value: changed.value }, ...meta, vat];
+      await refused({ ...row, meta_data }, { taxIds: [] }, [listed, hidden]);
+    });
+
+    it('H16: names the stored numbers or says none remain', () => {
+      expect(new CustomerTaxIdsChangedError([listed, hidden]).message)
+        .toBe('The store holds other tax IDs for this customer: DE111111111, DE888888888. Nothing was saved.');
+      expect(new CustomerTaxIdsChangedError([]).message).toBe('The store no longer holds tax IDs for this customer. Nothing was saved.');
     });
   });
 
