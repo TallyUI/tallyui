@@ -1,5 +1,23 @@
 # @tallyui/connector-vendure
 
+## 6.59.0
+
+### Minor Changes
+
+- 9f3ed2f: A till that picks a register now continues the store's closure numbers and running totals instead of starting at 1. Registers from `listRegisters` can carry `counters`, and the WooCommerce connector fills them in. Pass the whole register to `bindRegister`: with only the id and name, nothing changes. For a register that is already picked, call the newly exported `adoptStoreCounters` at start-up and on reconnect. On WooCommerce, the till also takes the store's counters when a closing report comes back with another number or is refused for its number, so the next report has the right number. The first closing report after the update can therefore jump to a higher number, with higher running totals. A closing report without breakdowns no longer stops the renumbering of the others.
+- ffe31f6: The Vendure connector can ask how an unconfirmed card payment ended: `paymentOutcomes` sends `POST /tally/v1/payment-outcomes` for up to 50 payments. Nothing changes until the Vendure POS plugin answers the route and lists `payment.outcomes` in its contracts, and the app hands the function to `useOrderOutbox` for such a store. The route is expected to accept `TallyPosSell` or `CreateOrder`.
+
+### Patch Changes
+
+- 3dd578a: On a WooCommerce site with WCPOS Pro stores, each register and closing report is now read against its own store, not the first one. Money in another currency is left out and never converted: the register or report says why in `currencyMismatch`, the closures screens show the reason and how many reports their sums leave out, and such a report cannot be recounted. A register whose store has another currency cannot be picked, and a till already bound to one is stopped at its next opening. When the currency cannot be told, the till opens and sells but does not use the store's totals. At a site with Pro stores the running totals no longer come with `listRegisters`. The new optional connector method `registerTotals` reads them and gives them only when all of the register's reports are in the till's currency. Pass the bound register's row to `useRegisterSession` as `storeRegister` and `registerTotals` as `readStoreTotals`, each row's `currencyMismatch` to `RegisterPicker`, and `onChooseRegister` to `OpenRegisterCard`. The two running totals in `RegisterInfo.counters` are now optional. A closing report whose running totals add up another currency too comes without them, and `StoreClosure.runningTotalsMismatch` says why: `other`, `unknown`, `missing_report` when a report number is not in the store's list, or `too_many` for a register with more than 1,000 reports. A site without Pro stores works as before, but for one more read before a recount is sent.
+- Updated dependencies [1ab613f]
+- Updated dependencies [9f3ed2f]
+- Updated dependencies [d2c2822]
+- Updated dependencies [3dd578a]
+- Updated dependencies [6edbc7c]
+- Updated dependencies [ad3b1d4]
+  - @tallyui/core@6.59.0
+
 ## 6.58.0
 
 ### Minor Changes
