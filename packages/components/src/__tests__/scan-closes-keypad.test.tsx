@@ -62,7 +62,7 @@ function setup(kind: Kind, commit: 'close' | 'apply', hooks: Record<string, Hook
     },
   };
 }
-const isOpen = (kind: Kind) => screen.queryByTestId(`${kind}-popover-panel`) !== null;
+const isOpen = (kind: Kind | 'count') => screen.queryByTestId(`${kind}-popover-panel`) !== null;
 const typed = () => id('quantity-popover-qty-value').textContent;
 
 const ROWS: [string, string, Hook | undefined][] = [
@@ -311,22 +311,71 @@ it('L9 Escape after two fast digits lets a 7 through 60 ms later', () => {
   expect(press('7').defaultPrevented).toBe(false);
 });
 
-it('L10 a 200 ms threshold closes at key six with keys 180 ms apart', () => {
+it('L10 a 200 ms threshold never closes the keypad with keys 180 ms apart', () => {
   const { open } = setup('quantity', 'close', { hook: { minChars: 6, threshold: 200 } });
-  expect(closesAt(open, 180)).toBe(6);
+  expect(closesAt(open, 180)).toBe(20);
 });
 
-it.each([[LONG, 4], [ZEROS, 40]])('L12 a refund row\'s quantity keypad: %s with a first gap of %i ms closes it and writes nothing', (code, gap) => {
-  const onCommit = vi.fn(() => null);
-  render(<><QuantityKeypad name="Shirt" value={1} onCommit={onCommit} /><PortalHost /></>);
-  act(() => id('quantity-popover-trigger').focus());
-  fireEvent.click(id('quantity-popover-trigger'));
-  wait(300);
+describe.each([['Enter', undefined], ['Tab', undefined], ['Enter', {}], ['Tab', {}]])('%s, hook %j', (end, hook) => {
+  it.each([[LONG, 4], [ZEROS, 40]])('L12 scanning %s with a first gap of %i ms closes the refund keypad without writing', (code, gap) => {
+    const onCommit = vi.fn(() => null);
+    render(<>
+      {hook && <Hook {...hook} onScan={vi.fn()} />}
+      <QuantityKeypad name="Shirt" value={1} onCommit={onCommit} />
+      <PortalHost />
+    </>);
+    const trigger = id('count-popover-trigger');
+    act(() => trigger.focus());
+    fireEvent.click(trigger);
+    wait(300);
+    expect(isOpen('count')).toBe(true);
+    scan(code.slice(0, 1), gap, []);
+    scan(code.slice(1), 4, [end]);
+    wait(1000);
+    expect(isOpen('count')).toBe(false);
+    expect(onCommit).not.toHaveBeenCalled();
+    expect(document.activeElement).toBe(trigger);
+  });
+});
+
+it.each([
+  ['400638', 4, 'Enter', {}],
+  ['400638', 4, 'Tab', {}],
+  ['400638', 4, 'Tab', undefined],
+  ['4006381', 40, 'Enter', {}],
+])('L13 %s with a first gap of %i ms, %s and Enter closes only on the second end key (hook %j)', (code, gap, end, hook) => {
+  const { open, onApply } = setup('quantity', 'close', hook && { hook });
+  open();
   scan(code.slice(0, 1), gap, []);
-  scan(code.slice(1));
-  wait(1000);
+  scan(code.slice(1), 4, [end]);
+  expect(isOpen('quantity')).toBe(true);
+  expect(press('Enter').defaultPrevented).toBe(true);
   expect(isOpen('quantity')).toBe(false);
-  expect(onCommit).not.toHaveBeenCalled();
+  wait(1000);
+  expect(onApply).not.toHaveBeenCalled();
+});
+
+function interruptedScan(key: string) {
+  scan('0', 10, []);
+  scan('012', 50, [key]);
+  scan('345', 50, []);
+  press('Enter');
+  wait(300);
+}
+
+it.each([['Backspace', 1345], ['Shift', 12345]])('L14 without a hook, 0012, %s, 345 and Enter writes %i once', (key, value) => {
+  const { open, onApply } = setup('quantity', 'close');
+  open();
+  interruptedScan(key);
+  expect(onApply.mock.calls).toEqual([[value]]);
+});
+
+it.each(['Backspace', 'Shift'])('L14 with the hook, 0012, %s, 345 and Enter leaves the keypad open without writing', (key) => {
+  const { open, onApply } = setup('quantity', 'close', { hook: {} });
+  open();
+  interruptedScan(key);
+  expect(isOpen('quantity')).toBe(true);
+  expect(onApply).not.toHaveBeenCalled();
 });
 
 it('a keypad that closes on a refused key keeps the rest of the burst from its trigger', () => {

@@ -4,7 +4,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, Dimensions, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
-import { createWedgeState, foldWedgeKey, wedgeRule, WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
+import { createWedgeDetector, wedgeRule, WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
@@ -470,23 +470,17 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       left = !content?.contains(target) && !(overlay.current as unknown as Node | null)?.contains(target);
       if (left) latest.current.onLeave();
     };
-    // v2's use-scanner-burst-dismiss.ts: a barcode scanned into the keypad closes it and writes nothing. On window, where
-    // useBarcodeScanner stops the keys it takes: that does not keep them from another listener there.
-    // v2 counts the scanner's Enter or Tab too.
+    // Like v2's use-scanner-burst-dismiss.ts, close without writing after minChars - 1 consecutive
+    // keys marked by the detector, including the scanner's Enter or Tab. Any unmarked key ends the run.
+    // Listen on window so we also see the keys useBarcodeScanner stops there.
     endBurst();
-    let run = createWedgeState();
+    const detector = createWedgeDetector({ getSettings: () => ({ ...wedgeRule(), prefix: '', suffix: '' }), onScan: () => {} });
+    let marked = 0;
     let typedAt = 0; // 0 after a key that types nothing
-    const isScanning = (key: string) => {
-      const { threshold, gapRule } = wedgeRule();
-      const now = Date.now();
-      if (now - (run.lastTimeMs ?? now) >= Math.max(WEDGE_END_OF_SCAN_MS, threshold)) run = createWedgeState();
-      return foldWedgeKey(run, key, now, threshold, gapRule).detecting;
-    };
     const onScanKey = (event: KeyboardEvent) => {
       typedAt = event.key.length === 1 ? Date.now() : 0;
-      if (!isScanning(event.key)) return;
-      const length = run.stack.length + (event.key === 'Enter' || event.key === 'Tab' ? 1 : 0);
-      if (length < wedgeRule().minChars) return;
+      marked = detector.handleKey(event.key) ? marked + 1 : 0;
+      if (marked < wedgeRule().minChars - 1) return;
       typedAt = 0;
       event.preventDefault();
       event.stopPropagation();
@@ -501,8 +495,9 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('focusin', onFocusIn, true);
       window.removeEventListener('keydown', onScanKey, true);
+      detector.dispose();
       if (left || (closeOpenPopover && closeOpenPopover !== owner)) return;
-      if (Date.now() - typedAt < WEDGE_END_OF_SCAN_MS) swallowBurst(isScanning); // closed by a scan's first keys, e.g. a refused digit
+      if (Date.now() - typedAt < WEDGE_END_OF_SCAN_MS) swallowBurst(detector.handleKey); // closed by a scan's first keys, e.g. a refused digit
       previous?.focus?.();
     };
   }, [panel, overlay, active]);
