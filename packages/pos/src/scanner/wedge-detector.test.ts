@@ -82,6 +82,48 @@ describe('wedge detector', () => {
     expect(onScan).toHaveBeenNthCalledWith(2, '34', expect.anything());
   });
 
+  it.each(['Tab', 'Enter'])('T10 %s made 155 ms later emits the finished burst without terminating it', (key) => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => DEFAULT_WEDGE_SETTINGS, onScan });
+    clock.advance(170);
+    detector.handleKey('1', 10);
+    detector.handleKey('2', 15);
+    expect(detector.handleKey(key, 170)).toBe(false);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('12', { terminated: false, startedAtMs: 170 });
+    clock.advance(WEDGE_END_OF_SCAN_MS);
+    expect(onScan).toHaveBeenCalledTimes(1);
+  });
+
+  it.each(['Tab', 'Enter'])('T11 %s made 150 ms later marks the burst terminated until the timer emits it', (key) => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => DEFAULT_WEDGE_SETTINGS, onScan });
+    clock.advance(165);
+    detector.handleKey('1', 10);
+    detector.handleKey('2', 15);
+    expect(detector.handleKey(key, 165)).toBe(true);
+    clock.advance(WEDGE_END_OF_SCAN_MS - 1);
+    expect(onScan).not.toHaveBeenCalled();
+    clock.advance(1);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('12', { terminated: true, startedAtMs: 165 });
+  });
+
+  it('T12 Tab made 160 ms later leaves the burst open under a 200 ms threshold', () => {
+    const clock = createClock();
+    const onScan = vi.fn();
+    const detector = createWedgeDetector({ ...clock, getSettings: () => ({ ...DEFAULT_WEDGE_SETTINGS, threshold: 200 }), onScan });
+    clock.advance(175);
+    detector.handleKey('1', 10);
+    detector.handleKey('2', 15);
+    expect(detector.handleKey('Tab', 175)).toBe(false);
+    expect(onScan).not.toHaveBeenCalled();
+    clock.advance(5);
+    detector.handleKey('3', 180);
+    clock.advance(2 * WEDGE_END_OF_SCAN_MS);
+    expect(onScan).toHaveBeenCalledExactlyOnceWith('123', { terminated: false, startedAtMs: 175 });
+  });
+
   it('T7 a 160 ms gap keeps the burst together under a 200 ms threshold', () => {
     const clock = createClock();
     const onScan = vi.fn();

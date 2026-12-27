@@ -107,7 +107,7 @@ export interface WedgeScanMeta {
   /** The burst ended with an Enter/Tab terminator — scanners send one, typists rarely do. */
   terminated: boolean;
   /** When the burst's first key was handled (the detector's clock).
-   * The emit itself is WEDGE_END_OF_SCAN_MS after the LAST key. */
+   * The emit itself is WEDGE_END_OF_SCAN_MS after the LAST key, or at the next key when that one was made later than that. */
   startedAtMs: number;
 }
 
@@ -129,7 +129,8 @@ export interface WedgeDetector {
 }
 
 /** Stream keys through the reducer, emitting after the settle window and
- * once the quiet period exceeds the threshold, mirroring the original hook. */
+ * once the quiet period exceeds the threshold, or when a later key shows
+ * that the burst was over. */
 export function createWedgeDetector(options: WedgeDetectorOptions): WedgeDetector {
   const now = options.now ?? Date.now;
   const schedule = options.setTimeout ?? ((fn: () => void, ms: number) => setTimeout(fn, ms));
@@ -155,6 +156,11 @@ export function createWedgeDetector(options: WedgeDetectorOptions): WedgeDetecto
   const handleKey = (key: string, timeMs?: number) => {
     const time = timeMs ?? now();
     const sinceLastMs = state.lastTimeMs === null ? Number.POSITIVE_INFINITY : time - state.lastTimeMs;
+    const settings = options.getSettings();
+    if (state.detecting && sinceLastMs > WEDGE_END_OF_SCAN_MS && sinceLastMs > settings.threshold) {
+      clearTimer();
+      emit(settings);
+    }
     if (key.length !== 1) {
       const inBurst = state.detecting && sinceLastMs <= WEDGE_END_OF_SCAN_MS;
       // Non-printable keys never advance the burst, but an Enter/Tab landing
@@ -165,11 +171,6 @@ export function createWedgeDetector(options: WedgeDetectorOptions): WedgeDetecto
         return true;
       }
       return false;
-    }
-    const settings = options.getSettings();
-    if (state.detecting && sinceLastMs > WEDGE_END_OF_SCAN_MS && sinceLastMs > settings.threshold) {
-      clearTimer();
-      emit(settings);
     }
     foldWedgeKey(state, key, time, settings.threshold, settings.gapRule);
     if (state.stack.length === 1) state.startedAtMs = now();

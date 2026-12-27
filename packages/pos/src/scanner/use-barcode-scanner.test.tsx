@@ -370,6 +370,30 @@ describe('fieldPolicy hold-money', () => {
     expect(input.value).toBe('7');
   });
 
+  it('K13 a late Tab reports the delayed scan and leaves the next digit for the next field', () => {
+    const onScan = vi.fn();
+    renderHook(() => useBarcodeScanner({ onScan, fieldPolicy: 'hold-money' }));
+    input.value = '12.50';
+    const other = document.createElement('input');
+    other.setAttribute('inputmode', 'decimal');
+    document.body.append(other);
+    try {
+      const events = queuedKeys(input, 4, 20);
+      const tab = new KeyboardEvent('keydown', { key: 'Tab', bubbles: true, cancelable: true });
+      Object.defineProperty(tab, 'timeStamp', { value: events[LONG.length - 1].timeStamp + 155 });
+      input.dispatchEvent(tab);
+      expect(tab.defaultPrevented).toBe(false);
+      other.focus();
+      press(other, '7');
+      vi.advanceTimersByTime(200);
+      expect(onScan).toHaveBeenCalledExactlyOnceWith(LONG);
+      expect(input.value).toBe('12.50');
+      expect(other.value).toBe('7');
+    } finally {
+      other.remove();
+    }
+  });
+
   it('K11 reports two delayed scans 160 ms apart without changing the money field', () => {
     const onScan = vi.fn();
     renderHook(() => useBarcodeScanner({ onScan, fieldPolicy: 'hold-money' }));
