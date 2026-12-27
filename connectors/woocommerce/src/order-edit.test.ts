@@ -372,6 +372,11 @@ describe('wooOrderEdit customer tax IDs', () => {
       const store = shop({ order: listedOrder, pushes: [json(200, { ...answerSaved, document: hiddenOrder })] });
       expect(await store.update(note('Ring the bell'))).toMatchObject({ status: 'saved', snapshot: { taxIds: both } });
     });
+
+    it('V16 reads any owned key, also one after the owned list, and tells two countries with the same digits apart', async () => {
+      const order = withMeta([{ ...owned, value: ['_shop_own_key'] }, { key: '_shop_own_key', value: 'FR111111111' }], { tax_ids: listed });
+      expect((await shop({ order }).read())?.taxIds).toEqual([...listed, { type: 'other', value: 'FR111111111' }]);
+    });
   });
 });
 
