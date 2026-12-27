@@ -21,7 +21,7 @@ export interface Customer {
   name: string;
   firstName?: string; lastName?: string; email?: string; phone?: string; company?: string;
   billing?: CustomerAddress; shipping?: CustomerAddress; taxIds?: CustomerTaxId[];
-  /** Numbers another plugin changed that the store's list omits. Only on a single read or update, never on a search or sale. */
+  /** Numbers another plugin changed that the store's list omits. Only on a single read or update, never on a search. No order carries them. */
   unlistedTaxIds?: CustomerTaxId[];
   /** When the store created the customer: an ISO 8601 UTC instant (`2026-10-06T03:10:29Z`). Absent when the store doesn't say. */
   createdAt?: string;

@@ -545,6 +545,15 @@ describe('WooCommerce customers', () => {
       await refused({ ...row, meta_data: [...meta, { key, value }] }, { taxIds: [] }, [listed, hidden]);
     });
 
+    it('H17: gives and names every unlisted number when two are stored', async () => {
+      const second = { type: 'other', value: 'IT12345678901' };
+      const fresh = { ...row, meta_data: [vat, ...meta, { key: 'billing_piva', value: second.value }] };
+      await refused(fresh, { taxIds: [] }, [listed, hidden, second]);
+      await refused(fresh, { taxIds: [], seenTaxIds: [listed, hidden] }, [listed, hidden, second]);
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([fresh]));
+      expect((await customers.getCustomer(context, '3'))!.unlistedTaxIds).toStrictEqual([hidden, second]);
+    });
+
     it('H12: returns unlisted numbers separately only when the store lists tax ids', async () => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([row]))
         .mockResolvedValueOnce(Response.json([{ ...row, meta_data: meta }]))
