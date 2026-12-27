@@ -14,6 +14,35 @@ describe('WooCommerce getFeatured', () => {
   });
 });
 
+describe('WooCommerce product sort traits', () => {
+  it('O1 reads sales, ISO creation and modification instants, and menu order', () => {
+    const product = {
+      total_sales: 38, menu_order: 5,
+      date_created_gmt: '2026-12-26T19:05:33', date_modified_gmt: '2026-12-27T09:30:00',
+    };
+    expect(wooProductTraits.getSalesCount!(product)).toBe(38);
+    expect(wooProductTraits.getCreatedAt!(product)).toBe('2026-12-26T19:05:33.000Z');
+    expect(wooProductTraits.getModifiedAt!(product)).toBe('2026-12-27T09:30:00.000Z');
+    expect(wooProductTraits.getMenuOrder!(product)).toBe(5);
+  });
+
+  it('O2 keeps zero sales and zero or negative menu order', () => {
+    expect(wooProductTraits.getSalesCount!({ total_sales: 0 })).toBe(0);
+    expect(wooProductTraits.getMenuOrder!({ menu_order: 0 })).toBe(0);
+    expect(wooProductTraits.getMenuOrder!({ menu_order: -1 })).toBe(-1);
+  });
+
+  it('O3 returns undefined for missing or unreadable dates and text in numeric fields', () => {
+    for (const date of [null, '', undefined, 'unreadable']) {
+      const product = date === undefined ? {} : { date_created_gmt: date, date_modified_gmt: date };
+      expect(wooProductTraits.getCreatedAt!(product)).toBeUndefined();
+      expect(wooProductTraits.getModifiedAt!(product)).toBeUndefined();
+    }
+    expect(wooProductTraits.getSalesCount!({ total_sales: '38' })).toBeUndefined();
+    expect(wooProductTraits.getMenuOrder!({ menu_order: '5' })).toBeUndefined();
+  });
+});
+
 describe('WooCommerce tax traits', () => {
   it.each([
     { id: 80, taxClass: undefined, taxStatus: 'taxable' },

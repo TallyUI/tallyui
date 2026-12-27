@@ -99,7 +99,7 @@ function storePayments(raw: Row, currency: string, totalMinor: number): StoreOrd
 export const gmtDate = (text: string) => new Date(/(Z|[+-]\d{2}:?\d{2})$/.test(text) ? text : `${text}Z`);
 
 /** A `*_gmt` field as an ISO instant; undefined when it is null, empty or unreadable. */
-function gmtInstant(value: unknown): string | undefined {
+export function gmtInstant(value: unknown): string | undefined {
   const text = nonEmpty(value);
   const date = text ? gmtDate(text) : undefined;
   return date && !Number.isNaN(date.getTime()) ? date.toISOString() : undefined;
