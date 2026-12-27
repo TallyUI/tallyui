@@ -243,6 +243,7 @@ it.each([
   [403, 'other'], [404, 'other'],
   [404, 'woocommerce_rest_cannot_create'], [500, 'woocommerce_rest_cannot_create'],
   [403, 'woocommerce_rest_shop_order_invalid_id'], [500, 'wcpos_refund_not_permitted'],
+  [500, 'woocommerce_rest_shop_order_invalid_id'], [404, 'wcpos_refund_not_permitted'],
   [403, 'rest_no_route'], [500, 'rest_no_route'],
 ] as const)('R4 retries %i %s', async (status, code) => {
   const { outcome } = await send([await stored()], Response.json({ code, message: 'Sorry.' }, { status }));

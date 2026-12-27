@@ -160,7 +160,7 @@ it.each([
   expect(await submitNew()).toMatchObject({ outcome: { kind: 'applied' }, calls: [post] });
   expect(posts.map(({ key }) => key)).toEqual([id, newId]);
   expect((await record(newId)).status).toBe('applied');
-  expect((await record()).status).toBe('unsent');
+  expect(await record()).toMatchObject({ status: 'unsent', error: { code: 'refused', message: refusal[1], data: { status: refusal[0] } } });
 });
 
 it.each([
