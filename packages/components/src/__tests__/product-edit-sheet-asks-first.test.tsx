@@ -318,6 +318,18 @@ describe('the answer to an own save', () => {
     expectRow(SKU, 'clean', SKU.mine);
     expectQuestion(NAME, NAME.theirs);
   });
+
+  it('a save the controller ignored while a new store value arrives does not count as saved', () => {
+    const { give, commit } = changed(NAME);
+    commit.mockImplementationOnce(() => {});
+    // One render sees both the press and the new value.
+    act(() => {
+      fireEvent.click(byId('save-name'));
+      give(holding([NAME, NAME.theirs]));
+    });
+    expect(commit).toHaveBeenCalledTimes(1);
+    expectQuestion(NAME, NAME.theirs);
+  });
 });
 
 describe('an edit or a press that began before the value arrived', () => {
