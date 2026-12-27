@@ -6,7 +6,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { StoreSettings } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
-import { orderDraftSchema, type CustomerSummary, type Order, type SaleTaxInput } from '../order';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type CustomerSummary, type Order, type SaleTaxInput } from '../order';
 import { TaxProvider, type SaleTaxContext, type TaxContext } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { catalogueEntries } from './catalogue';
@@ -273,6 +273,22 @@ describe('useSale removal and restore (#1095)', () => {
     expect(restore(second.result, kept)).toBeNull();
     expect(second.result.current.order.lineItems.map((line) => line.id)).toEqual(ids);
     expect(second.result.current.order.lineItems[1].id).toBe(ids[1]);
+  });
+
+  it("TI-U17: a draft's taxIdSource is restored with it, and a draft without one has none", async () => {
+    const { result } = renderSale({ capabilities: { orderCreate: 12, customerTaxIdsCopied: true } });
+    const own: CustomerSummary = { id: '9', name: 'Matt', taxIds: [{ type: 'eu_vat', value: 'DE1' }] };
+    for (const customer of [{ ...own, taxIdSource: 'customer' as const }, { id: '9', name: 'Matt', taxIdSource: 'sale' as const }, own]) {
+      const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+      builder.addLine({ productId: 'a', name: 'A', unitPrice: { amount: 1000, currency: 'EUR' } });
+      builder.setCustomer(customer);
+      const { id } = builder.getSnapshot();
+      await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+      await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+      expect(result.current.order.id).toBe(id);
+      expect(result.current.order.customer).toStrictEqual(customer);
+      act(() => { result.current.newSale(); });
+    }
   });
 
   it('T8: with a live leg taken after the remove, restore refuses with SALE_HAS_PAYMENT and changes nothing', () => {

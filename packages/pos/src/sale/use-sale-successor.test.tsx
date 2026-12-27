@@ -1810,7 +1810,7 @@ describe('a payment the copy took itself (part 2)', () => {
   });
 
   /** A close of this register starts now, and never ends. */
-  const startClosing = () => closingByRegister.set(registerId, new Promise(() => {}) as never);
+  const startClosing = () => closingByRegister.set(registerId, new Map([[db, new Promise(() => {}) as never]]));
 
   it('IM closing a close starts while Complete reads and the payment was voided: refused, the copy and its draft still there', async () => {
     const copy = await paidCopy([reader('pending')]), { order, till, ids } = copy, { letIn, asked } = holdRead();

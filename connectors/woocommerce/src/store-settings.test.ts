@@ -445,13 +445,22 @@ describe('readWooCapabilities', () => {
       orderCreate: 8, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false },
       multiplePayments: false,
       coupons: true,
-      lineTax: { none: true, classes: true }, cashRounding: true,
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true, cashRounding: true,
     });
     expect(fetchMock.mock.calls).toEqual([
       [`${context.baseUrl}/stores`, { method: 'GET', headers: context.headers, signal: context.signal }],
       [`${context.baseUrl}/status`, { method: 'GET', headers: context.headers, signal: context.signal }],
       [`${context.baseUrl}/site`, { method: 'GET', headers: context.headers, signal: context.signal }],
     ]);
+  });
+
+  it.each([
+    [{}, '1.8.99'], [{}, '1.10.20'], [{}, '2.0.4'], [{ capabilities: ['order_payments_list'] }, '2.0.7'],
+    [{ capabilities: ['order_create_v5'] }, '2.0.11'],
+  ])("T1 declares that the store copies a customer's tax ids with status %j on plugin %s (#3317)", async (status, wcpos_version) => {
+    statusBody = status;
+    siteBody = { wcpos_version };
+    expect(await readWooCapabilities(context)).toMatchObject({ customerTaxIdsCopied: true });
   });
 
   it.each([
@@ -463,7 +472,7 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 3, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments,
       coupons: true, taxExempt: true,
-      lineTax: { none: true, classes: true },
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true,
     });
   });
 
@@ -517,7 +526,7 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 3, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments: false,
       coupons: true,
-      lineTax: { none: true, classes: true },
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true,
     });
   });
 
@@ -526,7 +535,7 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 8, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments: false,
       coupons: true,
-      lineTax: { none: true, classes: true }, cashRounding: true,
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true, cashRounding: true,
     });
   });
 
@@ -535,7 +544,7 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 8, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments: true,
       coupons: true,
-      lineTax: { none: true, classes: true }, cashRounding: true,
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true, cashRounding: true,
     });
     expect(fetchMock).toHaveBeenCalledTimes(3);
   });
@@ -546,7 +555,7 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 3, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments: false,
       coupons: true,
-      lineTax: { none: true, classes: true },
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true,
     });
     expect(fetchMock.mock.calls.map(([input]) => String(input)).some((url) => url.endsWith('/site'))).toBe(true);
   });
@@ -557,7 +566,7 @@ describe('readWooCapabilities', () => {
       orderCreate: 8, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: true },
       multiplePayments: false,
       coupons: true,
-      lineTax: { none: true, classes: true }, cashRounding: true,
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true, cashRounding: true,
     });
   });
 
@@ -572,7 +581,7 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 3, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments,
       coupons: true,
-      lineTax: { none: true, classes: true },
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true,
     });
   });
 
@@ -584,7 +593,7 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 3, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments: false,
       coupons: true,
-      lineTax: { none: true, classes: true },
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true,
     });
   });
 
@@ -619,7 +628,7 @@ describe('readWooCapabilities', () => {
       .mockResolvedValueOnce(new Response(null, { status: 404 }));
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 5, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false },
-      multiplePayments: false, coupons: false, lineTax: { none: true, classes: true },
+      multiplePayments: false, coupons: false, lineTax: { none: true, classes: true }, customerTaxIdsCopied: true,
     });
   });
 
@@ -696,7 +705,7 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 8, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments: false,
       coupons: true,
-      lineTax: { none: true, classes: true }, cashRounding: true,
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true, cashRounding: true,
       registerApproval: { thresholdMinor },
     });
   });
@@ -919,7 +928,7 @@ describe('readWooCapabilities', () => {
     expect(await readWooCapabilities(context)).toStrictEqual({
       orderCreate: 8, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, multiplePayments: false,
       coupons: true,
-      lineTax: { none: true, classes: true }, cashRounding: true,
+      lineTax: { none: true, classes: true }, customerTaxIdsCopied: true, cashRounding: true,
       register: 5, registerTakeOver: false,
     });
     expect(fetchMock.mock.calls.filter(([input]) => String(input).endsWith('/stores'))).toHaveLength(1);

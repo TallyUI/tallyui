@@ -36,6 +36,34 @@ describe('SyncStatus', () => {
     expect(line()).toBe(`${n === 1 ? '1 sale' : '2 sales'} waiting to sync · ${n === 1 ? '1 sale needs' : '2 sales need'} a manager in the store admin. Keep selling: new sales are saved on this till.`);
   });
 
+  const waits = (n: number, extra: Partial<OutboxState> = {}): OutboxState => ({ pending: 1, sending: false, closureWaitsForSales: n, ...extra });
+  it.each([[1, '1 sale and 1 till update waiting to sync · The closing report waits for 1 sale to be sent.'],
+    [3, '3 sales and 1 till update waiting to sync · The closing report waits for 3 sales to be sent.']])(
+    'S1 says that the closing report waits for %i sale(s)', (n, text) => {
+    render(<SyncStatus state={{ pending: n, sending: false }} registerState={waits(n)} />);
+    expect(line()).toBe(text);
+  });
+
+  const entry = (reason: string, extra = {}) => ({ commandId: 'a', since: 1, reason, ...extra });
+  const stuckOn = (one: ReturnType<typeof entry>) => ({ commandIds: ['a'], since: 1, reason: one.reason, orders: [one] });
+  it.each<[string, Partial<OutboxState>, RegExp]>([
+    ['refused sales', { rejected: 1 }, /The online store refused it\./],
+    ['a refused batch', { refused: { status: 413, reason: 'status_413' } }, /The online store refused the last send\./],
+    ['a parked sale', { stuck: stuckOn(entry('needs_admin:session_closed')) }, /1 sale needs a manager in the store admin\./],
+    ['a pushed sale', { stuck: stuckOn(entry('payment_in_motion', { pushed: { displayId: '804' } })) }, /waiting to sync · (?!The closing report)./],
+    ['a missing backend', { backendMissing: { since: 1 } }, /Sales aren't reaching the online store\./],
+    ['a stuck sale', { stuck: stuckOn(entry('status_503')) }, /Sales haven't reached the online store since/],
+  ])('S2 %s outranks the waiting closing report', (_name, extra, sentence) => {
+    render(<SyncStatus state={{ pending: 1, sending: false, ...extra }} registerState={waits(1)} />);
+    expect(line()).toMatch(sentence);
+    expect(line()).not.toContain('closing report');
+  });
+
+  it('S3 says nothing about the closing report when none is held', () => {
+    render(<SyncStatus state={{ pending: 1, sending: false }} registerState={{ pending: 1, sending: false, closureWaitsForSales: undefined }} />);
+    expect(line()).toBe('1 sale and 1 till update waiting to sync');
+  });
+
   it('keeps the refused batch sentence over parked sales', () => {
     const reason = 'needs_admin:session_closed';
     render(<SyncStatus state={{ pending: 1, sending: false, refused: { status: 413, reason: 'status_413' },

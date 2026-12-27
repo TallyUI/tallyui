@@ -110,7 +110,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     const customer = order.customer?.id && order.customer.name && customerRefusal(order.customer) === null
       ? { id: order.customer.id, name: order.customer.name,
         ...(order.customer.email !== undefined ? { email: order.customer.email } : {}), ...addresses,
-        ...(order.customer.taxIds?.length ? { taxIds: order.customer.taxIds.map((taxId) => ({ ...taxId })) } : {}) } : null;
+        ...(order.customer.taxIds?.length ? { taxIds: order.customer.taxIds.map((taxId) => ({ ...taxId })) } : {}),
+        ...(order.customer.taxIdSource ? { taxIdSource: order.customer.taxIdSource } : {}) } : null;
     const taxContext = deps.taxContextFor ? deps.taxContextFor(customer ?? addresses).taxContext : deps.taxContext;
     const builder = createOrderBuilder({ currency: order.currency, taxContext, id: order.id, ...(afterClose ? { afterClose } : {}),
       ...(order.error?.code === 'unknown_variant' ? { reopenedFor: 'unknown_variant' } : {}) });

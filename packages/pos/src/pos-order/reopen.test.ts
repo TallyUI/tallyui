@@ -501,6 +501,17 @@ it("R1: keeps the stored customer's tax ids on the reopened draft (#1064)", asyn
     email: 'buyer@example.com', taxIds });
 });
 
+it.each(['customer', 'sale'] as const)("keeps the stored customer's taxIdSource '%s' on the reopened draft, and none stays none (#3317)", async (taxIdSource) => {
+  const stored = storedOrder();
+  const taxIds = taxIdSource === 'customer' ? { taxIds: [{ type: 'eu_vat', value: 'DE123' }] } : {};
+  await db.pos_orders.insert({ ...stored, customer: { ...stored.customer!, ...taxIds, taxIdSource } });
+  expect((await draft(await reopenRefusedOrder(stored.id, deps()))).customer).toEqual({ id: '42', name: 'Buyer',
+    email: 'buyer@example.com', ...taxIds, taxIdSource });
+  const unmarked = storedOrder();
+  await db.pos_orders.insert(unmarked);
+  expect((await draft(await reopenRefusedOrder(unmarked.id, deps()))).customer).not.toHaveProperty('taxIdSource');
+});
+
 it("reopens an untaxed refused sale with the customer's addresses (order.create 11 stores them)", async () => {
   const order = storedOrder(false, { billing: { country: 'NZ', city: 'Auckland' }, shipping: { country: 'NZ', postcode: '1010' } });
   expect(order.taxAddress).toBeUndefined();

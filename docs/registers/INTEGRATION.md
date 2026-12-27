@@ -550,6 +550,20 @@ take over and supersede are ADR-078.
   not apply. The app creates it with a `CommandTransport`, the till's
   `deviceId`, and the `register_commands` collection, and starts it behind the
   capability.
+- **A closing report that waits for its sales** (ADR-108), only when the app asks
+  for it. Give `closureWaitsForSales: { orders, backendNotFound }` to the
+  register outbox when the store works out the closing report from the orders it
+  holds, as WCPOS does. Leave it out when the store keeps the till's own figures.
+  `orders` is the till's `pos_orders`; `backendNotFound` is the one
+  `createBackendNotFound()` tracker the order outbox was given too. The report
+  then waits until its session's pending sales are answered, for 30 minutes at
+  most. Time the store cannot be reached or asks for a sign-in is counted apart,
+  for 24 hours at most; from a day after the close, 30 minutes with the app open
+  in one go are enough, also after a restart. The
+  register's next opening stays behind it, and the cashier can open and sell
+  meanwhile. Until the report goes, the store has the session open, so another
+  till cannot open that register. `OutboxState.closureWaitsForSales` is how many
+  sales are waited for.
 - **`order.create` version 3 carries the sale's `sessionId`**
   (`packages/pos/src/pos-order/command.ts`), see
   [ADR-065](../DECISIONS.md#adr-065-ordercreate-version-3-carries-the-receipts-figures-on-every-sale-pos_orders-goes-to-schema-version-2).
@@ -658,7 +672,8 @@ take over and supersede are ADR-078.
   - **Several currencies.** On a Pro site whose stores have different currencies,
     the WooCommerce connector reads every register's totals in the first store's
     currency. A till in a store with other decimals then gets a wrong running
-    total: leave `counters` out of the row there.
+    total: leave `counters` out of the row there. Sites with several stores are not
+    supported at all until the till names its store (#3339).
 
 ### Not built yet
 
@@ -673,7 +688,7 @@ take over and supersede are ADR-078.
 
 Collected from a real app's first integration:
 
-- **Same database.** Add the register collections in the **same** per-backend database as `pos_orders`, after `addPosOrderCollection`, and call `ensureRegister` once per open. They share one instance, one close and one storage watchdog with the rest of that database.
+- **Same database.** Add the register collections in the **same** per-backend database as `pos_orders`, after `addPosOrderCollection`, and call `ensureRegister` once per open. They share one instance, one close and one storage watchdog with the rest of that database. A close waits for held cash work, and refuses sales, only in the database of the `orders` and `sessions` it was given: with those two from different databases it can miss some. Cash work and sales whose database is not known count for every database.
 - **One hook instance.** Run one `useRegisterSession` per backend connection, high enough (in a provider, say) that the sale screen and the count screen share it. `tenderInProgress` has to be reported up from wherever tender actually starts and ends.
 - **Same `storeKey`.** Use the same `storeKey` for the register as for everything else scoped to that backend connection.
 - **`registerId` means the drawer.** `useRegisterSession`'s `registerId` is the cash drawer. If the app already has a device or till id (for example the value it passes as `PosOrder.registerId`), give the drawer a distinct name in app code, such as `boundRegisterId`.

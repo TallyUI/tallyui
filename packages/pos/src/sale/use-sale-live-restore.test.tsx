@@ -360,7 +360,7 @@ describe('useSale live restore', () => {
       const { result, expectLeg, check } = await restoredSale();
       const collect = answer('declined');
       driver.settle.mockResolvedValue(collect);
-      closingByRegister.set('register-1', Promise.resolve() as never);
+      closingByRegister.set('register-1', new Map([[db, Promise.resolve() as never]]));
       try {
         expect(await check()).toEqual({ ...base, collect, failureReason: 'register_closing' });
         expect(result.current.error).toBe(REGISTER_CLOSING);
@@ -507,7 +507,7 @@ describe('useSale live restore', () => {
 
     it('R7: a closing register refuses release without a fact', async () => {
       const { result } = await restoreTwoLegSale();
-      closingByRegister.set('register-1', Promise.resolve() as never);
+      closingByRegister.set('register-1', new Map([[db, Promise.resolve() as never]]));
       try {
         act(() => { expect(result.current.releaseUncheckedLeg('leg-0', { noChargeFound: true })).toBe(false); });
         expect(result.current.error).toBe(REGISTER_CLOSING);

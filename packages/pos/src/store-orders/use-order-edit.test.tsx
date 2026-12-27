@@ -540,4 +540,166 @@ describe('useOrderEdit', () => {
     await mount(given);
     expect(given.getOrders).not.toHaveBeenCalled();
   });
+
+  describe('a customer save with addresses', () => {
+    const BRENDA = { id: '12', label: 'Brenda' };
+    const HOMER = { id: '13', label: 'Homer' };
+    // The two stored addresses differ, so a swapped pair fails.
+    const STORED_BILLING = { address1: '1 Bill St', city: 'Springfield', email: 'b@example.com' };
+    const STORED_SHIPPING = { address1: '2 Ship St', city: 'Ogdenville' };
+    const OPEN: OrderEditSnapshot = { ...SNAPSHOT, billingAddress: STORED_BILLING, shippingAddress: STORED_SHIPPING };
+    const BILLING = { firstName: 'Homer', city: 'Shelbyville', email: 'homer@example.com' };
+    const SHIPPING = { firstName: 'Homer', city: 'Capital City' };
+    const PICK = { ...HOMER, billingAddress: BILLING, shippingAddress: SHIPPING };
+    const AFTER: OrderEditSnapshot = { ...OPEN, customer: HOMER, billingAddress: BILLING, shippingAddress: SHIPPING };
+
+    async function open(fields = ALL, snapshot = OPEN) {
+      const connector = fake(fields);
+      connector.orderEdit.read.mockResolvedValue(snapshot);
+      connector.orderEdit.update.mockResolvedValue({ status: 'saved', snapshot: AFTER });
+      const { result } = await mount(connector);
+      return { connector, result, sent: () => connector.orderEdit.update.mock.calls.map(([, , change]) => change) };
+    }
+    const base = { field: 'customer', from: BRENDA, to: HOMER };
+    const billing = { from: STORED_BILLING, to: BILLING };
+    const shipping = { from: STORED_SHIPPING, to: SHIPPING };
+
+    // toStrictEqual: an unsent address must not be a key at all, not even one holding undefined.
+    it('A1 sends the customer and both addresses in one call, each from the snapshot', async () => {
+      const { result, sent } = await open();
+      expect(await save(result, 'customer', { from: BRENDA, to: PICK })).toEqual({ kind: 'saved' });
+      expect(sent()).toStrictEqual([{ ...base, billingAddress: billing, shippingAddress: shipping }]);
+    });
+
+    it.each([['absent', HOMER], ['undefined', { ...HOMER, billingAddress: undefined, shippingAddress: undefined }]])(
+      'A2 a pick with %s addresses sends the customer only', async (_name, to) => {
+        const { result, sent } = await open();
+        await save(result, 'customer', { from: BRENDA, to });
+        expect(sent()).toStrictEqual([base]);
+        expect(Object.keys(sent()[0])).toEqual(['field', 'from', 'to']);
+      });
+
+    it('A3 an address the connector does not list is not sent', async () => {
+      const { result, sent } = await open(['customer', 'billingAddress']);
+      await save(result, 'customer', { from: BRENDA, to: PICK });
+      expect(sent()).toStrictEqual([{ ...base, billingAddress: billing }]);
+      expect(sent()[0]).not.toHaveProperty('shippingAddress');
+    });
+
+    it('A3 billing that is not listed does not hold shipping back', async () => {
+      const { result, sent } = await open(['customer', 'shippingAddress']);
+      await save(result, 'customer', { from: BRENDA, to: PICK });
+      expect(sent()).toStrictEqual([{ ...base, shippingAddress: shipping }]);
+    });
+
+    it('A4 billing that cannot be written does not hold shipping back', async () => {
+      const { billingAddress: _billing, ...rest } = OPEN;
+      const { result, sent } = await open(ALL, rest);
+      await save(result, 'customer', { from: BRENDA, to: PICK });
+      expect(sent()).toStrictEqual([{ ...base, shippingAddress: shipping }]);
+    });
+
+    it.each<[string, OrderEditSnapshot['readOnly']]>([
+      ['read-only', { shippingAddress: { value: STORED_SHIPPING, reason: 'Shipped' } }], ['absent', undefined],
+    ])('A4 an address that is %s in the snapshot is not sent', async (_name, readOnly) => {
+      const { shippingAddress: _shipping, ...rest } = OPEN;
+      const { result, sent } = await open(ALL, { ...rest, readOnly });
+      await save(result, 'customer', { from: BRENDA, to: PICK });
+      expect(sent()).toStrictEqual([{ ...base, billingAddress: billing }]);
+      expect(sent()[0]).not.toHaveProperty('shippingAddress');
+    });
+
+    it("A5 shipping's email is not sent, billing's is, and the pick is not changed", async () => {
+      const { result, sent } = await open();
+      const pick = { ...PICK, shippingAddress: { ...SHIPPING, email: 'homer@example.com' } };
+      const before = structuredClone(pick);
+      await save(result, 'customer', { from: BRENDA, to: pick });
+      expect(sent()).toStrictEqual([{ ...base, billingAddress: billing, shippingAddress: shipping }]);
+      expect(pick).toStrictEqual(before);
+    });
+
+    it('A6 a guest with empty addresses clears both', async () => {
+      const { result, sent } = await open();
+      const guest = { id: null, label: '' };
+      await save(result, 'customer', { from: BRENDA, to: { ...guest, billingAddress: {}, shippingAddress: {} } });
+      expect(sent()).toStrictEqual([{
+        ...base, to: guest, billingAddress: { from: STORED_BILLING, to: {} }, shippingAddress: { from: STORED_SHIPPING, to: {} },
+      }]);
+    });
+
+    it('A7 only billing given: only billing is sent', async () => {
+      const { result, sent } = await open();
+      await save(result, 'customer', { from: BRENDA, to: { ...HOMER, billingAddress: BILLING } });
+      expect(sent()).toStrictEqual([{ ...base, billingAddress: billing }]);
+      expect(sent()[0]).not.toHaveProperty('shippingAddress');
+    });
+
+    it('A7 only shipping given: only shipping is sent', async () => {
+      const { result, sent } = await open();
+      await save(result, 'customer', { from: BRENDA, to: { ...HOMER, shippingAddress: SHIPPING } });
+      expect(sent()).toStrictEqual([{ ...base, shippingAddress: shipping }]);
+    });
+
+    it("A8 a second save sends the bare customer and the first answer's addresses as from", async () => {
+      const { connector, result, sent } = await open();
+      const stored = { billingAddress: { ...BILLING, city: 'SHELBYVILLE' }, shippingAddress: { ...SHIPPING, city: 'CAPITAL CITY' } };
+      connector.orderEdit.update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...AFTER, ...stored } });
+      await save(result, 'customer', { from: BRENDA, to: PICK });
+      const next = { id: '14', label: 'Marge', billingAddress: { city: 'Cypress Creek' }, shippingAddress: { city: 'Brockway' } };
+      await save(result, 'customer', { from: PICK, to: next });
+      expect(sent()[1]).toStrictEqual({
+        field: 'customer', from: HOMER, to: { id: '14', label: 'Marge' },
+        billingAddress: { from: stored.billingAddress, to: next.billingAddress },
+        shippingAddress: { from: stored.shippingAddress, to: next.shippingAddress },
+      });
+    });
+
+    it("A9 a conflict on an address gives the store's bare customer, and the next save starts from the new address", async () => {
+      const { connector, result, sent } = await open();
+      const moved = { ...STORED_BILLING, city: 'Moved by the office' };
+      connector.orderEdit.update.mockResolvedValueOnce({ status: 'conflict', snapshot: { ...OPEN, billingAddress: moved } });
+      expect(await save(result, 'customer', { from: BRENDA, to: PICK })).toStrictEqual({ kind: 'conflict', fresh: BRENDA });
+      await save(result, 'customer', { from: BRENDA, to: PICK });
+      expect(sent()[1]).toStrictEqual({ ...base, billingAddress: { from: moved, to: BILLING }, shippingAddress: shipping });
+    });
+
+    it('A9 a conflict whose snapshot has no customer hands back the bare from', async () => {
+      const { connector, result } = await open();
+      const { customer: _customer, ...rest } = OPEN;
+      connector.orderEdit.update.mockResolvedValueOnce({ status: 'conflict', snapshot: rest });
+      expect(await save(result, 'customer', { from: PICK, to: BRENDA })).toStrictEqual({ kind: 'conflict', fresh: HOMER });
+    });
+
+    it('A10 a refusal carries its message and sends nothing else', async () => {
+      const { connector, result, sent } = await open();
+      connector.orderEdit.update.mockResolvedValueOnce({ status: 'refused', code: 'invalid', message: 'No' });
+      expect(await save(result, 'customer', { from: BRENDA, to: PICK })).toStrictEqual({ kind: 'refused', message: 'No' });
+      await flush();
+      expect(sent()).toHaveLength(1);
+      expect(connector.orderEdit.read).toHaveBeenCalledTimes(1);
+      expect(connector.getOrders).not.toHaveBeenCalled();
+    });
+
+    it('A11 after a rejected update the retry starts from the re-read addresses', async () => {
+      const { connector, result, sent } = await open();
+      const reread = { billingAddress: { city: 'Re-read billing' }, shippingAddress: { city: 'Re-read shipping' } };
+      connector.orderEdit.update.mockRejectedValueOnce(new Error('net'));
+      connector.orderEdit.read.mockResolvedValue({ ...OPEN, ...reread });
+      await act(async () => { await expect(saveOf(result, 'customer')({ from: BRENDA, to: PICK })).rejects.toThrow('net'); });
+      await flush();
+      expect(connector.orderEdit.read).toHaveBeenCalledTimes(2);
+      await save(result, 'customer', { from: BRENDA, to: PICK });
+      expect(sent()[1]).toStrictEqual({
+        ...base, billingAddress: { from: reread.billingAddress, to: BILLING }, shippingAddress: { from: reread.shippingAddress, to: SHIPPING },
+      });
+    });
+
+    it.each<OrderEditField>(['billingAddress', 'shippingAddress'])('A12 a %s row save sends from and to as given', async (field) => {
+      const { result, sent } = await open();
+      const change = { from: OPEN[field], to: { city: 'Shelbyville', email: 'kept@example.com' } };
+      await save(result, field, change);
+      expect(sent()).toStrictEqual([{ field, ...change }]);
+      expect((sent()[0] as { to: unknown }).to).toBe(change.to);
+    });
+  });
 });

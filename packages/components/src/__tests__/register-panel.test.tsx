@@ -1493,16 +1493,21 @@ it('K8: with movementInline, a first recording that fails after the panel was re
 
 it('PD1: the movement dialog stays open on drawer failure and closes after retry', async () => {
   const onOpenDrawer = vi.fn().mockRejectedValueOnce(new Error('Printer offline')).mockResolvedValueOnce(undefined);
-  render(
+  const ui = (
     <RegisterHarness db={db}>
       {(register) => <RegisterPanel register={register} currency="EUR" open onOpenChange={vi.fn()} onOpenDrawer={onOpenDrawer} />}
-    </RegisterHarness>,
+    </RegisterHarness>
   );
+  const { rerender } = render(ui);
   fireEvent.click(await screen.findByTestId('register-panel-no-sale'));
   fireEvent.click(screen.getByTestId('movement-reason-change'));
   fireEvent.click(confirmButton());
   expect(await screen.findByTestId('movement-drawer-error')).toBeTruthy();
   expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  // The refusal is drawn when the drawer answers, outside act, so the new press handler can still be
+  // waiting for its passive effect, and a press would run the one from before it (#3338). React
+  // flushes pending effects before it renders again, so the rerender puts the new handler in.
+  rerender(ui);
   fireEvent.click(confirmButton());
   await waitFor(() => expect(onOpenDrawer).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.queryByTestId('movement-sheet')).toBeNull());
@@ -1512,16 +1517,18 @@ it('PD1: the movement dialog stays open on drawer failure and closes after retry
 
 it('PD2: the inline step stays open on drawer failure and restores the panel buttons after retry', async () => {
   const onOpenDrawer = vi.fn().mockRejectedValueOnce(new Error('Printer offline')).mockResolvedValueOnce(undefined);
-  render(
+  const ui = (
     <RegisterHarness db={db}>
       {(register) => <RegisterPanel register={register} currency="EUR" open onOpenChange={vi.fn()} movementInline onOpenDrawer={onOpenDrawer} />}
-    </RegisterHarness>,
+    </RegisterHarness>
   );
+  const { rerender } = render(ui);
   fireEvent.click(await screen.findByTestId('register-panel-no-sale'));
   fireEvent.click(screen.getByTestId('movement-reason-change'));
   fireEvent.click(confirmButton());
   expect(await screen.findByTestId('movement-drawer-error')).toBeTruthy();
   expect(screen.getByTestId('movement-sheet')).toBeTruthy();
+  rerender(ui); // the new press handler is in place (#3338)
   fireEvent.click(confirmButton());
   await waitFor(() => expect(onOpenDrawer).toHaveBeenCalledTimes(2));
   await waitFor(() => expect(screen.queryByTestId('movement-sheet')).toBeNull());

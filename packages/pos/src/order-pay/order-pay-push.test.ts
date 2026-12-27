@@ -714,3 +714,17 @@ it.each(['pushed', 'refused', 'lost'])('the push form never leaves the module', 
   expect(link?.state).toBe(answer === 'pushed' ? 'pushed' : 'pushing');
   expect(JSON.stringify({ outcome, link })).not.toMatch(/"(lines|payments)":/);
 });
+
+it.each<[string, 'customer' | 'sale', boolean, number, unknown]>([
+  ["the customer's own ids (C1)", 'customer', true, 11, undefined],
+  ['ids removed on the sale (C3)', 'sale', false, 12, []],
+  ["the sale's own list (C4)", 'sale', true, 12, [{ type: 'eu_vat', value: 'DE123' }]],
+])('C7 pushes %s as the outbox would', async (_name, taxIdSource, withIds, version, taxIds) => {
+  const builder = cart();
+  builder.setCustomer({ id: '42', name: 'Ann', ...(withIds ? { taxIds: [{ type: 'eu_vat', value: 'DE123' }] } : {}), taxIdSource });
+  await till.push({ sale: builder.getSnapshot(), online: true, finalize: { capabilities: { orderCreate: 12, customerTaxIdsCopied: true } } });
+  const { envelope } = port.mock.calls[0][1];
+  const { taxIds: sent } = envelope!.payload.customer!;
+  expect(sent).toStrictEqual(taxIds);
+  expect(envelope!.version >= 12).toBe(version >= 12);
+});

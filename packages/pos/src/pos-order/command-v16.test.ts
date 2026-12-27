@@ -5,6 +5,7 @@ import { expect, it } from 'vitest';
 import { couponPricingBasis, createOrderBuilder } from '../order/order-builder';
 import { lineGrossMinor } from '../order/quantity';
 import { netDiscountMinor, toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionError } from './command';
+import { extrasNotSent } from './extras-delivery';
 import { finalizeOrder } from './finalize';
 import type { PosOrder } from './types';
 
@@ -159,4 +160,63 @@ it('E13 computes the inclusive net discount from rounded gross in both branches'
 });
 it.each([3, 5, 8])('E14 asks for 16 first even with a custom line and tax address at cap %i', cap => {
   refuses({ ...sale({ facts: virtual }), taxAddress: 'billing', customer: { billing: { country: 'US' } } }, cap);
+});
+
+// #3317: 16 is the version of the fractional quantity, so it does not say that 12's extras or 14's facts went.
+const none = { taxIds: false, taxIdsRemoval: false, meta: false, skuLineIds: [], virtualLineIds: [], downloadableLineIds: [] };
+const removal: Partial<PosOrder> = { customer: { id: '42', taxIdSource: 'sale' } };
+/** A 1.5-quantity sale; 'code' is a WooCommerce coupon, without line shares, and 'lines' a store-priced one. */
+function couponSale(coupons: Array<'code' | 'lines' | 'carried'>, overrides: Partial<PosOrder> = {}): PosOrder {
+  const order = sale({ coupon: coupons.length > 0 }), { lines, ...coupon } = order.coupons?.[0] ?? { code: '', couponId: '', discountMinor: 0, discountTaxMinor: 0 };
+  return { ...order, ...(coupons.length ? { coupons: coupons.map((kind, i) => ({ ...coupon, code: `ten${i}`,
+    ...(kind === 'code' ? {} : { lines }), ...(kind === 'carried' ? { carried: true as const } : {}) })) } : {}), ...overrides };
+}
+/** Every other extra and fact: a typed list, meta, an edited SKU, a virtual and a downloadable custom line. */
+function withExtras(order: PosOrder): PosOrder {
+  const [coffee, beans] = order.lines, custom = { name: 'Label', taxStatus: 'taxable' as const };
+  return { ...order, customer: { id: '42', taxIds: [{ type: 'eu_vat', value: 'DE1' }], taxIdSource: 'sale' }, meta: [{ key: 'gift', value: 'yes' }],
+    lines: [{ ...coffee, sku: 'EDIT', catalogueSku: 'COFFEE' }, { ...beans, custom: { ...custom, virtual: true } },
+      { ...beans, id: 'line-download', custom: { ...custom, downloadable: true } }] };
+}
+/** The order as the outbox stores it once sent: its `sentVersion` is the envelope's own version. */
+function sentAt16(order: PosOrder) {
+  const { version, payload } = envelope(order, 16);
+  expect(version).toBe(16);
+  return { payload, notSent: extrasNotSent({ ...order, sentVersion: version }) };
+}
+
+it.each([['V1 a code-only coupon', ['code']], ['V4 one coupon with lines and one without', ['lines', 'code']],
+  ['V4 one coupon without lines and one with', ['code', 'lines']]] as const)('%s: neither the removal nor the other extras go, and all are reported', (_name, coupons) => {
+  const removed = sentAt16(couponSale([...coupons], removal));
+  expect(removed.payload.customer).not.toHaveProperty('taxIds');
+  expect(removed.notSent).toEqual({ ...none, taxIdsRemoval: true });
+  const order = withExtras(couponSale([...coupons])), { payload, notSent } = sentAt16(order); // V2
+  expect(payload.customer).not.toHaveProperty('taxIds');
+  expect(payload).not.toHaveProperty('meta');
+  expect(payload.lines[0]).not.toHaveProperty('sku');
+  expect(payload.lines[1].custom).not.toHaveProperty('virtual');
+  expect(payload.lines[2].custom).not.toHaveProperty('downloadable');
+  expect(notSent).toEqual({ taxIds: true, taxIdsRemoval: false, meta: true, skuLineIds: [order.lines[0].id],
+    virtualLineIds: [order.lines[1].id], downloadableLineIds: ['line-download'] });
+});
+
+it.each([['V3 no coupon', []], ['V3 a coupon with lines', ['lines']], ['V5 a carried coupon with lines', ['carried']]] as const)(
+  '%s: the payload carries the removal and the other extras, and nothing is reported', (_name, coupons) => {
+    const removed = sentAt16(couponSale([...coupons], removal));
+    expect(removed.payload.customer?.taxIds).toEqual([]);
+    expect(removed.notSent).toEqual(none);
+    const { payload, notSent } = sentAt16(withExtras(couponSale([...coupons])));
+    expect(payload).toMatchObject({ customer: { taxIds: [{ type: 'eu_vat', value: 'DE1' }] }, meta: [{ key: 'gift', value: 'yes' }],
+      lines: [{ sku: 'EDIT' }, { custom: { virtual: true } }, { custom: { downloadable: true } }] });
+    expect(notSent).toEqual(none);
+  });
+
+it('V5 a carried coupon does not count, whatever it holds: it is never sent as a coupon', () => {
+  const { lines: _lines, ...coupon } = couponSale(['carried']).coupons![0];
+  expect(extrasNotSent({ ...couponSale([], removal), coupons: [coupon], sentVersion: 16 })).toEqual(none);
+});
+
+it('V9 a sale with a code-only coupon that is not sent yet reports nothing', () => {
+  expect(extrasNotSent({ ...withExtras(couponSale(['code'])), sentVersion: undefined })).toEqual(none);
+  expect(extrasNotSent({ ...couponSale(['code'], removal), sentVersion: undefined })).toEqual(none);
 });

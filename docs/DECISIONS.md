@@ -7661,7 +7661,8 @@ interface OrderCreatePayload {
      (`docs/contract/field-kinds.md`):
      - **a.** `customer.taxIds?: {type, value, country?}[]`, at most 10 entries. `type` is 1–32 UTF-16 units (the
        connector's scheme id), `value` is 1–64 units, and `country` is an ISO 3166-1 alpha-2 code. `label` stays on
-       the till and is not sent.
+       the till and is not sent. Amended by ADR-109: at a store that copies the customer's own ids, ids the cashier did
+       not touch are not sent, and removed ones are sent as an empty list.
      - **b.** A catalogue line's `sku?: string`, 1–100 units (front desk: WooCommerce's product lookup table holds
        100, and a real store SKU must never fail a sale on our bound). A custom line keeps `custom.sku`, unchanged.
      - **c.** A top-level `meta?: {key, value}[]`, at most 50 entries, with keys unique in the list. `key` is 1–255
@@ -7684,6 +7685,7 @@ interface OrderCreatePayload {
      - **a. Tax ids (02):** `useSale` sets the sale's tax ids, on the cart only. A guest sale refuses them, as
        `setAddresses` refuses addresses; when guest sales get addresses, tax ids follow them. Drafts park and
        resume them. Saving tax ids to the customer belongs to the customer editor (parity 10.1), not to this setter.
+       Amended by ADR-109: the sale also remembers whether its list is the customer's own or was set on the sale.
      - **b. Line name and SKU (07):** `updateLine` edits them, on the cart only. A line whose name or SKU was edited
        never merges in `addLine`, so a later scan of the same product adds a new line. That holds when a parked sale
        is resumed through `addLine` too.
@@ -9071,3 +9073,105 @@ Limits of this amendment:
 - A parked cash payment that names no session (saved by an old version) is voided as before, with no movement.
 - A cash payment saved without its tendered amount (an old build, or an app that adds the payment itself) is counted by a close at the full
   amount handed over, so that session's expected cash is too high by the change, with or without this amendment. The pay-out is less the change.
+
+## ADR-108 A closing report waits for its sales, on a store that counts them itself
+
+- **Date:** 2026-12-26 · **Status:** Accepted · **Relates to:** ADR-068 (the ledger's strict order), ADR-078, ADR-082, ADR-077 (sales the
+  store refused)
+
+**Context.** The till sends sales and register facts through two outboxes that do not wait for each other. A store that keeps the till's own
+figures (Medusa, Vendure) is not hurt by that. WCPOS works the closing report out itself, from the orders it holds when the report arrives. A
+report that overtakes the sales of its session is short, and WCPOS puts the late sales on it as corrections. WCPOS v2 holds the report back for
+this reason (`closure-wait.ts`).
+
+**Decision.**
+
+1. **A host option.** `closureWaitsForSales: { orders, backendNotFound }` on `createRegisterOutbox` and `useRegisterOutbox`. Without it nothing
+   changes. A host for WooCommerce gives it; hosts for Medusa and Vendure leave it out.
+2. **What holds the report.** The sales of its session that are still to be sent (`syncStatus: 'pending'`) and are not already counted in
+   another session's closing report. A sale the store refused does not hold it, and neither does a sale whose recorded update the store cannot
+   take. Refunds do not hold it.
+3. **How long.** Until the last of those sales is answered, or for 30 minutes (`CLOSURE_WAIT_MS`). Time in which the store cannot be reached or
+   asks for a sign-in is not part of the 30 minutes: then neither the sales nor the report can go, and a report let go in that time would leave
+   first at the sign-in, before its sales. That time has its own limit of 24 hours (`CLOSURE_WAIT_STANDSTILL_MS`), because it can be that only the
+   sales' requests fail: a browser reports an error page without CORS headers as a network failure. "Cannot be reached" means the 5 minutes
+   after a request that got no answer at all (`network`); a timeout counts as an answer here, and so does a 403 that is not a sign-in (on the
+   order-pay and register routes WordPress' `rest_forbidden` is one). Sales sent by the order-pay push count like the others. While the outbox
+   is switched off neither time runs. Both are kept in memory only, so a restart starts them again. That alone would hold the report for ever at
+   a till that is closed every night, so a report made 24 hours ago or more needs only 30 minutes of the two times together,
+   in one go: the app stays open for them. A report's age counts from when the till stored it, which is normally the close.
+4. **What waits behind it.** Everything later in that register's ledger, so the next opening never reaches the store before the closing report.
+   Other registers' reports go on, also when this register's sales cannot be read. The till does not wait: the cashier opens the drawer and sells. Those sales go through the order outbox, so
+   they can reach the store before their opening. That was possible before; now it can last as long as the wait.
+5. **The report itself does not change.** It is printed at the close, so `unsyncedCount` stays what it was then, also when the sales went first.
+6. **What the cashier sees.** `OutboxState.closureWaitsForSales` counts the sales waited for, and `SyncStatus` says so when it has nothing more
+   urgent to say.
+
+**Consequences.**
+
+- Until the report goes, the store still has the session open, so another till cannot open that register there.
+- A refused sale is counted in the till's report, because its money was taken, and the report does not name it. The store's figures lack it, and
+  the unsent count covers only sales that had no answer at the close. The manager finds it under Needs attention. Holding the report for it would
+  not help: it is not sent again until someone acts.
+- After 30 minutes, or 24 hours out of reach, the report goes and WCPOS adds the late sales as corrections, as before this decision. From a
+  day after the close, 30 minutes with the app open in one go are enough, whatever the reason. A till that was offline that long often sends the
+  report first when the connection is back, before its sales. A device that only slept keeps the time it had counted, so its report can leave
+  as soon as it wakes.
+- The report's age is read from the till's clock. A clock set forward by a day makes a new report count as old; a report dated in the future is
+  not old, so it gets the longer limits until the clock has caught up.
+- A sale holds the report of the session it is bound to. When part of its money was taken in another session, or it is carried to another
+  session's check, that session's report does not wait for it.
+- A report the store refused and that is put back later waits for its sales again, up to a new 30 minutes.
+- The order outbox and the register outbox must be given the same `createBackendNotFound()` tracker. Without that this outbox cannot see that the
+  sales fail for want of a connection or a sign-in, and the 30 minutes run on.
+
+## ADR-109 A store that copies the customer's tax ids is not sent them
+
+- **Date:** 2026-12-26 · **Status:** Accepted (front desk ruling, 2026-12-26: design A and orders schema 36) · **Relates to:** ADR-092
+  (tax ids on a sale)
+
+**Context.** WCPOS copies a customer's tax ids to a new order itself, with their label and their verification, when the order brings no
+`tax_ids`. Our WooCommerce connector did not read a customer's tax ids, so a sale sent none and the copy was right. Once the connector reads
+them, a sale would send type, number and country (ADR-092 1a), and WCPOS would store those in place of its better copy. And ids a cashier
+removes on a sale would come back: a sale without ids sends no field, which WCPOS reads as "copy them".
+
+**Decision.**
+
+1. **A capability.** `customerTaxIdsCopied: true` says that the store gives a new order its customer's own tax ids when order.create names the
+   customer and has no `taxIds`. A connector sets it in code. WooCommerce does; no other connector here does.
+2. **A mark on the sale.** At such a store the sale's customer carries `taxIdSource`. `'customer'`: the list is the customer's own and was not
+   touched on this sale. `'sale'`: the list was set on this sale, also when it is empty or was changed back. Setting the same list again does
+   not count as touching it. The order keeps the mark, and so does a refused sale that is reopened. A sale that has a mark was made at such a
+   store, so ids changed or removed while the capability cannot be read are marked too. When it cannot be read at payment, a removal keeps
+   its mark and any other mark is dropped. A customer picked while the capability is not known gets no mark. Nor does a refused sale whose
+   mark was dropped at payment get one when it is reopened: ids removed from it while the capability still cannot be read come back, and
+   nothing says so.
+3. **What is sent.** With `'customer'`: no `taxIds`, and the ids do not lift the version. With `'sale'`: the list, and an empty list when the
+   ids were removed. Without a mark: as before. The mark counts only when the sale's customer has an id.
+4. **When the extras do not go** a removal cannot be sent: below version 12, and in a part-quantity sale (version 16) with a coupon that has
+   only its code. The orders list then says that the removed tax ids could not be removed at the store. A changed list does not go either; the
+   store copies the customer's own ids, the ones the cashier replaced, and the list says that the tax ids couldn't be sent. Below version 3
+   the order names no customer at all, so there is nothing to copy; the orders list says there too that the removed ids could not be removed.
+5. **A list the till cannot take** (more than 10, a number over 64 characters, the same id twice) no longer blocks the customer at such a
+   store. The customer is picked without ids, and the store copies its own list.
+6. **Storage.** Orders go to schema version 36 with `customer.taxIdSource`. The migration changes no order.
+
+**Checked on a real store** (WCPOS Pro 2.0.11, WooCommerce 10.4.3, 26 December 2026): an order with `tax_ids: []` has no tax ids, and one
+without the field has both of its customer's, with country and label. The two requests were written by hand.
+
+**Consequences.**
+
+- When the cashier changes one id on a sale, the whole list goes without labels and verification, as ADR-092 1a sends it.
+- When the till cannot take a customer's list (5), the sale and the till's own receipt show no ids, while the store's order has them all. Ids
+  the cashier types then go in place of the whole list (#3325).
+- A copy of a customer that a till synced before this version has no ids. The sale shows none, and the store still copies them. The cashier
+  cannot remove them, because an empty list on a customer without ids changes nothing. This lasts until the till reads that customer again. It
+  is the same in an app that gives `setCustomer` a customer without `taxIds`; both screens of the demo do.
+- A list without a mark goes as the sale's own, without labels and verification. When the capability cannot be read at payment and that order
+  then goes without its extras (4), the orders list says that the tax ids couldn't be sent, although the store copied the same ids itself.
+- An app that parks carts itself must keep `taxIds` and `taxIdSource`. Without them ids the cashier removed come back on the order.
+- The order-pay route stores no version for a sale, so there the till cannot say that a removal did not go.
+- A customer whose id is not a number gets no customer and no tax ids on a WooCommerce order, and no notice. WooCommerce ids are numbers.
+- A reopened store order carries no mark, and is saved as before.
+- The schema step is one-way. After an app rollback the older app does not see orders stored at version 36. They are still there, and an
+  upgrade shows them again.
