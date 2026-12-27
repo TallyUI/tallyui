@@ -16,7 +16,7 @@ const order = { id: 11, currency: 'USD', date_created_gmt: '2026-12-20T10:00:00'
 const orders = 'orders?include=11&per_page=1&dp=6';
 const refunds = (n: number) => `refunds?parent=11&per_page=100&dp=6&page=${n}`;
 
-async function build(change: Partial<OrderRefundPayload> = {}, raw: unknown = order, pages: Response[] = [Response.json([])], currency = 'USD', date?: string) {
+async function build(change: Partial<OrderRefundPayload> = {}, raw: unknown = order, pages: Response[] = [Response.json([])], currency = 'USD', date?: string, partQuantities?: boolean) {
   const calls: string[] = [];
   const expected = raw === false ? [] : [orders, ...pages.map((_, i) => refunds(i + 1))];
   const fetch: typeof globalThis.fetch = async (url, init) => {
@@ -25,7 +25,7 @@ async function build(change: Partial<OrderRefundPayload> = {}, raw: unknown = or
     return n === 0 ? Response.json(raw ? [raw] : [], { headers: date ? { Date: date } : {} }) : pages[n - 1];
   };
   try {
-    return await wooRefundToStore({ connectorId: 'woocommerce', baseUrl, headers: {}, fetch }, { ...payload, ...change }, { currency });
+    return await wooRefundToStore({ connectorId: 'woocommerce', baseUrl, headers: {}, fetch }, { ...payload, ...change }, { currency, partQuantities });
   } finally {
     expect(calls).toEqual(expected.map(route => `GET ${baseUrl}/${route}`));
   }
@@ -226,4 +226,58 @@ it.each([
 it('V20 refuses the shipping amount on top of a whole returned item', async () => {
   const raw = { ...order, total: '16', shipping_total: '4', shipping_tax: '0' };
   await expect(build({ totalMinor: 1600 }, raw)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+});
+
+const half = { ...order, total: '30', line_items: [{ ...line, quantity: 2.5, total: '25.000000', total_tax: '5.000000', taxes: [{ id: 9, total: '5.000000' }] }] };
+const halfBack = { ...half, refunds: [{ id: 50, total: '-6.000000' }] };
+const earlierHalf = (quantity: unknown = -0.5) => [Response.json([{ ...previous(50, 41, quantity as number), amount: '6.000000' }])];
+const buildPart = (quantity: number, totalMinor: number, raw: unknown = half, pages?: Response[], currency?: string) =>
+  build({ lines: [{ ...item, quantity }], totalMinor }, raw, pages, currency, undefined, true);
+
+it.each([
+  ['BP1', 0.5, 600, '6.00', '5.00', '1.00'],
+  ['BP2', 0.333333, 400, '4.00', '3.33', '0.67'],
+] as const)('%s builds the exact ordered body for %s of a part-quantity line', async (_, quantity, totalMinor, amount, net, tax) => {
+  expect(JSON.stringify((await buildPart(quantity, totalMinor)).body)).toBe(JSON.stringify({
+    amount, reason: 'Damaged', refund_destination: 'original_method', api_refund: true, api_restock: true,
+    line_items: [{ id: 41, quantity, refund_total: net, refund_tax: [{ id: 9, refund_total: tax }] }],
+    meta_data: [{ key: '_wcpos_register', value: registerId }, { key: '_wcpos_session', value: sessionId }],
+  }));
+});
+
+it('BP3 counts an earlier part refund and gives the rest what is left', async () => {
+  expect((await buildPart(2, 2400, halfBack, earlierHalf())).body).toMatchObject({ amount: '24.00',
+    line_items: [{ quantity: 2, refund_total: '20.00', refund_tax: [{ id: 9, refund_total: '4.00' }] }] });
+});
+
+it('BP4 refuses more than is left', async () => {
+  const refused = expect(buildPart(2.1, 2400, halfBack, earlierHalf())).rejects;
+  await refused.toMatchObject({ field: 'lines', message: 'Select each item once and enter a quantity still available for refund.' });
+});
+
+it('BP5 without the option refuses a part and an earlier part', async () => {
+  await expect(build({ lines: [{ ...item, quantity: 0.5 }], totalMinor: 200 }, three)).rejects.toMatchObject({ field: 'lines',
+    message: 'Select each item once and enter a whole quantity still available for refund.' });
+  await expect(build({ totalMinor: 400 }, { ...three, refunds: halfBack.refunds }, earlierHalf())).rejects.toMatchObject({ field: 'refunds' });
+});
+
+it.each([
+  ['sends', 1.5, '39.99', 3399],
+  ['refuses', 1.4, '39.32', 3332],
+] as const)('BP6 %s a last refund one minor unit short with %s of the second line', async (verdict, quantity, total, totalMinor) => {
+  const raw = { ...halfBack, total, line_items: [...half.line_items, { ...untaxed, id: 42, quantity: 1.5 }] };
+  const lines = [{ ...item, quantity: 2 }, { ...second, quantity }];
+  const sent = build({ lines, totalMinor }, raw, earlierHalf(), 'USD', undefined, true);
+  if (verdict === 'refuses') await expect(sent).rejects.toMatchObject({ field: 'totalMinor' });
+  else expect((await sent).body).toMatchObject({ amount: '33.99', line_items: [{ refund_total: '20.00' }, { quantity: 1.5, refund_total: '10.00' }] });
+});
+
+it.each([0.5, NaN, '-0.5'])('BP7 refuses an unreadable earlier quantity %s', async quantity => {
+  await expect(buildPart(0.5, 600, halfBack, earlierHalf(quantity))).rejects.toMatchObject({ field: 'refunds' });
+});
+
+it('BP8 prices a part in whole yen', async () => {
+  const raw = { ...order, currency: 'JPY', total: '1100', line_items: [{ ...line, quantity: 1.5, total: '1000', total_tax: '100', taxes: [{ id: 9, total: '100' }] }] };
+  expect((await buildPart(0.5, 366, raw, undefined, 'JPY')).body).toMatchObject({ amount: '366',
+    line_items: [{ quantity: 0.5, refund_total: '333', refund_tax: [{ id: 9, refund_total: '33' }] }] });
 });

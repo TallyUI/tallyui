@@ -169,3 +169,170 @@ describe('refundable lines and refund pricing', () => {
     });
   });
 });
+
+describe('part quantities', () => {
+  const parts = { partQuantities: true };
+  const L = { id: 'line-a', quantity: 2.5, totalMinor: 2498, taxMinor: 500 };
+  const ask = (quantity: number, orderLineId = 'line-a') => ({ orderLineId, quantity, restock: true });
+  const past = (...quantities: number[]) => quantities.map((quantity) => ({ lines: [{ orderLineId: 'line-a', quantity }] }));
+  const seeded = (seed: number) => (limit: number) => {
+    let value = seed = (seed + 0x6d2b79f5) | 0;
+    value = Math.imul(value ^ (value >>> 15), value | 1);
+    value ^= value + Math.imul(value ^ (value >>> 7), value | 61);
+    return Math.floor(((value ^ (value >>> 14)) >>> 0) / 2 ** 32 * limit);
+  };
+
+  it.each([
+    ['P1', L, [], 0.5, 500, 100],
+    ['P2', L, [0.5], 0.5, 499, 100],
+    ['P3', L, [0.5, 0.5], 1.5, 1499, 300],
+    ['P5 first', { ...L, quantity: 0.75, totalMinor: 100, taxMinor: 0 }, [], 0.333333, 44, 0],
+    ['P5 rest', { ...L, quantity: 0.75, totalMinor: 100, taxMinor: 0 }, [0.333333], 0.416667, 56, 0],
+    ['P6', { ...L, quantity: 0.3, totalMinor: 30, taxMinor: 0 }, [0.1], 0.2, 20, 0],
+    ['P7', A, [], 0.5, 167, 33],
+    ['P13', { ...L, totalMinor: 10, taxMinor: 2, soldTotalMinor: 2498, soldTaxMinor: 500 }, [], 0.5, 500, 100],
+  ] as const)('%s prices a part in proportion, only with the option', (_id, line, earlier, quantity, netMinor, taxMinor) => {
+    const totalMinor = netMinor + taxMinor;
+    expect(priceRefund([line], past(...earlier), [ask(quantity)], undefined, parts)).toStrictEqual({
+      lines: [ask(quantity)], priced: [{ orderLineId: 'line-a', quantity, netMinor, taxMinor, totalMinor }],
+      clamped: [], netMinor, taxMinor, totalMinor,
+    });
+    for (const off of [undefined, {}, { partQuantities: false }]) {
+      expect(() => priceRefund([line], past(...earlier), [ask(quantity)], undefined, off)).toThrow(RangeError);
+    }
+  });
+
+  it('P3 three part refunds add up to the line', () => {
+    const shares = [0.5, 0.5, 1.5].map((quantity, i) => priceRefund([L], past(...[0.5, 0.5].slice(0, i)), [ask(quantity)], undefined, parts));
+    expect(shares.reduce((sum, share) => sum + share.netMinor, 0)).toBe(2498);
+    expect(shares.reduce((sum, share) => sum + share.taxMinor, 0)).toBe(500);
+  });
+
+  it('P4 clamps a request to the part that is left', () => {
+    expect(priceRefund([L], past(0.5), [ask(2.5)], undefined, parts)).toStrictEqual({
+      lines: [ask(2)], priced: [{ orderLineId: 'line-a', quantity: 2, netMinor: 1998, taxMinor: 400, totalMinor: 2398 }],
+      clamped: [{ orderLineId: 'line-a', requestedQuantity: 2.5, quantity: 2 }], netMinor: 1998, taxMinor: 400, totalMinor: 2398,
+    });
+    expect(() => priceRefund([L], past(0.5), [ask(2.5)])).toThrow(RangeError);
+  });
+
+  it.each([
+    ['P5', 0.75, 0.333333, 0.416667],
+    ['P6', 0.3, 0.1, 0.2],
+  ])('%s hands out clean decimals', (_id, quantity, refundedQuantity, refundableQuantity) => {
+    const line = { ...L, quantity };
+    expect(refundableLines([line], past(refundedQuantity), parts)).toMatchObject([{ refundedQuantity, refundableQuantity }]);
+    for (const off of [undefined, {}, { partQuantities: false }]) {
+      expect(() => refundableLines([line], [], off)).toThrow(RangeError);
+      expect(() => refundableLines([A], past(refundedQuantity), off)).toThrow(RangeError);
+    }
+  });
+
+  it('P8 prices whole quantities as before', () => {
+    const expected = priceRefund([A], past(1), [requestA]);
+    expect(expected).toMatchObject({ netMinor: 334, taxMinor: 66 });
+    expect(priceRefund([A], past(1), [requestA], undefined, parts)).toStrictEqual(expected);
+  });
+
+  it('P9 adds a part of one line and the whole of another', () => {
+    const lines = [L, { id: 'line-b', quantity: 1, totalMinor: 1000, taxMinor: 199 }];
+    const request = [ask(0.5), ask(1, 'line-b')];
+    expect(priceRefund(lines, [], request, undefined, parts)).toMatchObject({
+      priced: [{ quantity: 0.5, totalMinor: 600 }, { quantity: 1, totalMinor: 1199 }], netMinor: 1500, taxMinor: 299, totalMinor: 1799,
+    });
+    expect(() => priceRefund(lines, [], request)).toThrow(RangeError);
+  });
+
+  it.each([0.0000001, 1.0000001, 0.30000000000000004, -0.5, NaN, Infinity])('P10 refuses a request of %s', (quantity) => {
+    for (const line of [L, A]) {
+      for (const options of [parts, undefined]) expect(() => priceRefund([line], [], [ask(quantity)], undefined, options)).toThrow(RangeError);
+    }
+    expect(() => priceRefund([A], [], [ask(0.5), ask(0.5)], undefined, parts)).toThrow(RangeError);
+  });
+
+  it('P10 refuses stored quantities that are no number, a negative line and a fraction from 2^33', () => {
+    for (const quantity of [NaN, Infinity, 2 ** 33 + 0.5]) {
+      expect(() => refundableLines([{ ...L, quantity }], [], parts)).toThrow(RangeError);
+      expect(() => refundableLines([L], past(quantity), parts)).toThrow(RangeError);
+    }
+    expect(() => refundableLines([{ ...L, quantity: -0.5 }], [], parts)).toThrow(RangeError);
+  });
+
+  it('P11 and P12 leave out a zero request and a line with nothing left', () => {
+    const empty = { lines: [], priced: [], netMinor: 0, taxMinor: 0, totalMinor: 0 };
+    expect(priceRefund([L], [], [ask(0)], undefined, parts)).toStrictEqual({ ...empty, clamped: [] });
+    expect(priceRefund([A], [], [ask(0)])).toStrictEqual({ ...empty, clamped: [] });
+    expect(priceRefund([L], past(2.5), [ask(0.5)], undefined, parts)).toStrictEqual({
+      ...empty, clamped: [{ orderLineId: 'line-a', requestedQuantity: 0.5, quantity: 0 }],
+    });
+    expect(() => priceRefund([L], past(2.5), [ask(0.5)])).toThrow(RangeError);
+  });
+
+  it('P14 and P15 take whole quantities only with an unrounded basis', () => {
+    const basis = { currency: 'EUR', lines: [{ orderLineId: 'line-a', grossMajor: '12.004' }] };
+    expect(() => priceRefund([L], [], [ask(0.5)], { currency: 'EUR', lines: [] }, parts)).toThrow(RangeError);
+    expect(() => priceRefund([A], [], [ask(0.5)], basis, parts)).toThrow(RangeError);
+    // Two halves make a whole unit, which the basis could price.
+    expect(() => priceRefund([A], past(0.5, 0.5), [ask(1)], basis, parts)).toThrow(RangeError);
+    expect(priceRefund([A], past(1), [ask(1)], basis, parts)).toStrictEqual(priceRefund([A], past(1), [ask(1)], basis));
+  });
+
+  it('P16 random part refunds add up to the line and leave nothing', () => {
+    const below = seeded(16);
+    for (let n = 0; n < 1500; n++) {
+      const units = 1 + below([10, 1000, 50_000_000][n % 3]);
+      const line = { ...L, quantity: units / 1e6, totalMinor: below(100_001), taxMinor: below(20_001) };
+      const taken: number[] = [];
+      const sums = [0, 0];
+      for (let left = units; left > 0;) {
+        const part = taken.length < 6 ? 1 + below(left) : left;
+        const { netMinor, taxMinor, clamped, lines } = priceRefund([line], past(...taken), [ask(part / 1e6)], undefined, parts);
+        const where = `case ${n}: ${JSON.stringify({ line, taken, part })}`;
+        if (clamped.length || lines[0]?.quantity !== part / 1e6) throw new Error(`Quantity: ${where}`);
+        if (![netMinor, taxMinor].every((share) => Number.isSafeInteger(share) && share >= 0)) throw new Error(`Share: ${where}`);
+        sums[0] += netMinor;
+        sums[1] += taxMinor;
+        taken.push(part / 1e6);
+        left -= part;
+        const [rest] = refundableLines([line], past(...taken), parts);
+        if (rest.refundableQuantity !== left / 1e6 || rest.netMinor !== line.totalMinor - sums[0] || rest.taxMinor !== line.taxMinor - sums[1]) {
+          throw new Error(`Rest: ${where}`);
+        }
+      }
+      expect(sums).toStrictEqual([line.totalMinor, line.taxMinor]);
+    }
+  });
+
+  it('P17 the option changes nothing for whole quantities', () => {
+    const below = seeded(17);
+    for (let n = 0; n < 1000; n++) {
+      const lines = ['line-a', 'line-b'].map((id) => ({ id, quantity: below(12), totalMinor: below(20_001) - 5000, taxMinor: below(4001) - 1000 }));
+      const refunds = past(...Array.from({ length: below(4) }, () => below(9) - 4));
+      const request = lines.map(({ id }) => ask(below(14), id));
+      expect(refundableLines(lines, refunds, parts)).toStrictEqual(refundableLines(lines, refunds));
+      expect(priceRefund(lines, refunds, request, undefined, parts)).toStrictEqual(priceRefund(lines, refunds, request));
+    }
+  });
+
+  it('P18 a line below one unit is a zero-quantity line', () => {
+    const line = { ...L, quantity: 0.0000001 };
+    expect(refundableLines([line], [], parts)).toStrictEqual([
+      { orderLineId: 'line-a', refundedQuantity: 0, refundableQuantity: 0, netMinor: 0, taxMinor: 0 },
+    ]);
+    expect(priceRefund([line], [], [ask(1)], undefined, parts)).toMatchObject({ lines: [], totalMinor: 0 });
+  });
+
+  it('P19 counts an earlier part by its magnitude', () => {
+    expect(refundableLines([L], past(-0.5), parts)).toStrictEqual([
+      { orderLineId: 'line-a', refundedQuantity: 0.5, refundableQuantity: 2, netMinor: 1998, taxMinor: 400 },
+    ]);
+  });
+
+  it('P20 refunds a seven-place line in full by what it hands out', () => {
+    const line = { ...L, quantity: 0.3333333 };
+    const [{ refundableQuantity }] = refundableLines([line], [], parts);
+    expect(refundableQuantity).toBe(0.333333);
+    expect(priceRefund([line], [], [ask(refundableQuantity)], undefined, parts)).toMatchObject({ clamped: [], netMinor: 2498, taxMinor: 500 });
+    expect(refundableLines([line], past(refundableQuantity), parts)).toMatchObject([{ refundableQuantity: 0, netMinor: 0, taxMinor: 0 }]);
+  });
+});

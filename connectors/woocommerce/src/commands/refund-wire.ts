@@ -32,7 +32,7 @@ export function paymentFacts(row: Record<string, unknown>, method: string): Paym
   return { cash, provider: named || (!cash && row.capture_mode !== 'manual'), held: !LEDGER_NO_MONEY_STATUSES.has(row.status as string) };
 }
 
-async function earlierRefunds(context: SyncContext, order: StoreOrder) {
+async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuantities: boolean | undefined) {
   const unreadable = () => new WooRefundBuildError('refunds', 'The store could not show all earlier refunds for this order.');
   const missing = new Set(order.refunds.map(refund => refund.id));
   if (missing.size !== order.refunds.length) throw unreadable();
@@ -51,7 +51,7 @@ async function earlierRefunds(context: SyncContext, order: StoreOrder) {
       try { refunded += Math.abs(minor(row.amount, order.currency)); } catch { throw unreadable(); }
       const lines = [];
       for (const item of row.line_items) {
-        if (!Number.isSafeInteger(item?.quantity) || item.quantity > 0) throw unreadable();
+        if (!(partQuantities ? Number.isFinite(item?.quantity) : Number.isSafeInteger(item?.quantity)) || item.quantity > 0) throw unreadable();
         if (item.quantity === 0) continue;
         const source = Array.isArray(item.meta_data) && item.meta_data.find((meta: { key: string }) => meta?.key === '_refunded_item_id')?.value;
         if ((typeof source !== 'number' && typeof source !== 'string') || !order.lines.some(line => line.id === String(source))) {
@@ -93,7 +93,11 @@ function refundTax(taxes: unknown, taxMinor: number, digits: number) {
 
 /** Build only once (#2331). WCPOS hashes the body in the order sent under this command's key. */
 export async function wooRefundToStore(context: SyncContext, payload: OrderRefundPayload,
-  { currency }: { currency: string }): Promise<OrderRefundWire> {
+  { currency, partQuantities }: {
+    currency: string;
+    /** Pass true only while the store's decimalQuantity capability is 1, read afresh: with the setting off WooCommerce books a part quantity as 0. */
+    partQuantities?: boolean;
+  }): Promise<OrderRefundWire> {
   const { orderId, lines, totalMinor, destination, reason } = payload;
   if (!/^\d+$/.test(orderId)) throw new WooRefundBuildError('orderId', 'The order number must contain only digits.');
   if (payload.shippingMinor > 0) throw new WooRefundBuildError('shippingMinor', 'Shipping cannot be refunded here.');
@@ -131,16 +135,16 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
       page: 'capture_mode' in row && (row.capture_mode === 'webview' || row.capture_mode === 'gateway'), ...paymentFacts(row, method) });
   }
 
-  const { earlier, refunded } = await earlierRefunds(context, order);
+  const { earlier, refunded } = await earlierRefunds(context, order, partQuantities);
   const remaining = order.totalMinor - refunded;
   if (totalMinor > remaining) throw new WooRefundBuildError('totalMinor', 'The refund exceeds the amount left on the order.');
-  const badLines = () => new WooRefundBuildError('lines', 'Select each item once and enter a whole quantity still available for refund.');
+  const badLines = () => new WooRefundBuildError('lines', `Select each item once and enter a ${partQuantities ? '' : 'whole '}quantity still available for refund.`);
   let priced;
-  try { priced = priceRefund(order.lines, earlier, lines); } catch { throw badLines(); }
+  try { priced = priceRefund(order.lines, earlier, lines, undefined, { partQuantities }); } catch { throw badLines(); }
   if (priced.clamped.length || priced.priced.length !== lines.length) throw badLines();
   const gap = priced.totalMinor - totalMinor;
   if (gap !== 0 && !(gap > 0 && gap <= lines.length && totalMinor === remaining
-    && refundableLines(order.lines, earlier).every(line =>
+    && refundableLines(order.lines, earlier, { partQuantities }).every(line =>
       line.refundableQuantity === (lines.find(item => item.orderLineId === line.orderLineId)?.quantity ?? 0)))) {
     throw new WooRefundBuildError('totalMinor', 'The refund amount does not match the selected items.');
   }

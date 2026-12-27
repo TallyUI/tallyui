@@ -1,4 +1,4 @@
-import { minorUnitDigits, parseCommandResult, type CommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult } from '@tallyui/core';
+import { isWireQuantity, minorUnitDigits, parseCommandResult, type CommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult } from '@tallyui/core';
 import { createWooCall, type Answer } from './http';
 import { readWooRefund } from './refund-read';
 import { UUID, type WooRefundData } from './refund-wire';
@@ -35,7 +35,7 @@ function storedWire(payload: unknown): WooRefundData | undefined {
     || typeof body.api_restock !== 'boolean' || !Array.isArray(body.line_items) || !body.line_items.length || !Array.isArray(body.meta_data)) return;
   if (!body.meta_data.every(entry => (entry?.key === '_wcpos_register' || entry?.key === '_wcpos_session')
     && typeof entry.value === 'string' && UUID.test(entry.value))) return;
-  if (!body.line_items.every(line => Number.isSafeInteger(line?.id) && line.id > 0 && Number.isSafeInteger(line.quantity) && line.quantity > 0
+  if (!body.line_items.every(line => Number.isSafeInteger(line?.id) && line.id > 0 && isWireQuantity(line.quantity)
     && wooSignedMinor(line.refund_total, wire.currency) !== undefined && Array.isArray(line.refund_tax)
     && line.refund_tax.every(rate => Number.isSafeInteger(rate?.id) && rate.id > 0 && (wooSignedMinor(rate.refund_total, wire.currency) ?? 0) > 0))) return;
   return wire;

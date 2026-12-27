@@ -430,4 +430,23 @@ describe('refundTaxOf', () => {
       ],
     });
   });
+
+  it('RTP1 and RTP2: part refunds land each rate on its row, only with the option', () => {
+    const line = { id: 'a', quantity: 2.5, totalMinor: 2498, taxMinor: 500, taxLines: [
+      { code: 'GST', ratePpm: 120000, amountMinor: 300 }, { code: 'PST', ratePpm: 80000, amountMinor: 200 },
+    ] };
+    const refunds: EarlierRefund[] = [];
+    const totals = [0, 0];
+    for (const quantity of [0.5, 0.5, 1.5]) {
+      const args = { lines: [line], refunds: [...refunds], request: [{ ...requestA, quantity }] };
+      const { taxMinor, rates } = refundTaxOf({ ...args, partQuantities: true })!;
+      expect(taxMinor).toBe(priceRefund(args.lines, args.refunds, args.request, undefined, { partQuantities: true }).taxMinor);
+      expect(rates!.map(rate => rate.code)).toEqual(['GST', 'PST']);
+      expect(rates!.reduce((sum, rate) => sum + rate.taxMinor, 0)).toBe(taxMinor);
+      rates!.forEach((rate, index) => { totals[index] += rate.taxMinor; });
+      expect(() => refundTaxOf(args)).toThrow(RangeError);
+      refunds.push({ lines: args.request });
+    }
+    expect(totals).toEqual([300, 200]);
+  });
 });

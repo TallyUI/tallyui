@@ -306,6 +306,9 @@ const badPayment = (change: object) => (wire: WooRefundData) => ({ payments: [{ 
 it.each([
   ['V21 another amount', (wire: WooRefundData) => ({ body: { ...wire.body, amount: '11.00' } })],
   ['V22 zero quantity', badLine({ quantity: 0 })],
+  ['SP2 a quantity below the grid', badLine({ quantity: 0.0000001 })],
+  ['SP2 a negative part quantity', badLine({ quantity: -0.5 })],
+  ['SP2 a quantity as text', badLine({ quantity: '0.5' })],
   ['V22 unreadable refund total', badLine({ refund_total: 'bad' })],
   ['V22 tax that is not a list', badLine({ refund_tax: {} })],
   ['no provider answer', badPayment({ provider: undefined })],
@@ -318,4 +321,13 @@ it.each([
   const { outcome, calls } = await send([{ ...command, payload: { ...wire, ...damage(wire) } } as unknown as OrderRefundEnvelope]);
   expect(calls).toEqual([]);
   expect(outcome).toMatchObject({ kind: 'results', results: [{ id, status: 'rejected', error: { code: 'invalid_payload' } }] });
+});
+
+it('SP1 sends a stored part quantity as it is', async () => {
+  const command = await stored();
+  const wire = command.payload as unknown as WooRefundData;
+  const part = { ...wire, ...badLine({ quantity: 0.5 })(wire) };
+  const { outcome, calls } = await send([{ ...command, payload: part } as unknown as OrderRefundEnvelope], created(answer([leg(card)])));
+  expect(applied(outcome).totalMinor).toBe(1200);
+  expect(calls[0].body).toBe(JSON.stringify(part.body));
 });

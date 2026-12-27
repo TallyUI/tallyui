@@ -5,6 +5,7 @@
 import type { OrderRefundLine } from '../types'
 import type { StoreOrderLine } from '../types/orders'
 import { minorUnitDigits } from '../money'
+import { DECIMAL_QUANTITY_LIMIT, isWireQuantity, QUANTITY_PLACES, quantityUnits } from '../quantity'
 import { roundRatio } from './round-ratio'
 
 /** The fields of an order line this needs; a StoreOrderLine fits. */
@@ -30,6 +31,13 @@ export interface UnroundedRefundBasis {
   paidMinor?: number;
 }
 
+/** How refund quantities are read. */
+export interface RefundQuantityOptions {
+  /** Take part quantities (0.5 of a line of 2.5) and price them in proportion. Absent or false: whole quantities only.
+   * Pass true only for a store that books part quantities in a refund. With an unrounded basis it changes nothing: whole quantities only. */
+  partQuantities?: boolean;
+}
+
 /** Remaining quantities and amounts, with earlier refund magnitudes capped at the line quantity. */
 export interface RefundableLine {
   orderLineId: string;
@@ -47,7 +55,7 @@ export interface PricedRefundLine {
 
 /** Payload-ready lines and their amounts; the caller adds shipping and adjustment to totalMinor. */
 export interface PricedRefund {
-  /** Exactly orderLineId, quantity (>= 1), and restock. */
+  /** Exactly orderLineId, quantity (>= 1; above 0 with partQuantities), and restock. */
   lines: OrderRefundLine[];
   /** Amounts in the same order as lines. */
   priced: PricedRefundLine[];
@@ -65,25 +73,41 @@ function pricingBase({ totalMinor, taxMinor, soldTotalMinor, soldTaxMinor }: Ref
   return [soldTotalMinor, soldTaxMinor];
 }
 
+/** The share of `total` that `units` of a line's `lineUnits` take, rounded once. */
+function cumulativeShare(total: number, units: bigint, lineUnits: bigint): number {
+  return Number(roundRatio(units * BigInt(total), lineUnits, 'half_up'));
+}
+
+/** Units of 10^-6 as a clean decimal. */
+function fromUnits(units: bigint): number {
+  const scale = 10 ** QUANTITY_PLACES;
+  return units % BigInt(scale) === 0n ? Number(units / BigInt(scale)) : Number(units) / scale;
+}
+
+/** Whether a line's or an earlier refund's quantity can be read. The store may hold more than six places. */
+function isStoredQuantity(quantity: number, partQuantities: boolean | undefined): boolean {
+  return partQuantities ? Number.isInteger(quantity) || Math.abs(quantity) < DECIMAL_QUANTITY_LIMIT : Number.isSafeInteger(quantity);
+}
+
 /** Returns the quantities and amounts still refundable, in order-line order. */
 export function refundableLines(
-  lines: readonly RefundableOrderLine[], refunds: readonly EarlierRefund[],
+  lines: readonly RefundableOrderLine[], refunds: readonly EarlierRefund[], { partQuantities }: RefundQuantityOptions = {},
 ): RefundableLine[] {
-  const earlier = refunds.flatMap((refund) => refund.lines);
-  for (const refund of earlier) {
-    if (!Number.isSafeInteger(refund.quantity)) throw new RangeError('Earlier refund quantity must be a safe integer');
-  }
+  const earlier = refunds.flatMap((refund) => refund.lines).map(({ orderLineId, quantity }) => {
+    if (!isStoredQuantity(quantity, partQuantities)) throw new RangeError(`Earlier refund quantity must be a ${partQuantities ? 'finite number' : 'safe integer'}`);
+    return { orderLineId, units: quantityUnits(Math.abs(quantity)) };
+  });
   return lines.map((line) => {
-    if (!Number.isSafeInteger(line.quantity) || line.quantity < 0
+    if (!isStoredQuantity(line.quantity, partQuantities) || line.quantity < 0
       || !Number.isSafeInteger(line.totalMinor) || !Number.isSafeInteger(line.taxMinor)) {
-      throw new RangeError('Order line values must be safe integers and quantity non-negative');
+      throw new RangeError(`Order line ${partQuantities ? 'amounts' : 'values'} must be safe integers and quantity non-negative`);
     }
-    const refundedQuantity = earlier.reduce((sum, refund) => refund.orderLineId === line.id
-      ? Math.min(line.quantity, sum + Math.abs(refund.quantity)) : sum, 0);
-    const [netMinor, taxMinor] = pricingBase(line).map((total) => line.quantity === 0 ? 0
-      : total - Number(roundRatio(BigInt(refundedQuantity) * BigInt(total), BigInt(line.quantity), 'half_up')));
+    const lineUnits = quantityUnits(line.quantity);
+    const sum = earlier.reduce((total, refund) => refund.orderLineId === line.id ? total + refund.units : total, 0n);
+    const refundedUnits = sum < lineUnits ? sum : lineUnits;
+    const [netMinor, taxMinor] = pricingBase(line).map((total) => lineUnits === 0n ? 0 : total - cumulativeShare(total, refundedUnits, lineUnits));
     return {
-      orderLineId: line.id, refundedQuantity, refundableQuantity: line.quantity - refundedQuantity, netMinor, taxMinor,
+      orderLineId: line.id, refundedQuantity: fromUnits(refundedUnits), refundableQuantity: fromUnits(lineUnits - refundedUnits), netMinor, taxMinor,
     };
   });
 }
@@ -91,26 +115,29 @@ export function refundableLines(
 /** Prices requested quantities with cumulative shares, clamping them to what remains refundable. */
 export function priceRefund(
   lines: readonly RefundableOrderLine[], refunds: readonly EarlierRefund[], request: readonly OrderRefundLine[],
-  unrounded?: UnroundedRefundBasis,
+  unrounded?: UnroundedRefundBasis, options?: RefundQuantityOptions,
 ): PricedRefund {
-  const available = refundableLines(lines, refunds);
+  const partQuantities = options?.partQuantities === true && unrounded === undefined;
+  const available = refundableLines(lines, refunds, { partQuantities });
   const seen = new Set<string>();
   const emptying: string[] = [];
   const result: PricedRefund = { lines: [], priced: [], clamped: [], netMinor: 0, taxMinor: 0, totalMinor: 0 };
   for (const { orderLineId, quantity: requestedQuantity, restock } of request) {
-    if (!Number.isSafeInteger(requestedQuantity) || requestedQuantity < 0 || seen.has(orderLineId)) {
-      throw new RangeError('Request quantities must be non-negative safe integers and line ids unique');
+    const readable = partQuantities ? requestedQuantity === 0 || isWireQuantity(requestedQuantity)
+      : Number.isSafeInteger(requestedQuantity) && requestedQuantity >= 0;
+    if (!readable || seen.has(orderLineId)) {
+      throw new RangeError(`Request quantities must be non-negative ${partQuantities ? 'with at most six places' : 'safe integers'} and line ids unique`);
     }
     seen.add(orderLineId);
     const index = lines.findIndex((line) => line.id === orderLineId);
     const quantity = Math.min(requestedQuantity, available[index]?.refundableQuantity ?? 0);
     if (quantity < requestedQuantity) result.clamped.push({ orderLineId, requestedQuantity, quantity });
-    if (quantity < 1) continue;
+    if (quantity === 0) continue;
     const line = lines[index];
-    const refundedQuantity = available[index].refundedQuantity;
+    const lineUnits = quantityUnits(line.quantity);
+    const refundedUnits = quantityUnits(available[index].refundedQuantity);
     const [netMinor, taxMinor] = pricingBase(line).map((total) =>
-      Number(roundRatio(BigInt(refundedQuantity + quantity) * BigInt(total), BigInt(line.quantity), 'half_up'))
-      - Number(roundRatio(BigInt(refundedQuantity) * BigInt(total), BigInt(line.quantity), 'half_up')));
+      cumulativeShare(total, refundedUnits + quantityUnits(quantity), lineUnits) - cumulativeShare(total, refundedUnits, lineUnits));
     const totalMinor = netMinor + taxMinor;
     result.lines.push({ orderLineId, quantity, restock });
     result.priced.push({ orderLineId, quantity, netMinor, taxMinor, totalMinor });

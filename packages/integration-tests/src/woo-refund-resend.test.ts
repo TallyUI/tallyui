@@ -18,9 +18,9 @@ const post = `POST ${baseUrl}/orders/11/refunds`;
 const resend = [refundsRead, orderRead, post];
 const lost = { kind: 'unknown', reason: 'network' };
 
-/** Refunds one of three units. The first `failures` POSTs throw; after the first, the store also shows refund 91. */
-async function setup({ method = 'pos_card', refundKey = otherId, failures = 1 }: {
-  method?: 'pos_card' | 'stripe'; refundKey?: string | null; failures?: number;
+/** Refunds one of three units, each of `unit` items. The first `failures` POSTs throw; after the first, the store also shows refund 91. */
+async function setup({ method = 'pos_card', refundKey = otherId, failures = 1, unit = 1 }: {
+  method?: 'pos_card' | 'stripe'; refundKey?: string | null; failures?: number; unit?: number;
 } = {}) {
   const db = await createRxDatabase({
     name: `wooresend${Math.random().toString(36).slice(2)}`, multiInstance: false,
@@ -33,14 +33,14 @@ async function setup({ method = 'pos_card', refundKey = otherId, failures = 1 }:
     id, type: 'order.refund', version: 1, createdAt, deviceId: 'till', attempt: 1,
     payload: {
       orderId: '11', clientRefundId: id, createdAt, registerId: 'register', sessionId: 'session',
-      lines: [{ orderLineId: '41', quantity: 1, restock: false }], shippingMinor: 0, adjustmentMinor: 0,
+      lines: [{ orderLineId: '41', quantity: unit, restock: false }], shippingMinor: 0, adjustmentMinor: 0,
       totalMinor: 1200, destination: 'original_method', reason: 'Damaged',
     },
   };
   const refund91 = {
     id: 91, parent_id: 11, amount: '12.00', date_created_gmt: '2026-12-22T10:01:00',
     meta_data: refundKey === null ? [] : [{ key: '_pos_refund_idempotency_key', value: refundKey }],
-    line_items: [{ id: 51, quantity: -1, meta_data: [{ key: '_refunded_item_id', value: '41' }] }],
+    line_items: [{ id: 51, quantity: -unit, meta_data: [{ key: '_refunded_item_id', value: '41' }] }],
   };
   const calls: string[] = [];
   const posts: { key: string | null; body: string }[] = [];
@@ -49,7 +49,7 @@ async function setup({ method = 'pos_card', refundKey = otherId, failures = 1 }:
     id: 11, currency: 'USD', date_created_gmt: '2026-12-22T09:00:00', total: '36', total_tax: '3.29',
     discount_total: '0', discount_tax: '0', refunds: posts.length ? [{ id: 91, total: '-12.00' }] : [],
     payment_method: method, payment_method_title: 'Card',
-    line_items: [{ id: 41, quantity: 3, subtotal: '32.71', subtotal_tax: '3.29', total: '32.71', total_tax: '3.29',
+    line_items: [{ id: 41, quantity: 3 * unit, subtotal: '32.71', subtotal_tax: '3.29', total: '32.71', total_tax: '3.29',
       taxes: [{ id: 1, total: '3.29' }] }],
     meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments: [{ id: 'p1', method_id: method, amount: '36.00',
       status: 'captured', capture_mode: method === 'stripe' ? 'webview' : 'manual', kind: 'external' }] } }],
@@ -70,7 +70,8 @@ async function setup({ method = 'pos_card', refundKey = otherId, failures = 1 }:
   };
 
   let time = Date.parse(createdAt);
-  const buildWire = () => wooRefundToStore({ baseUrl, connectorId: 'woocommerce', headers: {}, fetch }, envelope.payload, { currency: 'USD' });
+  const buildWire = () => wooRefundToStore({ baseUrl, connectorId: 'woocommerce', headers: {}, fetch }, envelope.payload,
+    { currency: 'USD', partQuantities: unit !== 1 });
   const transport = createWooRefundTransport({ baseUrl, fetch, getHeaders: () => ({}), now: () => time });
   const wire = await buildWire();
   /** Submits and returns the outcome with the requests this call made. */
@@ -136,4 +137,14 @@ it.each([
   expect(await submit()).toEqual({ outcome: { kind: 'unknown', reason }, calls: [refundsRead, orderRead] });
   expect(posts).toHaveLength(1);
   expect((await record()).status).toBe('pending');
+});
+
+it('IP1 resends a part-quantity refund with the same key and body', async () => {
+  const { submit, record, posts } = await setup({ unit: 0.5 });
+  expect(await submit()).toMatchObject({ outcome: { kind: 'applied' }, calls: resend });
+  expect(posts).toHaveLength(2);
+  expect(posts[0].key).toBe(id);
+  expect(JSON.parse(posts[0].body)).toMatchObject({ amount: '12.00', line_items: [{ id: 41, quantity: 0.5 }] });
+  expect(posts[1]).toEqual(posts[0]);
+  expect(await record()).toMatchObject({ status: 'applied', commandId: id, result: { totalMinor: 1200 } });
 });

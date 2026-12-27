@@ -212,6 +212,7 @@ export { refundTaxOf, type PosRefundTax, type PosRefundTaxRate } from './refund'
 export { refundSelectionKey, type RefundSelection, type RefundQuote, type RefundQuoteLine } from './refund';
 export { sendOrderReopen, isOrderReopenInFlight, isReopenOffered, orderEditLock, type OrderEditLock, type OrderReopenOutcome, storeOrderForReopen, ReopenEntryError, TAX_EXEMPT_REOPEN_REFUSED, REOPEN_REFUSED_STATUSES, type ReopenEntryReason, reopenStoreOrder, REOPENED_NOT_LOADED, STORE_ORDER_OPEN_HERE, REOPEN_TAX_IDS_DROPPED, type ReopenStoreOrderOutcome } from './reopen';
 export type { RefundableOrderLine, EarlierRefund, RefundableLine, PricedRefundLine, PricedRefund, UnroundedRefundBasis } from './refund';
+export type { RefundQuantityOptions } from './refund/refundable-lines';
 export { tenderReducer, initTenderState, initialTenderState, appliedMinor, changeMinor, quickTenderedAmounts, evenSplitShareMinor, percentOfMinor, activePlan, planLegs, MAX_TENDER_MINOR, tenderFigures, runsWholeOrder, tenderVoidSchema, tenderVoidCollection, legStatus, countsTowardPaid, isInMotion, capturedMinor, inMotionMinor, canMoveLeg, canVoidLeg, splitUnitLines, unitsMinor, unitAllocationsFromLegs, paidUnitsByLine, unpaidUnitsByLine, pickedUnitsMinor } from './tender';
 export { heldUnitsByLine } from './tender';
 export type { PaymentTransport, TenderView, TenderLineId, TenderPlan, SplitTab, TenderState, TenderKey, TenderAction, PlanLeg, TenderVoid, PaymentLegStatus, TenderFacts, TenderFigures, SplitUnitLine, UnitAllocations } from './tender';
