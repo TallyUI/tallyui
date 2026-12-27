@@ -113,6 +113,14 @@ function useCellTyping(cell: ProductEditCell | null, commitQueued: boolean, setC
   };
 }
 
+/** Whether the text means what the cell showed when typing began during a read (`started`). The cashier then changed nothing,
+ * and sending it would undo a newer value at the store. */
+function typedBack(started: string | undefined, text: string, numberOf?: (text: string) => number | string) {
+  if (started === undefined) return false;
+  const value = numberOf?.(text);
+  return text.trim() === started.trim() || (typeof value === 'number' && value === numberOf?.(started));
+}
+
 // The barcode field and its hidden copy share every class that decides where a line ends and how high it is.
 const BARCODE_BOX = 'rounded-md border px-3 py-2 text-[14px] leading-[20px] web:text-[16px] web:leading-[24px] web:[font-family:inherit]';
 interface BarcodeCellProps { doc: unknown; edit?: ProductEditController; traits: ProductTraits }
@@ -238,20 +246,21 @@ function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & 
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
+  const [started, setStarted] = useState<string>();
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
   const typing = useCellTyping(cell, commitQueued, setCommitQueued, typedDuringRead, old => old.name?.value === name?.value, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     if (keep) return;
-    setCommitQueued(false);
+    setCommitQueued(false); setStarted(undefined);
     setText(name?.value ?? '');
     setError(undefined);
   });
   useRestoreOnRefusal(notice, 'name', snapshot, () => setText(name?.value ?? ''));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); if (latest.current.commit()) setEditing(false); }
-    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); setEditing(false); }
+    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); setStarted(undefined); setEditing(false); }
   }, [cell?.phase, commitQueued]);
   // scrollHeight never drops below the box's inner height, so measure with the box collapsed.
   // Updating React state here would cause a render loop.
@@ -271,8 +280,10 @@ function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & 
   }
   function commit() {
     if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !name) return true;
+    if (typedBack(started, text)) { setText(name.value); setError(undefined); setStarted(undefined); return true; }
     const next = text.trim();
     if (!next) { setError(t('product_edit.name_required')); return false; }
+    setStarted(undefined);
     if (next !== name.value.trim()) { typing.sent(); edit.commit(target, 'name', next); }
     return true;
   }
@@ -311,7 +322,7 @@ function NameCell({ doc, edit, traits, numberOfLines, target }: NameCellProps & 
           }
         }
         setText(normalised); setError(undefined);
-        if (cell.phase === 'reading') setTypedDuringRead(true);
+        if (cell.phase === 'reading') { if (!typedDuringRead) setStarted(shown); setTypedDuringRead(true); }
       }} />}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
     {error ? <Text testID="product-edit-error">{error}</Text> : null}
@@ -357,6 +368,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
   const text = draft ?? storedText;
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
+  const [started, setStarted] = useState<string>();
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
@@ -364,14 +376,14 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
     old[field]?.currency === price?.currency && old[field]?.taxInclusive === price?.taxInclusive, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     if (keep) return;
-    setCommitQueued(false);
+    setCommitQueued(false); setStarted(undefined);
     setText(undefined);
     setError(undefined);
   }, field, format);
   const restored = useRestoreOnRefusal(notice, field, snapshot, () => setText(undefined));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
-    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
+    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); setStarted(undefined); }
   }, [cell?.phase, commitQueued]);
 
   if (!target || !cell) return <Text>{pulled ? display(pulled) : '—'}</Text>;
@@ -383,12 +395,13 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
   function commit() {
     if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !price) return;
     if (restored.current && draft === undefined) return;
+    if (typedBack(started, text, raw => parsePrice(raw, price.currency, format))) { setText(undefined); setError(undefined); setStarted(undefined); return; }
     // A product with no sale price yet has only its regular price to compare a new one with.
     const stored = Math.max(price.amount ?? 0, snapshot?.basePrice?.amount ?? 0);
     const amount = field === 'salePrice' && !text.trim() ? null
       : limitPrice(parsePrice(text, price.currency, format), text, price.currency, stored, format);
     if (typeof amount === 'string') setError(amount);
-    else { if (amount !== price.amount) typing.sent(); edit.commit(target, field, amount); }
+    else { if (amount !== price.amount) typing.sent(); setStarted(undefined); edit.commit(target, field, amount); }
   }
   const describe: Describe = (changed, fresh) => {
     if (changed !== field) return undefined;
@@ -405,14 +418,14 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
   const change = (next: string) => {
     if (!typing.type()) return false;
     setText(next); setError(undefined);
-    if (cell.phase === 'reading') setTypedDuringRead(true);
+    if (cell.phase === 'reading') { if (!typedDuringRead) setStarted(value); setTypedDuringRead(true); }
     return true;
   };
   function close(discard: boolean) {
     if (!discard) return blur();
     typing.setFocus(false);
     setText(undefined); setError(undefined);
-    setTypedDuringRead(false); setCommitQueued(false);
+    setTypedDuringRead(false); setStarted(undefined); setCommitQueued(false);
   }
   const money = showSnapshot ? price?.amount == null ? null : { amount: price.amount, currency: price.currency } : pulled;
   return <VStack space="none" className="gap-1 self-stretch">
@@ -452,6 +465,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
   const [typedDuringRead, setTypedDuringRead] = useState(false);
+  const [started, setStarted] = useState<string>();
   const [commitQueued, setCommitQueued] = useState(false);
   const latest = useRef({ typedDuringRead, commit });
   useEffect(() => { latest.current = { typedDuringRead, commit }; });
@@ -459,14 +473,14 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
     old.stockOnHand?.location?.id === stock?.location?.id, keep => {
     if (latest.current.typedDuringRead) setTypedDuringRead(false);
     if (keep) return;
-    setCommitQueued(false);
+    setCommitQueued(false); setStarted(undefined);
     setText(String(stock?.quantity ?? ''));
     setError(undefined);
   });
   const restored = useRestoreOnRefusal(notice, 'stockOnHand', snapshot, () => setText(String(stock?.quantity ?? '')));
   useEffect(() => {
     if (commitQueued && cell?.phase === 'open') { setCommitQueued(false); latest.current.commit(); }
-    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); }
+    if (cell?.phase === 'idle') { setCommitQueued(false); setTypedDuringRead(false); setStarted(undefined); }
   }, [cell?.phase, commitQueued]);
 
   function blurOrSubmit() {
@@ -476,12 +490,16 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   function commit() {
     if (!target || (cell?.phase !== 'open' && cell?.phase !== 'saving') || !stock) return;
     if (restored.current && text === String(stock.quantity ?? '')) return;
+    if (typedBack(started, text, raw => /^-?\d+$/.test(raw.trim()) ? Number(raw) : raw)) {
+      setText(String(stock.quantity ?? '')); setError(undefined); setStarted(undefined);
+      return;
+    }
     if (text.trim() === '' && stock.quantity === null) return;
     const count = Number(text.trim());
     if (!/^-?\d+$/.test(text.trim())) setError(t('product_edit.whole_number'));
     // A count already over the limit in the store can still be corrected, up to its own size.
     else if (Math.abs(count) > Math.max(MAX_COUNT, Math.abs(stock.quantity ?? 0))) setError(t('pos_cart.number_too_large'));
-    else { if (count !== stock.quantity) typing.sent(); edit.commit(target, 'stockOnHand', count); }
+    else { if (count !== stock.quantity) typing.sent(); setStarted(undefined); edit.commit(target, 'stockOnHand', count); }
   }
   const describe: Describe = (field, fresh) => {
     if (field === 'stockOnHand' && fresh.stockOnHand) return String(fresh.stockOnHand.quantity ?? t('product_edit.no_count'));
@@ -503,14 +521,14 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   function change(next: string) {
     if (!cell || !typing.type()) return false;
     setText(next); setError(undefined);
-    if (cell.phase === 'reading') setTypedDuringRead(true);
+    if (cell.phase === 'reading') { if (!typedDuringRead) setStarted(value); setTypedDuringRead(true); }
     return true;
   }
   function close(discard: boolean) {
     if (!discard) return blur();
     typing.setFocus(false);
     setText(String(stock?.quantity ?? '')); setError(undefined);
-    setTypedDuringRead(false); setCommitQueued(false);
+    setTypedDuringRead(false); setStarted(undefined); setCommitQueued(false);
   }
   return <VStack space="none" className="items-center gap-1 self-stretch">
     {!target || locked ? <Text testID="product-stock-quantity">{quantity === undefined || manage === 'off' ? '—' : String(quantity)}</Text>
