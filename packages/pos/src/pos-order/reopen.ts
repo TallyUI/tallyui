@@ -135,8 +135,9 @@ export async function reopenRefusedOrder(orderId: string, deps: {
         ...(line.custom ? { custom: true, taxClass: line.custom.taxClass, taxStatus: line.custom.taxStatus,
           ...(line.custom.virtual === true ? { virtual: true as const } : {}), ...(line.custom.downloadable === true ? { downloadable: true as const } : {}) }
           : { taxClass: deps.taxClassOf?.(line.productId, line.variantId) ?? 'standard', taxStatus: line.taxStatus }),
-        // Stored lines stay distinct for a coupon sale, so the carry maps by index and the drop is the rebuild it previews.
-        ...(order.coupons?.length ? { separate: true as const } : {}),
+        // Keep each stored line as it was sold and paid for. For coupons, this also keeps the carry mapped
+        // by index and makes the drop the same rebuild it previews.
+        separate: true,
       });
       lineIds.push(lineId);
       // A catalogue line comes back with its catalogue SKU, then its edit, as restoreOrderDraft does (ADR-092 6b).

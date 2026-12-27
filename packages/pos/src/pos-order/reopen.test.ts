@@ -63,6 +63,56 @@ function totals(order: Order | PosOrder) {
   return { totalMinor: order.totalMinor, subtotalMinor: order.subtotalMinor, discountMinor: order.discountMinor, taxMinor: order.taxMinor };
 }
 
+async function reopenPair(change?: 'sku' | 'discount' | 'unknown_variant') {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext });
+  const line = { productId: '11', variantId: '12', name: 'Shirt', sku: 'SHIRT', taxClass: 'reduced',
+    unitPrice: { amount: 105, currency: 'EUR' } };
+  builder.addLine(line);
+  const second = builder.addLine({ ...line, separate: true });
+  if (change === 'sku') builder.updateLine(second, { sku: 'SHIRT-RED' });
+  if (change === 'discount') builder.applyLineDiscount(second, { type: 'fixed', value: 10, label: 'Staff' });
+  builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
+  const code = change === 'unknown_variant' ? 'unknown_variant' : 'total_mismatch';
+  const order: PosOrder = { ...finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 12 }, now }),
+    syncStatus: 'rejected', error: { code, message: code } };
+  await db.pos_orders.insert(order);
+  const saved = await draft(await reopenRefusedOrder(order.id, { ...deps(), taxClassOf: () => 'reduced',
+    variantGone: () => change === 'unknown_variant' }));
+  return { order, saved };
+}
+
+it('L1 keeps equal lines apart and preserves per-line tax rounding', async () => {
+  const { order, saved } = await reopenPair();
+  expect(order.taxMinor).toBe(22);
+  expect(saved.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+  expect(totals(saved)).toEqual(totals(order));
+});
+
+it('L2 keeps the edited SKU on the second line only', async () => {
+  const { order, saved } = await reopenPair('sku');
+  expect(order.lines[1].catalogueSku).toBe('SHIRT');
+  expect(saved.lineItems.map((line) => line.sku)).toEqual(['SHIRT', 'SHIRT-RED']);
+  expect(saved.lineItems.map((line) => line.quantity)).toEqual([1, 1]);
+});
+
+it('L3 keeps the discount on the second line only', async () => {
+  const { saved } = await reopenPair('discount');
+  expect(saved.lineItems.map((line) => line.discounts)).toEqual([[], [expect.objectContaining({ type: 'fixed', value: 10 })]]);
+});
+
+it('L5 marks both lines of a missing variant as unavailable', async () => {
+  const { saved } = await reopenPair('unknown_variant');
+  expect(saved.lineItems.map((line) => line.unavailable)).toEqual([true, true]);
+});
+
+it('L6 finalizes the reopened draft with both lines and the original total', async () => {
+  const { order, saved } = await reopenPair();
+  const restored = restoreOrderDraft(saved, { currency: order.currency, taxContext });
+  const finalized = finalizeOrder(restored.getSnapshot(), { capabilities: { orderCreate: 12 } });
+  expect(finalized.lines).toHaveLength(2);
+  expect(finalized.totalMinor).toBe(order.totalMinor);
+});
+
 it('R-G1 (D7): reopens a refused guest order with addresses as a guest draft whose addresses are entered', async () => {
   const addresses = { billing: { country: 'AU' }, shipping: { country: 'NZ' } };
   const order = { ...storedOrder(), customer: addresses };
