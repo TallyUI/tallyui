@@ -327,9 +327,9 @@ describe('the wait after a failed pull', () => {
 
 describe('a sign-in answered inside the notice', () => {
   /** The first pull fails with `answer`, and a notice$ subscriber calls resume() synchronously on the first notice. */
-  async function insideNotice(answer: Error, next: (call: number) => unknown) {
+  async function insideNotice(answer: Error, next: (call: number) => unknown, options: Options = {}) {
     const first = request();
-    const run = await setup(call => (call === 1 ? first.held : next(call)), { maxRetryTimeMs: LONG });
+    const run = await setup(call => (call === 1 ? first.held : next(call)), { maxRetryTimeMs: LONG, ...options });
     let resumed = false;
     run.state.notice$.subscribe((notice) => {
       if (!notice || resumed) return;
@@ -367,6 +367,24 @@ describe('a sign-in answered inside the notice', () => {
     expect(calls).toHaveLength(2);
     expect(notices).toEqual([undefined, notice, undefined, notice]);
     expect(errors).toHaveLength(emitted);
+  });
+
+  it.each([
+    ['C6', 401, unauthorized],
+    ['C7', 403, forbidden],
+  ])('%s a one-shot replication on a %i asks again before it ends', async (_row, _status, failure) => {
+    const { state, calls, ids } = await insideNotice(failure(), call => (call === 2 ? page('1') : undefined), { live: false });
+    await until(() => state.isStopped(), PROMPT);
+    expect(calls.length).toBeGreaterThanOrEqual(2);
+    expect(await ids()).toEqual(['1']);
+  });
+
+  it('C8 the long wait of the refused call is gone while the next one is on its way', async () => {
+    const second = request();
+    const { state, calls } = await insideNotice(forbidden(), call => (call === 2 ? second.held : undefined));
+    await until(() => calls.length === 2, PROMPT);
+    expect(state.retryTime).toBe(10);
+    second.answer(page('1') as never);
   });
 });
 

@@ -568,7 +568,8 @@ take over and supersede are ADR-078.
   then waits until its session's pending sales are answered, for 30 minutes at
   most. Time the store cannot be reached or asks for a sign-in is counted apart,
   for 24 hours at most; from a day after the close, 30 minutes with the app open
-  in one go are enough, also after a restart. The
+  in one go are enough, also after a restart. A gap of 30 minutes or more, such as
+  a device that slept, starts those 30 minutes again. The
   register's next opening stays behind it, and the cashier can open and sell
   meanwhile. Until the report goes, the store has the session open, so another
   till cannot open that register. `OutboxState.closureWaitsForSales` is how many

@@ -31,7 +31,8 @@ export function createPaymentOutcomesAsker({ collection, ask, now = Date.now }: 
   }
 
   function schedule() {
-    if (!subscription || (loaded && ![...open.values()].some(created => now() - created < maxAge))) {
+    // An owed full read covers sales of every age, so it keeps the timer for an old open sale too.
+    if (!subscription || (loaded && ![...open.values()].some(created => owed || now() - created < maxAge))) {
       clearTimeout(timer);
       timer = undefined;
     } else if (!timer && !running) {
