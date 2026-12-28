@@ -1,7 +1,8 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RxCollection } from 'rxdb';
+import { runningCompletions } from '../sale/mounted-sales';
 import { approveCash, classifyCash, inDiscardOrder, PARKED_CASH_CHANGED, PARKED_SALE_GONE, type ParkedCashOptions, type ParkedCashQuestion } from './parked-cash';
-import { discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, enteredPaymentOf, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, parkedOrderSummaries$, stampDiscarded, type ParkedDiscardApproval, type ParkedOrderSummary } from './order-drafts';
+import { discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, enteredPaymentOf, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING, PARKED_SALE_SAVING_CASH, parkedOrderSummaries$, stampDiscarded, type ParkedDiscardApproval, type ParkedOrderSummary } from './order-drafts';
 
 /** The parked sales in `drafts`, newest first, live; and a discard that removes one. */
 export function useParkedSales(drafts: RxCollection | undefined, options?: { cash?: ParkedCashOptions }): {
@@ -27,6 +28,7 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
     if (!doc) return;
     const { data } = doc.toJSON();
     if (discardedRecord(data)) return;
+    if (runningCompletions(id).length > 0) throw new Error(PARKED_SALE_SAVING);
     if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
     if (enteredPaymentOf(data)) throw new Error(PARKED_PAYMENT_ENTERED);
     if (draftNeedsDiscardApproval(data)) throw new Error(PARKED_DISCARD_NEEDS_APPROVAL);
@@ -34,7 +36,9 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
   };
   const discardCash = async (id: string) => {
     const data = (await drafts?.findOne(id).exec())?.toJSON().data;
-    if (!data || discardedRecord(data) || draftHoldsPaymentInMotion(data)) return null;
+    if (!data || discardedRecord(data)) return null;
+    if (runningCompletions(id).length > 0) throw new Error(PARKED_SALE_SAVING);
+    if (draftHoldsPaymentInMotion(data)) return null;
     return (await classifyCash(id, data, cash.current))?.question ?? null;
   };
   const discardWithApproval = (id: string, approval: ParkedDiscardApproval) => inDiscardOrder(id, async () => {
@@ -46,11 +50,13 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
     return options ? options.earlierCash.holdClose(run) : run();
   });
   const discardApproved = async (drafts: RxCollection, id: string, approval: ParkedDiscardApproval, options?: ParkedCashOptions) => {
+    const savingMessage = approval.cash?.answer === 'given_back' ? PARKED_SALE_SAVING_CASH : PARKED_SALE_SAVING;
     const { sessionId, approvedBy, approvedByName, reason } = approval;
     const doc = await drafts.findOne(id).exec();
     if (!doc) throw new Error(PARKED_SALE_GONE);
     const { data } = doc.toJSON();
     if (discardedRecord(data)) return;
+    if (runningCompletions(id).length > 0) throw new Error(savingMessage);
     if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
     if (!draftNeedsDiscardApproval(data)) { await doc.remove(); return; }
     const result = await approveCash(id, data, options, approval.cash);
@@ -58,6 +64,7 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
     const written = await doc.incrementalModify((current: { data: string } & Record<string, unknown>) => {
       if (current._deleted) { deleted = true; return current; }
       if (discardedRecord(current.data)) return current;
+      if (runningCompletions(id).length > 0) throw new Error(savingMessage);
       if (result && current.data !== data) throw new Error(PARKED_CASH_CHANGED);
       return { ...current, data: stampDiscarded(current.data, {
         at: new Date().toISOString(), sessionId, approvedBy,

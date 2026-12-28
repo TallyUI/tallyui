@@ -7,7 +7,7 @@ import { isTakenAt } from '../order/taken-at';
 import type { Order, SaleTaxInput } from '../order/types';
 import { readSession, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
-import { mountedSales } from '../sale/mounted-sales';
+import { mountedSales, runningCompletions } from '../sale/mounted-sales';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from './command';
 import { sameCharges, sameTaxes } from './finalize';
@@ -79,7 +79,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   if (order.payments.some((p) => (p.paidBackMinor ?? 0) > 0 || (p.holdCancelledMinor ?? 0) > 0)) throw new ReopenRefusedOrderError(orderId, 'paid_back');
   const successors = await readFresh(deps.orders, { selector: { saleId: orderId } });
   if (successors.some((successor) => successor.id !== orderId)) throw new ReopenRefusedOrderError(orderId, 'already_replaced');
-  const refuseOpenInCart = () => { if (mountedSales.has(orderId)) throw new ReopenRefusedOrderError(orderId, 'open_in_cart'); };
+  const refuseOpenInCart = () => { if (mountedSales.has(orderId) || runningCompletions(orderId).length) throw new ReopenRefusedOrderError(orderId, 'open_in_cart'); };
   refuseOpenInCart();
   // A successor already counted in a frozen closure: a manager settles it in Needs attention (ADR-077).
   if (order.countedInClosureOf !== undefined) throw new ReopenRefusedOrderError(orderId, 'session_closed');

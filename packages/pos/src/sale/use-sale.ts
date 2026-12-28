@@ -13,7 +13,7 @@ import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
-import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -41,7 +41,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, resumedSales, seenFinished } from './mounted-sales';
+import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, registerCompletion, resumedSales, runningCompletions, seenFinished } from './mounted-sales';
 import { heldByStoredOrder, paymentsToGiveBack, unheldPayments } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -1095,8 +1095,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     let timeout: ReturnType<typeof setTimeout> | undefined;
     let timedOut = false;
     try {
+      const save = Promise.resolve(opts.onSaleCompleted?.(completion.posOrder));
+      registerCompletion(completion.order.id, inFlight, save);
       await Promise.race([
-        Promise.resolve(opts.onSaleCompleted?.(completion.posOrder)).then(() => {
+        save.then(() => {
           if (timedOut && pending.current === completion && inFlight.current === null) finish();
         }, (error) => {
           if (timedOut && confirmed.current !== completion) saleLogger.error('onSaleCompleted failed', { orderId: completion.posOrder.id, error: error instanceof Error ? error.message : String(error) });
@@ -1143,7 +1145,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    */
   function once(attempt: () => Promise<void>): Promise<void> {
     if (!inFlight.current && stageNow.current.kind !== 'receipt') {
-      const mine: Promise<void> = attempt().finally(() => { if (inFlight.current === mine) inFlight.current = null; });
+      let end!: () => void;
+      registerCompletion(builderNow.current.getSnapshot().id, inFlight, new Promise<void>(resolve => { end = resolve; }));
+      const mine: Promise<void> = attempt().finally(() => {
+        if (inFlight.current === mine) inFlight.current = null;
+        end();
+      });
       inFlight.current = mine;
     }
     return inFlight.current ?? Promise.resolve();
@@ -2522,12 +2529,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * A call while another is in flight returns that call's promise, and a call on the receipt does nothing. While
      * `cashierRef` or `registerId` is out of bounds (shown as `error`), a call does nothing either,
      * unless it's the Retry of a pending completion, which was built with the options as they were.
-     * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
+     * Refused with `SALE_SAVING` while a park, resume or switch is in flight or another till completes the same sale.
      * Refused with `REGISTER_CLOSING`, changing nothing, while a close for this register is in flight (#1275).
      * Except for store orders, Complete checks resumed sales, sales with reopened payments and known finished copies
      * before asking about a payment in motion, an entered payment or a settle-only sale (`answerInMotion`).
      */
     complete: () => {
+      if (runningCompletions(builderNow.current.getSnapshot().id, inFlight).length) {
+        setError(SALE_SAVING);
+        return Promise.resolve();
+      }
       const askOrders = mustAskOrders(builderNow.current.getSnapshot());
       const takeOnReadFailure = paymentAtComplete();
       return moving.current > 0 ? (setError(SALE_SAVING), Promise.resolve())
@@ -2792,11 +2803,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /**
      * Resumes a draft into an empty cart; resolves to a refusal message, or null once resumed; refused with SALE_PARTLY_PAID while the live sale holds a taken payment.
+     * Refused with `PARKED_SALE_SAVING` while another till completes the same sale.
      * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
      * Refused with `REGISTER_CLOSING` while a close for this register is in flight (#1275).
      */
     async resume(draftId: string, options?: { keepParkedPrices?: boolean }): Promise<string | null> {
       if (busy()) { setError(SALE_SAVING); return SALE_SAVING; }
+      if (runningCompletions(draftId, inFlight).length) { setError(PARKED_SALE_SAVING); return PARKED_SALE_SAVING; }
       if (registerClosing()) return REGISTER_CLOSING;
       startMove();
       let lookUp: OrderBuilder | undefined;
@@ -3154,10 +3167,27 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       recordRegisterFact({ kind: 'sale-restored', registerId, sessionId, orderId, outcome });
     void (async () => {
       const rows = await readFresh(drafts, { selector: {} });
-      const liveDrafts = rows.flatMap(({ id, data }) => {
+      const liveFrom = (draftsRead: typeof rows) => draftsRead.flatMap(({ id, data }) => {
         const live = liveRecord(data);
         return live && !mountedSales.has(id) ? [{ id, data, live }] : [];
       });
+      let liveDrafts = liveFrom(rows);
+      const running = liveDrafts.flatMap(({ id }) => runningCompletions(id));
+      if (running.length) {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            Promise.allSettled(running),
+            new Promise<void>(resolve => { timer = setTimeout(resolve, opts.saveTimeoutMs ?? SAVE_TIMEOUT_MS); }),
+          ]);
+        } finally { clearTimeout(timer); }
+        if (unmounted.current) return;
+        if (autosaveNow.current.opts.session?.id !== sessionId) {
+          if (checkedSession.current === sessionId) checkedSession.current = undefined;
+          return;
+        }
+        liveDrafts = liveFrom(await readFresh(drafts, { selector: {} }));
+      }
       const remaining = [], finished = [];
       for (const draft of liveDrafts) {
         const stored = await readFresh(orders, { selector: { saleId: draft.id } });
@@ -3166,7 +3196,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (stored.length && !unmatched && !unheldPayments(sale.payments, stored.flatMap(row => row.payments), paymentMadeFrom).length) {
           finished.push(draft.id);
         } else {
-          const park = stored.length > 0 && (!!sale.storeOrder || (!unmatched && giveBackSentence(sale, stored) === null));
+          const park = runningCompletions(draft.id).length > 0 || (stored.length > 0 && (!!sale.storeOrder || (!unmatched && giveBackSentence(sale, stored) === null)));
           remaining.push({ ...draft, park });
         }
       }

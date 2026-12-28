@@ -4,9 +4,10 @@ import { createRxDatabase, addRxPlugin, type RxDatabase } from 'rxdb';
 import { RxDBDevModePlugin } from 'rxdb/plugins/dev-mode';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { registerCompletion } from '../sale/mounted-sales';
 import { createOrderManager } from './order-manager';
 import { couponPricingBasis, createOrderBuilder } from './order-builder';
-import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { ProductTraits } from '@tallyui/core';
 import type { TaxContext } from '../tax/types';
 import type { DisplayTotals } from './types';
@@ -362,6 +363,27 @@ describe('OrderManager', () => {
     const order = await firstValueFrom(resumed.order$);
     expect(order.id).toBe(orderId);
     expect(order.lineItems).toHaveLength(1);
+  });
+
+  it.each([
+    ['D6', 'deleteParkedOrder'],
+    ['D7', 'resumeOrder'],
+  ] as const)('%s: %s refuses a parked order still being saved', async (_, action) => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    (await firstValueFrom(mgr.activeOrder$)).addProduct(product, traits);
+    const id = await mgr.parkCurrentOrder();
+    const before = (await db.pos_drafts.findOne(id).exec())!;
+    const active = await firstValueFrom(mgr.activeOrder$);
+    const snapshot = active.getSnapshot();
+    let finish!: () => void;
+    const saving = new Promise<void>(resolve => { finish = resolve; });
+    registerCompletion(id, {}, saving);
+    try {
+      await expect(mgr[action](id)).rejects.toThrow(PARKED_SALE_SAVING);
+      expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
+      expect(await firstValueFrom(mgr.activeOrder$)).toBe(active);
+      expect(active.getSnapshot()).toEqual(snapshot);
+    } finally { finish(); await saving; }
   });
 
   it('deletes a parked order', async () => {

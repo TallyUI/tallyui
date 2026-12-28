@@ -4,6 +4,25 @@
  */
 export const mountedSales = new Map<string, number>();
 
+// An attempt can outlive the till, and its save can outlive the attempt's timeout. Another till must wait for both.
+const completions = new Map<string, Set<{ owner: object; promise: Promise<void> }>>();
+
+export function registerCompletion(id: string, owner: object, promise: Promise<void>) {
+  let running = completions.get(id);
+  if (!running) completions.set(id, running = new Set());
+  const entry = { owner, promise };
+  running.add(entry);
+  const forget = () => {
+    running.delete(entry);
+    if (!running.size) completions.delete(id);
+  };
+  void promise.then(forget, forget);
+}
+
+export function runningCompletions(id: string, except?: object) {
+  return Array.from(completions.get(id) ?? []).filter(entry => entry.owner !== except).map(entry => entry.promise);
+}
+
 // Sale ids the register said a stored order already finished, for this run of the app.
 export const finishedCopies = new Set<string>();
 

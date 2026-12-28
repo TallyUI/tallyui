@@ -1,10 +1,11 @@
 import { BehaviorSubject, type Observable } from 'rxjs';
 import type { RxCollection } from 'rxdb';
+import { runningCompletions } from '../sale/mounted-sales';
 import type { TaxContext } from '../tax/types';
 import { createOrderBuilder, DisplayFiguresError, type OrderBuilder } from './order-builder';
 import type { Order } from './types';
 import { capturedMinor, isInMotion } from '../tender/payment-legs';
-import { writeOrderDraft, restoreOrderDraft, draftKeeps, paidDraftMoved, discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, enteredPaymentOf, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PARKED_PENDING_SETTINGS_CHANGED, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
+import { writeOrderDraft, restoreOrderDraft, draftKeeps, paidDraftMoved, discardedRecord, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, enteredPaymentOf, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PARKED_PENDING_SETTINGS_CHANGED, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING, ACTIVE_SALE_HAS_PAYMENT, parkedOrderSummaries$, type ParkedOrderSummary } from './order-drafts';
 
 export type { ParkedOrderSummary } from './order-drafts';
 
@@ -80,6 +81,7 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
       catch (error) { throw error instanceof DisplayFiguresError ? new Error(changed) : error; }
       if (paidDraftMoved(savedOrder, builder.getSnapshot())) throw new Error(changed);
 
+      if (runningCompletions(orderId).length > 0) throw new Error(PARKED_SALE_SAVING);
       await doc.remove();
 
       activeBuilder = builder;
@@ -92,6 +94,7 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
       if (!doc) return;
       const { data } = doc.toJSON();
       if (discardedRecord(data)) return;
+      if (runningCompletions(orderId).length > 0) throw new Error(PARKED_SALE_SAVING);
       if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
       if (enteredPaymentOf(data)) throw new Error(PARKED_PAYMENT_ENTERED);
       if (draftNeedsDiscardApproval(data)) throw new Error(PARKED_DISCARD_NEEDS_APPROVAL);

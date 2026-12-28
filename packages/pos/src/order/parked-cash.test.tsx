@@ -12,11 +12,12 @@ import { useRegisterSession } from '../register/use-register-session';
 import { EARLIER_CASH_NO_SESSION, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNPROVEN } from '../sale/earlier-cash';
 import { cashToReturnMinor } from '../tender/cash-to-return';
 import { createOrderBuilder } from './order-builder';
-import { discardedRecord, orderDraftSchema, PARKED_PAYMENT_IN_MOTION, stampDiscarded, writeOrderDraft, type ParkedCashAnswer } from './order-drafts';
+import { discardedRecord, orderDraftSchema, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING_CASH, stampDiscarded, writeOrderDraft, type ParkedCashAnswer } from './order-drafts';
 import {
   PARKED_CASH_ANSWER_NEEDED, PARKED_CASH_CHANGED, PARKED_CASH_CLOSING, PARKED_CASH_NOT_RECORDED, PARKED_CASH_PARTLY,
   PARKED_CASH_UNKNOWN_SESSION, PARKED_SALE_GONE, type ParkedCashOptions,
 } from './parked-cash';
+import { registerCompletion } from '../sale/mounted-sales';
 import type { Order, Payment } from './types';
 import { useParkedSales } from './use-parked-sales';
 
@@ -551,4 +552,26 @@ it('R14 preserves another caller’s discard written after the cash check', asyn
   await hook.discard(given);
   expect(await data()).toBe(first);
   expect(await movements()).toEqual([]);
+});
+
+it('D11 a save that starts after the pay-back is recorded refuses the discard, and a later one records it only once', async () => {
+  const { payments: [leg] } = await earlier();
+  let fail!: () => void;
+  const saving = new Promise<void>((_, reject) => { fail = () => reject(new Error('save failed')); });
+  const returnEarlierCash = vi.fn<ParkedCashOptions['earlierCash']['returnEarlierCash']>(async input => {
+    const outcome = await actions.returnEarlierCash(input);
+    registerCompletion(id, {}, saving);
+    return outcome;
+  });
+  const { approve, rerender } = await mount(options({ ...actions, returnEarlierCash }));
+  const before = await data();
+  await act(async () => { await expect(approve(given)).rejects.toThrow(expect.objectContaining({ message: PARKED_SALE_SAVING_CASH })); });
+  expect(await movements()).toMatchObject([{ id: cashReturnId(leg.id, 0), type: 'paid_out', amountMinor: 400 }]);
+  expect(await data()).toBe(before);
+  fail();
+  await Promise.allSettled([saving]);
+  rerender(options());
+  await act(() => approve());
+  expect(await movements()).toHaveLength(1);
+  await checkStamp(400, 0, 'voided');
 });

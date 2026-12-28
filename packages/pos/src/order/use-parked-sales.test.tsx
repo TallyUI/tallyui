@@ -1,10 +1,17 @@
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { addPosOrderCollection, uuidv7 } from '../pos-order';
+import { ensureRegister } from '../register/register-document';
+import { cashMovementSchema, closureSchema, registerSessionCreator } from '../register/schemas';
+import { openSession } from '../register/session-store';
+import { useRegisterSession } from '../register/use-register-session';
+import { registerCompletion } from '../sale/mounted-sales';
 import { createOrderBuilder } from './order-builder';
-import { discardedRecord, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, writeOrderDraft } from './order-drafts';
+import { discardedRecord, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING, PARKED_SALE_SAVING_CASH, writeOrderDraft } from './order-drafts';
+import type { ParkedCashOptions } from './parked-cash';
 import { useParkedSales } from './use-parked-sales';
 
 let db: RxDatabase;
@@ -201,4 +208,115 @@ it('P6: discarding an unknown id resolves without removing another draft', async
   const { result } = renderHook(() => useParkedSales(db.pos_drafts));
   await act(async () => { await expect(result.current.discard('missing')).resolves.toBeUndefined(); });
   expect(await db.pos_drafts.findOne(id).exec()).not.toBeNull();
+});
+
+it('D1: discard leaves a saving draft at the same revision', async () => {
+  const doc = await db.pos_drafts.insert({ id: 'empty', data: '{}' });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  let finish!: () => void;
+  const saving = new Promise<void>(resolve => { finish = resolve; });
+  registerCompletion(doc.id, {}, saving);
+  try {
+    await expect(result.current.discard(doc.id)).rejects.toThrow(expect.objectContaining({ message: PARKED_SALE_SAVING }));
+    expect((await db.pos_drafts.findOne(doc.id).exec())!.revision).toBe(doc.revision);
+  } finally { finish(); await saving; }
+});
+
+describe('discard while a sale is being saved', () => {
+  let id: string, sessionId: string, actions: ParkedCashOptions['earlierCash'];
+  const cash = { answer: 'given_back', amountMinor: 1000 } as const;
+  beforeEach(async () => {
+    await db.addCollections({ register_sessions: registerSessionCreator(), cash_movements: { schema: cashMovementSchema },
+      closures: { schema: closureSchema } });
+    await addPosOrderCollection(db);
+    await ensureRegister(db.register_sessions, 'web');
+    const registerId = 'register', storeKey = 'store';
+    sessionId = (await openSession(db.register_sessions, {
+      registerId, storeKey, expectedFloatMinor: 10000, countedFloatMinor: 10000, openedBy: '7', businessDay: { year: 2026, month: 9, day: 16 },
+    })).id;
+    const builder = createOrderBuilder(options);
+    builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+    builder.addPayment({ id: uuidv7(), method: 'cash', amountMinor: 1000, sessionId, takenAt: '2026-12-17T10:00:00.000Z' });
+    id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+    actions = renderHook(() => useRegisterSession({
+      sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders,
+      register: db.register_sessions, storeKey, registerId, enabled: true, actor: { id: '7', name: 'Pat' },
+      timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
+    })).result.current.actions;
+  });
+
+  it.each([
+    ['D2', 'refuses approval before recording cash', { cash }, PARKED_SALE_SAVING_CASH],
+    ['D4', 'does not stamp the draft if saving starts inside the cash return', { cash }, PARKED_SALE_SAVING_CASH],
+    ['D9', 'a discard answered Kept is refused with the general sentence while the sale is saved', { cash: { ...cash, answer: 'kept' } }, PARKED_SALE_SAVING],
+    ['D10', 'a discard with no cash answer is refused with the general sentence while the sale is saved', {}, PARKED_SALE_SAVING],
+  ] as const)('%s: %s', async (row, _, answer, message) => {
+    const before = (await db.pos_drafts.findOne(id).exec())!;
+    let finish!: () => void;
+    const saving = new Promise<void>(resolve => { finish = resolve; });
+    const returnEarlierCash = vi.fn<ParkedCashOptions['earlierCash']['returnEarlierCash']>(input => {
+      if (row === 'D4') registerCompletion(id, {}, saving);
+      return actions.returnEarlierCash(input);
+    });
+    const { result } = renderHook(() => useParkedSales(db.pos_drafts, {
+      cash: { earlierCash: { ...actions, returnEarlierCash }, orders: db.pos_orders, currency: 'EUR' },
+    }));
+    if (row !== 'D4') registerCompletion(id, {}, saving);
+    try {
+      await expect(result.current.discardWithApproval(id, { ...approval, sessionId, ...answer })).rejects.toThrow(expect.objectContaining({ message }));
+      expect(returnEarlierCash).toHaveBeenCalledTimes(row === 'D4' ? 1 : 0);
+      const after = (await db.pos_drafts.findOne(id).exec())!;
+      expect(after.data).toBe(before.data);
+      // D4 is refused inside the write, and RxDB then stores the same data under a new revision.
+      if (row !== 'D4') expect(after.revision).toBe(before.revision);
+      expect(await db.cash_movements.find().exec()).toEqual([]);
+    } finally { finish(); await saving; }
+  });
+
+  it('D3: refuses before working out the cash question', async () => {
+    const earlierCashReturned = vi.fn(actions.earlierCashReturned);
+    const { result } = renderHook(() => useParkedSales(db.pos_drafts, {
+      cash: { earlierCash: { ...actions, earlierCashReturned }, orders: db.pos_orders, currency: 'EUR' },
+    }));
+    let finish!: () => void;
+    const saving = new Promise<void>(resolve => { finish = resolve; });
+    registerCompletion(id, {}, saving);
+    try {
+      await expect(result.current.discardCash(id)).rejects.toThrow(expect.objectContaining({ message: PARKED_SALE_SAVING }));
+      expect(earlierCashReturned).not.toHaveBeenCalled();
+    } finally { finish(); await saving; }
+  });
+
+  it.each(['resolved', 'rejected'])('D5: both discards work after the save has %s', async outcome => {
+    const empty = await db.pos_drafts.insert({ id: 'empty', data: '{}' });
+    const { result } = renderHook(() => useParkedSales(db.pos_drafts, {
+      cash: { earlierCash: actions, orders: db.pos_orders, currency: 'EUR' },
+    }));
+    let finish!: () => void;
+    const saving = new Promise<void>((resolve, reject) => {
+      finish = outcome === 'resolved' ? resolve : () => reject(new Error('save failed'));
+    });
+    registerCompletion(empty.id, {}, saving);
+    registerCompletion(id, {}, saving);
+    finish();
+    await Promise.allSettled([saving]);
+    await act(async () => {
+      await result.current.discard(empty.id);
+      await result.current.discardWithApproval(id, { ...approval, sessionId, cash });
+    });
+    expect(await db.pos_drafts.findOne(empty.id).exec()).toBeNull();
+    expect(discardedRecord((await db.pos_drafts.findOne(id).exec())!.data)?.cash).toEqual({ givenBackMinor: 1000, keptMinor: 0 });
+  });
+});
+
+it('D8: a different sale being saved does not block discard', async () => {
+  const doc = await db.pos_drafts.insert({ id: 'empty', data: '{}' });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  let finish!: () => void;
+  const saving = new Promise<void>(resolve => { finish = resolve; });
+  registerCompletion('other', {}, saving);
+  try {
+    await act(async () => { await result.current.discard(doc.id); });
+    expect(await db.pos_drafts.findOne(doc.id).exec()).toBeNull();
+  } finally { finish(); await saving; }
 });
