@@ -12,7 +12,7 @@ import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { finalizeOrder, uuidv7 } from '../pos-order';
 import type { PaymentDriver } from '../payment-driver';
-import { enteredNotCompleted, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_SAVING, useSale } from './use-sale';
+import { enteredNotCompleted, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_NOT_TAKEN, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -81,6 +81,21 @@ describe('a sale finished by another copy', () => {
     act(() => { expect(result.current.voidTender('entry')).toBe(true); });
     expect(result.current.order.payments[1]).toMatchObject({ id: 'entry', status: 'voided' });
     expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN);
+  });
+
+  it('FER F6 the entered payment, and another one in the same press on the same sale object: only the first is recorded', async () => {
+    const { id } = await copy({ entry: { ...note, amountMinor: 600 } }); // 4.00 stays due, so a second payment has room
+    const { result } = renderSale();
+    expect(await act(() => result.current.resume(id))).toBeNull();
+    await waitFor(() => expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN));
+    const kept = result.current;
+    act(() => {
+      expect(kept.settleEnteredPayment(true)).toBeNull();
+      expect(kept.addTender({ method: 'cash', amountMinor: 100 })).toBeNull();
+    });
+    expect(result.current).toMatchObject({ error: SALE_FINISHED_ELSEWHERE_NOT_TAKEN, enteredPayment: null, order: { balanceDueMinor: 400 } });
+    expect(result.current.order.payments).toHaveLength(2);
+    expect(result.current.order.payments[1]).toMatchObject({ id: 'entry', method: 'external', amountMinor: 600 });
   });
 
   it('FER T16 an entered payment that was not taken is dropped', async () => {

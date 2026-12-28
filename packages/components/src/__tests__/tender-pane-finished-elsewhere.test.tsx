@@ -243,6 +243,35 @@ describe('with a real sale and real stored orders', () => {
     expect(complete).not.toHaveBeenCalled();
   });
 
+  /** Checkout opened for a card, which fills in the whole amount, with a reference typed; then S arrives. */
+  async function cardFilledIn() {
+    const { order } = await start(), field = () => screen.queryByRole('textbox', { name: 'Terminal reference' }) as HTMLInputElement | null;
+    await act(async () => { await sale.startTender('external'); });
+    act(() => { fireEvent.change(field()!, { target: { value: 'A-1' } }); });
+    expect(field()!.value).toBe('A-1'); // FER F2: no other order yet
+    const [, card] = sale.order.payments;
+    expect(card).toMatchObject({ method: 'external', amountMinor: 100, reference: 'A-1' });
+    await finishElsewhere(order.id);
+    expect(field()).toBeNull();
+    expect(sale.order.payments[1]).toEqual(card);
+    return { order, field, card };
+  }
+
+  it('FER F1 and F2 a card filled in at checkout: its reference can be typed until S arrives, then the field is gone; the card can be voided', timing, async () => {
+    const { card } = await cardFilledIn();
+    expect(alerts()).toEqual([OPEN]);
+    expect(everyAlert()).toEqual([OPEN]);
+    await act(async () => { expect(await sale.voidTender(card.id)).toBe(true); });
+    expect(sale.order.payments.filter((leg) => leg.id === card.id && leg.status !== 'voided')).toEqual([]);
+  });
+
+  it('FER F3 S is removed again: the field is back, with the reference typed before', timing, async () => {
+    const { order, field } = await cardFilledIn();
+    await act(async () => { await (await db.pos_orders.find().exec()).find((row) => row.saleId === order.id && row.id !== order.id)!.remove(); await wait(20); });
+    expect(alerts()).toEqual([]);
+    expect(field()!.value).toBe('A-1');
+  });
+
   it('Complete answers with the same sentence: one alert, not two; any other error stays beside it', timing, async () => {
     const { order } = await start();
     await press('tender-take');

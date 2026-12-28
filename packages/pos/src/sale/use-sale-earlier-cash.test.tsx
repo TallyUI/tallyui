@@ -16,7 +16,7 @@ import { finishedCopies, lateTaken, paymentMadeFrom, resumedSales, seenFinished 
 import {
   EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_NOT_SET_UP,
   EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SALE_FINISHED, EARLIER_CASH_SETTLE_ONLY,
-  enteredNotCompleted, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID,
+  enteredNotCompleted, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_NOT_TAKEN, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID,
   EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNKNOWN_SESSION, SALE_SAVING, useSale, VOID_LATER_CASH_FIRST, type EarlierCash,
 } from './use-sale';
 
@@ -362,6 +362,21 @@ describe('a pre-filled payment on a copy marked by the register', () => {
     expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE);
     expect(sale().order.id).not.toBe(saleId);
     expect(await db.pos_orders.count().exec()).toBe(1);
+  });
+
+  it('FER F8 once the marked copy is known to be finished, it takes no payment', async () => {
+    const { sale, ordersRead, mark, id } = await copy('cash');
+    ordersRead();
+    expect(sale().finishedElsewhere).toBeNull();
+    await mark();
+    await waitFor(() => expect(sale().finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN));
+    for (const method of ['cash', 'external'] as const) for (const take of ['addTender', 'setTender'] as const) {
+      act(() => sale().setTender(null)); // clears the sentence of the turn before
+      act(() => { expect(sale()[take]({ method, amountMinor: 400 }) ?? null).toBeNull(); });
+      expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE_NOT_TAKEN);
+      expect(sale().order.payments).toMatchObject([{ id }]);
+      expect(sale().order.payments).toHaveLength(1);
+    }
   });
 
   it.each([['R6', 'lost answer'], ['R9', 'older draft']] as const)('%s the order holds the untimed payment (%s)', async (_, scenario) => {

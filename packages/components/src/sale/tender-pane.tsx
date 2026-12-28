@@ -772,8 +772,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
 
     {ledger || settling ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} approveRelease={approveRelease} partialDriver={partialDriver} drivers={drivers} legNote={legNote} /> : null}
 
-    {/* cardReference holds only for an external leg; the edit keeps that leg's method and its own methodId. */}
-    {!settling && cardReference && !device ? <FontTextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
+    {/* cardReference holds only for an external leg; the edit keeps that leg's method and its own methodId. A sale finished as another order takes no edit. */}
+    {!settling && cardReference && !device && !sale.finishedElsewhere ? <FontTextInput accessibilityLabel={t('tender.terminal_reference')} placeholder={t('tender.terminal_reference')} maxLength={REFERENCE_MAX}
       value={prefill.reference ?? ''} onChangeText={(text) => sale.setTender({ method: 'external', ...(prefill.methodId !== undefined ? { methodId: prefill.methodId } : {}), amountMinor: prefill.amountMinor, reference: text })}
       className="rounded-md border border-border px-3 py-2 text-foreground" /> : null}
 

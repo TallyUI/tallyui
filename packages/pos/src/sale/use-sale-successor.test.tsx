@@ -2478,12 +2478,17 @@ describe('a payment the copy took itself (part 2)', () => {
       act(() => { expect(till.result.current.voidTender(second)).toBe(true); });
       act(() => { till.result.current.setTender({ method: 'cash', amountMinor: due }); });
       expect(till.result.current.error).toBeNull();
-      expect(own(till)).toMatchObject([{ method: 'cash', amountMinor: due }]);
+      // setTender replaces only the payment filled in at checkout: the ones added stay.
+      const added = [partCash, { id: second, ...external(50), status: 'voided' }];
+      expect(own(till)).toHaveLength(3);
+      expect(own(till)).toMatchObject([...added, { method: 'cash', amountMinor: due }]);
       act(() => { till.result.current.cancelTender(); });
       act(() => { till.result.current.setTender(null); });
-      expect(own(till)).toEqual([]);
+      expect(own(till)).toHaveLength(2);
+      expect(own(till)).toMatchObject(added);
       await start(till, 'external');
-      expect(own(till)).toMatchObject([{ method: 'external', amountMinor: due }]);
+      expect(own(till)).toHaveLength(3);
+      expect(own(till)).toMatchObject([...added, { method: 'external', amountMinor: due - partCash.amountMinor }]);
       expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'tender' } });
     });
 
@@ -2515,6 +2520,19 @@ describe('a payment the copy took itself (part 2)', () => {
       await park(till);
       await resume(till, order.id, FINISHED);
       await sellNext(till);
+    });
+
+    it.each(['cash', 'external'] as const)('FER F7 setTender %s on a sale object kept from before the other order arrived: refused, nothing changes', async (method) => {
+      const copy = await unfinishedCopy(), { order, till } = copy, kept = till.result.current;
+      expect(kept.finishedElsewhere).toBeNull();
+      await store(order.id);
+      await settle();
+      expect(told(till)).toBe(OPEN);
+      const { error: _, ...before } = await everything(copy);
+      act(() => { kept.setTender({ method, amountMinor: 50 }); });
+      await settle();
+      expect(await everything(copy)).toEqual({ ...before, error: NOT_TAKEN });
+      expect(own(till)).toEqual([]);
     });
 
     it('FER T23 on the receipt: the sale is finished', async () => {
