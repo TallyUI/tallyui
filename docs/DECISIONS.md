@@ -7692,13 +7692,14 @@ interface OrderCreatePayload {
     does not cover them, a gift card may have paid part, what is left may belong to the other items, and the refund is
     refused.
   - The send reads the store again and takes only the total it then works out itself; any other total is refused. A
-    line's own refusal over money now comes before the order's, also on an order with one item whose money is all given
-    back. The amounts per line now always add up to the refund's amount (#3445).
+    line for which nothing can be offered is refused with its own sentence before the order's, also on an order with one
+    item whose money is all given back. The amounts per line now always add up to the refund's amount (#3445).
   - Limits of the offer. Front desk, 2026-12-28: "an earlier refund that carries money with quantity 0 and no line it can
     be put to is skipped, so only the order total limits it". Two quotes with the same total but other amounts per line
     are not told apart at the send: the fresh amounts go out. A negative fee stays in the total, because it can be a
-    gift card. Some of the items on a sale whose total was rounded down by more than the allowance are then refused when
-    the order's limit would lower them; choosing every item works.
+    gift card. Some of the items on a sale with a negative fee, or whose total was rounded down, by more than the
+    allowance are then refused when the order's limit would lower them; choosing every item works. A returned item, or a
+    credit written as an order line, counts as part of the order, so one item can take all that is left on it.
   - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
     else refused.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older

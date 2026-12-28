@@ -352,6 +352,8 @@ it.each<[string, Shop, number[]]>([
   ['G5 shipping, and a negative fee that can be the gift card', { sold: [bigMug, bigCup], shipping: [courier], fees: [{ net: '-20.000000' }], total: '130.000000',
     given: [loose('40.000000')] }, [9000, 10000]],
   ['G8 shipping, one minor unit past the rounding', { sold: [mug, cup], shipping: [{ net: '5.000000' }], total: '22.960000', given: [loose('15.000000')] }, [796, 1200]],
+  ['G17 two shipping rows and two fees', { sold: [bigMug, bigCup], shipping: [{ net: '20.000000' }, { net: '20.000000' }], fees: [{ net: '10.000000' }, { net: '10.000000' }],
+    total: '160.000000', given: [loose('70.000000')] }, [9000, 10000]],
 ])('%s does not hide that a gift card paid part: refused', async (_, shop, totals) => {
   for (const totalMinor of totals) await refuses(shop, one, totalMinor, exceeds);
 });
@@ -363,6 +365,11 @@ it('G6 shipping and a fee without a gift card: what is left on the order', async
 
 it('G7 the rounding of one minor unit counts for the shipping row too', async () => {
   await offers({ sold: [mug, cup], shipping: [{ net: '5.000000' }], total: '22.970000', given: [loose('15.000000')] }, one,
+    [{ net: 597, tax: 200, sent: ['5.97', [9, '2.00']], by: 'order', back: 0 }]);
+});
+
+it('G18 the rounding of one minor unit counts for a fee too', async () => {
+  await offers({ sold: [mug, cup], fees: [{ net: '5.000000' }], total: '22.970000', given: [loose('15.000000')] }, one,
     [{ net: 597, tax: 200, sent: ['5.97', [9, '2.00']], by: 'order', back: 0 }]);
 });
 
