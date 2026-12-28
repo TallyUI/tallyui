@@ -698,4 +698,157 @@ describe('OrderEditForm shippingFollowsBilling', { timeout: 20_000 }, () => {
     expect(report).toHaveBeenLastCalledWith([]);
     expect(shipping).not.toHaveBeenCalled();
   });
+
+  it('T15: passing through the old city after a lost answer keeps the next billing save linked', async () => {
+    const { billing, shipping, report, rerender } = mount();
+    billing.mockRejectedValueOnce(new Error('network'));
+    edit();
+    await press('billing-save');
+    type('billing-fields-city', BILLING.city);
+    expect(report).toHaveBeenLastCalledWith([]);
+    type('billing-fields-city', OTHER.city);
+    rerender({ billingAddress: { value: EDIT, onSave: billing } });
+    await press('billing-keep-mine');
+    expectLinked();
+    expect(report).toHaveBeenLastCalledWith(['billingAddress', 'shippingAddress']);
+    const wait = hold(billing);
+    click('billing-save');
+    expect(billing.mock.calls).toStrictEqual([
+      [{ from: BILLING, to: EDIT }],
+      [{ from: EDIT, to: { ...BILLING, city: OTHER.city } }],
+    ]);
+    expect(shipping).not.toHaveBeenCalled();
+    await wait.finish();
+    expect(shipping.mock.calls).toStrictEqual([[{ from: COPY, to: OTHER }]]);
+    expectLinked();
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
+
+  it('T16: restoring the old city still offers the shipping copy when the store returns the sent billing', async () => {
+    const { billing, shipping, report, rerender } = mount();
+    billing.mockRejectedValueOnce(new Error('network'));
+    edit();
+    await press('billing-save');
+    type('billing-fields-city', BILLING.city);
+    expect(report).toHaveBeenLastCalledWith([]);
+    rerender({ billingAddress: { value: EDIT, onSave: billing } });
+    expectLinked(true);
+    expect(report).toHaveBeenLastCalledWith(['shippingAddress']);
+    expect(shipping).not.toHaveBeenCalled();
+    await press('shipping-save');
+    expect(billing).toHaveBeenCalledExactlyOnceWith({ from: BILLING, to: EDIT });
+    expect(shipping.mock.calls).toStrictEqual([[{ from: COPY, to: SHIP }]]);
+    expectLinked();
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
+
+  it('T17: accepting the sent billing in a later conflict offers the shipping copy', async () => {
+    const { billing, shipping, report } = mount();
+    billing.mockRejectedValueOnce(new Error('network'));
+    billing.mockResolvedValueOnce({ kind: 'conflict', fresh: EDIT });
+    edit();
+    await press('billing-save');
+    type('billing-fields-city', BILLING.city);
+    type('billing-fields-city', OTHER.city);
+    await press('billing-save');
+    expect(byId('billing-conflict').textContent).toContain(EDIT.city);
+    edit();
+    expectLinked(true);
+    expect(report).toHaveBeenLastCalledWith(['shippingAddress']);
+    expect(shipping).not.toHaveBeenCalled();
+    await press('shipping-save');
+    expect(billing.mock.calls).toStrictEqual([
+      [{ from: BILLING, to: EDIT }],
+      [{ from: BILLING, to: { ...BILLING, city: OTHER.city } }],
+    ]);
+    expect(shipping.mock.calls).toStrictEqual([[{ from: COPY, to: SHIP }]]);
+    expectLinked();
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
+
+  it('T18: a confirmed email-only save leaves shipping free to separate on a later store change', async () => {
+    const { billing, shipping, report, rerender } = mount();
+    const sent = { ...BILLING, email: 'new@example.com' };
+    billing.mockRejectedValueOnce(new Error('network'));
+    type('billing-fields-email', sent.email);
+    await press('billing-save');
+    rerender({ billingAddress: { value: sent, onSave: billing, showEmail: true } });
+    expectLinked();
+    expect(report).toHaveBeenLastCalledWith([]);
+    const fresh = { ...sent, city: STORE.city };
+    rerender({ billingAddress: { value: fresh, onSave: billing, showEmail: true } });
+    expectInputs(COPY);
+    expect(report).toHaveBeenLastCalledWith([]);
+    edit();
+    await press('billing-save');
+    expect(billing.mock.calls).toStrictEqual([
+      [{ from: BILLING, to: sent }],
+      [{ from: fresh, to: { ...sent, city: EDIT.city } }],
+    ]);
+    expect(shipping).not.toHaveBeenCalled();
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
+
+  it.each([
+    { row: 'T19', answer: 'a shipping conflict' },
+    { row: 'T20', answer: 'a written shipping save' },
+    { row: 'T21', answer: 'a written unlinked billing save' },
+  ])('$row: $answer ends the copy remembered for a customer conflict', async ({ row }) => {
+    const change = vi.fn<(change: OrderEditChange<OrderEditCustomer>) => Promise<OrderEditSaveResult<OrderEditCustomer>>>(async () => SAVED);
+    change.mockResolvedValueOnce({ kind: 'conflict', fresh: customer });
+    const { billing, shipping, rerender } = mount(COPY, { customer: {
+      value: customer, onSave: change,
+      renderPicker: ({ onSelect }) => <button type="button" onClick={() => onSelect(pick)}>Ben</button>,
+    } });
+    fireEvent.click(screen.getByText('Ben'));
+    await press('customer-save');
+    expect(byId('customer-conflict')).toBeTruthy();
+    const fresh = { ...BILLING, city: STORE.city };
+    rerender({ billingAddress: { value: fresh, onSave: billing } });
+    expectInputs(COPY);
+    if (row === 'T21') {
+      edit();
+      await press('billing-save');
+      expect(billing).toHaveBeenCalledExactlyOnceWith({ from: fresh, to: EDIT });
+      expect(shipping).not.toHaveBeenCalled();
+      expectInputs(COPY);
+    } else {
+      if (row === 'T19') shipping.mockResolvedValueOnce({ kind: 'conflict', fresh: OTHER });
+      type('shipping-fields-city', SHIP.city);
+      await press('shipping-save');
+      expect(shipping).toHaveBeenCalledExactlyOnceWith({ from: COPY, to: SHIP });
+      if (row === 'T19') {
+        expect(byId('shipping-conflict').textContent).toContain(OTHER.city);
+        type('shipping-fields-city', OTHER.city);
+      }
+      expectInputs(row === 'T19' ? OTHER : SHIP);
+      expect(disabled('shipping-save')).toBe(true);
+    }
+    fireEvent.click(screen.getByText('Ben'));
+    await press('customer-save');
+    expect(change.mock.calls).toStrictEqual([
+      [{ from: customer, to: { ...pick, shippingAddress: { ...SHIP, firstName: 'Ben' } } }],
+      [{ from: customer, to: pick }],
+    ]);
+  });
+
+  it('T22: restoring the old city after a lost answer leaves a colleague’s billing separate', async () => {
+    const { billing, shipping, report, rerender } = mount();
+    billing.mockRejectedValueOnce(new Error('network'));
+    edit();
+    await press('billing-save');
+    expect(billing).toHaveBeenCalledExactlyOnceWith({ from: BILLING, to: EDIT });
+    type('billing-fields-city', BILLING.city);
+    expectLinked();
+    expect(report).toHaveBeenLastCalledWith([]);
+    const fresh = { ...BILLING, city: STORE.city };
+    rerender({ billingAddress: { value: fresh, onSave: billing } });
+    expectInputs(COPY);
+    expect(report).toHaveBeenLastCalledWith([]);
+    edit();
+    await press('billing-save');
+    expect(billing).toHaveBeenLastCalledWith({ from: fresh, to: EDIT });
+    expect(shipping).not.toHaveBeenCalled();
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
 });
