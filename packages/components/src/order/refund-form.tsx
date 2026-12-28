@@ -408,6 +408,14 @@ export function RefundForm({
             : chosen > refundableQuantity ? limitText : keypadErrors[id];
           const limitMessage = quantityError
             ? <Text role="alert" testID={`refund-qty-error-${id}`} className="text-destructive">{quantityError}</Text> : null;
+          const alreadyRefunded = quoteLine?.refundedMinor;
+          const loweredMessage = quoteLine?.loweredBy && !quoteLine.stockOnly
+            ? <Text testID={`refund-lowered-${id}`} className="text-muted-foreground">
+              {quoteLine.loweredBy === 'order' ? t('refund_form.lowered_order')
+                : alreadyRefunded !== undefined && Number.isSafeInteger(alreadyRefunded) && alreadyRefunded > 0
+                  ? t('refund_form.lowered_line', { amount: fmt(alreadyRefunded) })
+                  : t('refund_form.lowered_line_unknown')}
+            </Text> : null;
           const amount = <Text testID={`refund-line-amount-${id}`} className={estimate ? 'text-muted-foreground' : undefined}>
             {plain(ready !== undefined ? (quoteLine ? quoteLine.netMinor + quoteLine.taxMinor : 0)
               : priced.priced.find((line) => line.orderLineId === id)?.totalMinor ?? 0)}
@@ -434,6 +442,7 @@ export function RefundForm({
               </View>
             </View>
             {limitMessage}
+            {loweredMessage}
           </View>;
           return <Fragment key={id}>
             <View testID={`refund-line-${id}`} className="flex-row items-center gap-2 border-b border-border py-2">
@@ -445,6 +454,7 @@ export function RefundForm({
               <View className={`${LINE_COLUMNS.restock} items-start`}>{checkbox}</View>
             </View>
             {limitMessage}
+            {loweredMessage}
           </Fragment>;
         })}
         {refundableShippingMinor > 0 && <View className="gap-2">
