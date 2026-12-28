@@ -46,7 +46,7 @@ async function setup({ method = 'pos_card', refundKey = otherId, failures = 1, r
   const refund91 = {
     id: 91, parent_id: 11, amount: '12.00', date_created_gmt: '2026-12-22T10:01:00',
     meta_data: refundKey === null ? [] : [{ key: '_pos_refund_idempotency_key', value: refundKey }],
-    line_items: [{ id: 51, quantity: -unit, meta_data: [{ key: '_refunded_item_id', value: '41' }] }],
+    line_items: [{ id: 51, quantity: -unit, total: '-10.900000', total_tax: '-1.100000', meta_data: [{ key: '_refunded_item_id', value: '41' }] }],
   };
   const calls: string[] = [];
   const posts: { key: string | null; body: string }[] = [];
