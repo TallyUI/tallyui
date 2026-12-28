@@ -339,6 +339,101 @@ it('maps a StoreOrder', () => {
   expect('costMinor' in joined.lines[1]).toBe(false);
 });
 
+describe('a sale returned in the store', () => {
+  const period = { range: { from: '2026-11-02', to: '2026-11-03' }, timezone: 'UTC' };
+  const vat = { ratePpm: 210000, label: 'VAT' };
+  const liveLine = {
+    ...storeOrder.lines[0]!, quantity: 3, subtotalMinor: 826, subtotalTaxMinor: 174, totalMinor: 826, taxMinor: 174,
+    taxLines: [{ ...vat, amountMinor: 174 }],
+  };
+  const soldLine = { ...liveLine, soldTotalMinor: 1240, soldTaxMinor: 260, taxLines: [{ ...vat, amountMinor: 260 }] };
+  const partial: StoreOrder = {
+    ...storeOrder, currency: 'EUR', discountMinor: 0, discountTaxMinor: 0, totalMinor: 1000, taxMinor: 174,
+    lines: [{ ...soldLine, returnedQuantity: 1 }], taxLines: [{ ...vat, amountMinor: 174 }],
+    payments: [{ method: 'cash', amountMinor: 1500 }], refunds: [{ id: 'r1', amountMinor: 500, reason: 'Returned' }],
+  };
+  const returnedLine = {
+    ...storeOrder.lines[0]!, quantity: 2, returnedQuantity: 2, subtotalMinor: 0, subtotalTaxMinor: 0, totalMinor: 0, taxMinor: 0,
+    soldTotalMinor: 413, soldTaxMinor: 87, taxLines: [{ ...vat, amountMinor: 87 }],
+  };
+
+  it('R1 counts a full return and refund once', () => {
+    const order = reportOrderFromStoreOrder({
+      ...partial, lines: [returnedLine], totalMinor: 0, taxMinor: 0, taxLines: [{ ...vat, amountMinor: 0 }],
+      payments: [{ method: 'cash', amountMinor: 500 }],
+    });
+    expect(salesFigures({ orders: [order], ...period }).totals).toMatchObject({
+      grossMinor: 500, taxMinor: 87, grossAfterRefundsMinor: 0,
+    });
+    expect(order.lines).toMatchObject([{ quantity: 2, netMinor: 413, taxMinor: 87 }]);
+    expect(order.taxes).toMatchObject([{ ratePpm: 210000, taxMinor: 87 }]);
+    expect(order.payments).toEqual([{ method: 'cash', amountMinor: 500 }]);
+  });
+
+  it('R2 counts a partial return and refund once', () => {
+    const order = reportOrderFromStoreOrder(partial);
+    expect(salesFigures({ orders: [order], ...period }).totals).toMatchObject({
+      grossMinor: 1500, taxMinor: 260, grossAfterRefundsMinor: 1000,
+    });
+    expect(order.lines).toMatchObject([{ quantity: 3, netMinor: 1240, taxMinor: 260 }]);
+    expect(order.taxes).toMatchObject([{ ratePpm: 210000, taxMinor: 260 }]);
+    expect(order.payments).toEqual([{ method: 'cash', amountMinor: 1500 }]);
+  });
+
+  it('R3 keeps the full sale until a refund is recorded', () => {
+    const order = reportOrderFromStoreOrder({ ...partial, refunds: [] });
+    expect(salesFigures({ orders: [order], ...period }).totals).toMatchObject({
+      grossMinor: 1500, taxMinor: 260, grossAfterRefundsMinor: 1500,
+    });
+  });
+
+  it('R4 keeps live amounts when the sold amounts are missing', () => {
+    const order = reportOrderFromStoreOrder({ ...partial, lines: [{ ...liveLine, returnedQuantity: 1 }] });
+    expect(salesFigures({ orders: [order], ...period }).totals).toMatchObject({
+      grossMinor: 1000, taxMinor: 174, grossAfterRefundsMinor: 500,
+    });
+  });
+
+  it('R5 keeps a sale the store did not lower on return', () => {
+    const order = reportOrderFromStoreOrder({
+      ...partial, totalMinor: 1500, taxMinor: 260, taxLines: [{ ...vat, amountMinor: 260 }],
+      lines: [{ ...soldLine, subtotalMinor: 1240, subtotalTaxMinor: 260, totalMinor: 1240, taxMinor: 260 }],
+    });
+    expect(salesFigures({ orders: [order], ...period }).totals).toMatchObject({
+      grossMinor: 1500, taxMinor: 260, grossAfterRefundsMinor: 1000,
+    });
+  });
+
+  it('R6 keeps the live total and tax on an exchange', () => {
+    const order = reportOrderFromStoreOrder({
+      ...partial, totalMinor: 3000, taxMinor: 521, taxLines: [{ ...vat, amountMinor: 521 }], refunds: [],
+      payments: [{ method: 'cash', amountMinor: 2000 }, { method: 'cash', amountMinor: 1000 }],
+      lines: [
+        { ...returnedLine, quantity: 1, returnedQuantity: 1, soldTotalMinor: 1653, soldTaxMinor: 347, taxLines: [{ ...vat, amountMinor: 347 }] },
+        { ...storeOrder.lines[1]!, subtotalMinor: 2479, subtotalTaxMinor: 521, totalMinor: 2479, taxMinor: 521,
+          soldTotalMinor: 2479, soldTaxMinor: 521, taxLines: [{ ...vat, amountMinor: 521 }] },
+      ],
+    });
+    expect(salesFigures({ orders: [order], ...period }).totals).toMatchObject({
+      grossMinor: 3000, taxMinor: 521, grossAfterRefundsMinor: 3000,
+    });
+  });
+
+  it('R7 subtracts the same refund once with either embedded or dated refunds', () => {
+    const orders = [reportOrderFromStoreOrder(partial)];
+    const refunds = [{ id: 'r1', orderId: partial.id, at: '2026-11-03T10:00:00.000Z', amountMinor: 500 }];
+    const expected = { grossMinor: 1500, taxMinor: 260, grossAfterRefundsMinor: 1000, embeddedRefundsMinor: 500 };
+    expect(salesFigures({ orders, ...period }).totals).toMatchObject({ ...expected, refundBasis: 'embedded', refundsMinor: 0 });
+    expect(salesFigures({ orders, refunds, ...period }).totals).toMatchObject({ ...expected, refundBasis: 'dated', refundsMinor: 500 });
+  });
+
+  it('R8 passes the original order to inStore', () => {
+    const inStore = vi.fn((_order: StoreOrder) => true);
+    reportOrderFromStoreOrder(partial, undefined, { inStore });
+    expect(inStore.mock.calls[0]![0]).toBe(partial);
+  });
+});
+
 it('places a paid store order on its paidAt', () => {
   expect(reportOrderFromStoreOrder({ ...storeOrder, paidAt: '2026-11-03T09:00:00.000Z' }).at).toBe('2026-11-03T09:00:00.000Z');
 });

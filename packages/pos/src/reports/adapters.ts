@@ -2,6 +2,7 @@ import type { StoreOrder } from '@tallyui/core';
 import { sentPayments } from '../pos-order/pay-back';
 import { captureWarnedPayments, salePayments } from '../pos-order/till-payments';
 import type { PosOrder } from '../pos-order/types';
+import { asSold } from '../receipt/as-sold';
 import type { PosRefund } from '../refund/pos-refund';
 import { pageTenderName, takingsKey } from '../register/expected';
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
@@ -66,23 +67,24 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   };
 }
 
-/** A store order as a report row, on its paid day (`paidAt`); an order with no `paidAt` (unpaid, or a store that records none) stays on its placed day. A store order's `cashRoundingMinor` becomes `roundingMinor`. Platforms whose orders carry no `createdVia` pass their own `inStore`, for example to check for a TallyUI client id. */
+/** A store order as a report row, on its paid day (`paidAt`); an order with no `paidAt` (unpaid, or a store that records none) stays on its placed day. A sale the store lowered after a return is reported as sold, and `salesFigures` takes off the refund. A store order's `cashRoundingMinor` becomes `roundingMinor`. Platforms whose orders carry no `createdVia` pass their own `inStore`, for example to check for a TallyUI client id. */
 export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin, options?: { inStore?: (order: StoreOrder) => boolean }): ReportOrder {
   const inStore = options?.inStore ? options.inStore(order) : order.createdVia === WCPOS_CREATED_VIA;
+  const sold = asSold(order);
   return {
-    id: order.id, at: order.paidAt ?? order.placedAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor, discountMinor: order.discountMinor,
+    id: order.id, at: order.paidAt ?? order.placedAt, totalMinor: sold.totalMinor, taxMinor: sold.taxMinor, discountMinor: sold.discountMinor,
     ...(order.reference ? { reference: order.reference } : {}),
-    lines: order.lines.map((line) => ({
+    lines: sold.lines.map((line) => ({
       key: line.variantId || line.productId || line.name, name: line.name, quantity: line.quantity,
       netMinor: line.totalMinor, taxMinor: line.taxMinor, ...joinedLine(line, join),
     })),
-    payments: order.payments.map(({ method, title, amountMinor }) => ({ method, ...(title !== undefined ? { label: title } : {}), amountMinor })),
-    taxes: order.taxLines.map(({ ratePpm, code, label, amountMinor }) => ({
+    payments: sold.payments.map(({ method, title, amountMinor }) => ({ method, ...(title !== undefined ? { label: title } : {}), amountMinor })),
+    taxes: sold.taxLines.map(({ ratePpm, code, label, amountMinor }) => ({
       ratePpm, ...(code !== undefined ? { code } : {}), label, taxMinor: amountMinor, netMinor: null,
     })),
-    refunds: order.refunds.map(({ id, amountMinor }) => ({ id, amountMinor })),
+    refunds: sold.refunds.map(({ id, amountMinor }) => ({ id, amountMinor })),
     ...(order.needsPayment !== undefined ? { needsPayment: order.needsPayment } : {}),
-    ...(order.cashRoundingMinor ? { roundingMinor: order.cashRoundingMinor } : {}),
+    ...(sold.cashRoundingMinor ? { roundingMinor: sold.cashRoundingMinor } : {}),
     ...(inStore ? { inStore: true } : {}),
     ...(order.cashierId ? { cashierId: order.cashierId } : {}),
   };
