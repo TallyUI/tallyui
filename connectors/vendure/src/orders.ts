@@ -1,4 +1,5 @@
 import type { SyncContext } from '@tallyui/core';
+import { ADDR, type RawAddress } from './order-address';
 import { gql } from './replication/products';
 
 export interface VendureOrderListOptions {
@@ -48,6 +49,8 @@ export interface VendureOrderSummary {
 
 export interface VendureOrder extends VendureOrderSummary {
   active: boolean;
+  billingAddress?: RawAddress;
+  shippingAddress?: RawAddress;
   lines: {
     id: string;
     quantity: number;
@@ -112,6 +115,7 @@ const TALLY_ORDER_ROW_FIELDS = `${ORDER_ROW_FIELDS} customFields { ${ORDER_CUSTO
 const ORDER_DETAIL_FIELDS_START = `
   id code state active orderPlacedAt updatedAt currencyCode totalQuantity
   customer { id firstName lastName emailAddress }
+  billingAddress { ${ADDR} } shippingAddress { ${ADDR} }
   lines {`;
 const ORDER_DETAIL_FIELDS_END = `
     id quantity orderPlacedQuantity proratedUnitPrice proratedUnitPriceWithTax proratedLinePriceWithTax proratedLinePrice taxRate productVariant { id name sku }

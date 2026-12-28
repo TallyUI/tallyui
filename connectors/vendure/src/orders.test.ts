@@ -168,6 +168,35 @@ describe('Vendure orders', () => {
     expect(plainQuery).not.toContain('customFields');
   });
 
+  it('V9 selects both order addresses once before lines on every detail route', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch');
+    const orders = { items: [detail], totalItems: 1 };
+    for (const options of [{}, { tallyFields: false }]) {
+      spy.mockResolvedValueOnce(Response.json({ data: { order: detail } }))
+        .mockResolvedValueOnce(Response.json({ data: { orders } }))
+        .mockResolvedValueOnce(Response.json({ data: { customer: { orders } } }));
+      await getVendureOrder(context, '12', options);
+      await listVendureOrderDetails(context, options);
+      await listVendureOrderDetails(context, { ...options, customerId: '1' });
+    }
+    expect(spy).toHaveBeenCalledTimes(6);
+    const parts = 'fullName company streetLine1 streetLine2 city province postalCode countryCode phoneNumber';
+    for (const [, init] of spy.mock.calls) {
+      const query: string = JSON.parse(init!.body as string).query.replace(/\s+/g, ' ');
+      expect(query.match(/billingAddress/g)).toHaveLength(1);
+      expect(query.match(/shippingAddress/g)).toHaveLength(1);
+      expect(query).toContain(`customer { id firstName lastName emailAddress } billingAddress { ${parts} } shippingAddress { ${parts} } lines {`);
+    }
+  });
+
+  it('V10 omits both addresses from the summary list', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({ data: { orders } }));
+    await listVendureOrders(context);
+    const query = JSON.parse(spy.mock.calls[0]![1]!.body as string).query;
+    expect(query).not.toContain('billingAddress');
+    expect(query).not.toContain('shippingAddress');
+  });
+
   it('selects the exact detail fields and keeps refunds when tally fields are disabled', async () => {
     const spy = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({ data: { order: detail } }))
@@ -181,6 +210,8 @@ describe('Vendure orders', () => {
     const expected = `query Order($id: ID!) { order(id: $id) {
       id code state active orderPlacedAt updatedAt currencyCode totalQuantity
       customer { id firstName lastName emailAddress }
+      billingAddress { fullName company streetLine1 streetLine2 city province postalCode countryCode phoneNumber }
+      shippingAddress { fullName company streetLine1 streetLine2 city province postalCode countryCode phoneNumber }
       lines {
         id quantity orderPlacedQuantity proratedUnitPrice proratedUnitPriceWithTax proratedLinePriceWithTax proratedLinePrice taxRate productVariant { id name sku }
         unitPrice unitPriceWithTax linePrice linePriceWithTax discountedLinePrice discountedLinePriceWithTax
@@ -222,6 +253,8 @@ describe('Vendure orders', () => {
     const expected = `query Orders($options: OrderListOptions) { orders(options: $options) { items {
       id code state active orderPlacedAt updatedAt currencyCode totalQuantity
       customer { id firstName lastName emailAddress }
+      billingAddress { fullName company streetLine1 streetLine2 city province postalCode countryCode phoneNumber }
+      shippingAddress { fullName company streetLine1 streetLine2 city province postalCode countryCode phoneNumber }
       lines {
         id quantity orderPlacedQuantity proratedUnitPrice proratedUnitPriceWithTax proratedLinePriceWithTax proratedLinePrice taxRate productVariant { id name sku }
         unitPrice unitPriceWithTax linePrice linePriceWithTax discountedLinePrice discountedLinePriceWithTax

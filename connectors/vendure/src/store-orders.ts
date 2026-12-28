@@ -1,5 +1,6 @@
 import { assertOrderFiltersSupported, minorUnitDigits, type OrderFilterField, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector } from '@tallyui/core';
 import { getVendureOrder, listVendureOrderDetails, type VendureOrder, type VendureOrderSummary } from './orders';
+import { toOrderAddress } from './order-address';
 import { DEFAULT_VENDURE_MONEY_PRECISION, vendureIsoMinor } from './money-precision';
 import { VendureRegisterPrecisionError } from './register-wire';
 
@@ -28,6 +29,8 @@ export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boole
   const clientOrderId = nonEmpty(order.customFields?.tallyClientOrderId);
   const name = order.customer ? `${order.customer.firstName} ${order.customer.lastName}`.trim() : '';
   const email = nonEmpty(order.customer?.emailAddress);
+  const billingAddress = toOrderAddress(order.billingAddress);
+  const shippingAddress = toOrderAddress(order.shippingAddress);
   return {
     id: order.id,
     reference: order.code,
@@ -41,6 +44,8 @@ export function toVendureStoreOrder(order: VendureOrder, pricesIncludeTax: boole
     customer: order.customer === null ? null : {
       id: order.customer.id, ...(name ? { name } : {}), ...(email ? { email } : {}),
     },
+    ...(Object.keys(billingAddress).length ? { billingAddress } : {}),
+    ...(Object.keys(shippingAddress).length ? { shippingAddress } : {}),
     // Each tax is the rounded gross less the rounded net, so totalMinor + taxMinor is the gross rounded once (core StoreOrderCharge contract).
     lines: order.lines.map((line): StoreOrderLine => {
       const clientLineId = nonEmpty(line.customFields?.tallyClientLineId);
