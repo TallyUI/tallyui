@@ -9,6 +9,7 @@ import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
+import { zoneOption } from '../lib/zone-option';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
@@ -150,7 +151,7 @@ export function RegisterPanel({
   if (lastClosure) {
     closureParts.push(t('register.closure_n', { n: lastClosure.number }));
     const date = new Date(lastClosure.closed_at);
-    if (!Number.isNaN(date.getTime())) closureParts.push(date.toLocaleDateString(locale, { day: 'numeric', month: 'short' }));
+    if (!Number.isNaN(date.getTime())) closureParts.push(date.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...zoneOption(register.timezone) }));
     const cash = lastClosure.counted.cash;
     if (!blind && typeof cash === 'number') {
       const varianceMinor = lastClosure.variance.cash ?? countVariance(cash, lastClosure.expected.cash ?? 0);

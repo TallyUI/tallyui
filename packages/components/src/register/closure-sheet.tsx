@@ -6,6 +6,7 @@ import { closureDrawerLedger, closureFigures, countVariance, TAX_ROUNDING_MIXED_
 import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
 import { useIntlLocale, useT } from '../i18n';
 import { errorText } from '../lib/error-text';
+import { zoneOption } from '../lib/zone-option';
 import { Button } from '../ui/button';
 import { Dialog, DialogBody, DialogContent, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
@@ -91,7 +92,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const noted = closure.breakdowns.noted_late_refunds;
   const cardDate = (closedAt?: string) => {
     const date = closedAt && new Date(closedAt);
-    return date && Number.isFinite(date.getTime()) ? date.toLocaleDateString(locale, { day: 'numeric', month: 'short' }) : undefined;
+    return date && Number.isFinite(date.getTime()) ? date.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...zoneOption(register.timezone) }) : undefined;
   };
   const cardText = (card: NonNullable<typeof late>['lines'][number]) => {
     const date = cardDate(card.closedAt);
@@ -380,7 +381,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
               {!!name && <Text>{t('closure_sheet.confirmed_by', { name })}</Text>}
               {!!entry.confirmedAt && (
                 <Text className="text-muted-foreground">
-                  {new Date(entry.confirmedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' })}
+                  {new Date(entry.confirmedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', ...zoneOption(register.timezone) })}
                 </Text>
               )}
             </View>

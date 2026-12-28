@@ -708,6 +708,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     closureApprovalStatus: Object.fromEntries((data?.closureRows ?? []).map((closure) => [closure.id, closureApprovalStatus(closure,
       commandRows.find((row) => row.key === `closure.submit:${closure.id}`), options.capabilities)])) as Record<string, ClosureApprovalStatus>,
     enabled,
+    /** The store's IANA zone, or `'device'`: the business day a session opens on. */
+    timezone: options.timezone,
     /** True while an enabled, bound register waits for its first snapshot; ends if the snapshot fails (logged as `register.snapshot-failed`). */
     loading: !!enabled && !!registerId && data === null && !(source !== null && failedSource === source),
     blind: options.blind ?? false,
@@ -822,9 +824,11 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
             }
           } else refuseOtherCurrency();
           const orderIds = waiting.filter((sale) => heldOrderPayCashMinor([sale], registerId, options.currency) > 0).map((sale) => sale.id);
-          const [year, month, day] = store.businessDayOf(new Date().toISOString(), timezone).split('-').map(Number);
+          // One moment for both: at midnight a second clock read could fall on the next day.
+          const openedAt = new Date().toISOString();
+          const [year, month, day] = store.businessDayOf(openedAt, timezone).split('-').map(Number);
           const row = await store.openSession(sessions, {
-            ...opening, id, held: { cashMinor, orderIds }, registerId, openedBy: actor.id, businessDay: { year, month, day }, storeKey: options.storeKey,
+            ...opening, id, held: { cashMinor, orderIds }, registerId, openedBy: actor.id, businessDay: { year, month, day }, openedAt, storeKey: options.storeKey,
           });
           await bookPageSales(orders, sessions, registerId, row.id, options.currency).catch((error: unknown) => {
             registerFactsLogger.error('Register page sale read failed', { context: { registerId, error: safeErrorString(error) } });

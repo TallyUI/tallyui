@@ -2,6 +2,7 @@ import { ScrollView, View } from 'react-native';
 import { cn } from '@tallyui/theme';
 
 import { useIntlLocale, useT } from '../i18n';
+import { zoneOption } from '../lib/zone-option';
 import { shortTime } from '../sale/since-text';
 import { useRowChevronSize } from '../scale/sort-icon-size';
 import { usePointer } from '../scale/use-pointer';
@@ -33,6 +34,8 @@ export interface RegisterPickerProps {
   /** The app's own list of registers for this store; there's no `useRegisterSession` yet to bind. */
   registers: RegisterPickerRegister[];
   onPick: (id: string) => void;
+  /** The store's IANA zone, for the dates and times under each register. Default: the device's. */
+  timezone?: string;
   /** Shows v2's footnote under the rows, "Change it later from your avatar · Switch register.". Set it only when the app offers that switch. Default `false`. */
   switchHint?: boolean;
   /** The store's registers could not be loaded: the picker draws v2's gate card instead of the rows, prompt and footnote. Default `false`. */
@@ -70,7 +73,7 @@ function validNumber(value: number | string | undefined | null): number | string
  * since, counting, closed with the last closure), and 'Not opened' when it does not.
  * When the store's registers are unreachable, v2's gate card replaces the list with optional retry and guide controls.
  */
-export function RegisterPicker({ registers, onPick, switchHint, unreachable, onRetry, onOpenGuide, className }: RegisterPickerProps) {
+export function RegisterPicker({ registers, onPick, timezone, switchHint, unreachable, onRetry, onOpenGuide, className }: RegisterPickerProps) {
   const t = useT();
   // v2's gate row is 36 px: Try again at Button sm height and Register guide at text height. A coarse pointer keeps both at 44 px.
   const coarse = usePointer() === 'coarse';
@@ -128,7 +131,7 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
               label = t('common.other_currency');
             } else if (status === 'open') {
               const when = validWhen(openedAt);
-              label = when === undefined ? t('register.status_open') : t('register.status_open_since', { time: shortTime(when, locale) });
+              label = when === undefined ? t('register.status_open') : t('register.status_open_since', { time: shortTime(when, locale, timezone) });
               detail = actor;
               variant = 'ok';
             } else if (status === 'counting') {
@@ -142,8 +145,8 @@ export function RegisterPicker({ registers, onPick, switchHint, unreachable, onR
               const when = validWhen(lastClosure?.closedAt);
               if (n !== undefined) {
                 detail = when === undefined ? t('register.status_last_closure', { n }) : t('register.status_last_closure_on', {
-                  n, date: new Date(when).toLocaleDateString(locale, { day: 'numeric', month: 'short' }),
-                  time: shortTime(when, locale),
+                  n, date: new Date(when).toLocaleDateString(locale, { day: 'numeric', month: 'short', ...zoneOption(timezone) }),
+                  time: shortTime(when, locale, timezone),
                 });
               }
             } else {

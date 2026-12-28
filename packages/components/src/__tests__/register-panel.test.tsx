@@ -1194,7 +1194,7 @@ it("LC1 shows the last closure's number, date, count and Exact", async () => {
   await renderPanel();
   const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
   expect(detail).toContain(`Closure ${c.number}`);
-  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }));
   expect(detail).toContain('100.00');
   expect(detail).toContain('Exact');
   expect(detail).not.toMatch(/Short|Over/);
@@ -1212,7 +1212,7 @@ it("LC1b the last closure detail takes the locale's separator", async () => {
   );
   const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
   expect(detail).toBe([
-    `Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), '€100.00', 'Exact',
+    `Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }), '€100.00', 'Exact',
   ].join(' / '));
 });
 
@@ -1239,10 +1239,10 @@ it('LC4 blind shows the number and date but no count or word', async () => {
   await renderPanel({ blind: true });
   const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
   expect(detail).toContain(`Closure ${c.number}`);
-  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }));
   expect(detail).not.toContain('95.00');
   expect(detail).not.toMatch(/Short|Over|Exact/);
-  expect(detail).toBe([`Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })].join(' · '));
+  expect(detail).toBe([`Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })].join(' · '));
 });
 
 it('LC5 keeps the previous closure while a new session is open', async () => {
