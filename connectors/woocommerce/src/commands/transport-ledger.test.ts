@@ -277,13 +277,19 @@ describe('a sale without a payment (#3431)', () => {
     expect(fetch).not.toHaveBeenCalled();
   });
   it('Z10: a close whose answer was lost is sent again with the same push and the same close body', async () => {
-    // The store replays both by id: the push with its first revision, the close with its stored answer.
+    // The store replays both by id: the push with the order's current revision, the close with its stored answer.
     const { calls, transport } = store({ ledgerPayments: true, total: '0.00', lose: { 'orders/115/close': 1 }, queue: {
       'push/orders': [undefined, json(200, { document: { id: 115, number: '115', total: '0.00' }, currentRevision: 'r1' })],
       'orders/115/close': [undefined, json(200, { revision: 'r2' })] } });
     expect(await transport.send([order([], 0)])).toEqual({ kind: 'retry', reason: 'network' });
     expect(await transport.send([order([], 0)])).toEqual(appliedFree);
     expect(calls).toStrictEqual([push, close, push, close]);
+  });
+  it('Z12: a ledger sale of 0 with no payment that the store totals at 0.01 is refused before the close', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, total: '0.01' });
+    expect(await transport.send([order([], 0)])).toMatchObject({ kind: 'results', results: [{ status: 'rejected',
+      error: { code: 'invalid_payload', data: { storeCode: 'total_mismatch', tillMinor: 0, serverMinor: 1 } } }] });
+    expect(calls).toStrictEqual([push]);
   });
 });
 
