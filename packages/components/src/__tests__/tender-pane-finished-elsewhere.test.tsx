@@ -259,9 +259,10 @@ describe('with a real sale and real stored orders', () => {
 
   it('FER F1 and F2 a card filled in at checkout: its reference can be typed until S arrives, then the field is gone; the card can be voided', timing, async () => {
     const { card } = await cardFilledIn();
-    expect(alerts()).toEqual([OPEN]);
-    expect(everyAlert()).toEqual([OPEN]);
+    expect(alerts()).toEqual([SALE_FINISHED_ELSEWHERE_PAID]);
+    expect(everyAlert()).toEqual([SALE_FINISHED_ELSEWHERE_PAID]);
     await act(async () => { expect(await sale.voidTender(card.id)).toBe(true); });
+    expect(alerts()).toEqual([OPEN]);
     expect(sale.order.payments.filter((leg) => leg.id === card.id && leg.status !== 'voided')).toEqual([]);
   });
 
