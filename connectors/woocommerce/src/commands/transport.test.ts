@@ -478,6 +478,39 @@ describe('createWooCommandTransport', () => {
     expect(fetch.mock.calls.map(([url]) => url)).toEqual(count > 1 ? [`${baseUrl}/status`] : []);
   });
 
+  describe('a sale of 0 on the legacy wire (#3431)', () => {
+    const sendFree = async (payments: OrderCreateEnvelope['payload']['payments'], acceptsPaymentsList?: boolean) => {
+      const envelope = order();
+      Object.assign(envelope.payload, { subtotalMinor: 0, totalMinor: 0, payments });
+      envelope.payload.lines[0].unitPriceMinor = 0;
+      const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async () => response(201, { document: { id: 115, number: '115', total: '0.00' } }));
+      const transport = createWooCommandTransport({ baseUrl, getHeaders: () => ({}), fetch, ledgerPayments: false, acceptsPaymentsList });
+      expect(await transport.send([envelope])).toEqual({ kind: 'results', results: [{
+        id: envelope.id, status: 'applied', serverRefs: { orderId: '115', displayId: '115', totalMinor: 0 },
+      }] });
+      expect(fetch.mock.calls.map(([url, init]) => [url, init!.method])).toEqual([[`${baseUrl}/push/orders`, 'POST']]);
+      return JSON.parse(fetch.mock.calls[0][1]!.body as string);
+    };
+    const cashOfZero = [{ ...order().payload.payments[0], amountMinor: 0 }];
+
+    it('Z3: with no payment posts the body of one cash payment of 0', async () => {
+      expect(await sendFree([])).toStrictEqual(await sendFree(cashOfZero));
+    });
+
+    it('Z4: with one cash payment of 0 posts a completed, paid cash order', async () => {
+      expect((await sendFree(cashOfZero)).payload).toStrictEqual({
+        status: 'completed', set_paid: true, currency: 'EUR', payment_method: 'pos_cash', payment_method_title: 'Cash',
+        line_items: [{ product_id: 80, quantity: 1, subtotal: '0.00', total: '0.00' }],
+        meta_data: [{ key: '_woocommerce_pos_uuid', value: order().payload.clientOrderId }],
+      });
+    });
+
+    it('Z11: with no payment and list support reads no /status and sends no payments meta', async () => {
+      const body = await sendFree([], true);
+      expect(body.payload.meta_data).toStrictEqual([{ key: '_woocommerce_pos_uuid', value: order().payload.clientOrderId }]);
+    });
+  });
+
   it('resolves list support once per send call', async () => {
     const fetch = vi.fn<typeof globalThis.fetch>().mockImplementation(async url => String(url) === `${baseUrl}/status` ? listStatus() : response());
     const acceptsPaymentsList = vi.fn(async () => true);

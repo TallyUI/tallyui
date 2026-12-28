@@ -120,7 +120,8 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   if (options?.forPush && (options.ledger !== true || p.payments.length !== 0)) {
     return { error: { code: 'invalid_payload', message: 'The push form is a ledger order with no payments.' } };
   }
-  if (!options?.forPush && (p.payments.length === 0 || (p.payments.length > 1 && !options?.paymentsList))) {
+  // The till completes a sale of exactly 0 without a payment (#3431); any other total with none is unpaid and refused.
+  if (!options?.forPush && ((p.payments.length === 0 && p.totalMinor !== 0) || (p.payments.length > 1 && !options?.paymentsList))) {
     return { error: { code: 'invalid_payload', message: 'WooCommerce orders take one payment.' } };
   }
   const ledger = options?.ledger === true;
@@ -255,7 +256,9 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     shipping_lines.push({ method_id: shipping.methodId ?? 'pos', method_title: shipping.name, total,
       ...(shipping.taxStatus === 'none' ? { meta_data: [{ key: '_woocommerce_pos_data', value: JSON.stringify({ tax_status: 'none' }) }] } : {}) });
   }
-  const cash = !options?.forPush && p.payments.reduce((largest, payment) => payment.amountMinor > largest.amountMinor ? payment : largest).method === 'cash';
+  // No payment is a free sale (guarded above): it goes as one cash payment of 0 does, which WCPOS 1.10.20 kept as completed.
+  const cash = !options?.forPush && (p.payments.length === 0
+    || p.payments.reduce((largest, payment) => payment.amountMinor > largest.amountMinor ? payment : largest).method === 'cash');
   const meta_data = [{ key: WCPOS_UUID_META_KEY, value: p.clientOrderId }];
   if (p.taxExempt === true) meta_data.push({ key: 'is_vat_exempt', value: 'yes' });
   if (p.payments.length > 1 && !ledger) {

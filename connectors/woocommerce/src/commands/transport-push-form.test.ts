@@ -24,3 +24,9 @@ it('the push form carries no money', () => {
   expect(toWooOrderPayload(envelope, local, { ledger: true })).toEqual({ error: { code: 'invalid_payload', message: 'WooCommerce orders take one payment.' } });
   expect(toWooOrderPayload(envelope, local)).toEqual({ error: { code: 'invalid_payload', message: 'WooCommerce orders take one payment.' } });
 });
+
+it('Z9: the push form of a sale of 0 is pending and carries no money', () => {
+  const free = { ...envelope, payload: { ...envelope.payload, subtotalMinor: 0, totalMinor: 0, lines: [{ ...envelope.payload.lines[0], unitPriceMinor: 0 }] } };
+  expect(toWooOrderPayload(free, undefined, { ledger: true, forPush: true })).toStrictEqual({ payload: { status: 'pending', currency: 'EUR',
+    line_items: [{ product_id: 80, quantity: 1, subtotal: '0.00', total: '0.00' }], meta_data: [{ key: '_woocommerce_pos_uuid', value: uuid(3) }] } });
+});
