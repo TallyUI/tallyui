@@ -1,6 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { NOTHING_DUE, REGISTER_CLOSING } from '@tallyui/pos';
+import { createRxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { createOrderBuilder, createTaxContext, NOTHING_DUE, orderDraftSchema, REGISTER_CLOSING, taxProviderProps, uuidv7, writeOrderDraft } from '@tallyui/pos';
 import { closingByRegister } from '@tallyui/pos/register/closing';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
 import { useTender } from '../sale/use-tender';
@@ -316,4 +319,106 @@ it('X21: Back during a save started by the host leaves that save to finish once'
   await act(async () => { save.resolve(); });
   expect(sale.stage.kind).toBe('receipt');
   expect(save.onSaleCompleted).toHaveBeenCalledTimes(1);
+});
+
+it('X22: Back with cash taken and a pre-filled card opens the cancel view', async () => {
+  start();
+  cash(400);
+  act(() => sale.startTender('external'));
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(sale.order.payments[1]).toMatchObject({ method: 'external', amountMinor: 600 });
+  expect(sale.order.payments[1].takenAt).toBeUndefined();
+  await back();
+  expect(complete).not.toHaveBeenCalled();
+  expect(cancelView()).not.toBeNull();
+});
+
+it('X23: Cancel and void returns to the cart with the cash voided and the pre-filled card removed', async () => {
+  start();
+  cash(400);
+  act(() => sale.startTender('external'));
+  await back();
+  await press('tender-cancel-confirm');
+  expect(complete).not.toHaveBeenCalled();
+  expect(sale.stage.kind).toBe('cart');
+  expect(sale.order.payments).toMatchObject([{ method: 'cash', amountMinor: 400, status: 'voided' }]);
+});
+
+it('X24: after Keep taking payment, Complete sale confirms the pre-filled card once', async () => {
+  start();
+  cash(400);
+  act(() => sale.startTender('external'));
+  await back();
+  await press('tender-cancel-keep');
+  expect(complete).not.toHaveBeenCalled();
+  await press('tender-complete');
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(receipt().payments).toMatchObject([{ method: 'cash', amountMinor: 400 }, { method: 'external', amountMinor: 600 }]);
+});
+
+it('X25: Back with cash taken and the remaining cash filled in opens the cancel view', async () => {
+  start();
+  cash(400);
+  act(() => sale.setTender({ method: 'cash', amountMinor: 600 }));
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(sale.order.payments[1].takenAt).toBeUndefined();
+  await back();
+  expect(complete).not.toHaveBeenCalled();
+  expect(cancelView()).not.toBeNull();
+});
+
+it('X26: Back does nothing while Complete sale saves cash and a pre-filled card', async () => {
+  const save = hangingSave();
+  start({}, save.onSaleCompleted);
+  cash(400);
+  act(() => sale.startTender('external'));
+  await press('tender-complete');
+  expect(sale.saving).toBe(true);
+  await back();
+  expect(cancelView()).toBeNull();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('tender');
+  await act(async () => { save.resolve(); });
+  expect(receipt().payments).toMatchObject([{ method: 'cash', amountMinor: 400 }, { method: 'external', amountMinor: 600 }]);
+  expect(save.onSaleCompleted).toHaveBeenCalledTimes(1);
+});
+
+it('X27: Back opens the cancel view without retrying after saving cash and a pre-filled card fails', async () => {
+  const onSaleCompleted = vi.fn<Completed>().mockRejectedValue(new Error('disk full'));
+  start({}, onSaleCompleted);
+  cash(400);
+  act(() => sale.startTender('external'));
+  await press('tender-complete');
+  expect(sale.error).toContain('disk full');
+  expect(sale.saving).toBe(true);
+  await back();
+  expect(cancelView()).not.toBeNull();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('tender');
+});
+
+it('X28: Back completes once with a resumed cash payment held without takenAt and the rest taken now', async () => {
+  const db = await createRxDatabase({ name: `held${uuidv7().replaceAll('-', '')}`, storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  try {
+    await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(settings)) });
+    builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+    builder.addPayment({ method: 'cash', amountMinor: 400 });
+    const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+    render(<SaleHarness settings={settings} capabilities={{ orderCreate: 12, cashRounding: true }} drafts={db.pos_drafts}>{() => <Pane />}</SaleHarness>);
+    await act(async () => { expect(await sale.resume(id)).toBeNull(); });
+    act(() => sale.startTender('cash'));
+    cash(600);
+    const [old] = sale.order.payments;
+    expect(old).toMatchObject({ method: 'cash', amountMinor: 400 });
+    expect(old.takenAt).toBeUndefined();
+    expect(sale.tenderHeld(old.id)).toBe(true);
+    expect(complete).not.toHaveBeenCalled();
+    await back();
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(sale.stage.kind).toBe('receipt');
+  } finally {
+    cleanup();
+    await db.remove();
+  }
 });
