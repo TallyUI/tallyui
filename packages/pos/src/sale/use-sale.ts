@@ -724,6 +724,20 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function heldLeg(p: Order['payments'][number]) { return !!p.locked || !!p.reopened || countedLeg(p) || (keptCodes() && isLiveLeg(p) && keptLegIds.current.includes(p.id))
     || (isLiveLeg(p) && resumedLegIds.current.includes(p.id)) || taken(p) || isInMotion(p) || !!p.partial || !!p.release; }
   function preFilled(p: Payment) { return legStatus(p) === 'captured' && !heldLeg(p); }
+  function paymentAtComplete() {
+    const builder = builderNow.current, order = builder.getSnapshot();
+    const fills = order.payments.filter(preFilled);
+    if (fills.length !== 1 || order.payments.some(isInMotion)) return;
+    const { id, method, amountMinor } = fills[0];
+    const due = order.totalMinor - (order.paidMinor - amountMinor);
+    if (due <= 0 || !(method === 'external' && amountMinor === due || method === 'cash' && amountMinor >= due)) return;
+    const takenAt = new Date().toISOString(), sessionId = legSessionId();
+    return () => {
+      if (builderNow.current !== builder || !builder.getSnapshot().payments.some(p => p.id === id && preFilled(p))) return;
+      builder.takePayment(id, { takenAt, amountMinor: due, ...(sessionId !== undefined ? { sessionId } : {}),
+        ...(method === 'cash' ? { tenderedMinor: amountMinor, changeMinor: amountMinor - due } : {}) });
+    };
+  }
   function draftSnapshot(builder: OrderBuilder) {
     const order = builder.getSnapshot(), payment = order.payments.find(preFilled);
     if (!payment) return { order, parts: builder.getCashRoundingParts(), enteredPayment: enteredNow.current };
@@ -2515,10 +2529,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      */
     complete: () => {
       const askOrders = mustAskOrders(builderNow.current.getSnapshot());
+      const takeOnReadFailure = paymentAtComplete();
       return moving.current > 0 ? (setError(SALE_SAVING), Promise.resolve())
       : configError && !pending.current && !inFlight.current ? Promise.resolve()
       : registerClosing() ? (setError(REGISTER_CLOSING), Promise.resolve())
-      : !busy() && stageNow.current.kind !== 'receipt' && askOrders && opts.orders === null ? (setError(SALE_UNCHECKED), Promise.resolve())
+      : !busy() && stageNow.current.kind !== 'receipt' && askOrders && opts.orders === null ? (takeOnReadFailure?.(), setError(SALE_UNCHECKED), Promise.resolve())
       : opts.orders && !busy() && (asking.current?.builder === builderNow.current || finishedInMotion()
         || ((enteredNow.current || settleOnlyNow.current) && askOrders)) ? answerInMotion(opts.orders)
       : settleOnlyRefusal(finishedElsewhere) ? Promise.resolve()
@@ -2551,7 +2566,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
               setSaving(false); setError(EARLIER_CASH_ALREADY_RETURNED); return;
             }
           } catch {
-            setSaving(false); setError(EARLIER_CASH_UNPROVEN); return;
+            takeOnReadFailure?.(); setSaving(false); setError(EARLIER_CASH_UNPROVEN); return;
           }
         }
       }
@@ -2575,7 +2590,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if ((snapshot.reopenedFor === 'unknown_variant' || canBeFinishedElsewhere(snapshot)) && opts.orders) {
         let original;
         try { refused = original = (await opts.orders.findOne(snapshot.id).exec())?.toJSON(); }
-        catch (error) { setSaving(false); setError(`The sale could not be saved: ${(error as Error).message}`); return; }
+        catch (error) { takeOnReadFailure?.(); setSaving(false); setError(`The sale could not be saved: ${(error as Error).message}`); return; }
         if (original && discardedWithPayBack(original) && snapshot.payments.some((leg) => leg.reopened && legStatus(leg) !== 'voided')) {
           // As discardAndPayBack's stale branch: a sale whose original was already paid back leaves by discard; one carrying new money only refuses.
           if (holdsOnlyReopenedMoney(snapshot)) await clearFinishedCopy();
@@ -2587,7 +2602,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const builder = builderNow.current;
         let successors: PosOrder[];
         try { successors = await successorsOf(opts.orders, snapshot.id); }
-        catch (error) { setSaving(false); setError(`The sale could not be saved: ${(error as Error).message}`); return; }
+        catch (error) { takeOnReadFailure?.(); setSaving(false); setError(`The sale could not be saved: ${(error as Error).message}`); return; }
         if (successors.length) return finishElsewhere(builder, successors);
       }
       if (finishedCopies.has(snapshot.id)) { setSaving(false); setError(EARLIER_CASH_SALE_FINISHED); return; }
