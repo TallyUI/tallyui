@@ -1,5 +1,29 @@
 # @tallyui/connector-woocommerce
 
+## 6.60.0
+
+### Minor Changes
+
+- 48ab20a: Changing the customer of a stored WooCommerce order now also puts the new customer's tax IDs on it. Before, the order and its receipt kept the previous customer's. Give the picked customer its `taxIds` in the order edit form's `renderPicker`, next to the addresses, and they go to the store in the same change. The customer row shows the tax IDs the order holds, and says so when some of them are not the new customer's, for example one that another plugin wrote. An empty `taxIds` list, or a change to no customer, removes the previous customer's tax IDs; a picked customer without `taxIds` leaves them and the row says so. The WooCommerce connector leaves `taxIds` out of a customer who has none, so pass `customer.taxIds ?? []`. New in core: `OrderEditSnapshot.taxIds`, `taxIds` on a customer change, and `sameOrderEditTaxIds`.
+- 7f2de85: Saving a customer's tax IDs on WooCommerce no longer deletes a VAT number that another plugin wrote over the till's own without a word. `getCustomer` and `updateCustomer` give a number that is stored but not in the store's list as `Customer.unlistedTaxIds`. An `updateCustomer` patch with `taxIds` is refused with the new `CustomerTaxIdsChangedError`, and nothing is saved, while such a number is stored and the patch does not name it in the new `seenTaxIds`. An app that edits a customer's tax IDs shows both lists and sends both back as `seenTaxIds`; the save is then also refused when any of them changed in between. A patch without `taxIds` is not checked and changes no tax ID. Not noticed: a number under a key that WCPOS itself does not read, or under a key with a leading underscore. A number written between the connector's read and its save is refused by the store with HTTP 409; one written inside the plugin's own save, between its revision check and its tax ID write, is still lost.
+- 359477d: A customer search takes a sort: `searchCustomers` and `searchCustomersPage` have a new option `sort`, in the shape `CustomersList` reports from its column heads. The WooCommerce connector sorts by first name, last name, email and creation date, with or without a search text, and names those fields in the new `customerSorts`. A connector without `customerSorts` ignores the option, so show no sort there.
+- 8fd276d: Products can be sorted by sales, creation date, last change and menu order. A catalogue's `sort.field` may now be `sales`, `created`, `modified` or `menuOrder`. They read four new optional product traits: `getSalesCount`, `getCreatedAt`, `getModifiedAt` and `getMenuOrder`. The WooCommerce connector has all four; with traits that lack one, the products keep the order they came in. `PRODUCT_SORT_FIELDS` still lists the six default columns only.
+- a7fdd40: The refund sums (`refundableLines`, `priceRefund`, `refundTaxOf`) and the WooCommerce refund body (`wooRefundToStore`) can take a part quantity, such as 0.5 of a line of 2.5, when the app asks for it with `partQuantities: true`. Nothing changes for an app that does not. Do not pass it for WooCommerce yet: until the till limits each line by money (#3422), one line can be refunded for more than it cost.
+- 8a5eb42: WooCommerce products keep their brands, sales count, creation date and menu order. `getBrands` answers a product's brands, so an app can fill the Brands pill and the Brands card in Reports. A variable product's choices now stand in the order the merchant set in WooCommerce, with ties by id; before, they stood in id order. The product schema goes to version 7: a till drops its stored products once and pulls them again. The sales count is the one the product had when the till last pulled it.
+- 20844ad: A connector can list the store's shipping methods with the new optional `shippingMethods(context)`, and the WooCommerce connector does. Pass the list to `Cart` or `ChargeForm` as `shippingMethods`, and the shipping form shows its Shipping Method select. The read is online only and rejects when the store cannot be read, so an app can keep the list it has.
+
+### Patch Changes
+
+- 378aa56: Changing the customer of a stored WooCommerce order no longer deletes a VAT number that another plugin wrote over the till's own without a word. The store lists only its own number in that case. The connector now also gives the stored one in `OrderEditSnapshot.taxIds`, so the order edit form shows it, and a change made before it was seen comes back as a conflict. A number written in the moment between the connector's read and its write is still lost. Where the merchant named an own key for a tax ID in WCPOS's settings, a number already there is still replaced: on a customer every time, on an order until WCPOS has written once.
+- c372bd2: A refund the store refuses outright on its first send no longer blocks further refunds of that order. That is the case when the login may not refund, the order is gone, or the store has no refund route, for example because WCPOS Pro is off. The refund can go again. Before an app sends it again, it must show the cashier any refund of the same line made in between: the store would pay both. A refund whose first answer was lost stays held, as before.
+- Updated dependencies [48ab20a]
+- Updated dependencies [7f2de85]
+- Updated dependencies [359477d]
+- Updated dependencies [8fd276d]
+- Updated dependencies [a7fdd40]
+- Updated dependencies [20844ad]
+  - @tallyui/core@6.60.0
+
 ## 6.59.0
 
 ### Minor Changes

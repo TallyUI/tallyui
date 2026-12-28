@@ -1,5 +1,30 @@
 # @tallyui/components
 
+## 6.60.0
+
+### Minor Changes
+
+- 48ab20a: Changing the customer of a stored WooCommerce order now also puts the new customer's tax IDs on it. Before, the order and its receipt kept the previous customer's. Give the picked customer its `taxIds` in the order edit form's `renderPicker`, next to the addresses, and they go to the store in the same change. The customer row shows the tax IDs the order holds, and says so when some of them are not the new customer's, for example one that another plugin wrote. An empty `taxIds` list, or a change to no customer, removes the previous customer's tax IDs; a picked customer without `taxIds` leaves them and the row says so. The WooCommerce connector leaves `taxIds` out of a customer who has none, so pass `customer.taxIds ?? []`. New in core: `OrderEditSnapshot.taxIds`, `taxIds` on a customer change, and `sameOrderEditTaxIds`.
+
+### Patch Changes
+
+- fe8f848: The timer that keeps the rest of a barcode scan from the button under a closed keypad no longer fails when the page is gone before it fires.
+- 49188b6: A row of the product, customer or order table now does nothing on an Enter that your app prevented. Before, an app with its own barcode scanner listener that called `preventDefault()` on the scanner's Enter still selected the product row that was clicked last, so the cart held that product twice. The listener must run in the capture phase.
+- Updated dependencies [298c8f6]
+- Updated dependencies [48ab20a]
+- Updated dependencies [7f2de85]
+- Updated dependencies [359477d]
+- Updated dependencies [8fd276d]
+- Updated dependencies [107a0c4]
+- Updated dependencies [cd633ad]
+- Updated dependencies [efc0875]
+- Updated dependencies [a7fdd40]
+- Updated dependencies [20844ad]
+  - @tallyui/pos@6.60.0
+  - @tallyui/core@6.60.0
+  - @tallyui/primitives@6.60.0
+  - @tallyui/theme@6.60.0
+
 ## 6.59.0
 
 ### Minor Changes
