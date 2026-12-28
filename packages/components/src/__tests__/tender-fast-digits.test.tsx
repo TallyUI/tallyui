@@ -333,6 +333,21 @@ it('R: cancelling cash after a scan clears the planned line’s payment at the s
   entry(1000);
 });
 
+it('S: recording cash during a scan marks the planned line paid when the entry is restored', () => {
+  start();
+  setBalance(2000);
+  const lineId = sale.order.lineItems[0].id;
+  act(() => {
+    tender.dispatch({ type: 'set-plan', balanceMinor: 2000, plan: { kind: 'items', lineIds: [lineId], firstMinor: 1000, ways: 1, from: 0, before: [] } });
+  });
+  down(SCAN[0]);
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+  wait(10);
+  scan(SCAN.slice(1));
+  expect(tender.state.linesPaidBy[lineId]).toEqual(['cash']);
+  expect(id('tender-entry-amount').textContent).toBe(money(1000));
+});
+
 it('unmount removes the listeners and leaves no timer for a later scan', () => {
   const added = vi.spyOn(window, 'addEventListener');
   const removed = vi.spyOn(window, 'removeEventListener');

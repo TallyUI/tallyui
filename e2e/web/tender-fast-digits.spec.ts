@@ -1,0 +1,55 @@
+import { expect, test, type CDPSession } from '@playwright/test';
+
+test.use({ viewport: { width: 1280, height: 800 } });
+
+const FAST_LAST = [120, 120, 10];
+
+async function sendKeys(cdp: CDPSession, keys: string[], gaps: number[]) {
+  const pending = [];
+  for (const [index, key] of keys.entries()) {
+    if (index) await new Promise(resolve => setTimeout(resolve, gaps[index - 1]));
+    const params = key === 'Enter' ? { key, code: key, windowsVirtualKeyCode: 13 }
+      : { key, code: `Digit${key}`, windowsVirtualKeyCode: key.charCodeAt(0) };
+    const text = key === 'Enter' ? '\r' : key;
+    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text }));
+    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params }));
+  }
+  await Promise.all(pending);
+}
+
+test.beforeEach(async ({ page }) => {
+  await page.goto('/pos/sale-charges?scanner=1');
+  await page.getByRole('button', { name: 'Add Mug' }).click();
+  await page.getByTestId('cart-checkout').click();
+  const cash = page.getByTestId('tender-method-cash');
+  await cash.click();
+  await expect(cash).toBeFocused();
+  await expect(page.getByTestId('tender-entry-amount')).toHaveText('€10.00');
+});
+
+test('B1: the last fast zero reaches the entry without Enter', async ({ page }) => {
+  await sendKeys(await page.context().newCDPSession(page), [...'5000'], FAST_LAST);
+  await expect(page.getByTestId('tender-entry-amount')).toHaveText('€50.00');
+});
+
+test('B2: only the second Enter on Take records the €50.00 handed over', async ({ page }) => {
+  const take = page.getByTestId('tender-take');
+  const ledger = page.getByTestId('cart-payments');
+  await take.focus();
+  await expect(take).toBeFocused();
+  await sendKeys(await page.context().newCDPSession(page), [...'5000', 'Enter'], [...FAST_LAST, 10]);
+  const nextEnter = new Promise(resolve => setTimeout(resolve, 300));
+  await expect(page.getByTestId('tender-entry-amount')).toHaveText('€50.00');
+  await expect(page.getByTestId('tender-pane')).toBeVisible();
+  await expect(ledger.getByTestId(/^tender-leg-.*-status$/)).toHaveCount(0);
+  await nextEnter;
+  await page.keyboard.press('Enter');
+  await expect(ledger.getByTestId(/^tender-leg-.*-tendered$/)).toHaveText('Tendered €50.00 · change €40.00');
+});
+
+test('B3: a scan restores the original cash entry', async ({ page }) => {
+  const code = '9780201379624';
+  await sendKeys(await page.context().newCDPSession(page), [...code, 'Enter'], Array(code.length).fill(4));
+  await expect(page.getByTestId('tender-entry-scanned')).toBeVisible();
+  await expect(page.getByTestId('tender-entry-amount')).toHaveText('€10.00');
+});

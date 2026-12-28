@@ -263,8 +263,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // (row 500), or for untouched cash the amount line does (payMinor below); an active plan pre-types its share of dueNow (TallyUI#1329).
   useEffect(() => {
     const sameLegs = lastLegsKey.current === legsKey;
-    lastLegsKey.current = legsKey;
     if (state.entryDirty || percentHeld) return;
+    lastLegsKey.current = legsKey;
     const rowsSinceFrom = rowsSince(order.payments, state.plan);
     const plan = activePlan(state.plan, rowsSinceFrom.length, dueNow);
     // Restoring an untouched entry also changes entryDirty. Don't erase the scan message by pre-typing it again.
