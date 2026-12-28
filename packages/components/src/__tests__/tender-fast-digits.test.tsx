@@ -287,6 +287,58 @@ it('NG3: two scans ending with Enter 100 ms apart leave the entry ready for typi
   }
 });
 
+it('NO1: a scan with one leading digit restores the untouched balance', () => {
+  start();
+  shifted('5KG-FLOUR-BAG');
+  restored(1700);
+});
+
+it('NO2: a scan with one leading digit restores the typed amount', () => {
+  start();
+  type('1000', [200]);
+  wait(500);
+  shifted('5KG-FLOUR-BAG');
+  restored(1000);
+});
+
+it('NO3: a leading digit followed by letters and signs restores either entry with or without Enter', () => {
+  for (const code of ['1ABCDEFGH', '3PACK-SOAP', '4XL-TSHIRT-RED', '7UP-LEMON-CAN']) {
+    for (const enter of [true, false]) {
+      for (const minor of [1700, 1000]) {
+        start();
+        if (minor === 1000) type('1000', [200]);
+        wait(500);
+        shifted(code, enter);
+        restored(minor);
+        cleanup();
+      }
+    }
+  }
+});
+
+it('NO4: a 30 ms gap between leading digits restores the balance without Enter', () => {
+  start();
+  type('1');
+  wait(30);
+  type('2abcdefgh');
+  wait(150);
+  restored(1700);
+});
+
+it('NO5: without the hook the leading digit is typed without a message', () => {
+  start('off');
+  shifted('1ABCDEFGH', false);
+  entry(1);
+});
+
+it('NO6: letters starting 200 ms after a typed digit leave it in place without a message', () => {
+  start();
+  type('5');
+  wait(200);
+  shifted('ABCDEFGHIJ', false);
+  entry(5);
+});
+
 it('A: the last zero arrives in a change event', () => {
   start();
   type('5000', FAST_LAST);

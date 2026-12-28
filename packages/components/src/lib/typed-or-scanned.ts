@@ -14,6 +14,8 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
   onStart?: () => void;
 }) {
   let held = false, scanned = false;
+  // A scan can start with a digit the caller took and have only letters or signs left.
+  let typedDigit = false;
   const queued = new Set<KeyboardEvent>();
   const pending = () => [...queued].some(event => event.defaultPrevented);
   let timer: ReturnType<typeof setTimeout> | undefined;
@@ -70,11 +72,11 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     const elapsed = time - run[marked - gaps];
     if (!marked) {
       handOver();
-      held = scanned = false;
+      held = scanned = typedDigit = false;
     }
     if (gap >= WEDGE_END_OF_SCAN_MS) onStart?.();
     if (scanned) return;
-    if (marked >= n && elapsed < n * pace && (queueEnter || held || pending() || (prevented && takesKey(event)))) {
+    if (marked >= n && elapsed < n * pace && (queueEnter || held || pending() || (prevented && (typedDigit || takesKey(event))))) {
       typedAt = 0;
       scanned = true;
       clearTimeout(timer);
@@ -96,7 +98,10 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
   window.addEventListener('pointerdown', handOver, true);
   return {
     handled: (event: KeyboardEvent) => {
-      if (last === event) last = undefined;
+      if (last === event) {
+        if (takesKey(event)) typedDigit = true;
+        last = undefined;
+      }
       return queued.delete(event);
     },
     scanned: () => scanned,
