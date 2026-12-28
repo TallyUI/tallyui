@@ -73,8 +73,10 @@ describe('cause 1: a resumed sale is stored at every moment', () => {
     expect(await drafts()).toMatchObject([{ id, live: { sessionId }, lineItems: [{ name: 'Shirt', unitPriceMinor: 1000 }] }]);
   });
 
-  it('L4 a failed claim leaves the original parked sale and an empty cart', async () => {
-    const id = await stored(400), till = mount();
+  it.each([['L4 a parked', false], ['L4b a live', true]] as const)('%s sale whose claim fails is left as it was, with an empty cart', async (_, live) => {
+    const till = mount();
+    await settle(); // the restore at startup has looked before the live one is there
+    const id = await stored(400, live);
     const before = (await db.pos_drafts.findOne(id).exec()).toJSON();
     const disk = new Error('disk full');
     vi.spyOn(db.pos_drafts.storageInstance, 'bulkWrite').mockRejectedValueOnce(disk);
@@ -206,6 +208,22 @@ describe('cause 1: a resumed sale is stored at every moment', () => {
     await waitFor(() => expect(Date.now() - start).toBeGreaterThan(1200), { timeout: 4000 });
     expect(writes).not.toHaveBeenCalled();
     expect(await drafts()).toEqual([]);
+  }, 20_000);
+
+  it('L14b the retry of the sale before does not take the next sale\'s retry', async () => {
+    const [first, second] = [await stored(0), await stored(400)], till = mount();
+    const upsert = vi.spyOn(db.pos_drafts, 'upsert').mockRejectedValue(new Error('disk full'));
+    await act(async () => { expect(await till.result.current.resume(first)).toBeNull(); });
+    await waitFor(() => expect(upsert).toHaveBeenCalled());
+    act(() => till.result.current.newSale());
+    await act(async () => { expect(await till.result.current.resume(second)).toBeNull(); });
+    await settle();
+    const before = upsert.mock.calls.length;
+    act(() => till.result.current.setNote('gift'));
+    await waitFor(() => expect(upsert.mock.calls.length).toBeGreaterThan(before));
+    await settle();
+    upsert.mockRestore();
+    await waitFor(async () => expect(await drafts()).toMatchObject([{ id: second, note: 'gift' }]), { timeout: 8000 });
   }, 20_000);
 
   it('L15 completion ends the failed write and leaves no draft', async () => {
