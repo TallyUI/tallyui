@@ -1,5 +1,5 @@
 // #3396 causes 1, 2 and 4: an open sale is never lost, doubled or stored twice when one write fails or comes late.
-import type { ReactNode } from 'react';
+import { Activity, type ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
@@ -7,12 +7,14 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
 import { posOrderCollection, uuidv7 } from '../pos-order';
+import { finalizeOrder } from '../pos-order/finalize';
+import { reopenRefusedOrder } from '../pos-order/reopen';
 import { registerFactsLogger } from '../register/facts';
 import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { lateTaken, lateTakenKey, leftSalesOf, mountedSales } from './mounted-sales';
-import { SALE_CARD_IN_PROGRESS, SALE_PARTLY_PAID, SALE_SAVING, useSale } from './use-sale';
+import { isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales } from './mounted-sales';
+import { SALE_CARD_IN_PROGRESS, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_PARTLY_PAID, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -27,11 +29,11 @@ beforeEach(async () => {
 });
 afterEach(async () => { cleanup(); vi.restoreAllMocks(); await db.remove(); });
 
-function mount(options: Options = {}) {
+function mount(options: Options = {}, wrap = (children: ReactNode) => children) {
   return renderHook(() => useSale(pricing, { registerId, cashierRef: 'cashier@store.test', capabilities: { orderCreate: 12 },
     session: { id: sessionId, sessions: db.register_sessions }, orders: db.pos_orders, drafts: db.pos_drafts,
     onSaleCompleted: async sold => { await db.pos_orders.insert(sold); }, ...options,
-  }), { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
+  }), { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{wrap(children)}</TaxProvider> });
 }
 /** A stored sale of 10.00 holding `held` in cash: parked, or left live by a till that went away. */
 async function stored(held: number, live = false, reopened = false) {
@@ -789,6 +791,28 @@ describe('cause 2: a live draft that newSale() left behind', () => {
       refuses(till, sentence);
     });
 
+    it.each([
+      ['a card payment in motion', SALE_FINISHED_ELSEWHERE_IN_MOTION, { method: 'external', methodId: 'card', captureMode: 'server', status: 'pending', paymentIntentId: 'pi_1' }],
+      ['cash taken here', SALE_FINISHED_ELSEWHERE_PAID, { method: 'cash', takenAt: at, sessionId }],
+      ['a card charged on the reader', SALE_FINISHED_ELSEWHERE_READER, { method: 'external', methodId: 'card', captureMode: 'server', takenAt: at, sessionId, paymentIntentId: 'pi_1' }],
+      ['an entered payment', SALE_FINISHED_ELSEWHERE_OPEN, undefined],
+    ] as const)('on a sale another order finished, with %s', async (_, sentence, leg) => {
+      const b = createOrderBuilder({ currency: 'EUR', taxContext });
+      b.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+      if (leg) b.addPayment({ id: uuidv7(), amountMinor: 400, ...leg });
+      const enteredPayment = leg ? undefined : { paymentId: 'entry', registerId, method: 'external', amountMinor: 1000, at } as const;
+      const id = await writeOrderDraft(db.pos_drafts, b.getSnapshot(), undefined, { enteredPayment, live: { sessionId, registerId, at } });
+      const other = createOrderBuilder({ currency: 'EUR', taxContext });
+      other.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+      other.addPayment({ id: uuidv7(), method: 'cash', amountMinor: 1000, takenAt: '2026-12-23T11:00:00.000Z', sessionId });
+      await db.pos_orders.insert({ ...finalizeOrder(other.getSnapshot(), { capabilities: { orderCreate: 12 }, registerId }), saleId: id });
+      const till = mount();
+      await restored(till);
+      await waitFor(() => expect(till.result.current.finishedElsewhere).toBe(sentence));
+      await settle();
+      refuses(till, sentence);
+    });
+
     it('with a payment taken', async () => {
       await stored(400, true);
       const till = mount();
@@ -858,5 +882,199 @@ describe('cause 2: a live draft that newSale() left behind', () => {
     expect(till.result.current.order).toMatchObject({ id, lineItems: [] });
     expect(await drafts()).toMatchObject([{ id, live: { sessionId } }]);
     expect(leftSalesOf(db.pos_drafts)).toEqual([]);
+  });
+
+  /** Refuses every removal and nothing else, so the retries fail too. */
+  function refuseRemovals() {
+    const storage = db.pos_drafts.storageInstance, write = storage.bulkWrite.bind(storage);
+    return vi.spyOn(storage, 'bulkWrite').mockImplementation(async (rows, context) => {
+      if (context === 'rx-collection-bulk-remove') throw new Error('disk gone');
+      return write(rows, context);
+    });
+  }
+
+  /** A paid sale left on its receipt while its live copy cannot be removed, then refused by the store and reopened. */
+  async function reopenedAfterLeft() {
+    const id = await stored(1000, true);
+    // reopenRefusedOrder looks the draft up by the order's id, so this app stores the order under the sale's own id.
+    const till = mount({ onSaleCompleted: async sold => { await db.pos_orders.insert({ ...sold, id: sold.saleId }); } });
+    await restored(till);
+    await settle();
+    const disk = refuseRemovals();
+    await act(async () => { await till.result.current.complete(); });
+    expect(till.result.current.stage.kind).toBe('receipt');
+    act(() => { expect(till.result.current.newSale()).toBeNull(); });
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId } }]);
+    expect(isLeft(db.pos_drafts, id)).toBe(true);
+    await (await db.pos_orders.findOne(id).exec()).patch({ syncStatus: 'rejected', error: { code: 'total_mismatch', message: 'x' } });
+    await reopenRefusedOrder(id, { orders: db.pos_orders, drafts: db.pos_drafts, sessions: db.register_sessions, taxContext, capabilities: { orderCreate: 12 } });
+    const [saved] = await drafts();
+    expect(saved).toMatchObject({ id, payments: [{ amountMinor: 1000, reopened: true }] });
+    expect(saved).not.toHaveProperty('live');
+    // A resume of reopened payments alone removes the parked copy, so removals work again from here.
+    disk.mockRestore();
+    return { id, till };
+  }
+
+  it('V12 a refused sale reopened over its left copy can be resumed with its money', async () => {
+    const { id, till } = await reopenedAfterLeft();
+    await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
+    expect(till.result.current.order).toMatchObject({ id, lineItems: [{ name: 'Shirt' }], payments: [{ amountMinor: 1000, reopened: true }], balanceDueMinor: 0 });
+  });
+
+  it('V12b the retry ends the mark and keeps the reopened sale', async () => {
+    const { id } = await reopenedAfterLeft();
+    await waitFor(() => expect(leftSalesOf(db.pos_drafts)).toEqual([]), { timeout: 8000 });
+    await settle();
+    const saved = await drafts();
+    expect(saved).toMatchObject([{ id, payments: [{ amountMinor: 1000, reopened: true }] }]);
+    expect(saved[0]).not.toHaveProperty('live');
+  }, 20_000);
+
+  /** Store order 41, reopened, with one unpaid line. */
+  function storeOrder() {
+    const b = createOrderBuilder({ currency: 'EUR', taxContext, storeOrder: { id: '41', revision: '1' } });
+    b.addLine({ productId: 'shirt', variantId: 'v1', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+    return b.getSnapshot();
+  }
+  /** Opens the store order, and stores it live. */
+  async function openStored(till: ReturnType<typeof mount>, order: ReturnType<typeof storeOrder>) {
+    await settle();
+    act(() => { expect(till.result.current.openStoreOrder(order)).toBeNull(); });
+    await settle();
+    expect(await drafts()).toMatchObject([{ id: order.id, live: { sessionId }, storeOrder: { id: '41' } }]);
+  }
+  async function leave(till: ReturnType<typeof mount>, id: string) {
+    failRemoval();
+    act(() => { expect(till.result.current.newSale()).toBeNull(); });
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId } }]);
+    expect(isLeft(db.pos_drafts, id)).toBe(true);
+  }
+
+  it('V13 a left store order that is opened again is stored and restored as any other', async () => {
+    const till = mount(), order = storeOrder();
+    await openStored(till, order);
+    await leave(till, order.id);
+    act(() => { expect(till.result.current.openStoreOrder(order)).toBeNull(); });
+    expect(isLeft(db.pos_drafts, order.id)).toBe(false);
+    await settle();
+    till.unmount();
+    const again = mount();
+    await waitFor(() => expect(again.result.current.order).toMatchObject({ id: order.id, storeOrder: { id: '41' }, lineItems: [{ name: 'Shirt' }] }));
+    await settle();
+    expect(await drafts()).toMatchObject([{ id: order.id, live: { sessionId } }]);
+  });
+
+  it.each([['V14', false], ['V14b in one tick, its removal failing,', true]] as const)('%s a left store order opened again with no session and left again is not restored', async (_, oneTick) => {
+    const options: Options = {}, till = mount(options), order = storeOrder();
+    await openStored(till, order);
+    await leave(till, order.id);
+    options.session = undefined;
+    till.rerender();
+    if (oneTick) failRemoval();
+    act(() => {
+      expect(till.result.current.openStoreOrder(order)).toBeNull();
+      if (oneTick) expect(till.result.current.newSale()).toBeNull();
+    });
+    await settle();
+    if (oneTick) expect(isLeft(db.pos_drafts, order.id)).toBe(true);
+    else act(() => { expect(till.result.current.newSale()).toBeNull(); });
+    await settle();
+    till.unmount();
+    await nextTill();
+    expect(await drafts()).toEqual([]);
+  });
+
+  it('V15 a store order counts as held while a till has it open, not by the copy newSale() left', async () => {
+    const first = mount(), order = storeOrder();
+    await openStored(first, order);
+    const second = mount();
+    await settle();
+    expect(second.result.current.order.id).not.toBe(order.id);
+    expect(await second.result.current.holdsStoreOrder('41')).toBe(true);
+    await leave(first, order.id);
+    expect(await second.result.current.holdsStoreOrder('41')).toBe(false);
+    expect(await first.result.current.holdsStoreOrder('41')).toBe(false);
+  });
+
+  it('V16 the mark outlives a database closed and opened again, and holds for that database and collection only', async () => {
+    const { id, till } = await openSale();
+    refuseRemovals();
+    act(() => { expect(till.result.current.newSale()).toBeNull(); });
+    await settle();
+    till.unmount();
+    await settle();
+    const { name, storage } = db, before = db.pos_drafts;
+    await db.close();
+    db = await createRxDatabase({ name, storage, multiInstance: false });
+    await db.addCollections({ pos_drafts: { schema: orderDraftSchema }, pos_orders: posOrderCollection(), register_sessions: registerSessionCreator() });
+    expect(db.pos_drafts).not.toBe(before);
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId } }]);
+    expect(isLeft(db.pos_drafts, id)).toBe(true);
+    expect(isLeft(db.pos_orders, id)).toBe(false);
+    const other = await createRxDatabase({ name: `${name}x`, storage, multiInstance: false });
+    try {
+      await other.addCollections({ pos_drafts: { schema: orderDraftSchema } });
+      expect(isLeft(other.pos_drafts, id)).toBe(false);
+    } finally { await other.remove(); }
+    await nextTill();
+    expect(await drafts()).toEqual([]);
+  });
+
+  it('V17 reports one failure per left sale, however often the retry fails', async () => {
+    const { id, till } = await openSale(), other = await stored(0), disk = refuseRemovals(), failed: unknown[] = [];
+    registerFactsLogger.addSink({ id: 'left-failures', levels: ['warn'], write: entry => failed.push(entry.data?.context) });
+    try {
+      act(() => { expect(till.result.current.newSale()).toBeNull(); });
+      await act(async () => { expect(await till.result.current.resume(other)).toBeNull(); });
+      await settle();
+      act(() => { expect(till.result.current.newSale()).toBeNull(); });
+      // Two at once, then two rounds of the retry with two each.
+      await waitFor(() => expect(disk.mock.calls.filter(([, context]) => context === 'rx-collection-bulk-remove').length).toBeGreaterThanOrEqual(6), { timeout: 9000 });
+      await settle();
+    } finally { registerFactsLogger.removeSink('left-failures'); }
+    expect(leftSalesOf(db.pos_drafts).sort()).toEqual([id, other].sort());
+    expect(failed).toHaveLength(2);
+    for (const orderId of [id, other]) expect(failed).toContainEqual(expect.objectContaining({ type: 'register.sale-autosave-failed', orderId }));
+  }, 20_000);
+
+  it('V18 the retry can be planned again after React ran the effects down and up', async () => {
+    let mode: 'visible' | 'hidden' = 'visible';
+    const id = await stored(0, true), till = mount({}, children => <Activity mode={mode}>{children}</Activity>);
+    await waitFor(() => expect(till.result.current.order.id).toBe(id));
+    await settle();
+    await leave(till, id);
+    for (mode of ['hidden', 'visible'] as const) till.rerender();
+    const other = await stored(0);
+    await act(async () => { expect(await till.result.current.resume(other)).toBeNull(); });
+    await settle();
+    failRemoval();
+    act(() => { expect(till.result.current.newSale()).toBeNull(); });
+    await settle();
+    expect(leftSalesOf(db.pos_drafts).sort()).toEqual([id, other].sort());
+    await waitFor(async () => expect(await drafts()).toEqual([]), { timeout: 4000 });
+    expect(leftSalesOf(db.pos_drafts)).toEqual([]);
+  }, 20_000);
+
+  it('V19 a sale left while the next till reads its orders is neither restored nor listed', async () => {
+    const id = await stored(0, true), facts: unknown[] = [];
+    const storage = db.pos_orders.storageInstance, query = storage.query.bind(storage);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const read = vi.spyOn(storage, 'query').mockImplementationOnce(async prepared => { await gate; return query(prepared); });
+    registerFactsLogger.addSink({ id: 'left-late', levels: ['info'], write: entry => facts.push(entry.data?.context) });
+    try {
+      const till = mount();
+      await waitFor(() => expect(read).toHaveBeenCalled());
+      markLeft(db.pos_drafts, id);
+      release();
+      await waitFor(async () => expect(await drafts()).toEqual([]));
+      await settle();
+      expect(till.result.current).toMatchObject({ order: { lineItems: [], payments: [] }, demoted: [] });
+      expect(facts).not.toContainEqual(expect.objectContaining({ type: 'register.sale-restored' }));
+      expect(leftSalesOf(db.pos_drafts)).toEqual([]);
+    } finally { release(); registerFactsLogger.removeSink('left-late'); }
   });
 });

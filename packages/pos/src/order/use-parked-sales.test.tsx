@@ -8,7 +8,7 @@ import { ensureRegister } from '../register/register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from '../register/schemas';
 import { openSession } from '../register/session-store';
 import { useRegisterSession } from '../register/use-register-session';
-import { mountedSales, registerCompletion } from '../sale/mounted-sales';
+import { markLeft, mountedSales, registerCompletion, unmarkLeft } from '../sale/mounted-sales';
 import { createOrderBuilder } from './order-builder';
 import { discardedRecord, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING, PARKED_SALE_SAVING_CASH, writeOrderDraft } from './order-drafts';
 import { PARKED_SALE_GONE, type ParkedCashOptions } from './parked-cash';
@@ -285,6 +285,23 @@ describe('discard while a sale is being saved', () => {
       expect(earlierCashReturned).not.toHaveBeenCalled();
       expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
     } finally { mountedSales.delete(id); }
+  });
+
+  it('cannot discard, ask about cash or approve the live copy of a sale that newSale() left', async () => {
+    const doc = (await db.pos_drafts.findOne(id).exec())!;
+    const before = await doc.patch({ data: JSON.stringify({ ...JSON.parse(doc.data), live: { sessionId, at: '2026-12-17T10:00:00.000Z' } }) });
+    const earlierCashReturned = vi.fn(actions.earlierCashReturned);
+    const { result } = renderHook(() => useParkedSales(db.pos_drafts, {
+      cash: { earlierCash: { ...actions, earlierCashReturned }, orders: db.pos_orders, currency: 'EUR' },
+    }));
+    markLeft(db.pos_drafts, id);
+    try {
+      await expect(result.current.discard(id)).resolves.toBeUndefined();
+      await expect(result.current.discardCash(id)).resolves.toBeNull();
+      await expect(result.current.discardWithApproval(id, { ...approval, sessionId, cash })).rejects.toThrow(PARKED_SALE_GONE);
+      expect(earlierCashReturned).not.toHaveBeenCalled();
+      expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
+    } finally { unmarkLeft(db.pos_drafts, id); }
   });
 
   it('T9: the sale is resumed while approval checks its cash', async () => {

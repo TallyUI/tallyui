@@ -693,7 +693,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const autosaves = useRef<Promise<void>>(Promise.resolve());
   const liveDraftId = useRef<string>(undefined);
   const waitingCart = useRef<object>(undefined);
-  const lastFailure = useRef<string>(undefined);
+  const failedIds = useRef(new Set<string>()); // sales whose failed autosave is recorded: one fact per sale
   const retry = useRef<{ id: string; step: number; timer?: ReturnType<typeof setTimeout> }>(undefined);
   function stopRetry() {
     clearTimeout(retry.current?.timer);
@@ -716,8 +716,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   function queueAutosave(orderId: string, sessionId: string | undefined, job: () => Promise<void>) {
     autosaves.current = autosaves.current.then(job).catch((error: unknown) => {
-      if (lastFailure.current === orderId) return;
-      lastFailure.current = orderId;
+      if (failedIds.current.has(orderId)) return;
+      failedIds.current.add(orderId);
       try {
         recordRegisterFact({ kind: 'sale-autosave-failed', orderId, sessionId, registerId: opts.registerId, error: error instanceof Error ? error.message : String(error) });
       } catch { /* A failing sink must not stop later autosaves. */ }
@@ -2865,12 +2865,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     async holdsStoreOrder(orderId: string, holdOpts?: { ignoreReceipt?: boolean }): Promise<boolean> {
       const live = !(holdOpts?.ignoreReceipt === true && stageNow.current.kind === 'receipt');
       if (live && builderNow.current.getSnapshot().storeOrder?.id === orderId) return true;
-      if (!opts.drafts) return false;
-      const drafts = await opts.drafts.find().exec();
-      return drafts.some((doc) => {
-        if (discardedRecord(doc.toJSON().data)) return false;
+      const { drafts } = opts;
+      if (!drafts) return false;
+      return (await drafts.find().exec()).some((doc) => {
+        const { data } = doc.toJSON();
+        if (discardedRecord(data) || (liveRecord(data) && isLeft(drafts, doc.id))) return false; // a left copy only waits for its removal
         try {
-          const saved: Order = JSON.parse(doc.toJSON().data);
+          const saved: Order = JSON.parse(data);
           return saved.storeOrder?.id === orderId;
         } catch { return false; }
       });
@@ -2887,7 +2888,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const builder = restoreOrderDraft(order, { currency: settings.currency, taxContext: restoredTax.taxContext });
       const snapshot = builder.getSnapshot();
       if (snapshot.totalMinor !== order.totalMinor || snapshot.taxMinor !== order.taxMinor) return STORE_ORDER_REBUILD_REFUSALS.totals;
+      const { drafts } = opts, again = !!drafts && isLeft(drafts, snapshot.id);
+      if (again) unmarkLeft(drafts, snapshot.id);
       resetSale(null, builder, restoredTax);
+      // Left before, with its copy still stored: that copy is this till's again, to overwrite, to drop, or to mark at the next newSale().
+      if (again) liveDraftId.current = snapshot.id;
       return null;
     },
     /**
@@ -2912,8 +2917,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (!doc) return 'That parked sale is no longer there';
         if (discardedRecord(doc.toJSON().data)) return PARKED_SALE_DISCARDED;
         const data = doc.toJSON().data;
-        // A live copy newSale() left is over, and only waits for its removal.
-        const { drafts } = opts, taken = () => mountedLiveDraft(draftId, data) || (isLeft(drafts, draftId) && !!liveRecord(data));
+        const { drafts } = opts, taken = () => mountedLiveDraft(drafts, draftId, data);
         if (taken()) return 'That parked sale is no longer there';
         const note = enteredPaymentOf(data);
         const saved: Order & { restart?: RestartLegs; finishedCopy?: unknown } = JSON.parse(data);
@@ -3270,6 +3274,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const id = retry.current?.id;
     stopRetry();
     clearTimeout(leftRetry.current.timer);
+    leftRetry.current = { step: 0 }; // React can run this effect again with the refs kept, and a cleared timer would block every later plan
     const { opts: now, queueLiveDraft } = autosaveNow.current, sale = builderNow.current.getSnapshot();
     if (id === sale.id && !mountedSales.has(id) && stageNow.current.kind !== 'receipt' && now.drafts && liveDraftFor(sale)) registerLastWrite(queueLiveDraft(now.drafts, true));
     // An ordinary write may still be queued: the next till waits for it too, or it would read the copy from before it.

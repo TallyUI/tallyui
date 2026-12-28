@@ -1,3 +1,5 @@
+import type { RxCollection } from 'rxdb';
+
 /**
  * U3 (b): sale ids held by mounted useSale hooks in this tab (single instance), each with its holder count. `useSale` counts them;
  * its live-draft restore and `reopenRefusedOrder` read them. In its own module so reopen.ts need not import use-sale.ts.
@@ -54,13 +56,18 @@ export const seenFinished = new Set<string>();
 
 // Sales left by newSale() whose live copy may still be stored, per drafts collection. The app may have parked its own copy, so
 // this one is never restored or resumed: the same sale could then be paid twice.
-const leftSales = new WeakMap<object, Set<string>>();
+// Keyed by name: a database closed and opened again in the page has the same copies under new collection objects.
+const leftSales = new Map<string, Set<string>>();
+const leftKey = (drafts: RxCollection) => JSON.stringify([drafts.database.name, drafts.name]);
 
-export function markLeft(drafts: object, id: string) {
-  const ids = leftSales.get(drafts);
+export function markLeft(drafts: RxCollection, id: string) {
+  const key = leftKey(drafts), ids = leftSales.get(key);
   if (ids) ids.add(id);
-  else leftSales.set(drafts, new Set([id]));
+  else leftSales.set(key, new Set([id]));
 }
-export const unmarkLeft = (drafts: object, id: string) => { leftSales.get(drafts)?.delete(id); };
-export const isLeft = (drafts: object, id: string) => leftSales.get(drafts)?.has(id) === true;
-export const leftSalesOf = (drafts: object) => Array.from(leftSales.get(drafts) ?? []);
+export function unmarkLeft(drafts: RxCollection, id: string) {
+  const key = leftKey(drafts), ids = leftSales.get(key);
+  if (ids?.delete(id) && !ids.size) leftSales.delete(key);
+}
+export const isLeft = (drafts: RxCollection, id: string) => leftSales.get(leftKey(drafts))?.has(id) === true;
+export const leftSalesOf = (drafts: RxCollection) => Array.from(leftSales.get(leftKey(drafts)) ?? []);
