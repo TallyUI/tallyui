@@ -20,7 +20,7 @@ import { CheckIcon } from '../ui/icon/check-icon';
 import { MinusIcon } from '../ui/icon/minus-icon';
 import { PlusIcon } from '../ui/icon/plus-icon';
 import { TrashIcon } from '../ui/icon/trash-icon';
-import { limitPrice, MAX_COUNT, MAX_QUANTITY, NUMBER_TOO_LARGE } from './entry-limits';
+import { limitPrice, MAX_COUNT, MAX_QUANTITY, NUMBER_TOO_LARGE, READ_AS_SCAN } from './entry-limits';
 import { lessPercent, parsePrice, QuickDiscountKeys, quickKeys } from './price-form';
 import { growFrame } from './grow-frame';
 import type { QuantityKeypadProps } from './quantity-keypad';
@@ -80,7 +80,7 @@ export interface LinePopoverProps {
    * it; a refusal on that path goes to `onCloseRefused`, as the popover is already closing. A quantity also gets v2's − / +
    * steppers, which write at once. */
   commit?: 'apply' | 'close';
-  /** `commit="close"` only: called with the refusal when the write on a close other than Done is refused; the popover is already closing, so the host shows it. */
+  /** Called after a scan closes the keypad in either mode, and in `commit="close"` when a write on a close other than Done is refused. The host shows the message. */
   onCloseRefused?: (message: string) => void;
   /** Quantity with `commit="close"` only: − becomes Remove at a shown quantity of 1 or less, closes without writing and calls this. */
   onRemove?: () => void;
@@ -285,6 +285,12 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
     else if (key === 'Backspace') press('backspace');
     else if ((key === '.' || key === ',') && places) press('decimal');
   };
+  const onScan = () => {
+    if (closed.current) return;
+    onKey('Escape');
+    if (count) count.onRefused?.(saleErrorText(t, READ_AS_SCAN));
+    else onCloseRefused?.(READ_AS_SCAN);
+  };
 
   // Growing up, the stepper row comes last and still lands on the trigger (v2's GrowKeypad), its hairline above it.
   const cell = phone ? `h-12 w-14 items-center justify-center web:hover:bg-accent active:bg-accent ${insetFocus}` : stepCell;
@@ -316,7 +322,7 @@ export function LinePopoverBody(props: LinePopoverProps | (QuantityKeypadProps &
   };
   const content = (grow?: string) =>
     <Panel testID={phone ? `${kind}-popover-panel` : undefined} panel={panelRef} overlay={overlayRef} onKey={onKey} onEnter={apply} onLeave={() => openChange(false)} active={open}
-      grow={grow} className={compact ? (phone ? 'gap-2' : 'gap-0') : undefined}>
+      onScan={onScan} grow={grow} className={compact ? (phone ? 'gap-2' : 'gap-0') : undefined}>
       {!compact ? <View className="items-end">
         {regular ? <Text accessibilityLabel={t('pos_cart.regular_price_amount', { amount: regular })} style={{ textDecorationLine: 'line-through' }}
           className="text-sm tabular-nums text-muted-foreground line-through">{regular}</Text> : null}
@@ -422,6 +428,7 @@ interface PanelKeys {
   active: boolean;
   grow?: string;
   onKey: (key: string) => void;
+  onScan: () => void;
   /** Enter with the focus on the panel or on nothing. */
   onEnter: () => void;
   /** The focus went to something outside the popover. */
@@ -451,6 +458,10 @@ function swallowBurst(ofBurst: (event: KeyboardEvent) => boolean = () => true) {
   endBurst = end;
 }
 
+// Scanner keys average under the threshold. Half as much again allows one late key and uneven Bluetooth scanners.
+// Eight keys in 252 ms is out of reach for fingers.
+const SCAN_PACE = 1.5;
+
 function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
   const latest = useRef(handlers);
   latest.current = handlers;
@@ -462,17 +473,34 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
     const content = element?.closest('[role="dialog"]');
     let left = false;
     focusPanel(panel);
-    const onKeyDown = (event: KeyboardEvent) => {
-      if (event.isComposing || event.keyCode === 229) return;
-      if ((event.ctrlKey || event.metaKey || event.altKey) && [...event.key].length === 1 && !event.getModifierState?.('AltGraph')) return;
+    const takesKey = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229) return false;
+      if ((event.ctrlKey || event.metaKey || event.altKey) && [...event.key].length === 1 && !event.getModifierState?.('AltGraph')) return false;
       // A focused control keeps its own Space and Enter.
-      if ((event.key === ' ' || event.key === 'Enter') && ![element, document.body, document].includes(event.target as HTMLElement)) return;
-      if (event.key !== 'Enter') return latest.current.onKey(event.key);
+      if ((event.key === ' ' || event.key === 'Enter') && ![element, document.body, document].includes(event.target as HTMLElement)) return false;
       // A held Enter (the one that opened the keypad) is no second press.
-      if (event.repeat) return;
+      return event.key !== 'Enter' || !event.repeat;
+    };
+    const queued = new Set<KeyboardEvent>();
+    let timer: ReturnType<typeof setTimeout> | undefined;
+    const runKey = (key: string) => key === 'Enter' ? latest.current.onEnter() : latest.current.onKey(key);
+    const handOver = () => {
+      clearTimeout(timer);
+      for (const event of queued) {
+        queued.delete(event);
+        if (event.defaultPrevented) runKey(event.key);
+      }
+    };
+    // React renders discrete event updates before the next task and timer updates after it.
+    const timerTarget = document.createElement('i');
+    timerTarget.addEventListener('change', handOver);
+    const onKeyDown = (event: KeyboardEvent) => {
+      queued.delete(event);
+      if (!takesKey(event)) return;
+      const { key } = event;
       // The focus goes back to the trigger with the key still down, and the browser would press it.
-      event.preventDefault();
-      latest.current.onEnter();
+      if (key === 'Enter') event.preventDefault();
+      runKey(key);
     };
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target as Node;
@@ -480,33 +508,59 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       left = !content?.contains(target) && !(overlay.current as unknown as Node | null)?.contains(target);
       if (left) latest.current.onLeave();
     };
-    // Like v2's use-scanner-burst-dismiss.ts, close without writing after minChars - 1 consecutive
-    // keys marked by the detector, including the scanner's Enter or Tab. Any unmarked key ends the run.
     // Listen on window so we also see the keys useBarcodeScanner stops there.
     endBurst();
     // Look up Date.now on each key in case a test replaced it after the keypad opened.
     const detector = createWedgeDetector({ getSettings: () => ({ ...wedgeRule(), prefix: '', suffix: '' }), onScan: () => {}, now: () => Date.now() });
     let marked = 0;
+    const run: number[] = [];
     let typedAt = 0; // 0 after a key that types nothing
-    const onScanKey = (event: KeyboardEvent) => {
-      typedAt = event.key.length === 1 ? Date.now() : 0;
-      marked = detector.handleKey(event.key, wedgeKeyTime(event)) ? marked + 1 : 0;
-      if (marked < wedgeRule().minChars - 1) return;
-      typedAt = 0;
-      event.preventDefault();
-      event.stopPropagation();
-      window.removeEventListener('keydown', onScanKey, true);
-      swallowBurst();
-      latest.current.onKey('Escape');
-    };
-    window.addEventListener('keydown', onScanKey, true);
-    document.addEventListener('keydown', onKeyDown);
-    document.addEventListener('focusin', onFocusIn, true);
-    return () => {
+    const stop = () => {
+      clearTimeout(timer);
+      queued.clear();
+      timerTarget.removeEventListener('change', handOver);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('focusin', onFocusIn, true);
       window.removeEventListener('keydown', onScanKey, true);
+      window.removeEventListener('pointerdown', handOver, true);
       detector.dispose();
+    };
+    const onScanKey = (event: KeyboardEvent) => {
+      if ([...queued].some(pending => pending.key === 'Enter')) handOver();
+      typedAt = event.key.length === 1 ? Date.now() : 0;
+      const time = wedgeKeyTime(event);
+      marked = detector.handleKey(event.key, time) ? marked + 1 : 0;
+      if (!marked) run.length = 0;
+      run.push(time);
+      const { minChars, threshold } = wedgeRule();
+      const n = minChars - 1, pace = SCAN_PACE * threshold;
+      // Only the last n gaps count, so a scan can follow typing in the same run.
+      const gaps = Math.min(marked, n);
+      const elapsed = time - run[marked - gaps];
+      if (marked >= n && elapsed < n * pace) {
+        typedAt = 0;
+        event.preventDefault();
+        event.stopPropagation();
+        stop();
+        swallowBurst();
+        latest.current.onScan();
+        return;
+      }
+      const typed = marked > 0 && elapsed >= gaps * pace;
+      if (!marked || typed) handOver();
+      if ((!marked && !event.defaultPrevented) || !takesKey(event)) return;
+      if ((event.key === 'Enter' && typed) || [...event.key].length === 1) {
+        queued.add(event);
+        clearTimeout(timer);
+        timer = setTimeout(() => timerTarget.dispatchEvent(new Event('change')), typed ? 0 : WEDGE_END_OF_SCAN_MS);
+      }
+    };
+    window.addEventListener('keydown', onScanKey, true);
+    window.addEventListener('pointerdown', handOver, true);
+    document.addEventListener('keydown', onKeyDown);
+    document.addEventListener('focusin', onFocusIn, true);
+    return () => {
+      stop();
       if (left || (closeOpenPopover && closeOpenPopover !== owner)) return;
       if (Date.now() - typedAt < WEDGE_END_OF_SCAN_MS) swallowBurst((event) => detector.handleKey(event.key, wedgeKeyTime(event))); // closed by a scan's first keys, e.g. a refused digit
       previous?.focus?.();

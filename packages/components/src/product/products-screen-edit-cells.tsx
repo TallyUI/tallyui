@@ -6,7 +6,7 @@ import { minorUnitDigits, ProductEditPricesChangedError, resolvePrice, useFormat
 import type { ProductEditCell, ProductEditController, ProductEditNotice } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
-import { limitPrice, MAX_COUNT } from '../sale/entry-limits';
+import { limitPrice, MAX_COUNT, READ_AS_SCAN } from '../sale/entry-limits';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import { Button, HStack, Switch, Text, Textarea, Toast, ToastClose, ToastDescription, VStack } from '../ui';
@@ -383,6 +383,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
   const storedText = price?.amount == null ? '' : moneyInputText(price.amount, price.currency, format);
   const text = draft ?? storedText;
   const [error, setError] = useState<string>();
+  const [readAsScan, setReadAsScan] = useState(false);
   const [typedDuringRead, setTypedDuringRead] = useState(false);
   const [started, setStarted] = useState<(string | undefined)[]>();
   const own = useOwnValue<number | null>(`${field} ${pulled?.amount} ${pulled?.currency}`, cell, price?.amount);
@@ -434,6 +435,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
   const blur = () => { typing.setFocus(false); blurOrSubmit(); };
   const change = (next: string) => {
     if (!typing.type()) return false;
+    setReadAsScan(false);
     setText(next); setError(undefined);
     if (cell.phase === 'reading') { if (!typedDuringRead) setStarted([value, price && storedText]); setTypedDuringRead(true); }
     return true;
@@ -453,6 +455,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
       text={value} rest={(showSnapshot || typedDuringRead) && text !== storedText ? text : money ? display(money) : '—'}
       places={minorUnitDigits(price?.currency ?? shown?.currency ?? context?.currency ?? '')} separator={format?.decimalSeparator || '.'}
       busy={busy} onOpen={focus} onText={change} onClose={close}
+      onScan={() => setReadAsScan(true)}
       className={look === 'field' ? 'mx-0 h-11 min-w-10 max-w-full rounded-lg border border-border bg-card px-3' : undefined} />
       : <FontTextInput testID={`product-edit-${field}`} accessibilityLabel={label}
         inputMode="decimal" className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
@@ -460,7 +463,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
       {hint ? <Text testID="product-edit-basis" className="text-right text-xs text-muted-foreground">{hint}</Text> : null}
     </>}
     {cell.phase === 'reading' || cell.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
-    {error ? <Text testID="product-edit-error">{saleErrorText(t, error)}</Text> : null}
+    {error || readAsScan ? <Text testID="product-edit-error">{saleErrorText(t, error || READ_AS_SCAN)}</Text> : null}
     {notice ? <ProductEditNoticeToast notice={notice} describe={describe} dismiss={() => cell.earlierNotices ? edit.dismiss(target, notice) : edit.dismiss(target)} /> : null}
   </VStack>;
 }
@@ -481,6 +484,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   const manage = snapshot?.manageStock?.value;
   const [text, setText] = useState('');
   const [error, setError] = useState<string>();
+  const [readAsScan, setReadAsScan] = useState(false);
   const [typedDuringRead, setTypedDuringRead] = useState(false);
   const [started, setStarted] = useState<(string | undefined)[]>();
   const own = useOwnValue<number | null>(String(quantity), cell, stock?.quantity);
@@ -538,6 +542,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
   const blur = () => { typing.setFocus(false); blurOrSubmit(); };
   function change(next: string) {
     if (!cell || !typing.type()) return false;
+    setReadAsScan(false);
     setText(next); setError(undefined);
     if (cell.phase === 'reading') { if (!typedDuringRead) setStarted([value, stock && String(stock.quantity ?? '')]); setTypedDuringRead(true); }
     return true;
@@ -554,13 +559,14 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
       : KEYPAD_CELLS ? <EntryKeypad kind="count" testID="product-edit-stockOnHand" label={label}
         text={value} rest={(showSnapshot || typedDuringRead) && text !== String(stock?.quantity ?? '') ? text : value || '—'}
         places={0} busy={cell?.phase === 'reading' && !typedDuringRead} onOpen={focus} onText={change} onClose={close}
+        onScan={() => setReadAsScan(true)}
         className="relative z-10 w-full items-center text-center" />
       : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={label} inputMode="numeric"
         className="relative z-10 min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-center text-foreground"
         value={value} onFocus={focus} onBlur={blur} onSubmitEditing={blurOrSubmit} onChangeText={change} />}
     {locked ? <Text testID="product-edit-locked">{t('product_edit.not_editable')}</Text> : null}
     {cell?.phase === 'reading' || cell?.phase === 'saving' ? <ActivityIndicator size="small" testID="product-edit-busy" /> : null}
-    {target && error ? <Text testID="product-edit-error">{error}</Text> : null}
+    {target && (error || readAsScan) ? <Text testID="product-edit-error">{error || saleErrorText(t, READ_AS_SCAN)}</Text> : null}
     {showSnapshot && stock?.location ? <Text testID="product-edit-location">{t('product_edit.at_location', { location: stock.location.name })}</Text> : null}
     <HStack space="none" className="items-center gap-1.5">
       <Switch size="sm" disabled={!toggles && !reads} checked={manage === 'on' || ((!manage || manage === 'inherit') && quantity !== undefined)}
