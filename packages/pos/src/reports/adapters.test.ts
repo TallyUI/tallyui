@@ -380,6 +380,17 @@ describe('a sale returned in the store', () => {
     expect(order.payments).toEqual([{ method: 'cash', amountMinor: 1500 }]);
   });
 
+  it('R9 counts no discount for a returned line and keeps the discount of the other', () => {
+    const other = { ...soldLine, quantity: 1, subtotalMinor: 500, subtotalTaxMinor: 105, totalMinor: 413, taxMinor: 87,
+      soldTotalMinor: 413, soldTaxMinor: 87, taxLines: [{ ...vat, amountMinor: 87 }] };
+    const order = reportOrderFromStoreOrder({
+      ...partial, discountMinor: 179, discountTaxMinor: 37, totalMinor: 1500, taxMinor: 261,
+      lines: [{ ...soldLine, returnedQuantity: 1, subtotalMinor: 918, subtotalTaxMinor: 193 }, other],
+      taxLines: [{ ...vat, amountMinor: 261 }], payments: [{ method: 'cash', amountMinor: 2000 }],
+    });
+    expect(order).toMatchObject({ totalMinor: 2000, taxMinor: 347, discountMinor: 87 });
+  });
+
   it('R3 keeps the full sale until a refund is recorded', () => {
     const order = reportOrderFromStoreOrder({ ...partial, refunds: [] });
     expect(salesFigures({ orders: [order], ...period }).totals).toMatchObject({

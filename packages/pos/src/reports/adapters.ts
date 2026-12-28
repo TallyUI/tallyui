@@ -67,7 +67,7 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   };
 }
 
-/** A store order as a report row, on its paid day (`paidAt`); an order with no `paidAt` (unpaid, or a store that records none) stays on its placed day. A sale the store lowered after a return is reported as sold, and `salesFigures` takes off the refund. A store order's `cashRoundingMinor` becomes `roundingMinor`. Platforms whose orders carry no `createdVia` pass their own `inStore`, for example to check for a TallyUI client id. */
+/** A store order as a report row, on its paid day (`paidAt`); an order with no `paidAt` (unpaid, or a store that records none) stays on its placed day. A sale the store lowered after a return is reported as sold when the sold amounts are known and match the payments, and `salesFigures` takes off the refund. A store order's `cashRoundingMinor` becomes `roundingMinor`. Platforms whose orders carry no `createdVia` pass their own `inStore`, for example to check for a TallyUI client id. */
 export function reportOrderFromStoreOrder(order: StoreOrder, join?: LineJoin, options?: { inStore?: (order: StoreOrder) => boolean }): ReportOrder {
   const inStore = options?.inStore ? options.inStore(order) : order.createdVia === WCPOS_CREATED_VIA;
   const sold = asSold(order);
