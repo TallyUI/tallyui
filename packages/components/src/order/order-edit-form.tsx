@@ -6,7 +6,7 @@ import type { CustomerAddress, CustomerTaxId } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { conflictOf as sharedConflictOf, ConflictBox, dirty, follow, offers, setDraft, startRow, type RowHandle as SharedHandle, type RowKind, type RowState as SharedState } from '../lib/edit-row';
-import { ADDRESS_LABELS, AddressFields } from '../customer/address-fields';
+import { ADDRESS_LABELS, AddressFields, type AddressFieldsProps } from '../customer/address-fields';
 import { Button } from '../ui/button';
 import { Notice } from '../ui/notice';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -60,6 +60,10 @@ export interface OrderEditFormProps {
   };
   billingAddress?: OrderEditRow<CustomerAddress> & { showEmail?: boolean };
   shippingAddress?: OrderEditRow<CustomerAddress>;
+  /** Country options for both address rows. Absent: Country is a text input. */
+  countries?: AddressFieldsProps['countries'];
+  /** A country's state options for both address rows. Absent, or none for that country: State is a text input. */
+  statesFor?: AddressFieldsProps['statesFor'];
   status?: OrderEditRow<string> & { label: string; options: readonly OrderEditStatusOption[]; unavailable?: readonly OrderEditStatusUnavailable[] };
   locked?: 'offline' | 'storage' | 'held' | 'reopen';
   /** Default 'order-edit-form'. */
@@ -122,7 +126,7 @@ function Row({ id, title, reason, verb, conflict, error, children }: {
   </View>;
 }
 
-export function OrderEditForm({ note, customer, billingAddress, shippingAddress, status, onUnsavedChange, locked, testID = 'order-edit-form', className }: OrderEditFormProps) {
+export function OrderEditForm({ note, customer, billingAddress, shippingAddress, countries, statesFor, status, onUnsavedChange, locked, testID = 'order-edit-form', className }: OrderEditFormProps) {
   const t = useT();
   const [pending, setPending] = useState(false);
   // E3: the ref stops a second press in the same frame, before `pending` has re-rendered the verbs disabled.
@@ -274,7 +278,7 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     rows.push(<Row key={key} id={id(key)} title={t(`order_edit.${key}`)} reason={editable ? undefined : row.reason}
       verb={editable ? verb(t('common.save'), handle, row, state.draft) : undefined}
       conflict={conflictOf(handle, editable, (value) => addressLines(value, state.draft))} error={state.error}>
-      {editable ? <AddressFields key={state.field} value={state.draft} onChange={(next) => setDraft(handle, next)} showEmail={showEmail} testID={`${id(key)}-fields`} disabled={!!locked} />
+      {editable ? <AddressFields key={state.field} value={state.draft} onChange={(next) => setDraft(handle, next)} countries={countries} statesFor={statesFor} showEmail={showEmail} testID={`${id(key)}-fields`} disabled={!!locked} />
         : <Text testID={`${id(key)}-value`} className="text-sm text-foreground">{addressLine(row.value)}</Text>}
     </Row>);
   };
