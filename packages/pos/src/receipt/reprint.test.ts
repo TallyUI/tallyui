@@ -645,15 +645,28 @@ describe('reprinting returned store orders as sold', () => {
       taxLines: [{ ...reduced, label: 'Reduced' }, { ...row, amountMinor: 105 }], payments: [{ method: 'cash', amountMinor: 2205 }] },
   ];
 
-  it.each(orders)('P4 all printed rows add up in both tax modes (#%#)', (order) => {
-    for (const pricesIncludeTax of [true, false]) {
+  const b5: StoreOrder = {
+    ...full, pricesIncludeTax: false, totalMinor: 10781, taxMinor: 1715,
+    payments: [{ method: 'cash', amountMinor: 1280 }, { method: 'card', amountMinor: 10000 }],
+    lines: [
+      returned,
+      { id: '2', name: 'Tea', quantity: 1, subtotalMinor: 1720, totalMinor: 1720, soldTotalMinor: 1720,
+        subtotalTaxMinor: 172, taxMinor: 172, soldTaxMinor: 172, taxLines: [{ ...reduced, amountMinor: 172 }] },
+      { id: '3', name: 'Coffee maker', quantity: 1, subtotalMinor: 7346, totalMinor: 7346, soldTotalMinor: 7346,
+        subtotalTaxMinor: 1543, taxMinor: 1543, soldTaxMinor: 1543, taxLines: [{ ...vat, amountMinor: 1543 }] },
+    ],
+    taxLines: [{ ...reduced, label: 'Reduced', amountMinor: 172 }, { ...row, amountMinor: 1543 }],
+  };
+
+  it.each([...orders, b5])('P4 all printed rows add up to the payments (#%#)', (order) => {
+    for (const pricesIncludeTax of order === b5 ? [false] : [true, false]) {
       const { totals, lineItems, fees, shipping, rounding } = buildReceiptDataFromStoreOrder({ ...order, pricesIncludeTax }, config);
       for (const line of lineItems) expect(line.displayAmountMinor - total(line.displayDiscounts)).toBe(line.lineTotalMinor);
       expect(totals.subtotalMinor).toBe(lineItems.reduce((sum, line) => sum + line.displayAmountMinor, 0));
       expect(totals.discountMinor).toBe(lineItems.reduce((sum, line) => sum + total(line.displayDiscounts), 0));
       expect(totals.subtotalMinor - totals.discountMinor + total(fees) + total(shipping) + (rounding?.amountMinor ?? 0)
         + (pricesIncludeTax ? 0 : totals.taxMinor)).toBe(totals.totalMinor);
-      expect(totals.totalMinor).toBe(order.payments[0]!.amountMinor);
+      expect(totals.totalMinor).toBe(total(order.payments));
     }
   });
 
