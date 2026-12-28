@@ -484,12 +484,16 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
     const queued = new Set<KeyboardEvent>();
     let timer: ReturnType<typeof setTimeout> | undefined;
     let enterTimer: ReturnType<typeof setTimeout> | undefined;
-    const handOver = () => {
+    // Keep this set until close: a later digit can render before the late one.
+    let late = false;
+    const handOver = (source?: Event | 'timer') => {
       clearTimeout(timer);
       for (const event of queued) {
         if (event.key === 'Enter') continue;
         queued.delete(event);
-        if (event.defaultPrevented) latest.current.onKey(event.key);
+        if (!event.defaultPrevented) continue;
+        if (source === 'timer') late = true;
+        latest.current.onKey(event.key);
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
@@ -498,7 +502,9 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       if (event.key !== 'Enter') return latest.current.onKey(event.key);
       // The focus goes back to the trigger with the key still down, and the browser would press it.
       event.preventDefault();
-      latest.current.onEnter();
+      if (!late) return latest.current.onEnter();
+      clearTimeout(enterTimer);
+      enterTimer = setTimeout(() => latest.current.onEnter(), 0);
     };
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target as Node;
@@ -545,17 +551,18 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       }
       const typed = marked > 0 && elapsed >= gaps * pace;
       if (!marked || typed) handOver();
-      if (!marked || !takesKey(event)) return;
+      if ((!marked && !event.defaultPrevented) || !takesKey(event)) return;
       if (event.key === 'Enter' && typed) {
         queued.add(event);
         // Let the digits render before Enter reads the draft.
+        clearTimeout(enterTimer);
         enterTimer = setTimeout(() => {
           if (queued.delete(event) && event.defaultPrevented) latest.current.onEnter();
         }, 0);
       } else if ([...event.key].length === 1) {
         queued.add(event);
         clearTimeout(timer);
-        timer = setTimeout(handOver, typed ? 0 : WEDGE_END_OF_SCAN_MS);
+        timer = setTimeout(() => handOver('timer'), typed ? 0 : WEDGE_END_OF_SCAN_MS);
       }
     };
     window.addEventListener('keydown', onScanKey, true);

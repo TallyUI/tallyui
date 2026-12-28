@@ -184,6 +184,8 @@ it('F10 a short scan leaves its digits for the cashier to confirm', () => {
   expect(typed()).toBe('400638');
   expect(write).not.toHaveBeenCalled();
   press('Enter');
+  expect(write).not.toHaveBeenCalled();
+  wait(0);
   expect(write.mock.calls).toEqual([[400638]]);
 });
 
@@ -212,6 +214,92 @@ it('F13 Backspace right after a fast pair takes off the second digit', () => {
   wait(300);
   expect(typed()).toBe('1');
   expect(write).not.toHaveBeenCalled();
+});
+
+it('E1 Enter before the late digit renders writes 12 once', () => {
+  const { write } = setup('quantity', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+  });
+  expect(write).not.toHaveBeenCalled();
+  wait(0);
+  expect(write.mock.calls).toEqual([[12]]);
+});
+
+it('E2 two Enters before the late digit renders write 12 once', () => {
+  const { write } = setup('quantity', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+  });
+  expect(write).not.toHaveBeenCalled();
+  wait(0);
+  expect(write.mock.calls).toEqual([[12]]);
+});
+
+it('E3 Escape cancels the deferred Enter', () => {
+  const { write } = setup('price', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+  });
+  wait(0);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('E4 a slow digit after the late pair and Enter write 123 once', () => {
+  const { write } = setup('quantity', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(document.body, { key: '3' });
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+  });
+  expect(write).not.toHaveBeenCalled();
+  wait(0);
+  expect(write.mock.calls).toEqual([[123]]);
+});
+
+it('E5 Enter after slow typing writes 12 immediately', () => {
+  const { write } = setup('quantity', 'hook');
+  send('12', [300], false);
+  press('Enter');
+  expect(write.mock.calls).toEqual([[12]]);
+});
+
+it('E6 an unmarked digit stopped at the window appears once', () => {
+  const stop = (event: KeyboardEvent) => {
+    event.preventDefault();
+    event.stopPropagation();
+  };
+  window.addEventListener('keydown', stop, true);
+  try {
+    setup('quantity', 'none');
+    press('2');
+    wait(150);
+    expect(typed()).toBe('2');
+  } finally {
+    window.removeEventListener('keydown', stop, true);
+  }
+});
+
+it('E7 a prevented unmarked digit that reaches the keypad appears once', () => {
+  const prevent = (event: KeyboardEvent) => event.preventDefault();
+  window.addEventListener('keydown', prevent, true);
+  try {
+    setup('quantity', 'none');
+    press('2');
+    wait(150);
+    expect(typed()).toBe('2');
+  } finally {
+    window.removeEventListener('keydown', prevent, true);
+  }
 });
 
 describe.each(['price', 'quantity'] as const)('%s', (kind) => {
