@@ -241,6 +241,18 @@ it('Q3 a digit before the typed Enter timer runs is left out of the write', () =
   expect(write.mock.calls).toEqual([[12]]);
 });
 
+it('Q4 a digit at the same moment as a typed Enter that was only just slow enough does not delay the write', () => {
+  const { write } = setup('quantity', 'hook');
+  send('12', [10], false);
+  wait(65);
+  press('Enter');
+  expect(write).not.toHaveBeenCalled();
+  press('7');
+  expect(write.mock.calls).toEqual([[12]]);
+  wait(300);
+  expect(write.mock.calls).toEqual([[12]]);
+});
+
 it('E1 Enter after a late pair writes 12 immediately', () => {
   const { write } = setup('quantity', 'hook');
   send('12', [10], false);
