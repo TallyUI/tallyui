@@ -43,6 +43,8 @@ export async function readWooRefund(
     try { start = now(); } catch { start = NaN; }
     for (let page = 1; page <= pages; page++) {
       const { status, body, totalPages, aborted } = await call(`refunds?parent=${orderId}&per_page=100&dp=6&page=${page}`, { method: 'GET' });
+      // The plugin that owns this route is off or gone. That says nothing about the refund (#3424).
+      if (!aborted && status === 404 && body?.code === 'rest_no_route') return unknown('refund_route_missing');
       if (aborted || status !== 200 || !Array.isArray(body)) return unknown('refunds_read');
       const header = totalPages?.trim();
       const count = header && /^\d+$/.test(header) ? Number(header) : NaN;
