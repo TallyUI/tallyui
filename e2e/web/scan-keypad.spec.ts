@@ -10,15 +10,21 @@ const HOOKS = [{ query: '', codes: [LONG, ZEROS, SLOW] }, { query: '&scanner=1',
 async function scan(cdp: CDPSession, code: string | string[], gaps?: number[]) {
   const pending = [];
   const keys = typeof code === 'string' ? [...code, 'Enter'] : code;
+  let time = Date.now();
   for (const [index, key] of keys.entries()) {
     if (key === ' ') continue;
-    if (index) await new Promise(resolve => setTimeout(resolve, gaps ? gaps[index - 1] : keys[index - 1] === ' ' ? 40 : 4));
+    if (index) {
+      const gap = gaps ? gaps[index - 1] : keys[index - 1] === ' ' ? 40 : 4;
+      time += gap;
+      await new Promise(resolve => setTimeout(resolve, gap));
+    }
+    const timestamp = time / 1000;
     const params = key === '.' ? { key, code: 'Period', windowsVirtualKeyCode: 190 }
       : key.length === 1 ? { key, code: `Digit${key}`, windowsVirtualKeyCode: key.charCodeAt(0) }
       : { key, code: key, windowsVirtualKeyCode: key === 'ArrowUp' ? 38 : key === 'Tab' ? 9 : 13 };
     const text = key.length === 1 ? key : key === 'Enter' ? '\r' : undefined;
-    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text }));
-    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params }));
+    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text, timestamp }));
+    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params, timestamp }));
   }
   await Promise.all(pending);
 }

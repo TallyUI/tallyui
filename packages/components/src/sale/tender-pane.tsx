@@ -257,7 +257,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   if (stage.kind !== 'tender' && terminal) setTerminal(null);
   const scannedMinor = state.entryScanned ? state.entryMinor : null;
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
-  const lastLegsKey = useRef(legsKey);
+  const lastLegsKey = useRef<string | null>(null);
   // The ledger changed (a leg taken or voided) and the entry is untouched: pre-type the next leg or plan share.
   // With no active plan (none set, or every share taken) the entry pre-types the balance and Take's hint names the cap
   // (row 500), or for untouched cash the amount line does (payMinor below); an active plan pre-types its share of dueNow (TallyUI#1329).
@@ -341,12 +341,16 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       return root;
     };
     const digit = (key: string) => /^[0-9]$/.test(key);
+    let restore: TenderAction | undefined;
     const runKey = (key: string) => {
       if (!keypadKeys.current) return;
+      if (!restore && !latest.current.pending) {
+        const { entryMinor, entryDirty, entryShare, entryRefused, entryMode } = latest.current.state;
+        restore = { type: 'restore-entry', entry: { entryMinor, entryDirty, entryShare, entryRefused, entryMode } };
+      }
       keypadKeys.current.send(key as TenderKey);
       digitLast.current = true;
     };
-    let restore: TenderAction | undefined;
     const keys = typedOrScanned({
       takesKey: event => digit(event.key) && !!rootFor(event),
       runKey, queueEnter: false,
@@ -369,10 +373,6 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         if (keys.scanned()) return;
         keys.handOver();
         event.preventDefault();
-        if (keys.startsRun()) {
-          const { entryMinor, entryDirty, entryShare, entryRefused, entryMode } = latest.current.state;
-          restore = { type: 'restore-entry', entry: { entryMinor, entryDirty, entryShare, entryRefused, entryMode } };
-        }
         runKey(event.key);
         return;
       }

@@ -45,6 +45,7 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     if ([...queued].some(pending => pending.key === 'Enter')) handOver();
     typedAt = event.key.length === 1 ? Date.now() : 0;
     const time = wedgeKeyTime(event);
+    const previous = run.at(-1);
     marked = detector.handleKey(event.key, time) ? marked + 1 : 0;
     // A scan's terminator ends the code even if the detector still holds the next typed digit.
     if (scanned && event.key === 'Enter') marked = 0;
@@ -58,8 +59,9 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     if (!marked) {
       handOver();
       held = scanned = false;
-      onStart?.();
-    } else if (scanned) return;
+    }
+    if (previous === undefined || time - previous >= WEDGE_END_OF_SCAN_MS) onStart?.();
+    if (scanned) return;
     if (marked >= n && elapsed < n * pace && (queueEnter || held || pending())) {
       typedAt = 0;
       scanned = true;
@@ -82,7 +84,6 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
   window.addEventListener('pointerdown', handOver, true);
   return {
     handled: (event: KeyboardEvent) => queued.delete(event),
-    startsRun: () => !marked,
     scanned: () => scanned,
     handOver, stop, detector,
     get typedAt() { return typedAt; },

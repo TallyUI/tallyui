@@ -27,24 +27,30 @@ function Scanner({ every }: { every?: boolean }) {
   return null;
 }
 
-function Pane() {
+function Pane({ show, beforeTake }: { show: boolean; beforeTake?: () => Promise<boolean> }) {
   tender = useTender(sale, methods);
   const { dispatch } = tender;
   const record = useCallback((action: TenderAction) => {
     if (action.type === 'key') writes.push(window.event?.type);
     dispatch(action);
   }, [dispatch]);
-  return <Tender sale={sale} methods={methods} tender={{ ...tender, dispatch: record }} percentSplit />;
+  return show ? <Tender sale={sale} methods={methods} tender={{ ...tender, dispatch: record }} beforeTake={beforeTake} percentSplit /> : null;
+}
+
+function mountPane(beforeTake?: () => Promise<boolean>) {
+  const tree = (show: boolean) => <SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }}>
+    {() => <Pane show={show} beforeTake={beforeTake} />}
+  </SaleHarness>;
+  const root = render(tree(true));
+  act(() => sale.add(blue, traits));
+  setBalance(1700);
+  act(() => sale.startTender('cash'));
+  return (show: boolean) => root.rerender(tree(show));
 }
 
 function start(scanner: 'on' | 'every' | 'off' = 'on') {
   const hook = scanner === 'off' ? null : render(<Scanner every={scanner === 'every'} />);
-  render(<SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }}>
-    {() => <Pane />}
-  </SaleHarness>);
-  act(() => sale.add(blue, traits));
-  setBalance(1700);
-  act(() => sale.startTender('cash'));
+  mountPane();
   return hook;
 }
 
@@ -119,7 +125,7 @@ it('D: pointerdown hands over the last digit before Take', () => {
 
 it('E: Backspace deletes the late digit', () => {
   start();
-  type('5000', FAST_LAST);
+  type('5009', FAST_LAST);
   wait(120);
   down('Backspace');
   wait(150);
@@ -346,6 +352,84 @@ it('S: recording cash during a scan marks the planned line paid when the entry i
   scan(SCAN.slice(1));
   expect(tender.state.linesPaidBy[lineId]).toEqual(['cash']);
   expect(id('tender-entry-amount').textContent).toBe(money(1000));
+});
+
+it('T: two scans 100 ms apart restore untouched cash', () => {
+  start();
+  scan();
+  wait(100);
+  scan();
+  restored(1700);
+});
+
+it('T2: two scans 100 ms apart restore the amount typed before them', () => {
+  start();
+  type('1000', [200]);
+  wait(500);
+  scan();
+  wait(100);
+  scan();
+  restored(1000);
+});
+
+it('U: a letter and a late second digit restore untouched cash', () => {
+  start();
+  type('A' + SCAN[0]);
+  wait(100);
+  scan(SCAN.slice(1));
+  restored(1700);
+});
+
+it('V: a late second digit keeps the entry from before the first digit', () => {
+  start();
+  down(SCAN[0]);
+  wait(100);
+  scan(SCAN.slice(1));
+  restored(1700);
+});
+
+it('W: every restores untouched cash after a 40 ms gap before the fifth digit', () => {
+  start('every');
+  type(SCAN.slice(0, 4));
+  wait(40);
+  scan(SCAN.slice(4));
+  restored(1700);
+});
+
+it('X: a payment landing during a scan leaves the remaining balance in the entry', async () => {
+  let approve!: (value: boolean) => void;
+  render(<Scanner />);
+  mountPane(() => new Promise<boolean>(resolve => { approve = resolve; }));
+  type('1000', [200]);
+  wait(500);
+  press('tender-take');
+  type(SCAN.slice(0, 3));
+  expect(sale.order.payments).toHaveLength(0);
+  entry(1000);
+  await act(async () => { approve(true); });
+  expect(sale.order.payments).toMatchObject([{ method: 'cash', amountMinor: 1000 }]);
+  entry(700);
+  wait(10);
+  scan(SCAN.slice(3));
+  entry(700);
+});
+
+it('Y: remounting after a scan marks the planned line paid for cash recorded while away', () => {
+  render(<Scanner />);
+  const show = mountPane();
+  setBalance(2000);
+  const lineId = sale.order.lineItems[0].id;
+  act(() => {
+    tender.dispatch({ type: 'set-plan', balanceMinor: 2000, plan: { kind: 'items', lineIds: [lineId], firstMinor: 1000, ways: 1, from: 0, before: [] } });
+  });
+  scan();
+  entry(1000, READ_AS_SCAN);
+  show(false);
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+  expect(tender.state.linesPaidBy[lineId]).toBeUndefined();
+  show(true);
+  expect(tender.state.linesPaidBy[lineId]).toEqual(['cash']);
+  entry(1000);
 });
 
 it('unmount removes the listeners and leaves no timer for a later scan', () => {

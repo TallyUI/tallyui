@@ -6,13 +6,19 @@ const FAST_LAST = [120, 120, 10];
 
 async function sendKeys(cdp: CDPSession, keys: string[], gaps: number[]) {
   const pending = [];
+  let time = Date.now();
   for (const [index, key] of keys.entries()) {
-    if (index) await new Promise(resolve => setTimeout(resolve, gaps[index - 1]));
+    if (index) {
+      const gap = gaps[index - 1];
+      time += gap;
+      await new Promise(resolve => setTimeout(resolve, gap));
+    }
+    const timestamp = time / 1000;
     const params = key === 'Enter' ? { key, code: key, windowsVirtualKeyCode: 13 }
       : { key, code: `Digit${key}`, windowsVirtualKeyCode: key.charCodeAt(0) };
     const text = key === 'Enter' ? '\r' : key;
-    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text }));
-    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params }));
+    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text, timestamp }));
+    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params, timestamp }));
   }
   await Promise.all(pending);
 }
