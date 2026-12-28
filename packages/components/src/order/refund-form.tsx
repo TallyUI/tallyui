@@ -208,6 +208,8 @@ export function RefundForm({
     return (line.soldTotalMinor === undefined || line.soldTaxMinor === undefined)
       && (quantity < line.quantity || available[index].refundedQuantity > 0);
   });
+  // priceRefund takes no basis for an order with an item handed back in the same sale (#3440).
+  const returnedLine = lines.find(({ quantity }) => quantity < 0);
   let basisRefused = false;
   let priced: ReturnType<typeof priceRefund>;
   if (unroundedBasis === undefined || partLine) {
@@ -257,6 +259,7 @@ export function RefundForm({
   const refusal = (localPricing: boolean) => partLine ? t('refund_form.invalid_part_quantity', { name: partLine.name })
     : notWhole ? t('refund_form.whole_quantity', { name: notWhole.name })
     : overLimit ? t('refund_form.invalid_quantity', { left: quantityText(overLimit.refundableQuantity), name: lines.find((line) => line.id === overLimit.orderLineId)!.name })
+    : localPricing && basisRefused && returnedLine ? t('refund_form.invalid_returned', { name: returnedLine.name })
     : localPricing && basisRefused ? t('refund_form.invalid_basis')
     : localPricing && unroundedBasis !== undefined && remainderMinor !== 0 ? t('refund_form.invalid_basis')
     : ownPaymentOnly && cashRoundingMinor !== 0 ? t('refund_form.invalid_cash_rounding')
