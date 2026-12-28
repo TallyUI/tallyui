@@ -354,9 +354,9 @@ it('C16: turning completeOnPaid off disarms a standing arm: a host-recorded leg 
   expect(complete).toHaveBeenCalledTimes(1);
 });
 
-async function checkPayment({ completeOnPaid = true, ledger = true, cashFirst = false, amountMinor = 1000, outcome = 'captured', answer, onSaleCompleted, beforeVoid }: {
+async function checkPayment({ completeOnPaid = true, ledger = true, cashFirst = false, amountMinor = 1000, outcome = 'captured', answer, onSaleCompleted, beforeVoid, fillCard }: {
   completeOnPaid?: boolean; ledger?: boolean; cashFirst?: boolean; amountMinor?: number; outcome?: 'captured' | 'declined' | 'unknown'; answer?: Promise<CollectResult>; onSaleCompleted?: Completed;
-  beforeVoid?: Props['beforeVoid'];
+  beforeVoid?: Props['beforeVoid']; fillCard?: boolean;
 } = {}) {
   // The held-result driver of tender-pane-terminal.test.tsx (P1/P2), with tender-ledger-held.test.tsx's settle for Check payment.
   const server: PaymentMethodDescriptor = { ...reader, id: 'server-reader', capture: { mode: 'server', provider: SIMULATED_PROVIDER, hardware: null } };
@@ -378,6 +378,7 @@ async function checkPayment({ completeOnPaid = true, ledger = true, cashFirst = 
   const held = sale.order.payments[cashFirst ? 1 : 0];
   expect(held).toMatchObject({ status: 'pending', paymentIntentId: 'pi_1', amountMinor });
   expect(complete).not.toHaveBeenCalled();
+  if (fillCard) act(() => sale.startTender('external'));
   if (answer) settle.mockReturnValue(answer);
   else if (outcome === 'unknown') settle.mockRejectedValue(new PaymentStateUnknownError('pi_1'));
   else settle.mockResolvedValue({ outcome, amountMinor, providerRefs: {}, receipt: {}, transport: 'bluetooth' });
@@ -859,4 +860,66 @@ it('C18: Tender passes completeOnPaid through: a cash Take of exactly 10.00 comp
   expect(complete).toHaveBeenCalledTimes(1);
   expect(sale.stage.kind).toBe('receipt');
   expect(legs()).toMatchObject([{ method: 'cash', amountMinor: 1000 }]);
+});
+
+it('C19: Check payment captures 4.00 but leaves a filled-in 6.00 card for Complete sale', { timeout: 20_000 }, async () => {
+  await checkPayment({ amountMinor: 400, fillCard: true });
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(sale.stage.kind).toBe('tender');
+  expect(sale.order.payments).toMatchObject([{ status: 'captured', amountMinor: 400 }, { method: 'external', amountMinor: 600 }]);
+  expect(sale.order.payments[1].takenAt).toBeUndefined();
+  expect(label()).toBe('Complete sale');
+  expect(screen.getByTestId('tender-complete').getAttribute('aria-disabled')).not.toBe('true');
+});
+
+it('C20: after Check payment captures 4.00, Complete sale confirms the filled-in 6.00 card once', { timeout: 20_000 }, async () => {
+  await checkPayment({ amountMinor: 400, fillCard: true });
+  expect(complete).not.toHaveBeenCalled();
+  await act(async () => { press('tender-complete'); });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+  expect(legs()).toMatchObject([{ amountMinor: 400 }, { method: 'external', amountMinor: 600 }]);
+});
+
+it('C21: taking 4.00 cash again after a void leaves a filled-in 6.00 card for Complete sale', { timeout: 20_000 }, async () => {
+  start({ completeOnPaid: true });
+  enter(400);
+  await take();
+  const first = sale.order.payments[0].id;
+  act(() => sale.startTender('external'));
+  await act(async () => { press(`tender-leg-${first}-void`); });
+  expect(sale.order.balanceDueMinor).toBe(400);
+  await take();
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(sale.order.payments).toMatchObject([{ status: 'voided' }, { method: 'external', amountMinor: 600 }, { method: 'cash', amountMinor: 400 }]);
+  expect(sale.order.payments[1].takenAt).toBeUndefined();
+  expect(label()).toBe('Complete sale');
+  expect(screen.getByTestId('tender-complete').getAttribute('aria-disabled')).not.toBe('true');
+});
+
+it('C22: replacing the filled-in card after Check payment with a 6.00 cash Take completes once', { timeout: 20_000 }, async () => {
+  await checkPayment({ amountMinor: 400, fillCard: true });
+  expect(complete).not.toHaveBeenCalled();
+  act(() => sale.cancelTender());
+  expect(sale.order.payments).toMatchObject([{ status: 'captured', amountMinor: 400 }]);
+  act(() => sale.startTender('cash'));
+  expect(sale.order.balanceDueMinor).toBe(600);
+  expect(complete).not.toHaveBeenCalled();
+  await take();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+  expect(legs()).toMatchObject([{ amountMinor: 400 }, { method: 'cash', amountMinor: 600 }]);
+});
+
+it('C23: a filled-in card ends the arm, so cash the host records later waits for Complete sale', { timeout: 20_000 }, async () => {
+  await checkPayment({ amountMinor: 400, fillCard: true });
+  const card = sale.order.payments.find(leg => leg.method === 'external' && !leg.paymentIntentId)!;
+  act(() => { sale.removeTender(card.id); });
+  expect(sale.order.balanceDueMinor).toBe(600);
+  await act(async () => { sale.addTender({ method: 'cash', amountMinor: 600 }); });
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(label()).toBe('Complete sale');
 });

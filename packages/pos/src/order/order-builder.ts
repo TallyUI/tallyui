@@ -258,6 +258,8 @@ export interface OrderBuilder {
    * session that captured the leg), only on a leg that has none yet.
    */
   setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
+  /** Records an unlocked, captured payment as taken in place, once. */
+  takePayment(paymentId: string, stamp: { takenAt: string; sessionId?: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number }): boolean;
   releasePayment(id: string, release: NonNullable<Payment['release']>): boolean;
   setServerPaymentAmount(paymentId: string, amountMinor: number): boolean;
   /** Records a server-capture leg's payment intent. False (nothing changes) for an unknown, locked or non-server leg, an intent that is not 1 to 255 characters, or a leg that already holds a different intent; true without a change when it holds the same one. */
@@ -1043,6 +1045,14 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       const payment = payments.find((p) => p.id === paymentId);
       if (!payment || payment.locked || !canMoveLeg(legStatus(payment), status)) return false;
       return changePaymentStatus(payment, status, takenAt, sessionId);
+    },
+
+    takePayment(paymentId, stamp) {
+      const payment = payments.find((p) => p.id === paymentId);
+      if (!payment || payment.locked || !countsTowardPaid(payment) || payment.takenAt !== undefined) return false;
+      payments = payments.map((p) => p === payment ? { ...p, ...stamp } : p);
+      emit();
+      return true;
     },
 
     releasePayment(id, release) {
