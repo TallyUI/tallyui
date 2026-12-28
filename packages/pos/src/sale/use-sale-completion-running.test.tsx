@@ -125,7 +125,8 @@ describe('a completion still running when the till mounts again', () => {
     expect(second.result.current.enteredPayment).toMatchObject({ amountMinor: 600 });
     act(() => { expect(second.result.current.settleEnteredPayment(true)).toBeNull(); });
     await act(async () => { await second.result.current.complete(); });
-    expect(await db.pos_orders.find().exec()).toMatchObject([{ id }]);
+    // A reopened sale is stored as a new order that names the sale it finishes.
+    expect(await db.pos_orders.find().exec()).toMatchObject([{ saleId: id }]);
   });
 
   it('R3 a save still running at the second till’s timeout leaves the sale parked and refuses resume', async () => {
