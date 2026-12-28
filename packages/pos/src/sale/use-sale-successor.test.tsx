@@ -425,6 +425,25 @@ describe('a reopened sale that another order already finished', () => {
     await resume(till, order.id);
   });
 
+  it('S16b a successor arrives after a failed read: the card confirmed here must be given back', async () => {
+    const order = await refused();
+    await reopen(order.id, { withoutCoupons: true });
+    const till = mount();
+    await resume(till, order.id);
+    const id = await takeRest(till, 'external');
+    expect(till.result.current.order.payments[1].takenAt).toBeUndefined();
+    vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
+    await complete(till);
+    expect(till.result.current.error).toBe('The sale could not be saved: disk gone');
+    const card = till.result.current.order.payments[1];
+    expect(card).toMatchObject({ id, method: 'external', amountMinor: REST, takenAt: expect.any(String) });
+    await act(async () => { await storeSuccessor(order.id); });
+    await complete(till);
+    expect(till.result.current.error).toBe(SALE_FINISHED_ELSEWHERE_PAID);
+    expect(till.result.current.order.payments).toMatchObject([{ reopened: true }, card]);
+    expect(await finished(order.id)).toHaveLength(1);
+  });
+
   it('S17 the original was paid back by a discard, no successor: its own answer, the cart cleared', async () => {
     const order = await refused('unknown_variant');
     await reopen(order.id);

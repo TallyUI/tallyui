@@ -130,6 +130,37 @@ describe('OrderBuilder rounding parts (ADR-094 item 8)', () => {
 });
 
 describe('OrderBuilder', () => {
+  it('takePayment records the middle payment once in place and counts only the amount kept', () => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 1000, currency: 'USD' } });
+    builder.addPayment({ id: 'first', method: 'external', amountMinor: 200 });
+    const cash = { id: 'cash', method: 'cash', amountMinor: 1000, reference: 'drawer', units: { item: 1 } };
+    builder.addPayment(cash, { minor: 2, kind: 'pick', dependsOn: [] });
+    builder.addPayment({ id: 'last', method: 'external', amountMinor: 300 });
+    const parts = builder.getCashRoundingParts(), emitted = vi.fn(), subscription = builder.order$.subscribe(emitted);
+    emitted.mockClear();
+    const stamp = { takenAt: '2026-12-28T10:00:00.000Z', sessionId: 's1', amountMinor: 602, tenderedMinor: 1000, changeMinor: 398 };
+    expect(builder.takePayment(cash.id, stamp)).toBe(true);
+    expect(emitted).toHaveBeenCalledTimes(1);
+    subscription.unsubscribe();
+    expect(builder.getSnapshot()).toMatchObject({ paidMinor: 1102, balanceDueMinor: 0, changeDueMinor: 0,
+      payments: [{ id: 'first' }, { ...cash, ...stamp }, { id: 'last' }] });
+    expect(builder.getCashRoundingParts()).toEqual(parts);
+  });
+
+  it.each([
+    ['missing', null],
+    ['locked', { locked: true }],
+    ['pending', { status: 'pending' }],
+    ['already taken', { takenAt: '2026-12-28T09:00:00.000Z' }],
+  ] as const)('takePayment leaves a %s payment alone', (_, fields) => {
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    if (fields) builder.addPayment({ id: 'card', method: 'external', amountMinor: 600, ...fields });
+    const before = builder.getSnapshot();
+    expect(builder.takePayment('card', { takenAt: '2026-12-28T10:00:00.000Z', amountMinor: 500 })).toBe(false);
+    expect(builder.getSnapshot()).toBe(before);
+  });
+
   it('(r15) refuses to resolve a pending external leg with an already resolved partial', () => {
     const builder = createOrderBuilder({ currency: 'USD', taxContext });
     const at = '2026-12-02T10:00:00.000Z';

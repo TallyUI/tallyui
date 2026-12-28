@@ -179,6 +179,11 @@ function OfflineTileLine({ id, later }: { id: string; later: boolean | null }) {
   return <Text testID={`tender-method-${id}-needs-connection`} className="text-sm text-muted-foreground">{t('tender.needs_a_connection')}</Text>;
 }
 
+// Only Complete sale can confirm a payment that is just filled in.
+function hasFilledInPayment(sale: Sale): boolean {
+  return sale.order.payments.some((leg) => countsTowardPaid(leg) && leg.takenAt === undefined && !sale.tenderHeld(leg.id));
+}
+
 /** Captured legs and legs in motion in ledger order excluding `plan.before`, or sliced from `plan.from` when `before` is absent. */
 const rowsSince = (payments: readonly Leg[], plan: TenderPlan | null) => {
   const counted = payments.filter((leg) => countsTowardPaid(leg) || isInMotion(leg));
@@ -298,7 +303,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (canComplete) {
       if (saving.current || (sale.saving && !sale.error)) return;
       // Saving with an error means a failed save, which Retry or the cancel view settles.
-      if (!offline && !sale.saving && closeTried.current !== order.id) {
+      if (!offline && !sale.saving && closeTried.current !== order.id && !hasFilledInPayment(sale)) {
         closeTried.current = order.id;
         trackComplete(sale.complete);
         return;
@@ -458,6 +463,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     }
     // The open cancel-payment view keeps the arm for Keep taking payment.
     if (!canComplete || cancelling) return;
+    if (hasFilledInPayment(current)) {
+      setCompleteArm(current.stage, current.order.id, null);
+      return;
+    }
     setCompleteArm(current.stage, current.order.id, null, true);
     trackComplete(current.complete);
   }, [arm, canComplete, cancelling, legsKey, completeOnPaid, trackComplete]);
