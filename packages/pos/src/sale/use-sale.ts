@@ -171,6 +171,8 @@ export const SALE_FINISHED_ELSEWHERE_READER = "This sale was already finished as
 export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
 /** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and never returns this. */
 export const SALE_FINISHED_ELSEWHERE_OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
+/** `addTender()` and `setTender()` refuse with this while `finishedElsewhere` is set: nothing is recorded, so the till gives nothing back by itself. */
+export const SALE_FINISHED_ELSEWHERE_NOT_TAKEN = 'This payment was not taken: this sale was already finished as another order. Hand back any cash, and reverse a card charged on a separate terminal on that terminal.';
 /** A refused order reopens under its own id, so a reopened sale can have been finished by another copy. So was one the register found finished. Never a store order. */
 function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && (sale.payments.some((leg) => leg.reopened === true) || finishedCopies.has(sale.id) || seenFinished.has(sale.id)); }
 function mustAskOrders(sale: Order) { return canBeFinishedElsewhere(sale) || (!sale.storeOrder && resumedSales.has(sale.id)); }
@@ -1023,6 +1025,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function setTender(tender: { method: 'cash' | 'external'; methodId?: string; amountMinor: number; reference?: string } | null) {
     if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // a finished sale's tender stays
     if (locked() || (tender && settleOnlyRefusal())) return;
+    if (tender && finishedElsewhereNow.current !== null) return setError(SALE_FINISHED_ELSEWHERE_NOT_TAKEN);
     const taxIdsRefused = tender && taxIdsRefusal();
     if (taxIdsRefused) return setError(taxIdsRefused);
     const reasonRefused = tender && taxExemptReasonRefusal();
@@ -1220,7 +1223,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
     clearHoldEnded('payment');
-    if (current.afterClose || settleOnlyNow.current) setTender(null); // its legs are all counted, or it takes no new one
+    if (current.afterClose || settleOnlyNow.current || finishedElsewhereNow.current !== null) setTender(null); // its legs are all counted, or it takes no new one
     else if (heldMinor === 0) setTender(method === 'external' ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
     stageNow.current = { kind: 'tender', method }; // 5.2 backlog F4: a same-tick setCustomer/setAddresses sees the tender
@@ -1390,10 +1393,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // addTender returns a leg id or null. Its caller settling an entry also needs the refusal synchronously.
   let tenderRefusal: string | null = null;
   function refuseTender(message: string) { tenderRefusal = message; setError(message); return null; }
+  // The payment settleEnteredPayment() records: its money was taken before the restart, so a sale finished elsewhere takes it, to be given back.
+  let enteredTender: object | null = null;
   const result = {
     order, stage, error,
     enteredPayment: entered ? { method: entered.method, methodId: entered.methodId, amountMinor: entered.amountMinor, sentence: enteredNotCompleted(enteredAmount(entered)) } : null,
-    /** What Complete would tell the cashier of a reopened sale that another order finished, live and without a press; null otherwise. While it is set `collectTerminalLeg` does not ask the reader; cash and a card recorded by hand are still taken. */
+    /** What Complete would tell the cashier of a reopened sale that another order finished, live and without a press; null otherwise. While it is set `collectTerminalLeg` does not ask the reader, and `addTender` and `setTender` refuse cash and a card recorded by hand with `SALE_FINISHED_ELSEWHERE_NOT_TAKEN`. A payment entered before a restart can still be recorded with `settleEnteredPayment(true)`, to be given back. */
     finishedElsewhere,
     /** The sale stands at the figures it was parked with, which are not today's: only its payments can be settled, then it is parked again. */
     settleOnly,
@@ -1901,6 +1906,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       enteredNow.current = undefined;
       tenderRefusal = null;
       const tender = { id: note.paymentId, method, methodId, amountMinor, reference, rounding };
+      enteredTender = tender;
       const id = result.addTender(tender);
       if (id === null) {
         enteredNow.current = note;
@@ -1915,6 +1921,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const { rounding, ...tender } = input;
       if (stageNow.current.kind === 'receipt') return refuseTender(SALE_FINISHED);
       if (settleOnlyRefusal(finishedElsewhere)) return null;
+      if (finishedElsewhereNow.current !== null && input !== enteredTender) return refuseTender(busy() ? SALE_SAVING : SALE_FINISHED_ELSEWHERE_NOT_TAKEN);
       if (rounding && tender.method !== 'cash') return null;
       // ADR-094: a cash leg is rounded only against a store whose connector declares cashRounding; otherwise, BASE's leg.
       // A leg in motion means this cash leg does not settle the sale, so nothing rounds: BASE's row 500 leg, but the leg it records must still be a whole number of cash steps (refused with CASH_WAITS_FOR_PAYMENT otherwise).

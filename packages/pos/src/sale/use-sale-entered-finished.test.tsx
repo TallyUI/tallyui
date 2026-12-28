@@ -4,7 +4,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type EnteredPayment } from '../order';
 import { posOrderCollection } from '../pos-order';
 import { deriveExpected, liveLedgerRows, paymentLedgerRows } from '../register/expected';
 import { registerSessionCreator } from '../register/schemas';
@@ -12,7 +12,7 @@ import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { finalizeOrder, uuidv7 } from '../pos-order';
 import type { PaymentDriver } from '../payment-driver';
-import { enteredNotCompleted, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_SAVING, useSale } from './use-sale';
+import { enteredNotCompleted, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_NOT_TAKEN, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -42,7 +42,7 @@ function cart(price = 1000) {
   return builder;
 }
 const sentence = enteredNotCompleted('€10.00');
-async function copy({ live = false, matched = false, extra = false, reader = false, reopened = true, later = false, legacy = false } = {}) {
+async function copy({ live = false, matched = false, extra = false, reader = false, reopened = true, later = false, legacy = false, entry = note as EnteredPayment } = {}) {
   const b = cart(1400);
   const legId = b.addPayment({ id: uuidv7(), method: reader ? 'external' : 'cash', amountMinor: 400, takenAt: at,
     ...(reader ? { captureMode: 'server', paymentIntentId: 'pi_1' } : {}), ...(reopened ? { reopened: true } : {}) });
@@ -52,7 +52,7 @@ async function copy({ live = false, matched = false, extra = false, reader = fal
   if (!later) await db.pos_orders.insert(stored);
   const own = { id: 'own', method: 'cash', amountMinor: 100, takenAt: '2026-12-23T10:02:00.000Z' };
   const draft = extra ? { ...base, payments: [...base.payments, own], paidMinor: 500, balanceDueMinor: 900 } : base;
-  await writeOrderDraft(db.pos_drafts, draft, undefined, { enteredPayment: legacy ? { ...note, registerId: undefined } : note,
+  await writeOrderDraft(db.pos_drafts, draft, undefined, { enteredPayment: legacy ? { ...entry, registerId: undefined } : entry,
     ...(live ? { live: { sessionId, registerId, at } } : {}) });
   return { id: base.id, legId, stored, finished: b.getSnapshot() };
 }
@@ -66,6 +66,49 @@ async function restoredCopy(extra = false) {
 }
 
 describe('a sale finished by another copy', () => {
+  // #3442: the finished sale takes no new payment, but this money was taken before the restart.
+  it.each(['cash', 'external'] as const)('FER T15 %s entered before a restart is recorded on a finished sale, and can be given back', async method => {
+    const { id } = await copy({ matched: method === 'cash', entry: { ...note, method } }); // S holds 10.00 paid the other way
+    const { result } = renderSale();
+    expect(await act(() => result.current.resume(id))).toBeNull();
+    await waitFor(() => expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN));
+    act(() => { expect(result.current.settleEnteredPayment(true)).toBeNull(); });
+    expect(result.current).toMatchObject({ error: null, enteredPayment: null, finishedElsewhere: SALE_FINISHED_ELSEWHERE_PAID });
+    expect(result.current.order.payments).toMatchObject([{ reopened: true }, { id: 'entry', method, amountMinor: 1000 }]);
+    // Only the entered payment goes past the refusal: the next one does not.
+    act(() => { expect(result.current.addTender({ method, amountMinor: 1 })).toBeNull(); });
+    expect(result.current.order.payments).toHaveLength(2);
+    act(() => { expect(result.current.voidTender('entry')).toBe(true); });
+    expect(result.current.order.payments[1]).toMatchObject({ id: 'entry', status: 'voided' });
+    expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN);
+  });
+
+  it('FER F6 the entered payment, and another one in the same press on the same sale object: only the first is recorded', async () => {
+    const { id } = await copy({ entry: { ...note, amountMinor: 600 } }); // 4.00 stays due, so a second payment has room
+    const { result } = renderSale();
+    expect(await act(() => result.current.resume(id))).toBeNull();
+    await waitFor(() => expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN));
+    const kept = result.current;
+    act(() => {
+      expect(kept.settleEnteredPayment(true)).toBeNull();
+      expect(kept.addTender({ method: 'cash', amountMinor: 100 })).toBeNull();
+    });
+    expect(result.current).toMatchObject({ error: SALE_FINISHED_ELSEWHERE_NOT_TAKEN, enteredPayment: null, order: { balanceDueMinor: 400 } });
+    expect(result.current.order.payments).toHaveLength(2);
+    expect(result.current.order.payments[1]).toMatchObject({ id: 'entry', method: 'external', amountMinor: 600 });
+  });
+
+  it('FER T16 an entered payment that was not taken is dropped', async () => {
+    const { id } = await copy();
+    const { result } = renderSale();
+    expect(await act(() => result.current.resume(id))).toBeNull();
+    await waitFor(() => expect(result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_OPEN));
+    act(() => { expect(result.current.settleEnteredPayment(false)).toBeNull(); });
+    expect(result.current).toMatchObject({ error: null, enteredPayment: null, finishedElsewhere: SALE_FINISHED_ELSEWHERE_OPEN });
+    expect(result.current.order.payments).toMatchObject([{ reopened: true }]);
+    expect(result.current.order.payments).toHaveLength(1);
+  });
+
   it.each([['H3', true], ['H4', false]] as const)('(H2) (%s) another register cannot answer the entry, taken %s', async (_, taken) => {
     const { id, result, stored } = await restoredCopy();
     const before = result.current.order;

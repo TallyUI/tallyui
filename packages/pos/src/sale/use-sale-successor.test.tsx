@@ -21,7 +21,7 @@ import { createSimulatedDriver, type CollectResult } from '../payment-driver';
 import { createTaxContext, TaxProvider } from '../tax';
 import { COUPONS_UNSUPPORTED } from './discount-codes';
 import { paymentMadeFrom } from './mounted-sales';
-import { DISCARD_PAY_BACK_DONE, enteredNotCompleted, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, PARKED_SALE_UNCHECKED, REGISTER_CLOSING, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
+import { DISCARD_PAY_BACK_DONE, enteredNotCompleted, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, PARKED_SALE_UNCHECKED, REGISTER_CLOSING, SALE_FINISHED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_NOT_TAKEN, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
 
 // A refused order O is reopened under its own id; the order S that finishes it is stored with O's id as `saleId`.
 // Two copies of one reopened sale must not both finish.
@@ -163,6 +163,11 @@ async function beforeSuccessor(saleId: string, run: () => Promise<unknown>) {
   await run();
   await db.pos_orders.insert(row);
 }
+/** A payment this till took before S arrived: a sale it can see was finished takes none (#3442). */
+async function takenBefore(saleId: string, take: () => Promise<unknown>) {
+  await beforeSuccessor(saleId, async () => { await settle(); await take(); });
+  await settle();
+}
 /** An order S that finished sale `saleId`, put straight into the store. */
 async function storeSuccessor(saleId: string, id = uuidv7()) {
   const other = await refused();
@@ -217,7 +222,7 @@ describe('a reopened sale that another order already finished', () => {
 
   it('S6 the rest taken in cash on the copy: refused, cart and payments as they were', async () => {
     const { order, till, onSaleCompleted } = await copyInCart({ copy: { withoutCoupons: true } });
-    await takeRest(till);
+    await takenBefore(order.id, () => takeRest(till));
     const before = till.result.current.order;
     await complete(till);
     expect(await finished(order.id)).toHaveLength(1);
@@ -250,7 +255,8 @@ describe('a reopened sale that another order already finished', () => {
 
   it.each(['cash', 'external'] as const)('S7 S8 the way out of a copy with a new %s payment: give it back, park, resume', async (method) => {
     const copy = await copyInCart({ method, copy: { withoutCoupons: true } }), { order, till } = copy;
-    const id = await takeRest(till, method);
+    let id!: string;
+    await takenBefore(order.id, async () => { id = await takeRest(till, method); });
     await complete(till);
     expect(till.result.current.error).toBe(FINISHED_PAID);
     act(() => { expect(till.result.current.voidTender(id)).toBe(true); });
@@ -264,7 +270,8 @@ describe('a reopened sale that another order already finished', () => {
 
   it('S9 a draft with a new captured payment opens, and complete() refuses it', async () => {
     const { order, till, onSaleCompleted } = await copyInCart({ copy: { withoutCoupons: true } });
-    const id = await takeRest(till);
+    let id!: string;
+    await takenBefore(order.id, async () => { id = await takeRest(till); });
     act(() => { till.result.current.cancelTender(); });
     await act(async () => { expect(await till.result.current.park()).toBeNull(); });
     await resume(till, order.id);
@@ -471,11 +478,11 @@ const reader = (status: 'captured' | 'pending' | 'authorized' = 'captured', amou
   ({ method: 'external', methodId: 'card', captureMode: 'server', status, amountMinor }) as const;
 type Tender = Parameters<Sale['addTender']>[0];
 
-/** O and S stored, and the copy in the cart with these new payments on it. */
+/** O and S stored, and the copy in the cart with these new payments on it, taken before S arrived. */
 async function paidCopy(tenders: Tender[], setup: Parameters<typeof copyInCart>[0] = {}) {
   const copy = await copyInCart({ copy: { withoutCoupons: true }, ...setup }), ids: string[] = [];
   await act(async () => { await copy.till.result.current.startTender('cash'); });
-  for (const tender of tenders) act(() => { ids.push(copy.till.result.current.addTender(tender)!); });
+  if (tenders.length) await takenBefore(copy.order.id, async () => { for (const tender of tenders) act(() => { ids.push(copy.till.result.current.addTender(tender)!); }); });
   await settle();
   expect(copy.till.result.current.order.payments.filter((leg) => !leg.reopened)).toMatchObject(tenders.map(({ rounding: _, ...tender }, i) => ({ id: ids[i], ...tender })));
   return { ...copy, ids };
@@ -845,7 +852,7 @@ describe('a payment the copy took itself (part 2)', () => {
       await db.pos_orders.insert({ ...sale, payments: sale.payments.map((leg) => leg.method === 'external' ? { ...leg, method: 'cash' as const, tenderedMinor: REST, changeMinor: 0 } : leg) });
     } else {
       copy = await copyInCart({ copy: { withoutCoupons: true } });
-      await act(async () => { await copy.till.result.current.startTender('external'); });
+      await takenBefore(copy.order.id, () => act(async () => { await copy.till.result.current.startTender('external'); }));
       await settle();
     }
     const before = copy.till.result.current.order;
@@ -863,9 +870,10 @@ describe('a payment the copy took itself (part 2)', () => {
   // Half off: the coupon gone, the rest is as much as the reopened payment.
   it.each([['with its time', '2026-12-23T09:00:00.000Z'], ['with no time', undefined]])('P7 the reopened cash (%s) equals the pre-filled cash, and the finished order holds the reopened one only: asked', async (_name, takenAt) => {
     const { order, till, onSaleCompleted } = await copyInCart({ copy: { withoutCoupons: true }, takenAt, off: 1250 });
-    await act(async () => { await till.result.current.startTender('cash'); });
-    act(() => { till.result.current.setTender({ method: 'cash', amountMinor: 1500 }); });
-    await settle();
+    await takenBefore(order.id, async () => {
+      await act(async () => { await till.result.current.startTender('cash'); });
+      act(() => { till.result.current.setTender({ method: 'cash', amountMinor: 1500 }); });
+    });
     const before = till.result.current.order;
     expect(before).toMatchObject({ balanceDueMinor: 0, payments: [{ method: 'cash', reopened: true, amountMinor: 1500 }, { method: 'cash', amountMinor: 1500 }] });
     expect(before.payments[0].takenAt).toBe(takenAt);
@@ -1449,9 +1457,12 @@ describe('a payment the copy took itself (part 2)', () => {
   /** The copy after its reopened hold was cancelled there, so nothing on it is paid, with a card payment for all of it. */
   async function unpaidCopy() {
     const copy = await holdCopy('cancel'), { till, driver } = copy;
-    await beforeSuccessor(copy.order.id, () => act(async () => { await till.result.current.cancelReopenedHold({ legId: holdId, driver }); }));
-    await act(async () => { await till.result.current.startTender('cash'); });
-    act(() => { till.result.current.addTender(reader('pending', till.result.current.order.totalMinor)); });
+    await beforeSuccessor(copy.order.id, async () => {
+      await act(async () => { await till.result.current.cancelReopenedHold({ legId: holdId, driver }); });
+      await settle();
+      await act(async () => { await till.result.current.startTender('cash'); });
+      act(() => { till.result.current.addTender(reader('pending', till.result.current.order.totalMinor)); });
+    });
     await settle();
     expect(till.result.current.order).toMatchObject({ paidMinor: 0, payments: [{ id: holdId, status: 'voided' }, { status: 'pending' }] });
     return copy;
@@ -1986,8 +1997,7 @@ describe('a payment the copy took itself (part 2)', () => {
       const copy = await paidCopy(withCash ? [partCash] : []);
       await holdToo(copy, copy.ids);
       await inStage(copy, stage);
-      act(() => { copy.till.result.current.setTender({ method: 'external', amountMinor }); });
-      await settle();
+      await takenBefore(copy.order.id, async () => { act(() => { copy.till.result.current.setTender({ method: 'external', amountMinor }); }); });
       expect(copy.till.result.current).toMatchObject({ stage: { kind: stage }, order: { payments: [{ reopened: true }, ...(withCash ? [partCash] : []), { method: 'external', amountMinor }] } });
       await expectStays(copy, 'switchSale', IN_TENDER);
     });
@@ -2079,7 +2089,7 @@ describe('a payment the copy took itself (part 2)', () => {
   it('CHG resume: two orders finished the sale and each holds one of the two cash payments: parked and resumed, the copy is cleared', async () => {
     // paidCopy() settles before the second payment, so the two have different times.
     const copy = await paidCopy([partCash]), { order, till, ids } = copy;
-    act(() => { ids.push(till.result.current.addTender({ method: 'cash', amountMinor: 30 })!); });
+    await takenBefore(order.id, async () => { act(() => { ids.push(till.result.current.addTender({ method: 'cash', amountMinor: 30 })!); }); });
     const taken = till.result.current.order.payments.slice(1);
     expect(new Set(taken.map((leg) => leg.takenAt)).size).toBe(2);
     await holdToo(copy, [ids[0]]);
@@ -2211,9 +2221,12 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(till.result.current).toMatchObject({ order: next, error });
   });
 
-  it.each(['cash', 'external'] as const)('CR row 11 a %s payment recorded by hand on a finished sale: taken, with a warning', async (method) => {
-    const { till, ids } = await paidCopy([{ method, amountMinor: REST }]);
-    expect(till.result.current).toMatchObject({ error: null, finishedElsewhere: FINISHED_PAID, order: { balanceDueMinor: 0, payments: [{ reopened: true }, { id: ids[0] }] } });
+  it.each(['cash', 'external'] as const)('CR row 11 a %s payment recorded by hand on a finished sale: refused', async (method) => {
+    const { till } = await paidCopy([]);
+    act(() => { expect(till.result.current.addTender({ method, amountMinor: REST })).toBeNull(); });
+    await settle();
+    expect(till.result.current).toMatchObject({ error: SALE_FINISHED_ELSEWHERE_NOT_TAKEN, finishedElsewhere: OPEN, order: { balanceDueMinor: REST, payments: [{ reopened: true }] } });
+    expect(till.result.current.order.payments).toHaveLength(1);
   });
 
   it('CR row 12 no orders option: the reader is asked, the orders are not read', async () => {
@@ -2317,5 +2330,256 @@ describe('a payment the copy took itself (part 2)', () => {
   it('CCL row 26 cash that S does not hold is on the copy: Send is refused with the give-it-back sentence', async () => {
     const { till } = await paidCopy([partCash]);
     await expectNotSent(till, till.result.current.order.balanceDueMinor, FINISHED_PAID);
+  });
+
+  // #3442: a sale this till can see was finished as another order takes no cash and no payment recorded by hand.
+  describe('FER', () => {
+    const NOT_TAKEN = 'This payment was not taken: this sale was already finished as another order. Hand back any cash, and reverse a card charged on a separate terminal on that terminal.';
+    const external = (amountMinor: number, more: Partial<Tender> = {}): Tender => ({ method: 'external', amountMinor, ...more });
+    const cashRounding = { capabilities: { ...capabilities, cashRounding: true } }, rounding = { incrementMinor: 10, mode: 'nearest' } as const;
+    const pay = (till: Till, tender: Tender, on: Sale = till.result.current) => { let id!: string | null; act(() => { id = on.addTender(tender); }); return id; };
+    const start = (till: Till, method: 'cash' | 'external') => act(async () => { await till.result.current.startTender(method); });
+    const own = (till: Till) => till.result.current.order.payments.filter((leg) => leg.reopened !== true);
+    /** The payment is refused with the new sentence, and the sale, the stage, the drafts and the orders are as they were. */
+    async function expectNotTaken(copy: Copy, tender: Tender, on?: Sale) {
+      const { error: _, ...before } = await everything(copy), live = told(copy.till);
+      expect(live).not.toBeNull();
+      expect(pay(copy.till, tender, on)).toBeNull();
+      await settle();
+      expect(await everything(copy)).toEqual({ ...before, error: NOT_TAKEN });
+      expect(told(copy.till)).toBe(live);
+    }
+    /** The payment is recorded, and nothing is said. */
+    function expectTaken(till: Till, tender: Tender) {
+      const count = till.result.current.order.payments.length, id = pay(till, tender);
+      expect(id).toEqual(expect.any(String));
+      expect(till.result.current.error).toBeNull();
+      expect(till.result.current.order.payments).toHaveLength(count + 1);
+      expect(till.result.current.order.payments.at(-1)).toMatchObject({ id, ...tender });
+      return id!;
+    }
+
+    it('the sentence', () => { expect(SALE_FINISHED_ELSEWHERE_NOT_TAKEN).toBe(NOT_TAKEN); });
+
+    it.each([
+      ['T1 cash for the rest', newCash], ['T2 a card recorded by hand for the rest', external(REST)],
+      ['T3 a card recorded by hand with its method and reference, for a part', external(50, { methodId: 'terminal', reference: 'A-1' })], ['T4 cash for a part', partCash],
+    ])('FER %s: refused, nothing changes', async (_name, tender) => {
+      const copy = await paidCopy([]);
+      expect(told(copy.till)).toBe(OPEN);
+      await expectNotTaken(copy, tender);
+    });
+
+    // 1.44 rounds to 1.40; 0.04 rounds to nothing, so it would be written off.
+    it.each([['settles at the rounded amount', 120, REST, 140], ['writes the rest off', 3, 4, 0]])('FER T5 cash that %s: refused, no rounding entry', async (_name, off, due, amountMinor) => {
+      const copy = await paidCopy([], { off, options: cashRounding });
+      expect(copy.till.result.current.order.balanceDueMinor).toBe(due);
+      await expectNotTaken(copy, { method: 'cash', amountMinor, rounding });
+      expect(copy.till.result.current.order.cashRoundings ?? []).toEqual([]);
+    });
+
+    it('FER T6 cash for picked items: refused', async () => {
+      const copy = await paidCopy([]);
+      await expectNotTaken(copy, { method: 'cash', amountMinor: 100, tenderedMinor: 200, units: { [copy.till.result.current.order.lineItems[0].id]: 1 } });
+    });
+
+    it('FER T7 cash was taken here before the other order arrived: no more is taken, and that cash can be given back', async () => {
+      const copy = await paidCopy([partCash]), { till, ids } = copy;
+      expect(told(till)).toBe(FINISHED_PAID);
+      await expectNotTaken(copy, { method: 'cash', amountMinor: 50 });
+      await expectNotTaken(copy, external(50));
+      act(() => { expect(till.result.current.voidTender(ids[0])).toBe(true); });
+      expect(own(till)).toMatchObject([{ id: ids[0], status: 'voided' }]);
+      expect(told(till)).toBe(OPEN);
+    });
+
+    it.each([['T8', 'captured', FINISHED_READER], ['T9', 'pending', VOID_IT]] as const)('FER %s a %s reader payment is on the copy: cash is refused, the reader payment stays', async (_row, status, sentence) => {
+      const copy = await paidCopy([reader(status, 44)]);
+      expect(told(copy.till)).toBe(sentence);
+      await expectNotTaken(copy, { method: 'cash', amountMinor: 50 });
+      expect(own(copy.till)).toMatchObject([{ id: copy.ids[0], status }]);
+    });
+
+    /** The copy in the tender stage with a card filled in before S arrived. */
+    async function filledIn() {
+      const copy = await copyInCart({ copy: { withoutCoupons: true } });
+      await takenBefore(copy.order.id, () => start(copy.till, 'external'));
+      expect(own(copy.till)).toMatchObject([{ method: 'external', amountMinor: REST }]);
+      expect(told(copy.till)).not.toBeNull();
+      return copy;
+    }
+
+    it.each(['cash', 'external'] as const)('FER T10 setTender %s: refused, and a payment filled in before stays', async (method) => {
+      for (const copy of [await paidCopy([]), await filledIn()]) {
+        const { error: _, ...before } = await everything(copy);
+        act(() => { copy.till.result.current.setTender({ method, amountMinor: 50 }); });
+        await settle();
+        expect(await everything(copy)).toEqual({ ...before, error: NOT_TAKEN });
+        copy.till.unmount();
+      }
+    });
+
+    it('FER T11 setTender(null) clears the card filled in before the other order arrived', async () => {
+      const { till } = await filledIn();
+      act(() => { till.result.current.setTender(null); });
+      expect(own(till)).toEqual([]);
+      expect(till.result.current).toMatchObject({ error: null, finishedElsewhere: OPEN, stage: { kind: 'tender' }, order: { balanceDueMinor: REST } });
+    });
+
+    it.each([['T12', 'cash'], ['T13', 'external']] as const)('FER %s checkout opens for %s, and nothing is filled in', async (_row, method) => {
+      const { till } = await copyInCart({ copy: { withoutCoupons: true } });
+      await settle();
+      expect(till.result.current).toMatchObject({ finishedElsewhere: OPEN, stage: { kind: 'cart' } });
+      await start(till, method);
+      expect(own(till)).toEqual([]);
+      expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'tender' }, order: { balanceDueMinor: REST } });
+    });
+
+    it('FER T14 cash is held and checkout opens for a card: the cash stays, nothing is filled in, and it can be given back', async () => {
+      const { till, ids } = await paidCopy([partCash]);
+      act(() => { till.result.current.cancelTender(); });
+      expect(till.result.current).toMatchObject({ finishedElsewhere: FINISHED_PAID, stage: { kind: 'cart' } });
+      await start(till, 'external');
+      expect(own(till)).toHaveLength(1);
+      expect(own(till)).toMatchObject([{ id: ids[0], ...partCash }]);
+      expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'tender' } });
+      act(() => { expect(till.result.current.voidTender(ids[0])).toBe(true); });
+      expect(own(till)).toMatchObject([{ id: ids[0], status: 'voided' }]);
+    });
+
+    it('FER T24 a parked sale of this till, its own cash given back so that nothing is held: checkout opens for a card, nothing is filled in and no refusal shows', async () => {
+      const till = await ordinarySale('cash', [partCash]), { id } = till.result.current.order;
+      await park(till);
+      await store(id);
+      await resume(till, id);
+      await settle();
+      expect(told(till)).toBe(FINISHED_PAID);
+      act(() => { expect(till.result.current.voidTender(own(till)[0].id)).toBe(true); });
+      act(() => { till.result.current.cancelTender(); });
+      await settle();
+      expect(till.result.current).toMatchObject({ error: null, finishedElsewhere: OPEN, stage: { kind: 'cart' } });
+      await start(till, 'external');
+      expect(till.result.current.order.payments).toMatchObject([{ ...partCash, status: 'voided' }]);
+      expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'tender' } });
+    });
+
+    it('FER T17 a payment entered before a restart waits for its answer: its own sentence, nothing changes', async () => {
+      const copy = await twoPreFilled('external'), { order, till } = copy;
+      await act(async () => { expect(await till.result.current.park()).toBeNull(); });
+      await resume(till, order.id);
+      await settle();
+      expect(told(till)).toBe(OPEN);
+      act(() => { till.result.current.setTender(null); });
+      const { error: _, ...before } = await everything({ ...copy, till });
+      expect(pay(till, newCash)).toBeNull();
+      await settle();
+      expect(await everything({ ...copy, till })).toEqual({ ...before, error: enteredRest });
+      expect(till.result.current.enteredPayment).toMatchObject({ sentence: enteredRest });
+    });
+
+    it.each([['cash', newCash], ['a card recorded by hand', external(REST)]])('FER T18 no orders option, so nothing is told: %s is taken', async (_name, tender) => {
+      const { order, till } = await unfinishedCopy({ orders: undefined });
+      await store(order.id);
+      await settle();
+      expect(told(till)).toBeNull();
+      expectTaken(till, tender);
+    });
+
+    it.each([
+      ['T19 a reopened sale with no other order', REST, async () => (await unfinishedCopy()).till], ['T20 an ordinary sale', 360, () => ordinarySale('cash', [])],
+    ] as [string, number, () => Promise<Till>][])('FER %s: cash, a card by hand, setTender and a card filled in at checkout, all as before', async (_name, due, make) => {
+      const till = await make();
+      expectTaken(till, partCash);
+      const second = expectTaken(till, external(50));
+      act(() => { expect(till.result.current.voidTender(second)).toBe(true); });
+      act(() => { till.result.current.setTender({ method: 'cash', amountMinor: due }); });
+      expect(till.result.current.error).toBeNull();
+      // setTender replaces only the payment filled in at checkout: the ones added stay.
+      const added = [partCash, { id: second, ...external(50), status: 'voided' }];
+      expect(own(till)).toHaveLength(3);
+      expect(own(till)).toMatchObject([...added, { method: 'cash', amountMinor: due }]);
+      act(() => { till.result.current.cancelTender(); });
+      act(() => { till.result.current.setTender(null); });
+      expect(own(till)).toHaveLength(2);
+      expect(own(till)).toMatchObject(added);
+      await start(till, 'external');
+      expect(own(till)).toHaveLength(3);
+      expect(own(till)).toMatchObject([...added, { method: 'external', amountMinor: due - partCash.amountMinor }]);
+      expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'tender' } });
+    });
+
+    it('FER T21 the other order arrives between two payments: the first is recorded, the second refused, on a sale object kept from before too', async () => {
+      const copy = await unfinishedCopy(), { order, till } = copy;
+      const first = expectTaken(till, partCash), kept = till.result.current;
+      expect(kept.finishedElsewhere).toBeNull();
+      await store(order.id);
+      await settle();
+      expect(told(till)).toBe(FINISHED_PAID);
+      await expectNotTaken(copy, { method: 'cash', amountMinor: 50 }, kept);
+      await expectNotTaken(copy, external(50), kept);
+      await expectNotTaken(copy, { method: 'cash', amountMinor: 50 });
+      expect(own(till)).toMatchObject([{ id: first, ...partCash }]);
+    });
+
+    it('FER T22 the other order is removed again: the payment is taken', async () => {
+      const copy = await paidCopy([]), { order, till } = copy;
+      await expectNotTaken(copy, newCash);
+      await act(async () => { await db.pos_orders.findOne((await finished(order.id))[0].id).remove(); });
+      await settle();
+      expect(told(till)).toBeNull();
+      expectTaken(till, newCash);
+    });
+
+    it('FER T22 parked and resumed, which clears it: the next sale takes its payment', async () => {
+      const copy = await paidCopy([]), { order, till } = copy;
+      await expectNotTaken(copy, newCash);
+      await park(till);
+      await resume(till, order.id, FINISHED);
+      await sellNext(till);
+    });
+
+    it.each(['cash', 'external'] as const)('FER F7 setTender %s on a sale object kept from before the other order arrived: refused, nothing changes', async (method) => {
+      const copy = await unfinishedCopy(), { order, till } = copy, kept = till.result.current;
+      expect(kept.finishedElsewhere).toBeNull();
+      await store(order.id);
+      await settle();
+      expect(told(till)).toBe(OPEN);
+      const { error: _, ...before } = await everything(copy);
+      act(() => { kept.setTender({ method, amountMinor: 50 }); });
+      await settle();
+      expect(await everything(copy)).toEqual({ ...before, error: NOT_TAKEN });
+      expect(own(till)).toEqual([]);
+    });
+
+    it('FER T23 on the receipt: the sale is finished', async () => {
+      const till = await ordinarySale('cash', [{ method: 'cash', amountMinor: 360 }]);
+      await complete(till);
+      expect(till.result.current.stage.kind).toBe('receipt');
+      expect(pay(till, partCash)).toBeNull();
+      expect(till.result.current.error).toBe(SALE_FINISHED);
+    });
+
+    it('FER T23 while the sale is saved: the saving sentence, also in the same press as Complete', async () => {
+      const kept = await unfinishedCopy({ onSaleCompleted: vi.fn().mockRejectedValueOnce(new Error('Storage full')) });
+      expectTaken(kept.till, newCash);
+      await complete(kept.till);
+      await store(kept.order.id);
+      await settle();
+      expect(kept.till.result.current.saving).toBe(true);
+      expect(pay(kept.till, partCash)).toBeNull();
+      expect(kept.till.result.current.error).toBe(SALE_SAVING);
+      kept.till.unmount();
+
+      const { till } = await paidCopy([]);
+      expect(told(till)).toBe(OPEN);
+      const { letIn } = holdRead();
+      let id: string | null | undefined;
+      act(() => { void till.result.current.complete(); id = till.result.current.addTender(newCash); });
+      expect(id).toBeNull();
+      expect(till.result.current.error).toBe(SALE_SAVING);
+      expect(own(till)).toEqual([]);
+      await act(async () => { letIn(); });
+      await settle();
+    });
   });
 });
