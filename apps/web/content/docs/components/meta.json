@@ -112,6 +112,7 @@
     "order-status-badge",
     "order-card",
     "order-list",
+    "order-customer",
     "order-detail",
     "order-detail-actions",
     "order-edit-form",

@@ -3,7 +3,7 @@ import { useState, type ReactNode } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Button, OrderDetail, OrderDetailActions, OrderEditForm, PosIcon, RecordTabs, RefundModal, StatusBadge, Text, type OrderEditCustomer, type OrderStatus,
+  Button, OrderCustomer, OrderDetail, OrderDetailActions, OrderEditForm, PosIcon, RecordTabs, RefundModal, StatusBadge, Text, type OrderEditCustomer, type OrderStatus,
 } from '@tallyui/components';
 import {
   decideOrderEdit, formatMoney, type OrderEdit, type OrderEditAddress, type OrderEditField, type OrderEditSnapshot, type StoreOrder,
@@ -95,7 +95,7 @@ const orderEdit: OrderEdit = {
 
 async function getOrders(_context: SyncContext, ids: readonly string[]): Promise<StoreOrder[]> {
   await wait();
-  return ids.includes(order.id) ? [structuredClone(order)] : [];
+  return ids.includes(order.id) ? [structuredClone({ ...order, billingAddress: billing, customerNote: note })] : [];
 }
 
 const connector = { orderEdit, getOrders };
@@ -123,7 +123,7 @@ export default function OrderDetailScreen() {
   const router = useRouter();
   const close = () => (router.canGoBack() ? router.back() : router.replace('/pos'));
   const { edit: editParam } = useLocalSearchParams<{ edit?: string }>();
-  const [initial] = useState(() => structuredClone(order));
+  const [initial] = useState(() => structuredClone({ ...order, billingAddress: billing, customerNote: note }));
   const result = useOrderEdit({ connector: editParam === 'off' ? viewOnly : connector, context, orderId: '35895', order: initial, lock });
   const shown = result.order ?? initial;
   const money = (amount: number) => formatMoney({ amount, currency: shown.currency }) ?? '';
@@ -204,12 +204,13 @@ export default function OrderDetailScreen() {
                   { id: 'card-1', amount: '$50.00', reference: 'PAY-35895', name: 'Ana', time: 'Dec 2 at 14:31', reason: 'Reader offline' },
                   { id: 'card-2', amount: '$63.62', name: 'Ana', time: 'Dec 2 at 14:33', reason: 'Reader timed out' },
                 ]}
-                footerSlot={refundNote || actionNote ? (
+                footerSlot={
                   <View className="gap-1">
+                    <OrderCustomer order={shown} />
                     {refundNote ? <Text testID="order-detail-refund-note" className="text-sm text-foreground">{refundNote}</Text> : null}
                     {actionNote ? <Text testID="order-detail-action-note" className="text-sm text-foreground">{actionNote}</Text> : null}
                   </View>
-                ) : undefined}
+                }
               />
             ),
           }, ...(edit.kind === 'none' ? [] : [{ value: 'edit', label: 'Edit', content: editContent }])]} />
