@@ -16,21 +16,34 @@ import { PlusIcon } from '../ui/icon/plus-icon';
 import { SHEET_OVERLAY_PROPS, SHEET_PANEL_CLASS, SheetPanel, SheetScrim, useSheet } from '../ui/sheet';
 import { Text as ButtonText } from '../ui/text';
 
-interface EntryKeypadProps {
+export interface EntryKeypadProps {
+  /** A price shows the text alone, while a count adds − and + steps. */
   kind: 'count' | 'price';
+  /** Test ID of the trigger and prefix for the keypad's test IDs. */
   testID: string;
+  /** Field name for the accessible labels of the trigger and dialog. */
   label: string;
+  /** The host owns the typed text. Replacing it during entry, e.g. after a store read, starts a new number on the next digit. */
   text: string;
+  /** What the cell shows when closed. */
   rest: string;
+  /** Number of decimal places. Use 0 for no decimal key. */
   places: number;
+  /** Decimal separator in `text`, defaulting to a point (`.`). */
   separator?: string;
+  /** Disable − and + while the stored count is unknown. Typing still works. */
   busy: boolean;
+  /** Runs before the keypad opens so the host can start reading the product. */
   onOpen: () => void;
+  /** Accept each new text by returning true. Returning false closes the keypad and discards the edit. */
   onText: (next: string) => boolean;
+  /** Write the text now if false. If true, discard it after Escape, a refused key or a scan. */
   onClose: (discard: boolean) => void;
-  /** Called after `onClose(true)` when the keypad reads a barcode scan. */
+  /** Runs after `onClose(true)` for a barcode scan so the host can tell the cashier. */
   onScan?: () => void;
+  /** Classes for the cell trigger. */
   className?: string;
+  /** Classes for the text in the closed cell. */
   textClassName?: string;
 }
 

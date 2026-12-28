@@ -1,0 +1,74 @@
+---
+title: EntryKeypad
+description: EntryKeypad lets you edit prices and stock in your own products table while your app controls the text.
+---
+
+## Import
+
+```tsx
+import { EntryKeypad, type EntryKeypadProps, KEYPAD_CELLS } from '@tallyui/components';
+```
+
+## Usage
+
+Use `EntryKeypad` on the web, where `KEYPAD_CELLS` is true. In a native app, `KEYPAD_CELLS` is false and `ProductsScreen` uses text fields. Mount a `PortalHost` from `@tallyui/primitives` once at the app root.
+
+This cell shows the row's price in dollars. It reads the product from a local store just before opening and writes the price in cents on close. The keypad does not check `text`. Your app must parse it and enforce its limits.
+
+```tsx
+import { useState } from 'react';
+import { EntryKeypad, parsePrice } from '@tallyui/components';
+
+function PriceCell({ cents, readProduct, writePrice, maxCents }: {
+  cents: number;
+  readProduct: () => { cents: number };
+  writePrice: (cents: number) => void;
+  maxCents: number;
+}) {
+  const [text, setText] = useState('');
+  return (
+    <EntryKeypad
+      kind="price"
+      testID="price"
+      label="Price"
+      rest={'$' + (cents / 100).toFixed(2)}
+      text={text}
+      places={2}
+      busy={false}
+      onOpen={() => setText((readProduct().cents / 100).toFixed(2))}
+      onText={(next) => {
+        setText(next);
+        return true;
+      }}
+      onClose={(discard) => {
+        if (discard) return;
+        const amount = parsePrice(text, 'USD');
+        if (typeof amount === 'number' && amount <= maxCents) writePrice(amount);
+      }}
+    />
+  );
+}
+```
+
+If a store read finishes while the keypad is open, you can replace `text`. The keypad shows the replacement and the next digit starts a new number. Enter or Done saves the edit. Escape discards it.
+
+Use [QuantityKeypad](/docs/components/quantity-keypad) for a count or [LinePopover](/docs/components/line-popover) for a cart line when you want the keypad to own the value while open.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `kind` | `'price' \| 'count'` | required | A count adds − and + steps beside the number |
+| `testID` | `string` | required | Trigger test ID and prefix for the keypad's test IDs |
+| `label` | `string` | required | Field name for the accessible names of the trigger and dialog |
+| `text` | `string` | required | Text your app supplies while the keypad is open |
+| `rest` | `string` | required | What the closed cell shows |
+| `places` | `number` | required | Decimal places, with 0 for no decimal key |
+| `separator` | `string` | `.` | Decimal separator in `text` |
+| `busy` | `boolean` | required | Disables both steps while the stored count is unknown. Typing still works |
+| `onOpen` | `() => void` | required | Start reading the product before the keypad opens |
+| `onText` | `(next: string) => boolean` | required | Store each new text and return true to accept it. Returning false closes the keypad and discards the edit |
+| `onClose` | `(discard: boolean) => void` | required | Write the text on false. On true, drop it after Escape, a refused key or a scan |
+| `onScan` | `() => void` | --- | Tell the cashier about a barcode scan after `onClose(true)` |
+| `className` | `string` | --- | Classes for the trigger |
+| `textClassName` | `string` | --- | Classes for the closed cell's text |

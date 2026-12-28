@@ -37,7 +37,7 @@ export interface SalesCardPanelProps {
   orderReference?: (order: ReportOrder) => string;
   /** Formats the refund's local time in the store zone, e.g. 14:05. */
   refundTime?: (refund: ReportRefund) => string;
-  /** Till refund records for the orders with refunds in this period. */
+  /** Till refund records for the orders behind the refund rows: refunded in this period or, on a store without dated refunds, this period's orders refunded on any day. */
   refunds?: readonly PosRefund[];
   /** The orders are still loading. */
   loading?: boolean;
@@ -165,19 +165,30 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
       total: [t('common.total'), money(totals.netMinor), money(totals.taxMinor), money(totals.grossMinor)],
     };
     case 'refunds': {
+      const orderLabel = (refund: Pick<ReportRefund, 'orderId' | 'orderReference'>) => {
+        const order = orders?.find(({ id }) => id === refund.orderId);
+        return (order && (order.reference ? `#${order.reference}` : orderReference?.(order)))
+          || `#${typeof refund.orderReference === 'string' && refund.orderReference !== '' ? refund.orderReference : refund.orderId}`;
+      };
+      if (totals.refundBasis === 'embedded') {
+        const refunds = figures.refunds.embedded?.rows ?? [];
+        return {
+          head: [t('card_panel.col_order'), t('common.amount')],
+          keys: ['order', 'amount'], source: refunds,
+          rows: refunds.map((refund) => [orderLabel(refund), money(refund.amountMinor)]),
+          total: [t('card_panel.total_refunded_on_sales'), money(totals.embeddedRefundsMinor)],
+        };
+      }
       const refunds = figures.refunds.rows ?? [];
       return {
         head: [t('card_panel.col_order'), t('card_panel.col_time'), t('card_panel.col_reason'), t('common.amount')],
         keys: ['order', 'time', 'reason', 'amount'], source: refunds,
         rows: refunds.map((refund) => {
-          const order = orders?.find(({ id }) => id === refund.orderId);
           const amount = refundRowAmount(refund);
           const reason = amount === undefined ? t('card_panel.refund_uncounted')
             : refund.kind === 'correction' ? t('card_panel.refund_reversed') + (refund.reason ? t('common.detail_separator') + refund.reason : '')
             : refund.reason || UNKNOWN;
-          return [(order && (order.reference ? `#${order.reference}` : orderReference?.(order)))
-            || `#${typeof refund.orderReference === 'string' && refund.orderReference !== '' ? refund.orderReference : refund.orderId}`,
-            refundTime?.(refund) || t('sales_cards.unknown'), reason, amount === undefined ? UNKNOWN : money(amount)];
+          return [orderLabel(refund), refundTime?.(refund) || t('sales_cards.unknown'), reason, amount === undefined ? UNKNOWN : money(amount)];
         }),
         total: [t('sales_cards.refunded'), '', '', money(figures.refunds.amountMinor)],
       };
@@ -230,13 +241,15 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
   const panel = card === null ? null : panelCells(card, props, money, t);
   const cells = panel?.table;
   const waiting = (card === 'orders' && props.loading) || (card === 'refunds' && props.refundsLoading);
+  const onSales = totals.refundBasis === 'embedded';
   // A bad row in the table says so itself; this counts the ones the table cannot show.
   const uncounted = card === 'refunds' && !waiting
-    ? (totals.uncountedRefunds ?? 0) - (figures.refunds.rows ?? []).filter((row) => refundRowAmount(row) === undefined).length : 0;
+    ? (totals.uncountedRefunds ?? 0) - (onSales ? 0 : (figures.refunds.rows ?? []).filter((row) => refundRowAmount(row) === undefined).length) : 0;
   let owedMinor = 0;
   let unconfirmedMinor = 0;
   if (card === 'refunds' && !waiting && props.refunds) {
-    for (const orderId of new Set(figures.refunds.rows?.map((row) => row.orderId))) {
+    const rows = onSales ? figures.refunds.embedded?.rows : figures.refunds.rows;
+    for (const orderId of new Set(rows?.map((row) => row.orderId))) {
       const parts = refundPartsOf(props.refunds, orderId);
       for (const part of parts.owed) owedMinor += part.amountMinor;
       unconfirmedMinor += parts.unconfirmedMinor;
@@ -275,6 +288,8 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
             </ScrollView>
             <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} align={cells.align} /></TableRow></TableFooter>
           </Table>}
+          {card === 'refunds' && onSales && !waiting && <Text testID="refunds-panel-basis" className="text-sm text-muted-foreground">
+            {t('sales_cards.refunds_on_sales')}</Text>}
           {uncounted > 0 && <Text testID="refunds-panel-uncounted" className="text-sm text-muted-foreground">
             {t('sales_cards.refunds_uncounted', { count: uncounted })}</Text>}
           {owedMinor > 0 && <Text testID="refunds-panel-owed" className="text-sm text-muted-foreground">

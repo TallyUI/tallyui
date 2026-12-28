@@ -33,6 +33,7 @@ The panel shows the settled cash variance, counted and expected amounts by tende
 |------|------|---------|-------------|
 | `state` | `StoreClosureState` | required | The closure, loading state, error and refetch function from `useStoreClosure` |
 | `currency` | `string` | required | Currency used to format the closure’s minor units |
+| `timezone` | `string` | Device’s zone | Store’s time zone for correction times. The panel uses the device’s zone if omitted, set to `'device'` or unrecognised by the runtime. |
 | `online` | `boolean` | required | When false, disables Recount… and shows the connection hint |
 | `onRecount` | `() => void` | --- | Shows Recount… and is called when it is pressed; omit when the connector has no `closures` |
 | `onPrint` | `() => boolean \| void \| Promise<boolean \| void>` | --- | Shows Print closure in the footer and is called when it is pressed; `false` or a throw shows the failure line |

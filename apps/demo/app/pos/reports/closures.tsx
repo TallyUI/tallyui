@@ -102,7 +102,7 @@ export default function ClosuresRoomScreen() {
           onSelect={(row) => setSelected(row)}
           panel={selected && (
             <ClosurePanel state={{ closure: selected.closure, loading: false, error: undefined, refetch: async () => {} }}
-              currency="NZD" online scope={`${selected.registerName} · ${selected.day}`} onClose={() => setSelected(undefined)} />
+              currency="NZD" timezone={TIMEZONE} online scope={`${selected.registerName} · ${selected.day}`} onClose={() => setSelected(undefined)} />
           )}
           onExportCsv={(csv, filename) => {
             if (Platform.OS === 'web') download(csv, filename);

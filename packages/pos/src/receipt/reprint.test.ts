@@ -580,6 +580,102 @@ describe('reprint receipt data from a StoreOrder', () => {
   });
 });
 
+describe('reprinting returned store orders as sold', () => {
+  const vat = { code: 'ES', ratePpm: 210000 };
+  const row = { ...vat, label: 'IVA', amountMinor: 0 };
+  const returned = {
+    id: '1', name: 'Coffee', quantity: 2, returnedQuantity: 2,
+    subtotalMinor: 0, subtotalTaxMinor: 0, totalMinor: 0, taxMinor: 0,
+    soldTotalMinor: 413, soldTaxMinor: 87, taxLines: [{ ...vat, amountMinor: 87 }],
+  };
+  const full: StoreOrder = {
+    ...order136, currency: 'EUR', status: 'refunded', pricesIncludeTax: true, lines: [returned],
+    taxLines: [row], taxMinor: 0, totalMinor: 0, payments: [{ method: 'cash', amountMinor: 500 }],
+    refunds: [{ id: 'refund', amountMinor: 500 }],
+  };
+  const partialLine = {
+    ...returned, quantity: 3, returnedQuantity: 1, subtotalMinor: 827, subtotalTaxMinor: 173, totalMinor: 827, taxMinor: 173,
+    soldTotalMinor: 1240, soldTaxMinor: 260, taxLines: [{ ...vat, amountMinor: 260 }],
+  };
+  const partial: StoreOrder = {
+    ...full, lines: [partialLine], taxLines: [{ ...row, amountMinor: 173 }], taxMinor: 173, totalMinor: 1000,
+    payments: [{ method: 'cash', amountMinor: 1500 }],
+  };
+
+  it('P1 prints two units at 2.50 and the full cash sale after a refund', () => {
+    const receipt = buildReceiptDataFromStoreOrder(full, config);
+    expect(receipt.lineItems).toStrictEqual([{
+      name: 'Coffee', sku: '', quantity: 2, unitPriceMinor: 250, lineTotalMinor: 500, displayAmountMinor: 500, displayDiscounts: [],
+    }]);
+    expect(receipt.totals).toStrictEqual({
+      taxInclusive: true, subtotalMinor: 500, discountMinor: 0, taxMinor: 87, taxLines: [{ ...row, amountMinor: 87 }], totalMinor: 500,
+    });
+    expect(receipt.discounts).toStrictEqual([]);
+    expect(receipt.orderDiscountMinor).toBe(0);
+    expect(receipt.payments).toStrictEqual([{ method: 'cash', amountMinor: 500 }]);
+  });
+
+  it('P2 prints the net line when prices exclude tax', () => {
+    const receipt = buildReceiptDataFromStoreOrder({ ...full, pricesIncludeTax: false }, config);
+    expect(receipt.lineItems[0]!.lineTotalMinor).toBe(413);
+    expect(receipt.totals.totalMinor).toBe(500);
+  });
+
+  it('P3 uses the sold quantity and amount after a partial return', () => {
+    expect(buildReceiptDataFromStoreOrder(partial, config).lineItems[0]!.unitPriceMinor).toBe(500);
+  });
+
+  const discounted = {
+    id: '2', name: 'Tea', quantity: 1, subtotalMinor: 1000, subtotalTaxMinor: 210,
+    totalMinor: 900, taxMinor: 189, soldTotalMinor: 900, soldTaxMinor: 189, taxLines: [{ ...vat, amountMinor: 189 }],
+  };
+  const shipping = [{ name: 'Delivery', totalMinor: 500, taxMinor: 105, taxLines: [{ ...vat, amountMinor: 105 }] }];
+  const reduced = { code: 'Low', ratePpm: 100000, amountMinor: 100 };
+  const orders: StoreOrder[] = [
+    full, partial,
+    { ...full, lines: [returned, discounted], discountMinor: 100, discountTaxMinor: 21, totalMinor: 1089, taxMinor: 189,
+      taxLines: [{ ...row, amountMinor: 189 }], payments: [{ method: 'cash', amountMinor: 1589 }] },
+    { ...partial, lines: [{ ...partialLine, subtotalMinor: 900, subtotalTaxMinor: 189 }], discountMinor: 73, discountTaxMinor: 16,
+      coupons: [{ code: 'SAVE', discountMinor: 73, discountTaxMinor: 16 }] },
+    { ...full, shipping, fees: [{ name: 'Bag', totalMinor: 100, taxMinor: 21, taxLines: [{ ...vat, amountMinor: 21 }] }],
+      cashRoundingMinor: -2, totalMinor: 724, taxMinor: 126, taxLines: [{ ...row, amountMinor: 126 }],
+      payments: [{ method: 'cash', amountMinor: 1224 }] },
+    { ...full, shipping, lines: [returned, { ...discounted, subtotalTaxMinor: 100, totalMinor: 1000, taxMinor: 100,
+      soldTotalMinor: 1000, soldTaxMinor: 100, taxLines: [reduced] }], taxMinor: 205, totalMinor: 1705,
+      taxLines: [{ ...reduced, label: 'Reduced' }, { ...row, amountMinor: 105 }], payments: [{ method: 'cash', amountMinor: 2205 }] },
+  ];
+
+  const b5: StoreOrder = {
+    ...full, pricesIncludeTax: false, totalMinor: 10781, taxMinor: 1715,
+    payments: [{ method: 'cash', amountMinor: 1280 }, { method: 'card', amountMinor: 10000 }],
+    lines: [
+      returned,
+      { id: '2', name: 'Tea', quantity: 1, subtotalMinor: 1720, totalMinor: 1720, soldTotalMinor: 1720,
+        subtotalTaxMinor: 172, taxMinor: 172, soldTaxMinor: 172, taxLines: [{ ...reduced, amountMinor: 172 }] },
+      { id: '3', name: 'Coffee maker', quantity: 1, subtotalMinor: 7346, totalMinor: 7346, soldTotalMinor: 7346,
+        subtotalTaxMinor: 1543, taxMinor: 1543, soldTaxMinor: 1543, taxLines: [{ ...vat, amountMinor: 1543 }] },
+    ],
+    taxLines: [{ ...reduced, label: 'Reduced', amountMinor: 172 }, { ...row, amountMinor: 1543 }],
+  };
+
+  it.each([...orders, b5])('P4 all printed rows add up to the payments (#%#)', (order) => {
+    for (const pricesIncludeTax of order === b5 ? [false] : [true, false]) {
+      const { totals, lineItems, fees, shipping, rounding } = buildReceiptDataFromStoreOrder({ ...order, pricesIncludeTax }, config);
+      for (const line of lineItems) expect(line.displayAmountMinor - total(line.displayDiscounts)).toBe(line.lineTotalMinor);
+      expect(totals.subtotalMinor).toBe(lineItems.reduce((sum, line) => sum + line.displayAmountMinor, 0));
+      expect(totals.discountMinor).toBe(lineItems.reduce((sum, line) => sum + total(line.displayDiscounts), 0));
+      expect(totals.subtotalMinor - totals.discountMinor + total(fees) + total(shipping) + (rounding?.amountMinor ?? 0)
+        + (pricesIncludeTax ? 0 : totals.taxMinor)).toBe(totals.totalMinor);
+      expect(totals.totalMinor).toBe(total(order.payments));
+    }
+  });
+
+  it('P5 ignores sold figures without a return', () => {
+    const lines = order136.lines.map((line) => ({ ...line, soldTotalMinor: line.totalMinor, soldTaxMinor: line.taxMinor }));
+    expect(buildReceiptDataFromStoreOrder({ ...order136, lines }, config)).toStrictEqual(buildReceiptDataFromStoreOrder(order136, config));
+  });
+});
+
 describe('cash rounding on reprint (ADR-094)', () => {
   it("S1: a store order's cashRoundingMinor reprints as its Rounding row (#1527)", () => {
     const exclusive = buildReceiptDataFromStoreOrder({ ...order136, cashRoundingMinor: -1, totalMinor: 3290,
