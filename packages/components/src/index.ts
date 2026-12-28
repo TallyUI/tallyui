@@ -174,6 +174,8 @@ export {
   type OrderCardProps,
   OrderList,
   type OrderListProps,
+  OrderCustomer,
+  type OrderCustomerProps,
   OrderDetail,
   type OrderDetailProps,
   type OrderDetailLineItem,
