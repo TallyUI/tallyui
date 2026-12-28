@@ -3,6 +3,7 @@
 import { type CustomerTaxId, lineGrossMinor, paymentMethodOf, type StoreOrder } from '@tallyui/core';
 import type { ChargeLine, SentOrder } from '../../order/types';
 import type { PosOrder } from '../../pos-order/types';
+import { asSold } from '../../receipt/as-sold';
 import { buildReceiptData, handedOverLegs } from '../../receipt/build-receipt-data';
 import { type ReceiptAddresses, receiptPersonAddress } from '../../receipt/receipt-customer';
 import { buildReceiptDataFromPosOrder } from '../../receipt/reprint';
@@ -217,6 +218,7 @@ export function wcposSourceFromPosOrder(order: PosOrder, config: ReceiptConfig):
 
 /** A reprint of an order read from the store. Per-rate line taxes exist only when the order has one rate. */
 export function wcposSourceFromStoreOrder(order: StoreOrder, _config: ReceiptConfig): WcposReceiptSource {
+  order = asSold(order);
   const key = rateKeyOf(order.taxLines);
   const only = order.taxLines.length === 1 ? key(order.taxLines[0]!) : undefined;
   return {

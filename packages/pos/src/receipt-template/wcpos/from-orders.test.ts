@@ -203,6 +203,29 @@ const oneRow: StoreOrder = {
 };
 
 describe('a StoreOrder', () => {
+  it('W1 shows the full cash sale after both units were returned and refunded', () => {
+    const order: StoreOrder = {
+      ...twoRows, currency: 'EUR', status: 'refunded', pricesIncludeTax: true,
+      lines: [{ id: '1', name: 'Coffee', quantity: 2, returnedQuantity: 2,
+        subtotalMinor: 0, subtotalTaxMinor: 0, totalMinor: 0, taxMinor: 0, soldTotalMinor: 413, soldTaxMinor: 87,
+        taxLines: [{ code: 'ES', ratePpm: 210000, amountMinor: 87 }] }],
+      taxLines: [{ code: 'ES', label: 'IVA', ratePpm: 210000, amountMinor: 0 }], taxMinor: 0, totalMinor: 0,
+      payments: [{ method: 'cash', amountMinor: 500 }], refunds: [{ id: 'refund', amountMinor: 500 }],
+    };
+    const source = wcposSourceFromStoreOrder(order, plain);
+    expect(source.lines).toMatchObject([{ quantity: 2, subtotalMinor: 413, subtotalTaxMinor: 87,
+      totalMinor: 413, totalTaxMinor: 87, taxes: [{ rateId: 'ES', totalMinor: 87 }] }]);
+    expect(source.taxLines).toStrictEqual([{
+      rateId: 'ES', label: 'IVA', rateCode: 'ES', ratePercent: 21, taxTotalMinor: 87, shippingTaxTotalMinor: 0,
+    }]);
+    expect(source).toMatchObject({ totalMinor: 500, totalTaxMinor: 87, discountTotalMinor: 0, discountTaxMinor: 0, coupons: [] });
+  });
+
+  it('W2 ignores sold figures without a return', () => {
+    const lines = oneRow.lines.map((line) => ({ ...line, soldTotalMinor: line.totalMinor, soldTaxMinor: line.taxMinor }));
+    expect(wcposSourceFromStoreOrder({ ...oneRow, lines }, plain)).toStrictEqual(wcposSourceFromStoreOrder(oneRow, plain));
+  });
+
   it('W8 keeps the store cash amount without tender or change', () => {
     const view = wcpos(wcposSourceFromStoreOrder(twoRows, plain));
     expect(view.payments).toMatchObject([{ method_id: 'pos_cash', amount: 13.66 }]);

@@ -617,6 +617,8 @@ Set `awaitingStore: true` when the store has not confirmed the sale yet, for exa
 
 Pass the till's `readonly PosRefund[]` as `ReceiptConfig.refunds` to `buildReceiptDataFromPosOrder` or `buildReceiptDataFromStoreOrder`. The former matches `serverRefs.orderId` when available and the latter matches `id`. Pass `paymentMethods` to name the methods on the receipt.
 
+When the store provides the original sale amounts for every line, a reprint can restore amounts the store lowered after a return, as Medusa does. If the reprint restores a line, it shows the sold price without a separate discount row, leaves out coupons and shows the amount paid as the total. An order whose payments do not match what was sold keeps the store's figures. Examples are an exchange, a charge kept from the refund, and a part paid by gift card.
+
 The reprint includes `refundsOwed` only when parts remain owed and `refundsUnconfirmedMinor` only when positive. The default templates print the `refundParts` rows after any reopened-sale refund, one “Refund owed to …” per method followed by “Refund not confirmed” when applicable. These rows leave payments, change and totals unchanged. Omitting `refunds` keeps the existing output. The first print ignores this option.
 
 Pass the records of the order's own store only: a record carries no store, so another store's order with the same id would match.
