@@ -23,6 +23,19 @@ import { COUPONS_UNSUPPORTED } from './discount-codes';
 import { paymentMadeFrom } from './mounted-sales';
 import { DISCARD_PAY_BACK_DONE, enteredNotCompleted, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, PARKED_SALE_UNCHECKED, REGISTER_CLOSING, SALE_FINISHED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_NOT_TAKEN, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
 
+// A restarted page remembers no save of the page before it, so the sale can be reopened while that save still runs.
+const page = vi.hoisted(() => {
+  const state = { left: Promise.resolve(), leave: () => {} };
+  const load = () => { state.left = new Promise<void>((resolve) => { state.leave = resolve; }); };
+  load();
+  return { get left() { return state.left; }, restart() { state.leave(); load(); } };
+});
+vi.mock('./mounted-sales', async (importOriginal) => {
+  const actual = await importOriginal<typeof import('./mounted-sales')>();
+  return { ...actual, registerCompletion: (id: string, owner: object, promise: Promise<void>) =>
+    actual.registerCompletion(id, owner, Promise.race([promise, page.left])) };
+});
+
 // A refused order O is reopened under its own id; the order S that finishes it is stored with O's id as `saleId`.
 // Two copies of one reopened sale must not both finish.
 const FINISHED = 'This sale was already finished as another order, which holds its payment. This copy was cleared.';
@@ -93,7 +106,7 @@ async function resume(till: Till, id: string, expected: string | null = null) {
 }
 const complete = (till: Till) => act(async () => { await till.result.current.complete(); });
 
-/** O and S stored, and a second till holding a copy of O: the first till's insert was still running when it closed, so O was reopened again. */
+/** O and S stored, and a second till holding a copy of O: the first till's insert was still running when its page was restarted, so O was reopened again. */
 async function copyInCart({ code = 'coupon_invalid', method = 'cash', holdId, takenAt, off, copy = {}, options = {}, release = 'after' }:
   { code?: Code; method?: 'cash' | 'external'; holdId?: string; takenAt?: string; off?: number; copy?: Reopen; options?: Options; release?: 'before' | 'after' } = {}) {
   const order = await refused(code, method, holdId, takenAt, off);
@@ -107,6 +120,8 @@ async function copyInCart({ code = 'coupon_invalid', method = 'cash', holdId, ta
   await settle();
   expect(stored).toBeDefined();
   first.unmount();
+  page.restart();
+  await settle();
   expect(await reopen(order.id, copy)).toBe(order.id);
   const insertS = async () => { letIn(); await act(async () => { await stored; }); expect(await finished(order.id)).toHaveLength(1); };
   if (release === 'before') await insertS();

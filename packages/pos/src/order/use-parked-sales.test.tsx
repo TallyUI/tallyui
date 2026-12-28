@@ -313,7 +313,8 @@ describe('discard while a sale is being saved', () => {
       expect(returnEarlierCash).toHaveBeenCalledTimes(row === 'D4' ? 1 : 0);
       const after = (await db.pos_drafts.findOne(id).exec())!;
       expect(after.data).toBe(before.data);
-      expect(after.revision).toBe(before.revision);
+      // D4 is refused inside the write, and RxDB then stores the same data under a new revision.
+      if (row !== 'D4') expect(after.revision).toBe(before.revision);
       expect(await db.cash_movements.find().exec()).toEqual([]);
     } finally { finish(); await saving; }
   });
