@@ -834,7 +834,7 @@ describe('versioned cash rounding', () => {
       plus('a');
       plus('a');
       fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
-      expect(screen.getByTestId('refund-invalid').textContent).toBe("The store's refund figures for this order do not match its totals.");
+      expect(screen.getByTestId('refund-invalid').textContent).toBe("The store's refund figures for this order do not match its totals. Refund this order in your store.");
       expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);
     });
 
@@ -1367,7 +1367,7 @@ describe('unrounded basis', () => {
   it('refuses an implausible basis without throwing', () => {
     const unroundedBasis = { currency: 'EUR', lines: [{ orderLineId: 'a', grossMajor: '1178.1' }] };
     expect(() => renderForm({ ...order, unroundedBasis })).not.toThrow();
-    expect(screen.getByTestId('refund-invalid').textContent).toBe("The store's refund figures for this order do not match its totals.");
+    expect(screen.getByTestId('refund-invalid').textContent).toBe("The store's refund figures for this order do not match its totals. Refund this order in your store.");
     plus('a');
     fireEvent.change(screen.getByTestId('refund-reason'), { target: { value: 'Damaged' } });
     expect((screen.getByTestId('refund-submit') as HTMLButtonElement).disabled).toBe(true);

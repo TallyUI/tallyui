@@ -13,7 +13,7 @@ afterEach(() => cleanup());
 
 const eur = (minor: number) => formatMoney({ amount: minor, currency: 'EUR' });
 const base = { refunds: [], refundedMinor: 0, currency: 'EUR', orderReference: '1042' };
-const invalidBasis = "The store's refund figures for this order do not match its totals.";
+const invalidBasis = "The store's refund figures for this order do not match its totals. Refund this order in your store.";
 const refusedBasis = {
   ...base, orderTotalMinor: 1178,
   lines: [{
