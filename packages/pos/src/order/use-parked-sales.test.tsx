@@ -10,7 +10,7 @@ import { openSession } from '../register/session-store';
 import { useRegisterSession } from '../register/use-register-session';
 import { registerCompletion } from '../sale/mounted-sales';
 import { createOrderBuilder } from './order-builder';
-import { discardedRecord, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING, writeOrderDraft } from './order-drafts';
+import { discardedRecord, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING, PARKED_SALE_SAVING_CASH, writeOrderDraft } from './order-drafts';
 import type { ParkedCashOptions } from './parked-cash';
 import { useParkedSales } from './use-parked-sales';
 
@@ -217,7 +217,7 @@ it('D1: discard leaves a saving draft at the same revision', async () => {
   const saving = new Promise<void>(resolve => { finish = resolve; });
   registerCompletion(doc.id, {}, saving);
   try {
-    await expect(result.current.discard(doc.id)).rejects.toThrow(PARKED_SALE_SAVING);
+    await expect(result.current.discard(doc.id)).rejects.toThrow(expect.objectContaining({ message: PARKED_SALE_SAVING }));
     expect((await db.pos_drafts.findOne(doc.id).exec())!.revision).toBe(doc.revision);
   } finally { finish(); await saving; }
 });
@@ -246,9 +246,11 @@ describe('discard while a sale is being saved', () => {
   });
 
   it.each([
-    ['D2', 'refuses approval before recording cash'],
-    ['D4', 'does not stamp the draft if saving starts inside the cash return'],
-  ])('%s: %s', async row => {
+    ['D2', 'refuses approval before recording cash', { cash }, PARKED_SALE_SAVING_CASH],
+    ['D4', 'does not stamp the draft if saving starts inside the cash return', { cash }, PARKED_SALE_SAVING_CASH],
+    ['D9', 'a discard answered Kept is refused with the general sentence while the sale is saved', { cash: { ...cash, answer: 'kept' } }, PARKED_SALE_SAVING],
+    ['D10', 'a discard with no cash answer is refused with the general sentence while the sale is saved', {}, PARKED_SALE_SAVING],
+  ] as const)('%s: %s', async (row, _, answer, message) => {
     const before = (await db.pos_drafts.findOne(id).exec())!;
     let finish!: () => void;
     const saving = new Promise<void>(resolve => { finish = resolve; });
@@ -259,9 +261,9 @@ describe('discard while a sale is being saved', () => {
     const { result } = renderHook(() => useParkedSales(db.pos_drafts, {
       cash: { earlierCash: { ...actions, returnEarlierCash }, orders: db.pos_orders, currency: 'EUR' },
     }));
-    if (row === 'D2') registerCompletion(id, {}, saving);
+    if (row !== 'D4') registerCompletion(id, {}, saving);
     try {
-      await expect(result.current.discardWithApproval(id, { ...approval, sessionId, cash })).rejects.toThrow(PARKED_SALE_SAVING);
+      await expect(result.current.discardWithApproval(id, { ...approval, sessionId, ...answer })).rejects.toThrow(expect.objectContaining({ message }));
       expect(returnEarlierCash).toHaveBeenCalledTimes(row === 'D4' ? 1 : 0);
       const after = (await db.pos_drafts.findOne(id).exec())!;
       expect(after.data).toBe(before.data);
@@ -279,7 +281,7 @@ describe('discard while a sale is being saved', () => {
     const saving = new Promise<void>(resolve => { finish = resolve; });
     registerCompletion(id, {}, saving);
     try {
-      await expect(result.current.discardCash(id)).rejects.toThrow(PARKED_SALE_SAVING);
+      await expect(result.current.discardCash(id)).rejects.toThrow(expect.objectContaining({ message: PARKED_SALE_SAVING }));
       expect(earlierCashReturned).not.toHaveBeenCalled();
     } finally { finish(); await saving; }
   });

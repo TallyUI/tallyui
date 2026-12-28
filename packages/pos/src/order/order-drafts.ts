@@ -58,7 +58,8 @@ export const savedDraft = (data: unknown) => JSON.parse(String(data)) as Partial
 /** Desk ruling A3 (4 Dec 2026): a parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded. */
 export const PARKED_PAYMENT_IN_MOTION = 'This parked sale has a payment in progress. Resume it and finish or void the payment before you discard it.';
 export const PARKED_PAYMENT_ENTERED = 'This parked sale has a payment that was entered but never completed. Resume it and say whether the payment was taken, or ask a manager to discard it.';
-export const PARKED_SALE_SAVING = 'This parked sale is still being saved, so nothing was changed. Wait a minute, then try again. If it is no longer in the list, it was saved as an order.';
+export const PARKED_SALE_SAVING = 'This parked sale is still being saved, so nothing was changed. Wait a minute, then resume it: if it was saved as an order, the till says so and removes it from the list. If this message keeps coming back, restart the app.';
+export const PARKED_SALE_SAVING_CASH = 'This sale is being saved, so it was not discarded. If its cash was given back, refund the order once the sale is saved. If the save fails, cancel that payment on the sale instead.';
 
 /** A payment entered on the sale but never completed. It is not a payment and counts toward nothing. */
 export interface EnteredPayment {

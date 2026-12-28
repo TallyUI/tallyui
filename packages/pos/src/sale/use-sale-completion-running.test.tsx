@@ -103,6 +103,31 @@ describe('a completion still running when the till mounts again', () => {
     expect(await db.pos_orders.find().exec()).toHaveLength(1);
   });
 
+  it('R15 a rejected save of a filled-in last payment comes back as a question, and one order is stored', async () => {
+    const id = await stored(400, true);
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const save = vi.fn(async () => { await waiting; throw new Error('save failed'); });
+    const first = mount({ onSaleCompleted: save });
+    await restored(first);
+    await settle();
+    act(() => { first.result.current.startTender('external'); });
+    let running!: Promise<void>;
+    act(() => { running = first.result.current.complete(); });
+    await waitFor(() => expect(save).toHaveBeenCalledTimes(1));
+    first.unmount();
+    const second = mount();
+    await settle();
+    expect(second.result.current.restored).toBeNull();
+    await act(async () => { release(); await running; });
+    await restored(second);
+    expect(second.result.current.order).toMatchObject({ id, paidMinor: 400, balanceDueMinor: 600 });
+    expect(second.result.current.enteredPayment).toMatchObject({ amountMinor: 600 });
+    act(() => { expect(second.result.current.settleEnteredPayment(true)).toBeNull(); });
+    await act(async () => { await second.result.current.complete(); });
+    expect(await db.pos_orders.find().exec()).toMatchObject([{ id }]);
+  });
+
   it('R3 a save still running at the second till’s timeout leaves the sale parked and refuses resume', async () => {
     const { first, id, finish } = await saving();
     first.unmount();
@@ -294,12 +319,11 @@ describe('a completion still running when the till mounts again', () => {
     let fail!: (error: Error) => void;
     const saving = new Promise<void>((_, reject) => { fail = reject; });
     registerCompletion(id, {}, saving);
-    const till = mount({ saveTimeoutMs: 100 });
+    const till = mount({ saveTimeoutMs: 1000 });
     await settle();
     // While s2's orders are loading it cannot start a restore check of its own.
     till.rerender({ session: { id: 's2', sessions: db.register_sessions }, orders: null });
-    await settle();
-    await settle();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1100)); });
     till.rerender({});
     await settle();
     await act(async () => { fail(new Error('save failed')); await Promise.allSettled([saving]); });

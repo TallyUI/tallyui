@@ -18,7 +18,7 @@ import {
   ACTIVE_SALE_HAS_PAYMENT, ADDRESS_ZONE_UNKNOWN, AFTER_CLOSE_PAYMENTS_CHANGED, COUPONS_NEED_CONNECTION, COUPONS_UNSUPPORTED, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_DISCARDED, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK, PART_QUANTITY_COUPONS,
   REOPENED_NOT_LOADED, REOPEN_TAX_IDS_DROPPED, SPLIT_FIXED_DISCOUNT, SPLIT_PART_QUANTITY, STORE_ORDER_OPEN_HERE, TAX_EXEMPT_REOPEN_REFUSED, TAX_IDS_INVALID, UPDATE_UNSENDABLE_MESSAGE,
   discardLegNotRefundable, overpaidNotRefundable, overpaidOnReader, overpaidSessionClosed, overpaidLateSale, overpaidCaptured, overpaidNewPayment, parkedTotalChanged,
-  PARKED_PAYMENT_ENTERED, PARKED_SALE_SAVING, enteredNotCompleted, enteredMoreThanDue,
+  PARKED_PAYMENT_ENTERED, PARKED_SALE_SAVING, PARKED_SALE_SAVING_CASH, enteredNotCompleted, enteredMoreThanDue,
 } from '@tallyui/pos';
 import type { useT } from '../i18n';
 import { NUMBER_TOO_LARGE, READ_AS_SCAN } from './entry-limits';
@@ -135,6 +135,7 @@ const KEYS = new Map<string, string>([
   [PARKED_PAYMENT_IN_MOTION, 'pos_sale.parked_payment_in_motion'],
   [PARKED_PAYMENT_ENTERED, 'pos_sale.parked_payment_entered'],
   [PARKED_SALE_SAVING, 'pos_sale.parked_sale_saving'],
+  [PARKED_SALE_SAVING_CASH, 'pos_sale.parked_sale_saving_cash'],
   [PARKED_DISCARD_NEEDS_APPROVAL, 'pos_sale.parked_discard_needs_approval'],
   [PARKED_SALE_DISCARDED, 'pos_sale.parked_sale_discarded'],
   [PARKED_SALE_SETTINGS_CHANGED, 'pos_sale.parked_sale_settings_changed'],
