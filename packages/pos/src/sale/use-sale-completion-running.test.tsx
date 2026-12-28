@@ -134,6 +134,8 @@ describe('a completion still running when the till mounts again', () => {
     first.unmount();
     const second = mount({ saveTimeoutMs: 20 });
     await waitFor(() => expect(second.result.current.demoted).toEqual([{ id, reason: 'not-restored' }]));
+    // The till did not try to open it by itself, so no refusal is shown for something nobody pressed.
+    expect(second.result.current.error).toBeFalsy();
     expect(second.result.current.order.lineItems).toHaveLength(0);
     expect(second.result.current.order.payments).toHaveLength(0);
     expect(await firstValueFrom(parkedOrderSummaries$(db.pos_drafts))).toMatchObject([{ id }]);

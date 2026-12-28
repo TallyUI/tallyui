@@ -523,8 +523,9 @@ async function paidCopy(tenders: Tender[], setup: Parameters<typeof copyInCart>[
 }
 const newCash: Tender = { method: 'cash', amountMinor: REST };
 const savedPayments = async (id: string) => JSON.parse((await db.order_drafts.findOne(id).exec())?.get('data') ?? '{"payments":[]}').payments as { id: string; reopened?: true; amountMinor: number }[];
-/** The sale screen starts again beside what is stored. */
+/** The page starts again beside what is stored: it knows no save of the page before it. */
 async function restart(options: Options = {}) {
+  page.restart();
   const till = mount(options);
   await settle(); await settle();
   return till;
