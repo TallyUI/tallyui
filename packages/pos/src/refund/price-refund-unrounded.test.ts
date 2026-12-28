@@ -722,3 +722,14 @@ describe('with earlier line amounts (#2705)', () => {
     expect(spills / steps < 0.05).toBe(true);
   });
 });
+
+it.each([-500, 0])('N9 refuses a basis on an order with a returned line of %i', (totalMinor) => {
+  const lines = [{ id: 'mug', quantity: 3, totalMinor: 4500, taxMinor: 0 }, { id: 'cap', quantity: -1, totalMinor, taxMinor: 0 }];
+  for (const values of [[], [{ orderLineId: 'mug', grossMajor: '45.00' }]]) {
+    for (const request of [[], [{ ...oneA, orderLineId: 'mug' }], [{ ...oneA, orderLineId: 'cap' }]]) {
+      const price = () => priceRefund(lines, [], request, { currency: 'EUR', lines: values });
+      expect(price).toThrow(RangeError);
+      expect(price).toThrow('An unrounded basis cannot price an order with a returned line');
+    }
+  }
+});

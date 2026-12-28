@@ -107,12 +107,12 @@ describe('refundable lines and refund pricing', () => {
     });
   });
 
-  it('rejects bad input', () => {
+  it('rejects bad input and leaves nothing of a returned line', () => {
     expect(() => priceRefund([A], [], [requestA, requestA])).toThrow(RangeError);
     expect(() => priceRefund([A], [], [{ ...requestA, quantity: 1.5 }])).toThrow(RangeError);
     expect(() => priceRefund([A], [], [{ ...requestA, quantity: -1 }])).toThrow(RangeError);
     expect(() => refundableLines([{ ...A, totalMinor: 10.5 }], [])).toThrow(RangeError);
-    expect(() => refundableLines([{ ...A, quantity: -1 }], [])).toThrow(RangeError);
+    expect(refundableLines([{ ...A, quantity: -1 }], [])).toMatchObject([{ refundableQuantity: 0, netMinor: 0, taxMinor: 0 }]);
   });
 
   it.each([1.5, NaN, Infinity, Number.MAX_SAFE_INTEGER + 1])('rejects non-safe integer values: %s', (value) => {
@@ -250,12 +250,12 @@ describe('part quantities', () => {
     expect(() => priceRefund([A], [], [ask(0.5), ask(0.5)], undefined, parts)).toThrow(RangeError);
   });
 
-  it('P10 refuses stored quantities that are no number, a negative line and a fraction from 2^33', () => {
+  it('P10 refuses stored quantities that are no number and a fraction from 2^33, and leaves nothing of a returned part line', () => {
     for (const quantity of [NaN, Infinity, 2 ** 33 + 0.5]) {
       expect(() => refundableLines([{ ...L, quantity }], [], parts)).toThrow(RangeError);
       expect(() => refundableLines([L], past(quantity), parts)).toThrow(RangeError);
     }
-    expect(() => refundableLines([{ ...L, quantity: -0.5 }], [], parts)).toThrow(RangeError);
+    expect(refundableLines([{ ...L, quantity: -0.5 }], [], parts)).toMatchObject([{ refundableQuantity: 0, netMinor: 0, taxMinor: 0 }]);
   });
 
   it.each([
@@ -350,5 +350,56 @@ describe('part quantities', () => {
     expect(refundableQuantity).toBe(0.333333);
     expect(priceRefund([line], [], [ask(refundableQuantity)], undefined, parts)).toMatchObject({ clamped: [], netMinor: 2498, taxMinor: 500 });
     expect(refundableLines([line], past(refundableQuantity), parts)).toMatchObject([{ refundableQuantity: 0, netMinor: 0, taxMinor: 0 }]);
+  });
+});
+
+// An exchange: the customer bought the mugs and handed the cap back in the same sale.
+describe('an order with a returned line', () => {
+  const mug = { id: 'mug', quantity: 3, totalMinor: 4500, taxMinor: 0 };
+  const cap = { id: 'cap', quantity: -1, totalMinor: -500, taxMinor: 0 };
+  const ask = (orderLineId: string, quantity: number) => ({ orderLineId, quantity, restock: true });
+  const nothing = { orderLineId: 'cap', refundedQuantity: 0, refundableQuantity: 0, netMinor: 0, taxMinor: 0 };
+  const ofMug = (quantity: number, totalMinor: number) => ({
+    lines: [ask('mug', quantity)], priced: [{ orderLineId: 'mug', quantity, netMinor: totalMinor, taxMinor: 0, totalMinor }],
+    clamped: [], netMinor: totalMinor, taxMinor: 0, totalMinor,
+  });
+
+  it('N1 leaves the sold line to refund and nothing of the returned one', () => {
+    expect(refundableLines([{ ...mug, quantity: 1, totalMinor: 1500 }, cap], [])).toStrictEqual([
+      { orderLineId: 'mug', refundedQuantity: 0, refundableQuantity: 1, netMinor: 1500, taxMinor: 0 }, nothing,
+    ]);
+  });
+
+  it('N2 and N3 price the sold line as usual, also after an earlier refund', () => {
+    expect(priceRefund([mug, cap], [], [ask('mug', 1)])).toStrictEqual(ofMug(1, 1500));
+    expect(priceRefund([mug, cap], [{ lines: [ask('mug', 1)] }], [ask('mug', 2)])).toStrictEqual(ofMug(2, 3000));
+  });
+
+  it('N4 cuts a request for the returned line to nothing', () => {
+    expect(priceRefund([mug, cap], [], [ask('cap', 1)])).toStrictEqual({
+      lines: [], priced: [], clamped: [{ orderLineId: 'cap', requestedQuantity: 1, quantity: 0 }], netMinor: 0, taxMinor: 0, totalMinor: 0,
+    });
+  });
+
+  it('N5 counts no earlier refund on the returned line', () => {
+    expect(refundableLines([mug, cap], [{ lines: [ask('cap', 1)] }])).toStrictEqual([
+      { orderLineId: 'mug', refundedQuantity: 0, refundableQuantity: 3, netMinor: 4500, taxMinor: 0 }, nothing,
+    ]);
+  });
+
+  it('N6 and N7 read a returned part quantity only with the option', () => {
+    const lines = [mug, { ...cap, quantity: -0.5 }];
+    expect(refundableLines(lines, [], { partQuantities: true })).toStrictEqual([
+      { orderLineId: 'mug', refundedQuantity: 0, refundableQuantity: 3, netMinor: 4500, taxMinor: 0 }, nothing,
+    ]);
+    expect(priceRefund(lines, [], [ask('mug', 1)], undefined, { partQuantities: true })).toStrictEqual(ofMug(1, 1500));
+    for (const off of [undefined, {}, { partQuantities: false }]) {
+      expect(() => refundableLines(lines, [], off)).toThrow(RangeError);
+      expect(() => priceRefund(lines, [], [ask('mug', 1)], undefined, off)).toThrow(RangeError);
+    }
+  });
+
+  it.each(['totalMinor', 'taxMinor'])('N8 refuses a returned line with an unreadable %s', (field) => {
+    expect(() => refundableLines([mug, { ...cap, [field]: NaN }], [])).toThrow(RangeError);
   });
 });

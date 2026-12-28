@@ -466,3 +466,12 @@ describe('refundTaxOf', () => {
     expect(totals).toEqual([3, 2]);
   });
 });
+
+it.each([1, 2, 3])('a returned line does not change the tax split of %i of the sold line', (quantity) => {
+  const vat = { code: 'VAT', ratePpm: 100000 };
+  const mug = { id: 'mug', quantity: 3, totalMinor: 4500, taxMinor: 450, taxLines: [{ ...vat, amountMinor: 450 }] };
+  const cap = { id: 'cap', quantity: -1, totalMinor: -500, taxMinor: -50, taxLines: [{ ...vat, amountMinor: -50 }] };
+  const request = [{ orderLineId: 'mug', quantity, restock: true }];
+  const expected = { taxMinor: 150 * quantity, rates: [{ ...vat, netMinor: 1500 * quantity, taxMinor: 150 * quantity }] };
+  for (const lines of [[mug], [mug, cap], [cap, mug]]) expect(refundTaxOf({ lines, refunds: [], request })).toStrictEqual(expected);
+});

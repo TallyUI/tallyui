@@ -98,11 +98,12 @@ export function refundableLines(
     return { orderLineId, units: quantityUnits(Math.abs(quantity)) };
   });
   return lines.map((line) => {
-    if (!isStoredQuantity(line.quantity, partQuantities) || line.quantity < 0
+    if (!isStoredQuantity(line.quantity, partQuantities)
       || !Number.isSafeInteger(line.totalMinor) || !Number.isSafeInteger(line.taxMinor)) {
-      throw new RangeError(`Order line ${partQuantities ? 'amounts' : 'values'} must be safe integers and quantity non-negative${partQuantities ? `, a safe integer or below ${DECIMAL_QUANTITY_LIMIT}` : ''}`);
+      throw new RangeError(`Order line ${partQuantities ? 'amounts' : 'values'} must be safe integers${partQuantities ? ` and quantity a safe integer or below ${DECIMAL_QUANTITY_LIMIT}` : ''}`);
     }
-    const lineUnits = quantityUnits(line.quantity);
+    // A quantity below 0 is an item the customer handed back in the sale. Its money went back then, so nothing of it is left to refund.
+    const lineUnits = line.quantity < 0 ? 0n : quantityUnits(line.quantity);
     const sum = earlier.reduce((total, refund) => refund.orderLineId === line.id ? total + refund.units : total, 0n);
     const refundedUnits = sum < lineUnits ? sum : lineUnits;
     const [netMinor, taxMinor] = pricingBase(line).map((total) => lineUnits === 0n ? 0 : total - cumulativeShare(total, refundedUnits, lineUnits));
@@ -168,6 +169,7 @@ export function priceRefund(
   const units = new Map<string, { numerator: bigint; denominator: bigint }>();
   const caps = new Map<string, bigint>();
   for (const line of lines) {
+    if (line.quantity < 0) throw new RangeError('An unrounded basis cannot price an order with a returned line');
     if (line.quantity === 0) continue;
     const [net, tax] = pricingBase(line);
     if (net < 0 || tax < 0) throw new RangeError('Refund basis net and tax must be non-negative');
