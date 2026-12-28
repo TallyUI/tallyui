@@ -1224,7 +1224,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
     clearHoldEnded('payment');
     if (current.afterClose || settleOnlyNow.current || finishedElsewhereNow.current !== null) setTender(null); // its legs are all counted, or it takes no new one
-    else if (heldMinor === 0) setTender(method === 'external' ? { method, amountMinor: current.totalMinor } : null);
+    else if (heldMinor === 0) setTender(method === 'external' && current.totalMinor !== 0 ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
     stageNow.current = { kind: 'tender', method }; // 5.2 backlog F4: a same-tick setCustomer/setAddresses sees the tender
     setStage(stageNow.current);
