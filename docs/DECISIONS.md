@@ -4612,6 +4612,9 @@ interface OrderCreatePayload {
     advertise keeps the one-payment refusal, and the app doesn't offer `SplitTender` there.
   - **Proof:** a two-payment push against the dev store.
   - The contract is in the plugin handoff (`tallyui-order-create-v5-2026-10-06.md` §6).
+  - **Amended 2026-12-28 (#3500):** no released plugin advertises `order_payments_list`. A WCPOS 2.0 store records
+    each payment through its ledger, so the connector takes the store's version as the answer there and does not
+    read `/status` for it. Older plugins keep the negotiated rule.
 - **Not decided here:** coupons (G6); several rates per class, compound tax, and WooCommerce's shipping tax class
   from store settings (G5). Fees and shipping use the single rate per class that `TaxContext` has today, and G5
   replaces that for every line kind alike.
@@ -4662,7 +4665,7 @@ interface OrderCreatePayload {
         default checkout prices that customer at 10.47; #1715 tracks it. Undo: put back
         `&& stores[0].prices_include_tax !== 'yes'` in the 2.0.7+ branch of the gate.
       - Anything else (a prerelease, another line, no `/site` version) gets 3.
-  - **Not on this route.** Split tender still needs `order_payments_list`. Nothing is added to the WCPOS plugin.
+  - **Not on this route.** Split tender still needs `order_payments_list` before 2.0; a 2.0 store takes it through its ledger (#3500). Nothing is added to the WCPOS plugin.
   - **Shipping lines with tax status `none`** (#1107): the connector sends the line's tax status to the store, and in
     WooCommerce mode the till leaves the line untaxed, as the store saves it. The 1.10.20 and 2.0.4 plugin code both
     clear a `none` shipping line's tax from its meta. Whether stock 2.0.4 saves that

@@ -1004,6 +1004,48 @@ describe('readWooCapabilities', () => {
     expect(caps).toMatchObject({ orderCreate: 3 });
     expect('cashRounding' in caps!).toBe(false);
   });
+
+  describe('multiplePayments and the payment ledger (#3500)', () => {
+    // What the released plugin 2.0.11 answers on /status.
+    const released = { capabilities: ['products_id_fast_path', 'order_cashier_reassignment', 'order_sale_day_correction', 'tender_correction'] };
+
+    it('D1 a 2.0.11 store without the list word takes several payments', async () => {
+      statusBody = released;
+      siteBody = { wcpos_version: '2.0.11' };
+      expect(await readWooCapabilities(context)).toMatchObject({ multiplePayments: true });
+    });
+
+    it.each(['HTTP 500', 'network', 'bad JSON'])('D2 a 2.0.11 store whose status failed (%s) takes several payments', async (failure) => {
+      siteBody = { wcpos_version: '2.0.11' };
+      fetchMock.mockResolvedValueOnce(Response.json(stores));
+      if (failure === 'network') fetchMock.mockRejectedValueOnce(new TypeError('Network unavailable'));
+      else fetchMock.mockResolvedValueOnce(failure === 'HTTP 500' ? new Response(null, { status: 500 }) : new Response('invalid JSON'));
+      expect(await readWooCapabilities(context)).toMatchObject({ orderCreate: 3, multiplePayments: true });
+    });
+
+    it.each([[{}], [released]])('D3 a 1.10.20 store without the list word takes one payment (status %j)', async (body) => {
+      statusBody = body;
+      expect(await readWooCapabilities(context)).toMatchObject({ multiplePayments: false });
+    });
+
+    it('D4 a 1.10.20 store with the list word takes several payments', async () => {
+      statusBody = { capabilities: ['order_payments_list'] };
+      expect(await readWooCapabilities(context)).toMatchObject({ multiplePayments: true });
+    });
+
+    it.each(['HTTP 500', 'network'])('D5 a failed site read (%s) without the list word declares one payment', async (failure) => {
+      fetchMock.mockResolvedValueOnce(Response.json(stores)).mockResolvedValueOnce(Response.json(released));
+      if (failure === 'network') fetchMock.mockRejectedValueOnce(new TypeError('Network unavailable'));
+      else fetchMock.mockResolvedValueOnce(Response.json({ wcpos_version: '2.0.11' }, { status: 500 }));
+      expect(await readWooCapabilities(context)).toMatchObject({ multiplePayments: false });
+    });
+
+    it.each([[{}], [{ wcpos_version: 'garbage' }], [{ wcpos_version: 2 }]])('D5 an unreadable version %j without the list word declares one payment', async (body) => {
+      statusBody = released;
+      siteBody = body;
+      expect(await readWooCapabilities(context)).toMatchObject({ multiplePayments: false });
+    });
+  });
 });
 
 describe('wooLedgerVersion', () => {

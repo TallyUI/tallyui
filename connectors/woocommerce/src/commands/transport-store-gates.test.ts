@@ -5,6 +5,9 @@ import { createWooCommandTransport, type WooCommandTransportOptions } from './tr
 
 const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
 const push = 'push/orders';
+const record = 'orders/115/payments';
+// The ledger refuses a payment id that is not a UUID.
+const cash = '019965af-0000-7000-8000-000000000005', card = '019965af-0000-7000-8000-000000000006';
 type Feature = 'coupons' | 'cashRounding' | 'multiplePayments' | 'ordinary';
 function sale(feature: Feature, id: string = feature): OrderCreateEnvelope {
   const createdAt = '2026-10-06T10:00:00.000Z';
@@ -13,9 +16,9 @@ function sale(feature: Feature, id: string = feature): OrderCreateEnvelope {
     payload: { clientOrderId: id, createdAt, currency: 'EUR', pricesIncludeTax: false, subtotalMinor, taxMinor: 0, totalMinor: 300,
       lines: [{ clientLineId: 'line', variantId: '80', quantity: 1, unitPriceMinor: subtotalMinor }],
       ...(feature === 'coupons' ? { coupons: [{ couponId: '1', code: 'five', discountMinor: 5, discountTaxMinor: 0 }] } : {}),
-      ...(feature === 'cashRounding' ? { cashRoundings: [{ paymentId: 'cash', minor: 5 }] } : {}),
-      payments: feature === 'multiplePayments' ? [{ clientPaymentId: 'cash', method: 'cash', amountMinor: 100 },
-        { clientPaymentId: 'card', method: 'external', amountMinor: 200 }] : [{ clientPaymentId: 'cash', method: 'cash', amountMinor: 300 }] } };
+      ...(feature === 'cashRounding' ? { cashRoundings: [{ paymentId: cash, minor: 5 }] } : {}),
+      payments: feature === 'multiplePayments' ? [{ clientPaymentId: cash, method: 'cash', amountMinor: 100 },
+        { clientPaymentId: card, method: 'external', amountMinor: 200 }] : [{ clientPaymentId: cash, method: 'cash', amountMinor: 300 }] } };
 }
 
 function store(status: 'stock' | 'fork' | 'list' | number, version: string | number, options: Partial<WooCommandTransportOptions> = {}) {
@@ -28,7 +31,8 @@ function store(status: 'stock' | 'fork' | 'list' | number, version: string | num
       case 'status': return typeof status === 'number' ? Response.json({ code: 'rest_forbidden' }, { status })
         : Response.json(status === 'stock' ? {} : { capabilities: [status === 'fork' ? 'order_create_v5' : 'order_payments_list'] });
       case 'site': return typeof version === 'number' ? Response.json({}, { status: version }) : Response.json({ wcpos_version: version });
-      case push: return Response.json({ document: { id: 115, number: '115', total: '3.00' } }, { status: 201 });
+      case push: return Response.json({ document: { id: 115, number: '115', total: '3.00' }, currentRevision: 'r1' }, { status: 201 });
+      case record: return Response.json({ revision: 'r2' });
       default: throw new Error(`Unexpected request: ${url}`);
     }
   });
@@ -103,17 +107,20 @@ it('B1 reads site and status once across a coupon sale and split tender', async 
 
 it.each([
   ['stock', '1.8.9'], ['stock', '1.9.0'], ['stock', '1.10.20'], ['stock', '2.0.5'],
-  ['fork', '1.10.19'], ['fork', '2.0.5'], ['list', '1.10.20'], [500, '1.10.20'],
+  ['fork', '1.10.19'], ['fork', '2.0.5'], ['list', '1.10.20'], [500, '1.10.20'], [500, '2.0.5'],
 ] as const)('declaration and push agree for %s / %s', async (status, version) => {
-  const { transport, fetch, routes } = store(status, version);
+  // A 2.0 row reads its lane from /site, as an app without the option does.
+  const ledger = version === '2.0.5';
+  const { transport, fetch, routes } = store(status, version, ledger ? { ledgerPayments: undefined } : {});
   const declaration = await readWooCapabilities({ baseUrl, fetch, headers: {}, connectorId: 'woocommerce' });
   expect(routes).toEqual(['stores', 'status', 'site']);
   expect(declaration).toBeDefined();
-  for (const [feature, closed] of [['coupons', couponClosed], ['cashRounding', roundingClosed()], ['multiplePayments', listClosed]] as const) {
+  for (const [feature, closed] of [['coupons', couponClosed], ['cashRounding', roundingClosed(ledger)], ['multiplePayments', listClosed]] as const) {
     const start = routes.length, declared = declaration![feature] === true;
     expect(await transport.send([sale(feature)])).toMatchObject(declared ? sent
-      : status === 500 && feature !== 'coupons' ? retry('store_status_unknown') : closed);
+      : status === 500 && !ledger && feature !== 'coupons' ? retry('store_status_unknown') : closed);
     expect(routes.slice(start).includes(push)).toBe(declared);
+    expect(routes.slice(start).filter(route => route === record)).toHaveLength(!ledger || !declared ? 0 : feature === 'multiplePayments' ? 2 : 1);
   }
 });
 

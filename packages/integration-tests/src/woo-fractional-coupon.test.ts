@@ -29,7 +29,7 @@ function store({ total }: { total: string }) {
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
     const path = String(url).slice(baseUrl.length + 1), body = init?.body ? JSON.parse(String(init.body)) : undefined;
     calls.push({ path, body });
-    if (path === 'status') return json(200, { capabilities: ['order_payments_list'] });
+    if (path === 'status') return json(200, { capabilities: ['products_id_fast_path'] });
     if (path === 'site') return json(200, { wcpos_version: '2.0.7' });
     if (path === 'push/orders') return json(201, { document: { id: 115, number: '115', total }, currentRevision: 'r1' });
     if (path.endsWith('/payments') && body?.revision === 'r1') {

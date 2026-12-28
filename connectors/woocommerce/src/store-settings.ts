@@ -286,7 +286,8 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
     return {
       orderCreate,
       taxRounding: { granularity: 'woocommerce', roundAtSubtotal: stores[0].tax_round_at_subtotal === 'yes' },
-      multiplePayments,
+      // A 2.0 store records each payment through its ledger, so its version is the answer there (#3500); an unreadable one is not.
+      multiplePayments: multiplePayments || wooLedgerVersion(wcposVersion) === true,
       coupons,
       ...(wooTaxExemptGate({ flagged, fork, pricesIncludeTax: stores[0].prices_include_tax === 'yes', wcposVersion }) ? { taxExempt: true } : {}),
       // WCPOS v5 takes a fee's, shipping line's and custom line's tax_status and tax_class (orders #146, #161); it has no /tally/v1/info.

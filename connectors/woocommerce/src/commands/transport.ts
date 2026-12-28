@@ -419,9 +419,13 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
         }
         let paymentsList = false;
         if (envelope.payload.payments.length > 1 && (split ??= await capability(options.acceptsPaymentsList ?? true))) {
-          statusRead ??= await readStatus();
-          if ('kind' in statusRead) return results.length ? { kind: 'results', results } : statusRead;
-          paymentsList = wooMultiplePaymentsGate(statusRead.capabilities);
+          // A 2.0 store's ledger takes one record per payment, and no released plugin advertises the list (#3500).
+          if (ledger) paymentsList = true;
+          else {
+            statusRead ??= await readStatus();
+            if ('kind' in statusRead) return results.length ? { kind: 'results', results } : statusRead;
+            paymentsList = wooMultiplePaymentsGate(statusRead.capabilities);
+          }
         }
         if (ledger && !methods && envelope.payload.payments.some(({ methodId }) => methodId !== undefined && methodId !== 'pos_cash' && methodId !== 'pos_card')) {
           const answer = await call('payment-methods', { method: 'GET' });
