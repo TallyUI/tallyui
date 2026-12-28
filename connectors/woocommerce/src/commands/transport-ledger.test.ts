@@ -242,6 +242,57 @@ describe('WCPOS 2.0 payment ledger: amendment 2', () => {
   });
 });
 
+describe('a sale without a payment (#3431)', () => {
+  const cashOfZero: Payment[] = [{ clientPaymentId: uuid(5), method: 'cash', amountMinor: 0 }];
+  const appliedFree = { kind: 'results', results: [{ id: uuid(1), status: 'applied', serverRefs: { orderId: '115', displayId: '115', totalMinor: 0 } }] };
+  const push = { path: 'push/orders', body: { mutationId: uuid(1), operation: 'create', collection: 'orders', recordId: uuid(3), baseRevision: null,
+    payload: { status: 'pending', currency: 'EUR', line_items: [{ ...line, subtotal: '0.00', total: '0.00' }], meta_data: [{ key: '_woocommerce_pos_uuid', value: uuid(3) }] } } };
+  const close = { path: 'orders/115/close', body: { command_id: '019965af-0000-8000-8000-000000000001', revision: 'r1' } };
+
+  it('Z1: a ledger sale of 0 with no payment is pushed pending, then closed once; no payment record', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, total: '0.00' });
+    expect(await transport.send([order([], 0)])).toEqual(appliedFree);
+    expect(calls).toStrictEqual([push, close]);
+  });
+  it('Z2: a ledger sale of 0 with one cash payment of 0 sends the same bytes as one with no payment', async () => {
+    const [none, one] = [store({ ledgerPayments: true, total: '0.00' }), store({ ledgerPayments: true, total: '0.00' })];
+    expect(await none.transport.send([order([], 0)])).toEqual(appliedFree);
+    expect(await one.transport.send([order(cashOfZero, 0)])).toEqual(appliedFree);
+    const requests = ({ fetch }: typeof one) => fetch.mock.calls.map(([url, init]) => [url, init?.method, init?.body]);
+    expect(requests(one)).toHaveLength(2);
+    expect(requests(one)).toStrictEqual(requests(none));
+  });
+  it.each([['Z5', 1], ['Z6', 300], ['Z7', -300]])('%s: a total of %i with no payment is refused on both wires, with no request', async (_row, totalMinor) => {
+    const error = { code: 'invalid_payload', message: 'WooCommerce orders take one payment.' };
+    for (const ledgerPayments of [true, false]) {
+      const { fetch, transport } = store({ ledgerPayments });
+      expect(await transport.send([order([], totalMinor)])).toEqual({ kind: 'results', results: [{ id: uuid(1), status: 'rejected', error }] });
+      expect(fetch).not.toHaveBeenCalled();
+    }
+  });
+  it('Z8: a ledger sale of 0 with no payment whose envelope id is not a UUID is refused, with no request', async () => {
+    const { fetch, transport } = store({ ledgerPayments: true, total: '0.00' });
+    expect(await transport.send([{ ...order([], 0), id: 'second' }])).toEqual({ kind: 'results', results: [{ id: 'second', status: 'rejected',
+      error: { code: 'invalid_payload', message: "WooCommerce POS 2.0 closes a free sale by a UUID command id; this sale's id is not one." } }] });
+    expect(fetch).not.toHaveBeenCalled();
+  });
+  it('Z10: a close whose answer was lost is sent again with the same push and the same close body', async () => {
+    // The store replays both by id: the push with the order's current revision, the close with its stored answer.
+    const { calls, transport } = store({ ledgerPayments: true, total: '0.00', lose: { 'orders/115/close': 1 }, queue: {
+      'push/orders': [undefined, json(200, { document: { id: 115, number: '115', total: '0.00' }, currentRevision: 'r1' })],
+      'orders/115/close': [undefined, json(200, { revision: 'r2' })] } });
+    expect(await transport.send([order([], 0)])).toEqual({ kind: 'retry', reason: 'network' });
+    expect(await transport.send([order([], 0)])).toEqual(appliedFree);
+    expect(calls).toStrictEqual([push, close, push, close]);
+  });
+  it('Z12: a ledger sale of 0 with no payment that the store totals at 0.01 is refused before the close', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, total: '0.01' });
+    expect(await transport.send([order([], 0)])).toMatchObject({ kind: 'results', results: [{ status: 'rejected',
+      error: { code: 'invalid_payload', data: { storeCode: 'total_mismatch', tillMinor: 0, serverMinor: 1 } } }] });
+    expect(calls).toStrictEqual([push]);
+  });
+});
+
 describe('the register session on WooCommerce payments', () => {
   const sessionId = uuid(8);
   const single = order(), pair = order(split);
