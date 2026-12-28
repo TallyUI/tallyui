@@ -279,4 +279,25 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
     await press('shipping-save');
     expect(update).toHaveBeenLastCalledWith(context, '1', { field: 'shippingAddress', from: SNAPSHOT.shippingAddress, to: billingAddress });
   });
+
+  it('R15: a billing-only customer pick still sends shipping after a billing conflict', async () => {
+    const { update } = await open(SNAPSHOT, { shippingFollowsBilling: true });
+    const fresh = { ...SNAPSHOT, billingAddress: { city: 'York' } };
+    const billingAddress = { ...ANN.billingAddress, email: 'ann@example.com' };
+    const pick = { ...ANN.customer, billingAddress };
+    const change = { field: 'customer', from: SNAPSHOT.customer, to: ANN.customer,
+      shippingAddress: { from: SNAPSHOT.shippingAddress, to: ANN.billingAddress } };
+    update.mockResolvedValueOnce({ status: 'conflict', snapshot: fresh });
+    act(() => { pickCustomer(pick); });
+    await press('customer-save');
+    expect(read('billing-fields-city')).toBe(fresh.billingAddress.city);
+    expect(read('shipping-fields-city')).toBe('Hull');
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...SNAPSHOT, customer: ANN.customer, billingAddress, shippingAddress: ANN.billingAddress } });
+    act(() => { pickCustomer(pick); });
+    await press('customer-save');
+    expect(update.mock.calls).toStrictEqual([
+      [context, '1', { ...change, billingAddress: { from: SNAPSHOT.billingAddress, to: billingAddress } }],
+      [context, '1', { ...change, billingAddress: { from: fresh.billingAddress, to: billingAddress } }],
+    ]);
+  });
 });

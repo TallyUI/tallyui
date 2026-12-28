@@ -145,8 +145,13 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
   const blocked = !!locked || pending;
   const lock = useRef(locked);
   useEffect(() => { lock.current = locked; }, [locked]);
-  const [choice, setChoice] = useState<'own' | { same: number }>();
+  const [choice, setChoice] = useState<'own' | { same: number; kept?: { from: CustomerAddress; unsure: boolean } }>();
+  const [customerLink, setCustomerLink] = useState<number>();
   const [shipping, setShipping] = shippingRow;
+  if (choice && choice !== 'own' && choice.kept && !billingRow[0].saving && !dirty(billingRow)) {
+    const { same, kept } = choice;
+    setChoice(!kept.unsure || sameAddress(billingRow[0].base, kept.from) ? undefined : { same });
+  }
   const canLink = shippingFollowsBilling && !!billingAddress?.onSave && !!shippingAddress?.onSave;
   const matches = sameAsBilling(shipping.base, billingRow[0].base);
   const choseSame = canLink && choice !== 'own' && choice?.same === shipping.moves;
@@ -218,8 +223,16 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     setState((current) => settle(current, shippingLinked ? { ...next, draft: to } : next, next.error !== undefined, kind));
     if (saveCopy) setShipping((current) => settle(current, written
       ? { draft: copy, fresh: undefined, error: undefined, failedTo: undefined, ...second } : {}, !second || !!second.error, ADDRESS));
-    if (billingLinked) setChoice(written ? undefined : { same: shipping.moves });
-    if (shippingLinked || (Object.is(handle, customerRow) && written)) setChoice(undefined);
+    if (billingLinked) {
+      const kept = choice?.kept;
+      if (written) setChoice(undefined);
+      else if (choseSame && !kept) setChoice({ same: shipping.moves });
+      else setChoice({ same: shipping.moves, kept: kept?.unsure ? kept : { from: billingRow[0].base, unsure: !!next.failedTo } });
+    }
+    const savingCustomer = Object.is(handle, customerRow);
+    if (shippingLinked || (savingCustomer && written)) setChoice(undefined);
+    if (written && (savingCustomer || Object.is(handle, billingRow) || Object.is(handle, shippingRow))) setCustomerLink(undefined);
+    else if (savingCustomer && linked) setCustomerLink(shipping.moves);
     // Written for the new customer: a typed address was the previous customer's, so it goes.
     for (const [, setAddress] of carried) setAddress((current) =>
       settle(current, written ? { draft: current.base, fresh: undefined, error: undefined } : {}, true, ADDRESS));
@@ -248,7 +261,8 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     const [state] = customerRow;
     const editable = !!customer.onSave && !!customer.renderPicker;
     let to = state.draft;
-    if (linked && to.billingAddress && to.shippingAddress === undefined) {
+    const retryLinked = canLink && customerLink === shipping.moves && !dirty(shippingRow) && choice !== 'own';
+    if ((linked || retryLinked) && to.billingAddress && to.shippingAddress === undefined) {
       const { email: _billingEmail, ...shippingAddress } = to.billingAddress;
       to = { ...to, shippingAddress };
     }
