@@ -52,6 +52,8 @@ export interface TenderState {
   entryRefused?: true;
   /** A barcode scan left the previous entry in place. The next write to the entry clears the message. */
   entryScanned?: true;
+  /** The entry from before a run of fast digits, for a scan to go back to. */
+  entryBefore?: Pick<TenderState, 'entryMinor' | 'entryDirty' | 'entryShare' | 'entryRefused' | 'entryMode'>;
   /** Money reads the keypad as minor units; percent reads it as a whole percent of the balance. */
   entryMode: 'money' | 'percent';
   plan: TenderPlan | null;
@@ -80,10 +82,9 @@ export type TenderAction =
   | { type: 'pick-transport'; transport: PaymentTransport }
   | { type: 'pick-reader'; readerId: string | null }
   | { type: 'tender-started'; paymentId?: string; /** The units the recorded leg carries; frozen in place of pickedUnits when given (`{}` for a money-only leg). */ units?: Readonly<Record<string, number>> }
-  | { type: 'key'; key: TenderKey }
-  /** Put back the entry from before a scan, including any refusal, while still entering the same kind of amount. */
-  | { type: 'restore-entry'; entry: Pick<TenderState, 'entryMinor' | 'entryDirty' | 'entryShare' | 'entryRefused' | 'entryMode'> }
-  | { type: 'set-entry'; minor: number; /** The chip of a method without change (`entryShare`). Not read in percent entry, where every accepted value counts as a chip. */ share?: boolean }
+  | { type: 'key'; key: TenderKey; run?: 'start' | 'on' }
+  | { type: 'scan-read' }
+  | { type: 'set-entry'; minor: number; run?: 'start' | 'on'; /** The chip of a method without change (`entryShare`). Not read in percent entry, where every accepted value counts as a chip. */ share?: boolean }
   | { type: 'set-entry-mode'; mode: 'money' | 'percent' }
   | { type: 'back' }
   | {
@@ -144,7 +145,13 @@ export function initTenderState({
 
 export function tenderReducer(state: TenderState, action: TenderAction): TenderState {
   // Every action that writes the entry starts from `unrefused`, so neither message outlives the entry.
-  const { entryRefused, entryScanned: _scanned, ...unrefused } = state;
+  const { entryRefused, entryScanned: _scanned, entryBefore, ...rest } = state;
+  const unrefused: TenderState = rest;
+  if ((action.type === 'key' || action.type === 'set-entry') && action.run) {
+    const { entryMinor, entryDirty, entryShare, entryMode } = state;
+    unrefused.entryBefore = action.run === 'on' && entryBefore ? entryBefore
+      : { entryMinor, entryDirty, entryShare, entryRefused, entryMode };
+  }
   switch (action.type) {
     case 'pick-method':
       return {
@@ -172,7 +179,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
         return { ...unrefused, entryMinor: 0, entryDirty: true, entryShare: undefined };
       }
       // The rest of a scanned barcode must not become a new amount.
-      if (entryRefused) return state;
+      if (entryRefused) return action.run || entryBefore ? { ...unrefused, entryRefused } : state;
       const digit = Number(action.key);
       if (!state.entryDirty || (state.entryMode === 'percent' && state.entryShare)) {
         return { ...unrefused, entryMinor: digit, entryDirty: true, entryShare: undefined };
@@ -182,11 +189,14 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
       if (entryMinor > (state.entryMode === 'percent' ? MAX_PERCENT : MAX_TENDER_MINOR)) return { ...unrefused, entryMinor: 0, entryShare: undefined, entryRefused: true };
       return { ...unrefused, entryMinor, entryShare: undefined };
     }
-    case 'restore-entry': {
-      const { entryMinor, entryDirty, entryShare, entryMode } = action.entry;
-      if (state.view !== 'amount' || entryMode !== state.entryMode) return state;
+    case 'scan-read': {
+      if (state.view !== 'amount') return state;
+      if (!entryBefore || entryBefore.entryMode !== state.entryMode) {
+        return entryRefused ? state : { ...unrefused, entryScanned: true };
+      }
+      const { entryMinor, entryDirty, entryShare, entryMode } = entryBefore;
       return { ...unrefused, entryMinor, entryDirty, entryShare, entryMode,
-        ...(action.entry.entryRefused ? { entryRefused: true as const } : { entryScanned: true as const }) };
+        ...(entryBefore.entryRefused ? { entryRefused: true as const } : { entryScanned: true as const }) };
     }
     case 'set-entry':
       if (state.entryMode === 'percent' && action.minor > MAX_PERCENT) return state;

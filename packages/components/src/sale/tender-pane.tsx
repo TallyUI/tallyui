@@ -311,7 +311,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null as Parameters<Sale['addTender']>[0] | null });
   latest.current = { sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null };
   // The on-screen keypad's send while it shows (set just before the main return), else null: physical keys go nowhere.
-  const keypadKeys = useRef<{ send: (key: TenderKey) => void; restore: (action: TenderAction) => void; root: { current: unknown } } | null>(null);
+  const keypadKeys = useRef<{ sendKey: (key: TenderKey, run?: 'start' | 'on') => void; send: (action: TenderAction) => void; root: { current: unknown } } | null>(null);
   keypadKeys.current = null;
   const paneRoot = useRef<View>(null);
   // A digit from the physical keyboard reached the keypad, and since then only characters other than Space were typed: a
@@ -323,8 +323,6 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'));
     // A scan ends in Enter, which would press the focused tile or chip and lift the refusal. In capture: Pressable stops Enter.
     const onKeyDownCapture = (event: KeyboardEvent) => {
-      // A scan must never restore the amount from before a payment or correction.
-      if (!event.defaultPrevented && (event.key === 'Enter' || event.key === ' ')) restore = undefined;
       if (event.key !== 'Enter') {
         const character = event.key?.length === 1 && event.key !== ' ';
         if (event.key !== undefined && !character && !event.ctrlKey && !event.metaKey && !event.altKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|Dead|Process|Unidentified)$/.test(event.key)) digitLast.current = false;
@@ -343,21 +341,18 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       return root;
     };
     const digit = (key: string) => /^[0-9]$/.test(key);
-    let restore: TenderAction | undefined;
+    let start = false;
     const runKey = (key: string) => {
       if (!keypadKeys.current) return;
-      if (!restore && !latest.current.pending) {
-        const { entryMinor, entryDirty, entryShare, entryRefused, entryMode } = latest.current.state;
-        restore = { type: 'restore-entry', entry: { entryMinor, entryDirty, entryShare, entryRefused, entryMode } };
-      }
-      keypadKeys.current.send(key as TenderKey);
+      keypadKeys.current.sendKey(key as TenderKey, start ? 'start' : 'on');
+      if (!latest.current.pending) start = false;
       digitLast.current = true;
     };
     const keys = typedOrScanned({
       takesKey: event => digit(event.key) && !!rootFor(event),
       runKey, queueEnter: false,
-      onStart: () => { restore = undefined; },
-      onScan: () => { if (restore) keypadKeys.current?.restore(restore); },
+      onStart: () => { start = true; },
+      onScan: () => keypadKeys.current?.send({ type: 'scan-read' }),
       onPendingPress: event => {
         const root = keypadKeys.current?.root.current as Node | null | undefined;
         if (!root?.contains(event.target as Node) || inField(event.target)) return;
@@ -384,17 +379,13 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       else if (event.key === 'Delete' || (event.key === 'Escape' && !hosted)) key = 'clear';
       else return;
       event.preventDefault();
-      restore = undefined;
-      keypadKeys.current?.send(key);
+      keypadKeys.current?.sendKey(key);
       digitLast.current = false;
     };
-    const onPointerDown = () => { restore = undefined; };
-    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDownCapture, true);
     document.addEventListener('keydown', onKeyDown);
     return () => {
       keys.stop();
-      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDownCapture, true);
       document.removeEventListener('keydown', onKeyDown);
     };
@@ -739,12 +730,15 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // Backspace on untouched cash starts from the amount on the line, which can differ from the pre-typed balance.
   // So does a digit after the chip of a method without change (entryShare); untouched cash nobody set is replaced.
   let firstKey = true; // Several queued digits can arrive before the next render.
-  const sendKey = (key: TenderKey) => {
-    if (firstKey && (key === 'backspace' || (key !== 'clear' && state.entryShare)) && untouchedCash && figures.entryMinor !== state.entryMinor) send({ type: 'set-entry', minor: figures.entryMinor });
+  const sendKey = (key: TenderKey, run?: 'start' | 'on') => {
+    if (firstKey && (key === 'backspace' || (key !== 'clear' && state.entryShare)) && untouchedCash && figures.entryMinor !== state.entryMinor) {
+      send({ type: 'set-entry', minor: figures.entryMinor, ...(run && { run }) });
+      if (run) run = 'on';
+    }
     firstKey = false;
-    send({ type: 'key', key });
+    send({ type: 'key', key, ...(run && { run }) });
   };
-  if (!alternate && physicalKeys && entering && !pickView) keypadKeys.current = { send: sendKey, restore: send, root: paneRoot };
+  if (!alternate && physicalKeys && entering && !pickView) keypadKeys.current = { sendKey, send, root: paneRoot };
   const takeBlock = !alternate && entering && (method || refusal || unrecorded || (held && !ledger)) ? <>
     {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
     {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}

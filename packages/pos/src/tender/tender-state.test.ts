@@ -273,39 +273,78 @@ describe('a refused entry', () => {
   });
 });
 
-describe('restore-entry after a scan', () => {
+describe('scan-read after a run of fast digits', () => {
   const cash = initTenderState({ methodId: 'cash', balanceMinor: 1700 });
   const percent = tenderReducer(cash, { type: 'set-entry-mode', mode: 'percent' });
   const first = { type: 'key', key: '9' } as const;
-  const scanned = tenderReducer(tenderReducer(cash, first), { type: 'restore-entry', entry: cash });
+  const start = { ...first, run: 'start' } as const;
+  const on = { ...first, run: 'on' } as const;
+  const scan = { type: 'scan-read' } as const;
+  const running = tenderReducer(cash, start);
+  const scanned = tenderReducer(running, scan);
+
+  it('start replaces the earlier entry and on keeps it', () => {
+    const restarted = tenderReducer(running, start);
+    expect(restarted.entryBefore).toMatchObject({ entryMinor: 9, entryDirty: true });
+    expect(tenderReducer(restarted, on).entryBefore).toEqual(restarted.entryBefore);
+    expect(tenderReducer(cash, on)).toEqual(running);
+  });
+
+  it('keeps the entry from before a run that starts with set-entry', () => {
+    const adjusted = tenderReducer(cash, { type: 'set-entry', minor: 1600, run: 'start' });
+    const next = tenderReducer(adjusted, { type: 'set-entry', minor: 1500, run: 'on' });
+    expect(tenderReducer(tenderReducer(next, on), scan)).toEqual({ ...cash, entryScanned: true });
+  });
 
   it('restores untouched money and marks it until a digit replaces it', () => {
     expect(scanned).toEqual({ ...cash, entryScanned: true });
+    expect(scanned).not.toHaveProperty('entryBefore');
     expect(tenderReducer(scanned, first)).toEqual(tenderReducer(cash, first));
   });
 
   it('restores a percent chip and its next digit starts a new number', () => {
     const entry = tenderReducer(percent, { type: 'set-entry', minor: 25 });
-    const next = tenderReducer(tenderReducer(entry, first), { type: 'restore-entry', entry });
+    const next = tenderReducer(tenderReducer(entry, start), scan);
     expect(next).toEqual({ ...entry, entryScanned: true });
     expect(tenderReducer(next, first)).toEqual(tenderReducer(percent, first));
   });
 
   it('restores a typed percent even if the first scan digit refused it', () => {
     const entry = { ...percent, entryMinor: 25, entryDirty: true };
-    const refused = tenderReducer(entry, first);
+    const refused = tenderReducer(entry, start);
     expect(refused.entryRefused).toBe(true);
-    expect(tenderReducer(refused, { type: 'restore-entry', entry })).toEqual({ ...entry, entryScanned: true });
+    expect(tenderReducer(refused, scan)).toEqual({ ...entry, entryScanned: true });
+  });
+
+  it('restores the first entry after a later digit refuses it and more digits follow', () => {
+    const two = tenderReducer(tenderReducer(percent, start), on);
+    const refused = tenderReducer(two, on);
+    expect(refused.entryRefused).toBe(true);
+    expect(tenderReducer(tenderReducer(refused, on), scan)).toEqual({ ...percent, entryScanned: true });
+    expect(tenderReducer(refused, first)).not.toHaveProperty('entryBefore');
   });
 
   it('keeps only the earlier refusal', () => {
     const entry = { ...cash, entryMinor: 0, entryDirty: true, entryRefused: true as const };
-    expect(tenderReducer(scanned, { type: 'restore-entry', entry })).toEqual(entry);
+    const next = tenderReducer(entry, start);
+    expect(next.entryBefore?.entryRefused).toBe(true);
+    expect(tenderReducer(next, scan)).toEqual(entry);
+    expect(tenderReducer(entry, scan)).toBe(entry);
   });
 
-  it.each([percent, initialTenderState, tenderReducer(cash, { type: 'request-cancel' })])(
+  it('marks the current entry when a mode change has forgotten the money entry', () => {
+    const changed = tenderReducer(running, { type: 'set-entry-mode', mode: 'percent' });
+    expect(tenderReducer(changed, scan)).toEqual({ ...percent, entryScanned: true });
+  });
+
+  it('keeps a typed amount and marks the scan without a remembered entry', () => {
+    const typed = tenderReducer(cash, first);
+    expect(tenderReducer(typed, scan)).toEqual({ ...typed, entryScanned: true });
+  });
+
+  it.each([initialTenderState, tenderReducer(running, { type: 'request-cancel' })])(
     'does nothing in $entryMode / $view', (state) => {
-      expect(tenderReducer(state, { type: 'restore-entry', entry: cash })).toBe(state);
+      expect(tenderReducer(state, scan)).toBe(state);
     });
 
   it.each<TenderAction>([
@@ -322,9 +361,10 @@ describe('restore-entry after a scan', () => {
     { type: 'clear-plan', balanceMinor: 1000 },
     { type: 'arm-custom' },
     { type: 'reset' },
-  ])('$type clears the scan message on a typed entry', action => {
+  ])('$type clears the scan message and forgets the earlier entry', action => {
     const state = { ...scanned, entryDirty: true, entryMinor: 12 };
     expect(tenderReducer(state, action)).not.toHaveProperty('entryScanned');
+    expect(tenderReducer(running, action)).not.toHaveProperty('entryBefore');
   });
 });
 

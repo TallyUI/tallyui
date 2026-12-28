@@ -123,6 +123,71 @@ it('D: pointerdown hands over the last digit before Take', () => {
   paid();
 });
 
+it('D1: a tap on the pane during a scan keeps the untouched balance', () => {
+  start();
+  type(SCAN.slice(0, 4));
+  fireEvent.pointerDown(id('tender-pane'));
+  wait(10);
+  scan(SCAN.slice(4));
+  restored(1700);
+});
+
+it('D2: a tap on the pane during a scan keeps the amount typed before it', () => {
+  start();
+  type('1000', [200]);
+  wait(200);
+  type(SCAN.slice(0, 4));
+  fireEvent.pointerDown(id('tender-pane'));
+  wait(10);
+  scan(SCAN.slice(4));
+  restored(1000);
+});
+
+it('D3: Space after the first scan digit leaves the balance in place', () => {
+  start();
+  down(SCAN[0]);
+  wait(60);
+  down(' ');
+  wait(60);
+  scan(SCAN.slice(1));
+  restored(1700);
+});
+
+it('D4: a scan keeps the correction made by Backspace after the fifth digit', () => {
+  start();
+  type(SCAN.slice(0, 5));
+  wait(10);
+  down('Backspace');
+  const corrected = tender.state.entryMinor;
+  entry(corrected);
+  wait(10);
+  scan(SCAN.slice(5));
+  entry(corrected, READ_AS_SCAN);
+});
+
+it('D5: a scan keeps the quick amount pressed after the fourth digit', () => {
+  start();
+  type(SCAN.slice(0, 4));
+  const chip = id('tender-quick-2000');
+  fireEvent.pointerDown(chip);
+  fireEvent.pointerUp(chip);
+  fireEvent.click(chip);
+  wait(10);
+  scan(SCAN.slice(4));
+  entry(2000, READ_AS_SCAN);
+});
+
+it('D6: remounting the pane after the fourth scan digit keeps the balance', () => {
+  render(<Scanner />);
+  const show = mountPane();
+  type(SCAN.slice(0, 4));
+  show(false);
+  show(true);
+  wait(10);
+  scan(SCAN.slice(4));
+  expect(id('tender-entry-amount').textContent).toBe(money(1700));
+});
+
 it('E: Backspace deletes the late digit', () => {
   start();
   type('5009', FAST_LAST);
@@ -197,6 +262,7 @@ it('I: a short run arrives whole 150 ms after the last digit', () => {
   type('x56');
   wait(150);
   entry(160056);
+  expect(tender.state.entryBefore).toMatchObject({ entryMinor: 1700, entryShare: true });
 });
 
 it('J: a slow digit after the scan replaces untouched cash and clears the alert', () => {
@@ -411,7 +477,7 @@ it('X: a payment landing during a scan leaves the remaining balance in the entry
   entry(700);
   wait(10);
   scan(SCAN.slice(3));
-  entry(700);
+  entry(700, READ_AS_SCAN);
 });
 
 it('Y: remounting after a scan marks the planned line paid for cash recorded while away', () => {
