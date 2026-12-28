@@ -303,6 +303,36 @@ it('P: Enter after 200 ms takes the whole amount on its first press', () => {
   paid();
 });
 
+it('Q: recording cash after a scan marks the planned line paid at the same entry amount', () => {
+  start();
+  setBalance(2000);
+  const lineId = sale.order.lineItems[0].id;
+  act(() => {
+    tender.dispatch({ type: 'set-plan', balanceMinor: 2000, plan: { kind: 'items', lineIds: [lineId], firstMinor: 1000, ways: 1, from: 0, before: [] } });
+  });
+  scan();
+  entry(1000, READ_AS_SCAN);
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+  expect(tender.state.linesPaidBy[lineId]).toEqual(['cash']);
+  entry(1000);
+});
+
+it('R: cancelling cash after a scan clears the planned line’s payment at the same entry amount', () => {
+  start();
+  setBalance(2000);
+  const lineId = sale.order.lineItems[0].id;
+  act(() => {
+    tender.dispatch({ type: 'set-plan', balanceMinor: 2000, plan: { kind: 'items', lineIds: [lineId], firstMinor: 1000, ways: 1, from: 0, before: [] } });
+  });
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+  expect(tender.state.linesPaidBy[lineId]).toEqual(['cash']);
+  scan();
+  entry(1000, READ_AS_SCAN);
+  press(`tender-leg-${sale.order.payments[0].id}-void`);
+  expect(tender.state.linesPaidBy[lineId]).toBeUndefined();
+  entry(1000);
+});
+
 it('unmount removes the listeners and leaves no timer for a later scan', () => {
   const added = vi.spyOn(window, 'addEventListener');
   const removed = vi.spyOn(window, 'removeEventListener');

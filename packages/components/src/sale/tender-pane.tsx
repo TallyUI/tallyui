@@ -256,18 +256,22 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   if (stage.kind !== 'tender' && saleChanged) setSaleChanged(false);
   if (stage.kind !== 'tender' && terminal) setTerminal(null);
   const scannedMinor = state.entryScanned ? state.entryMinor : null;
+  const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
+  const lastLegsKey = useRef(legsKey);
   // The ledger changed (a leg taken or voided) and the entry is untouched: pre-type the next leg or plan share.
   // With no active plan (none set, or every share taken) the entry pre-types the balance and Take's hint names the cap
   // (row 500), or for untouched cash the amount line does (payMinor below); an active plan pre-types its share of dueNow (TallyUI#1329).
   useEffect(() => {
+    const sameLegs = lastLegsKey.current === legsKey;
+    lastLegsKey.current = legsKey;
     if (state.entryDirty || percentHeld) return;
     const rowsSinceFrom = rowsSince(order.payments, state.plan);
     const plan = activePlan(state.plan, rowsSinceFrom.length, dueNow);
     // Restoring an untouched entry also changes entryDirty. Don't erase the scan message by pre-typing it again.
-    if (scannedMinor !== null && scannedMinor === (plan
+    if (sameLegs && scannedMinor !== null && scannedMinor === (plan
       ? planLegs(plan, rowsSinceFrom.map(({ title, amountMinor }) => ({ title, minor: amountMinor })), dueNow).thisPaymentMinor : balance)) return;
     dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: plan ? dueNow : balance });
-  }, [order.payments, dueNow, balance, scannedMinor, state.entryDirty, state.plan, percentHeld, entryCleared, dispatch]);
+  }, [order.payments, legsKey, dueNow, balance, scannedMinor, state.entryDirty, state.plan, percentHeld, entryCleared, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
   // An earlier pane's Send was recorded after it unmounted. A layout effect, so no key or Send meets the old entry.
   const takenEntry = useTakenEntry(stage, order.id);
@@ -279,7 +283,6 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     const rowsSinceFrom = rowsSince(order.payments, state.plan);
     dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
   }, [takenEntry, stage, order.id, order.payments, state.plan, dueNow, balance, dispatch]);
-  const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
   useEffect(() => { setRefusal(false); setUnrecorded(false); setHeld(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
   // ADR-090 gate 36c: once the store's legs cover the total, finalize refuses every till leg; name them and offer their void.
@@ -339,7 +342,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     };
     const digit = (key: string) => /^[0-9]$/.test(key);
     const runKey = (key: string) => {
-      keypadKeys.current?.send(key as TenderKey);
+      if (!keypadKeys.current) return;
+      keypadKeys.current.send(key as TenderKey);
       digitLast.current = true;
     };
     let restore: TenderAction | undefined;
