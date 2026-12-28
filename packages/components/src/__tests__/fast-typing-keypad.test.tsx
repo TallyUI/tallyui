@@ -184,8 +184,6 @@ it('F10 a short scan leaves its digits for the cashier to confirm', () => {
   expect(typed()).toBe('400638');
   expect(write).not.toHaveBeenCalled();
   press('Enter');
-  expect(write).not.toHaveBeenCalled();
-  wait(0);
   expect(write.mock.calls).toEqual([[400638]]);
 });
 
@@ -216,53 +214,67 @@ it('F13 Backspace right after a fast pair takes off the second digit', () => {
   expect(write).not.toHaveBeenCalled();
 });
 
-it('E1 Enter before the late digit renders writes 12 once', () => {
+it('Q1 the timer hands the late digit over in a change event', () => {
+  const events: (string | undefined)[] = [];
+  const onText = vi.fn(() => { events.push(window.event?.type); return true; });
+  render(<><ScannerHook scanner="hook" />
+    <EntryKeypad kind="count" testID="entry" label="Stock" text="8" rest="8" places={0} busy={false}
+      onOpen={vi.fn()} onText={onText} onClose={vi.fn()} />
+    <PortalHost /></>);
+  open('entry');
+  send('12', [10], false);
+  expect(onText.mock.calls).toEqual([['1']]);
+  wait(150);
+  expect(onText.mock.calls).toEqual([['1'], ['12']]);
+  expect(events).toEqual(['keydown', 'change']);
+});
+
+it('Q3 a digit before the typed Enter timer runs is left out of the write', () => {
   const { write } = setup('quantity', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    fireEvent.keyDown(document.body, { key: 'Enter' });
-  });
+  wait(120);
+  press('Enter');
   expect(write).not.toHaveBeenCalled();
-  wait(0);
+  press('7');
+  expect(write.mock.calls).toEqual([[12]]);
+  wait(300);
   expect(write.mock.calls).toEqual([[12]]);
 });
 
-it('E2 two Enters before the late digit renders write 12 once', () => {
+it('E1 Enter after a late pair writes 12 immediately', () => {
   const { write } = setup('quantity', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    fireEvent.keyDown(document.body, { key: 'Enter' });
-    fireEvent.keyDown(document.body, { key: 'Enter' });
-  });
-  expect(write).not.toHaveBeenCalled();
-  wait(0);
+  wait(150);
+  press('Enter');
   expect(write.mock.calls).toEqual([[12]]);
 });
 
-it('E3 Escape cancels the deferred Enter', () => {
+it('E2 two Enters after a late pair write 12 once', () => {
+  const { write } = setup('quantity', 'hook');
+  send('12', [10], false);
+  wait(150);
+  press('Enter');
+  expect(write.mock.calls).toEqual([[12]]);
+  fireEvent.keyDown(document.body, { key: 'Enter' });
+  expect(write.mock.calls).toEqual([[12]]);
+});
+
+it('E3 Escape after Enter keeps the price written once', () => {
   const { write } = setup('price', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    fireEvent.keyDown(document.body, { key: 'Enter' });
-    fireEvent.keyDown(document.body, { key: 'Escape' });
-  });
-  wait(0);
-  expect(write).not.toHaveBeenCalled();
+  wait(150);
+  press('Enter');
+  expect(write.mock.calls).toEqual([[1200]]);
+  press('Escape');
+  expect(write.mock.calls).toEqual([[1200]]);
 });
 
 it('E4 a slow digit after the late pair and Enter write 123 once', () => {
   const { write } = setup('quantity', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    fireEvent.keyDown(document.body, { key: '3' });
-    fireEvent.keyDown(document.body, { key: 'Enter' });
-  });
-  expect(write).not.toHaveBeenCalled();
-  wait(0);
+  wait(150);
+  press('3');
+  press('Enter');
   expect(write.mock.calls).toEqual([[123]]);
 });
 
@@ -305,24 +317,16 @@ it('E7 a prevented unmarked digit that reaches the keypad appears once', () => {
 it('K1 ArrowUp after a late pair writes 13 once', () => {
   const { write } = setup('count', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    fireEvent.keyDown(document.body, { key: 'ArrowUp' });
-  });
-  expect(write).not.toHaveBeenCalled();
-  wait(0);
+  wait(150);
+  press('ArrowUp');
   expect(write.mock.calls).toEqual([[13]]);
 });
 
 it('K2 ArrowDown after a late pair writes 11 once', () => {
   const { write } = setup('count', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
-  });
-  expect(write).not.toHaveBeenCalled();
-  wait(0);
+  wait(150);
+  press('ArrowDown');
   expect(write.mock.calls).toEqual([[11]]);
 });
 
@@ -347,12 +351,9 @@ describe.each([['basePrice', 1200], ['stockOnHand', 12]] as const)('%s', (field,
 
   it('K3 Tab after a late pair commits 12 once and closes the cell', () => {
     send('12', [10], false);
-    act(() => {
-      vi.advanceTimersByTime(150);
-      fireEvent.keyDown(document.body, { key: 'Tab' });
-    });
-    expect(commit).not.toHaveBeenCalled();
-    wait(0);
+    wait(150);
+    press('Tab');
+    expect(commit.mock.calls).toEqual([[{ productId: 'beanie' }, field, amount]]);
     wait(1000);
     expect(commit.mock.calls).toEqual([[{ productId: 'beanie' }, field, amount]]);
     expect(screen.queryByTestId(`${trigger}-value`)).toBeNull();
@@ -364,30 +365,32 @@ describe.each([['basePrice', 1200], ['stockOnHand', 12]] as const)('%s', (field,
     expect(commit.mock.calls).toEqual([[{ productId: 'beanie' }, field, amount]]);
   });
 
-  it('K8 Tab after a late pair prevents the browser from moving focus', () => {
+  it('K8 Tab after a late pair allows the browser to move focus', () => {
     send('12', [10], false);
-    act(() => {
-      vi.advanceTimersByTime(150);
-      expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(false);
-    });
-    wait(0);
+    wait(150);
+    expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(true);
     expect(commit.mock.calls).toEqual([[{ productId: 'beanie' }, field, amount]]);
+  });
+
+  if (field === 'stockOnHand') it.each([1, 2])('Q2 Enter commits stock after a late pair and %i ArrowUp presses', (steps) => {
+    send('12', [10], false);
+    wait(150);
+    press('ArrowUp');
+    if (steps === 2) press('ArrowUp');
+    press('Enter');
+    expect(commit.mock.calls).toEqual([[{ productId: 'beanie' }, field, 12 + steps]]);
   });
 });
 
-it('K4 ArrowUp writes 13 before Enter closes the count keypad', () => {
+it('K4 Q2 ArrowUp writes 13 before Enter closes the count keypad', () => {
   const { write } = setup('count', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    fireEvent.keyDown(document.body, { key: 'ArrowUp' });
-    fireEvent.keyDown(document.body, { key: 'Enter' });
-  });
-  expect(write).not.toHaveBeenCalled();
-  wait(0);
+  wait(150);
+  press('ArrowUp');
   expect(write.mock.calls).toEqual([[13]]);
   expect(isOpen('count')).toBe(true);
-  wait(1);
+  press('Enter');
+  expect(write.mock.calls).toEqual([[13]]);
   wait(300);
   expect(isOpen('count')).toBe(false);
   expect(write.mock.calls).toEqual([[13]]);
@@ -396,13 +399,10 @@ it('K4 ArrowUp writes 13 before Enter closes the count keypad', () => {
 it('K5 Enter before 7 writes only 12 after a late pair', () => {
   const { write } = setup('quantity', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    fireEvent.keyDown(document.body, { key: 'Enter' });
-    fireEvent.keyDown(document.body, { key: '7' });
-  });
-  expect(write).not.toHaveBeenCalled();
-  wait(0);
+  wait(150);
+  press('Enter');
+  expect(write.mock.calls).toEqual([[12]]);
+  press('7');
   wait(300);
   expect(write.mock.calls).toEqual([[12]]);
 });
@@ -417,22 +417,17 @@ it('K6 ArrowUp after slow typing writes 13 immediately', () => {
 it('K9 Tab after a late pair in cart price stays unprevented and writes nothing', () => {
   const { write } = setup('price', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(true);
-  });
+  wait(150);
+  expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(true);
   wait(300);
   expect(write).not.toHaveBeenCalled();
 });
 
-it('K10 Escape cancels a waiting Enter in cart price', () => {
+it('K10 Escape after a late pair discards the cart price', () => {
   const { write } = setup('price', 'hook');
   send('12', [10], false);
-  act(() => {
-    vi.advanceTimersByTime(150);
-    fireEvent.keyDown(document.body, { key: 'Enter' });
-    fireEvent.keyDown(document.body, { key: 'Escape' });
-  });
+  wait(150);
+  press('Escape');
   wait(300);
   expect(write).not.toHaveBeenCalled();
   expect(isOpen('price')).toBe(false);

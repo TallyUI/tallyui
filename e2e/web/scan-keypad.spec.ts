@@ -7,20 +7,75 @@ const LONG = '4006381333931', ZEROS = '00000123', SHORT = '4711';
 const SLOW = '0 0000123';
 const HOOKS = [{ query: '', codes: [LONG, ZEROS, SLOW] }, { query: '&scanner=1', codes: [LONG, ZEROS, SLOW] }, { query: '&scanner=1&min=4', codes: [SHORT] }];
 
-async function scan(cdp: CDPSession, code: string, gaps?: number[]) {
+async function scan(cdp: CDPSession, code: string | string[], gaps?: number[]) {
   const pending = [];
-  const keys = [...code, 'Enter'];
+  const keys = typeof code === 'string' ? [...code, 'Enter'] : code;
   for (const [index, key] of keys.entries()) {
     if (key === ' ') continue;
     if (index) await new Promise(resolve => setTimeout(resolve, gaps ? gaps[index - 1] : keys[index - 1] === ' ' ? 40 : 4));
-    const digit = key !== 'Enter';
     const params = key === '.' ? { key, code: 'Period', windowsVirtualKeyCode: 190 }
-      : { key, code: digit ? `Digit${key}` : 'Enter', windowsVirtualKeyCode: digit ? key.charCodeAt(0) : 13 };
-    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text: digit ? key : '\r' }));
+      : key.length === 1 ? { key, code: `Digit${key}`, windowsVirtualKeyCode: key.charCodeAt(0) }
+      : { key, code: key, windowsVirtualKeyCode: key === 'ArrowUp' ? 38 : key === 'Tab' ? 9 : 13 };
+    const text = key.length === 1 ? key : key === 'Enter' ? '\r' : undefined;
+    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text }));
     pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params }));
   }
   await Promise.all(pending);
 }
+
+test.describe('a busy page', () => {
+  type BusyWindow = Window & { __busy?: boolean; __shown?: string | null };
+  test.beforeEach(async ({ page }) => {
+    await page.addInitScript(() => {
+      const win: BusyWindow = window;
+      const timeout = win.setTimeout.bind(win);
+      win.setTimeout = (callback, delay, ...args) => {
+        if (typeof callback !== 'function') return timeout(callback, delay, ...args);
+        return timeout(() => {
+          callback.apply(win, args);
+          if (win.__busy) {
+            const until = performance.now() + 80;
+            while (performance.now() < until) { /* keep this task busy */ }
+          }
+        }, delay);
+      };
+    });
+  });
+
+  for (const { name, stock, keys, gaps, expected } of [
+    { name: 'B1 Enter writes the cart price', stock: false, keys: ['1', '2', 'Enter'], gaps: [10, 185], expected: '€12.00' },
+    { name: 'B2 two steps then Enter write stock', stock: true, keys: ['1', '2', 'ArrowUp', 'ArrowUp', 'Enter'], gaps: [10, 185, 185, 185], expected: '14' },
+    { name: 'B3 Tab writes stock and moves focus', stock: true, keys: ['1', '2', 'Tab'], gaps: [10, 185], expected: '12' },
+    { name: 'B4 a third digit then Enter write the cart price', stock: false, keys: ['1', '2', '3', 'Enter'], gaps: [10, 185, 30], expected: '€123.00' },
+  ]) {
+    test(name, async ({ page }) => {
+      await page.goto(stock ? '/pos/products-edit?scanner=1' : '/pos/sale-charges?editor=popover&commit=close&scanner=1');
+      const row = page.getByTestId('product-row-beanie');
+      if (!stock) await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+      const trigger = stock ? row.getByTestId('product-edit-stockOnHand') : page.getByTestId('price-popover-trigger').first();
+      const display = page.getByTestId(stock ? 'product-edit-stockOnHand-value' : 'price-popover-value');
+      await trigger.click();
+      await expect(display).toBeVisible();
+      await page.waitForTimeout(300);
+      const cdp = await page.context().newCDPSession(page);
+      await display.evaluate(element => {
+        const win: BusyWindow = window;
+        win.__busy = true;
+        // Stock steps can read the latest number even before it appears on screen.
+        let presses = 0;
+        window.addEventListener('keydown', () => {
+          if (++presses === 3) win.__shown = element.textContent;
+        }, true);
+      });
+      await scan(cdp, keys, gaps);
+      await expect(display).toHaveCount(0);
+      if (stock) await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
+      await expect(stock ? trigger : page.getByTestId('price-popover-trigger-value').first()).toHaveText(expected);
+      if (keys.includes('Tab')) await expect(trigger).not.toBeFocused();
+      expect(await page.evaluate(() => (window as BusyWindow).__shown)).toBe('12');
+    });
+  }
+});
 
 /** Opens the keypad, scans each code into it as a wedge scanner types it (a key every few ms, then Enter), alone and
  * after a typed 2, and expects the keypad gone, the stored number there, and the scan in the page's list. */
