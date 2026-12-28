@@ -1,5 +1,5 @@
 import { useEffect, type ReactNode } from 'react';
-import { Pressable, Text, View } from 'react-native';
+import { Pressable, Text, useWindowDimensions, View } from 'react-native';
 import { useFormatMoney } from '@tallyui/core';
 import type { PaymentMethodDescriptor } from '@tallyui/core';
 import { buildReceiptData, changeLeftMinor, isCarriedCouponLabel, noteDelivery, type ReceiptData, type SentOrder } from '@tallyui/pos';
@@ -10,6 +10,8 @@ import { orderReference } from './order-reference';
 import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
 
+// A little over the average character width in a 14 px amount. An underestimate shifts a column by a few pixels, but nowrap keeps the number whole.
+const FIGURE_PX = 8.5;
 const defaultFormatDate = (iso: string, locale: string) => new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(iso));
 
 type ReceiptProps = {
@@ -73,6 +75,14 @@ export function Receipt(props: ReceiptProps) {
   const { totals } = receipt;
   const change = changeLeftMinor(receipt);
   const columns = props.itemLayout === 'columns';
+  const { fontScale } = useWindowDimensions();
+  let longestQty = 0, longestTotal = 0;
+  if (columns) for (const line of receipt.lineItems) {
+    longestQty = Math.max(longestQty, String(line.quantity).length);
+    longestTotal = Math.max(longestTotal, money(line.displayAmountMinor).length);
+  }
+  const qtyStyle = { minWidth: Math.max(40, Math.ceil(longestQty * FIGURE_PX * fontScale) + 8) };
+  const totalStyle = { minWidth: Math.max(112, Math.ceil(longestTotal * FIGURE_PX * fontScale) + 8) };
   const lineDiscountMinor = totals.discountMinor - receipt.orderDiscountMinor;
   const taxRows = totals.taxExempt === true && totals.taxMinor === 0 ? row(t('common.tax_exempt'), money(0)) : totals.taxLines.map((line, index) =>
     row(totals.taxInclusive ? t('receipt.tax_inclusive', { label: taxLabel(line.ratePpm) }) : taxLabel(line.ratePpm), money(line.amountMinor), false, index));
@@ -90,20 +100,25 @@ export function Receipt(props: ReceiptProps) {
     {receipt.register.name ? <Text testID="receipt-register" className="text-muted-foreground">{t('receipt.register_line', { name: receipt.register.name })}</Text> : null}
     {receipt.header.customer && <Text className="text-muted-foreground">{t('receipt.customer_line', { name: receipt.header.customer })}</Text>}
     {receipt.header.customerTaxIds?.map((id, index) => <Text key={index} testID="receipt-customer-tax-id" className="text-muted-foreground">{t('receipt.label_value', { label: id.label, value: id.value })}</Text>)}
-    {columns && receipt.lineItems.length > 0 ? <View testID="receipt-items-head" className="flex-row border-b border-border">
-      <Text className="flex-1 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_item')}</Text>
-      <Text className="w-10 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_qty')}</Text>
-      <Text className="w-28 text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_total')}</Text>
+    {columns && receipt.lineItems.length > 0 ? <View testID="receipt-items-head" className="flex-row flex-wrap border-b border-border">
+      <Text className="min-w-0 grow shrink basis-20 text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_item')}</Text>
+      <View className="ml-auto max-w-full shrink-0 flex-row flex-wrap justify-end">
+        <Text style={qtyStyle} className="pl-2 web:whitespace-nowrap text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_qty')}</Text>
+        <Text style={totalStyle} className="pl-2 web:whitespace-nowrap text-right text-xs font-medium uppercase tracking-wide text-muted-foreground">{t('pos_cart.col_total')}</Text>
+      </View>
     </View> : null}
     {receipt.lineItems.map((line, index) => {
       const quantityPrice = t('receipt.quantity_price', { quantity: line.quantity, price: money(line.unitPriceMinor) });
       const amount = money(line.displayAmountMinor);
       return <View key={index}>
-      {columns ? <View testID={`receipt-item-${index}`} className="flex-row">
-        <Text className="flex-1 min-w-0 text-foreground">{line.name}</Text>
-        <View className="flex-row shrink-0" accessibilityLabel={t('receipt.label_value', { label: quantityPrice, value: amount })}>
-          <Text className="w-10 text-right tabular-nums text-foreground">{line.quantity}</Text>
-          <Text className="w-28 text-right tabular-nums text-foreground">{amount}</Text>
+      {columns ? <View testID={`receipt-item-${index}`} className="flex-row flex-wrap">
+        <View className="min-w-0 grow shrink basis-20">
+          <Text className="text-foreground">{line.name}</Text>
+          {line.quantity !== 1 ? <Text className="text-muted-foreground">{quantityPrice}</Text> : null}
+        </View>
+        <View className="ml-auto max-w-full shrink-0 flex-row flex-wrap justify-end" accessibilityLabel={t('receipt.label_value', { label: quantityPrice, value: amount })}>
+          <Text style={qtyStyle} className="pl-2 web:whitespace-nowrap text-right tabular-nums text-foreground">{line.quantity}</Text>
+          <Text style={totalStyle} className="pl-2 web:whitespace-nowrap text-right tabular-nums text-foreground">{amount}</Text>
         </View>
       </View> : <Text className="text-foreground">{line.name}</Text>}
       {Object.entries(line.attributes ?? {}).map(([name, value]) => <Text key={name} className="text-muted-foreground">{t('receipt.label_value', { label: name, value })}</Text>)}
