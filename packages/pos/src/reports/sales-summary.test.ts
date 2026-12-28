@@ -1,6 +1,6 @@
 import { describe, expect, it } from 'vitest';
 import { salesFigures, type SalesFigures } from './sales-figures';
-import { salesSummaryTable } from './sales-summary';
+import { salesSummaryTable, type SalesSummaryLabels } from './sales-summary';
 import type { ReportLine, ReportOrder } from './types';
 
 const period = { range: { from: '2026-11-10', to: '2026-11-10' }, timezone: 'UTC' };
@@ -49,12 +49,12 @@ describe('salesSummaryTable', () => {
     expect(Object.is(row?.raw[2], -0)).toBe(false);
   });
 
-  it('16 T8 omits Refunded on an empty dated basis and keeps the embedded basis unchanged', () => {
+  it('16 T8 omits Refunded on an empty dated basis and prints it on the embedded basis', () => {
     const orders = [order({ refunds: [{ id: 'r', amountMinor: 1000 }] })];
     const dated = salesSummaryTable(salesFigures({ ...period, orders, refunds: [] }), options);
     expect(dated.groups![0].rows.find(row => row.key === 'refunded')).toBeUndefined();
     const embedded = salesSummaryTable(salesFigures({ ...period, orders }), options);
-    expect(embedded.groups![0].rows.find(row => row.key === 'refunded')?.raw).toEqual(['Refunded', '', -10]);
+    expect(embedded.groups![0].rows.find(row => row.key === 'refunded')?.raw).toEqual(['Refunded on these sales', 1, -10]);
   });
 
   const invalid = { ...refund, id: 'bad', amountMinor: -1000 };
@@ -108,12 +108,57 @@ describe('salesSummaryTable', () => {
     expect(table.groups![0].rows.map((row) => row.key)).toEqual(['orders', 'net', 'tax', 'discounts']);
   });
 
-  it('prints embedded refunds with no count', () => {
+  it('prints embedded refunds as refunded on these sales, with their count', () => {
     const orders = [order({ refunds: [{ id: 'r1', amountMinor: 450 }] })];
     const table = salesSummaryTable(salesFigures({ ...period, orders }), options);
     expect(table.groups![0].rows[3]).toEqual({
-      key: 'refunded', cells: ['Refunded', '', 'money(-450)'], raw: ['Refunded', '', -4.5],
+      key: 'refunded', cells: ['Refunded on these sales', '1', 'money(-450)'], raw: ['Refunded on these sales', 1, -4.5],
     });
+  });
+
+  const embeddedFigures = (...amounts: number[][]) => salesFigures({ ...period, orders: amounts.map((refunds, i) =>
+    order({ id: `o${i}`, refunds: refunds.map((amountMinor, j) => ({ id: `r${i}-${j}`, amountMinor })) })) });
+  const refundedRow = (figures: SalesFigures, labels?: Partial<SalesSummaryLabels>) =>
+    salesSummaryTable(figures, { ...options, labels }).groups![0].rows.find((row) => row.key === 'refunded');
+
+  it.each([
+    ['R1 one refund', [[1000]], 1, 1000],
+    ['R1 one refund with cents', [[1037]], 1, 1037],
+    ['R2 two refunds on one order and one on another', [[1037, 250], [475]], 3, 1762],
+  ])('%s: the embedded row has its own label and the number of refunds', (_, amounts, count, minor) => {
+    expect(refundedRow(embeddedFigures(...amounts))).toEqual({
+      key: 'refunded', cells: ['Refunded on these sales', String(count), `money(${-minor})`], raw: ['Refunded on these sales', count, -minor / 100],
+    });
+  });
+
+  it('R3 prints an embedded refund of 0 with its count and a positive zero', () => {
+    const row = refundedRow(embeddedFigures([0]));
+    expect(row?.cells).toEqual(['Refunded on these sales', '1', 'money(0)']);
+    expect(row?.raw).toEqual(['Refunded on these sales', 1, 0]);
+    expect(Object.is(row?.raw[2], -0)).toBe(false);
+    expect(refundedRow(embeddedFigures([0, 1037]))?.raw).toEqual(['Refunded on these sales', 2, -10.37]);
+  });
+
+  it('R4 has no Refunded row when no sale was refunded', () => {
+    expect(refundedRow(embeddedFigures([], []))).toBeUndefined();
+    expect(refundedRow(embeddedFigures([], [1037]))).toBeDefined();
+  });
+
+  it.each([1000, 1037])('R5 leaves the count blank for figures without the embedded rows (%i)', (minor) => {
+    const { embedded: _embedded, ...refunds } = embeddedFigures([minor]).refunds;
+    expect(refundedRow({ ...embeddedFigures([minor]), refunds })).toEqual({
+      key: 'refunded', cells: ['Refunded on these sales', '', `money(${-minor})`], raw: ['Refunded on these sales', '', -minor / 100],
+    });
+  });
+
+  it('R6 keeps the host word when only refunded is translated', () => {
+    const row = refundedRow(embeddedFigures([1037]), { refunded: 'Remboursé' });
+    expect([row?.cells[0], row?.raw[0]]).toEqual(['Remboursé', 'Remboursé']);
+  });
+
+  it('R7 prefers the host label for refunds on these sales', () => {
+    const row = refundedRow(embeddedFigures([1037]), { refunded: 'Remboursé', refundedOnSales: 'Remboursé sur ces ventes' });
+    expect([row?.cells[0], row?.raw[0]]).toEqual(['Remboursé sur ces ventes', 'Remboursé sur ces ventes']);
   });
 
   it('builds the Sales group from the totals', () => {

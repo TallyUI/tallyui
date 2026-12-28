@@ -615,6 +615,8 @@ describe('refunds panel', () => {
   const embeddedHead = ['Order', 'Amount'];
   const embeddedRows = [['#1042', money(1000)], ['#1042', money(500)], ['#B', money(500)]];
   const embeddedTotal = ['Refunded on these sales', money(2000)];
+  const onSalesLabel = "Refunded on this period's sales, on any day";
+  const exportedTotal = [onSalesLabel, money(2000)];
 
   it('L1 shows and exports the refunds on the period’s sales in two columns', () => {
     const { onExportCsv } = setup('refunds', embedded);
@@ -624,7 +626,7 @@ describe('refunds panel', () => {
     expect(cells('detail-panel-total')).toEqual(embeddedTotal);
     expect(text('refunds-panel-basis')).toBe("Refunded on this period's sales, on any day");
     fireEvent.click(screen.getByTestId('detail-panel-export'));
-    expect(onExportCsv.mock.calls[0][0]).toBe(csvFromCells([embeddedHead, ...embeddedRows, embeddedTotal]));
+    expect(onExportCsv.mock.calls[0][0]).toBe(csvFromCells([embeddedHead, ...embeddedRows, exportedTotal]));
   });
 
   it('L2 prints the same two-column table and total', async () => {
@@ -635,8 +637,21 @@ describe('refunds panel', () => {
     expect(table.keys).toEqual(['order', 'amount']);
     expect(table.head).toEqual(embeddedHead);
     expect(table.rows.map((row) => row.cells)).toEqual(embeddedRows);
-    expect(table.total).toEqual(embeddedTotal);
-    expect(table.totalRaw).toEqual(['Refunded on these sales', 20]);
+    expect(table.total).toEqual(exportedTotal);
+    expect(table.totalRaw).toEqual([onSalesLabel, 20]);
+  });
+
+  it('P1 P2 P3 print and CSV name the refunds in full; the screen keeps the short total and the sentence', async () => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    const { onExportCsv } = setup('refunds', figuresOf([order('A', 10000, { refunds: [{ id: 'r1', amountMinor: 1037 }] })]), { onPrint });
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.total).toEqual([onSalesLabel, money(1037)]);
+    expect(table.totalRaw).toEqual([onSalesLabel, 10.37]);
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    expect(onExportCsv.mock.calls[0][0]).toBe(csvFromCells([embeddedHead, ['#A', money(1037)], [onSalesLabel, money(1037)]]));
+    expect(cells('detail-panel-total')).toEqual(['Refunded on these sales', money(1037)]);
+    expect(text('refunds-panel-basis')).toBe(onSalesLabel);
   });
 
   it('L3 hides the table and basis while loading refunds', () => {
