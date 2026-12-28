@@ -43,9 +43,9 @@ function workspaceCompilerOptions(): ts.CompilerOptions {
  * Typechecks `snippets` together as one program: each is a virtual file
  * under `.snippet-check/`, served from memory; every import it makes (a
  * `@tallyui/*` package, `rxdb`, `react`, ...) resolves to the real files on
- * disk via the workspace's own module resolution. Diagnostics from outside
- * the virtual files (a pre-existing error in a workspace package) are not
- * this test's concern and are filtered out.
+ * disk via the workspace's own module resolution. Only the virtual files are
+ * checked: an error in a workspace package is that package's own typecheck,
+ * and checking the whole workspace once per page took up to 60 s in CI.
  */
 function typecheckSnippets(snippets: Snippet[]): ts.Diagnostic[] {
   const options = workspaceCompilerOptions();
@@ -66,7 +66,9 @@ function typecheckSnippets(snippets: Snippet[]): ts.Diagnostic[] {
   };
 
   const program = ts.createProgram({ rootNames: [...files.keys()], options, host });
-  return ts.getPreEmitDiagnostics(program).filter((d) => d.file && files.has(d.file.fileName));
+  return [...files.keys()]
+    .flatMap((fileName) => ts.getPreEmitDiagnostics(program, program.getSourceFile(fileName)))
+    .filter((d) => d.file && files.has(d.file.fileName));
 }
 
 function formatDiagnostics(diagnostics: readonly ts.Diagnostic[]): string {
