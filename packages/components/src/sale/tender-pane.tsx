@@ -323,6 +323,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       || (target.hasAttribute('contenteditable') && target.getAttribute('contenteditable') !== 'false'));
     // A scan ends in Enter, which would press the focused tile or chip and lift the refusal. In capture: Pressable stops Enter.
     const onKeyDownCapture = (event: KeyboardEvent) => {
+      // A scan must never restore the amount from before a payment or correction.
+      if (!event.defaultPrevented && (event.key === 'Enter' || event.key === ' ')) restore = undefined;
       if (event.key !== 'Enter') {
         const character = event.key?.length === 1 && event.key !== ' ';
         if (event.key !== undefined && !character && !event.ctrlKey && !event.metaKey && !event.altKey && !/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock|Dead|Process|Unidentified)$/.test(event.key)) digitLast.current = false;
@@ -382,13 +384,17 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       else if (event.key === 'Delete' || (event.key === 'Escape' && !hosted)) key = 'clear';
       else return;
       event.preventDefault();
+      restore = undefined;
       keypadKeys.current?.send(key);
       digitLast.current = false;
     };
+    const onPointerDown = () => { restore = undefined; };
+    document.addEventListener('pointerdown', onPointerDown, true);
     document.addEventListener('keydown', onKeyDownCapture, true);
     document.addEventListener('keydown', onKeyDown);
     return () => {
       keys.stop();
+      document.removeEventListener('pointerdown', onPointerDown, true);
       document.removeEventListener('keydown', onKeyDownCapture, true);
       document.removeEventListener('keydown', onKeyDown);
     };

@@ -432,6 +432,43 @@ it('Y: remounting after a scan marks the planned line paid for cash recorded whi
   entry(1000);
 });
 
+it('Z1: a scan after Enter on Take restores the remaining balance', () => {
+  start();
+  const take = id('tender-take');
+  act(() => take.focus());
+  type('1000', [200], take);
+  wait(100);
+  activate('Enter');
+  expect(sale.order.payments).toMatchObject([{ method: 'cash', amountMinor: 1000 }]);
+  wait(100);
+  scan();
+  restored(700);
+});
+
+it('Z2: a scan after clicking Take restores the remaining balance', () => {
+  start();
+  type('1000', [200]);
+  wait(100);
+  fireEvent.pointerDown(id('tender-take'));
+  press('tender-take');
+  expect(sale.order.payments).toMatchObject([{ method: 'cash', amountMinor: 1000 }]);
+  wait(40);
+  scan();
+  restored(700);
+});
+
+it('Z3: a scan after two Backspaces restores the corrected amount', () => {
+  start();
+  type('1000', [200]);
+  wait(100);
+  down('Backspace');
+  wait(100);
+  down('Backspace');
+  wait(100);
+  scan();
+  restored(10);
+});
+
 it('unmount removes the listeners and leaves no timer for a later scan', () => {
   const added = vi.spyOn(window, 'addEventListener');
   const removed = vi.spyOn(window, 'removeEventListener');
