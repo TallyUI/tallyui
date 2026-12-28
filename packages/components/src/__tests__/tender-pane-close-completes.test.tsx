@@ -1,6 +1,9 @@
 import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
-import { NOTHING_DUE, REGISTER_CLOSING } from '@tallyui/pos';
+import { createRxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { createOrderBuilder, createTaxContext, NOTHING_DUE, orderDraftSchema, REGISTER_CLOSING, taxProviderProps, uuidv7, writeOrderDraft } from '@tallyui/pos';
 import { closingByRegister } from '@tallyui/pos/register/closing';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
 import { useTender } from '../sale/use-tender';
@@ -392,4 +395,30 @@ it('X27: Back opens the cancel view without retrying after saving cash and a pre
   expect(cancelView()).not.toBeNull();
   expect(complete).toHaveBeenCalledTimes(1);
   expect(sale.stage.kind).toBe('tender');
+});
+
+it('X28: Back completes once with a resumed cash payment held without takenAt and the rest taken now', async () => {
+  const db = await createRxDatabase({ name: `held${uuidv7().replaceAll('-', '')}`, storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+  try {
+    await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(settings)) });
+    builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+    builder.addPayment({ method: 'cash', amountMinor: 400 });
+    const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+    render(<SaleHarness settings={settings} capabilities={{ orderCreate: 12, cashRounding: true }} drafts={db.pos_drafts}>{() => <Pane />}</SaleHarness>);
+    await act(async () => { expect(await sale.resume(id)).toBeNull(); });
+    act(() => sale.startTender('cash'));
+    cash(600);
+    const [old] = sale.order.payments;
+    expect(old).toMatchObject({ method: 'cash', amountMinor: 400 });
+    expect(old.takenAt).toBeUndefined();
+    expect(sale.tenderHeld(old.id)).toBe(true);
+    expect(complete).not.toHaveBeenCalled();
+    await back();
+    expect(complete).toHaveBeenCalledTimes(1);
+    expect(sale.stage.kind).toBe('receipt');
+  } finally {
+    cleanup();
+    await db.remove();
+  }
 });
