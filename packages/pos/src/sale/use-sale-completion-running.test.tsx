@@ -305,7 +305,9 @@ describe('a completion still running when the till mounts again', () => {
     const save = vi.fn(async (sold: PosOrder) => { await db.pos_orders.insert(sold); });
     const second = mount({ onSaleCompleted: save });
     await settle();
-    await act(async () => { expect(await second.result.current.resume(id)).toBeNull(); });
+    // Resuming it is refused while the first till holds it, so the second one gets the sale by hand.
+    act(() => { expect(second.result.current.openStoreOrder({ ...first.result.current.order, storeOrder: { id: '41', revision: '1' } })).toBeNull(); });
+    expect(second.result.current.order.id).toBe(id);
     let running!: Promise<void>;
     act(() => { running = first.result.current.complete(); });
     await settle();
