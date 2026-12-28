@@ -2,7 +2,7 @@ import {
   assertOrderFiltersSupported, CustomerServiceError, minorUnitDigits,
   type OrderFilterField, type OrderSort, type OrderSortKey, type PaymentMethodKind, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector,
 } from '@tallyui/core';
-import { customerRequest } from './customers';
+import { customerRequest, fromWooAddress } from './customers';
 import { wooMinorFromDecimal } from './commands/transport';
 import { WCPOS_UUID_META_KEY } from './replication/products';
 
@@ -125,6 +125,11 @@ export function toWooStoreOrder(raw: unknown): StoreOrder {
   const customer = customerId || name || email
     ? { ...(customerId ? { id: customerId } : {}), ...(name ? { name } : {}), ...(email ? { email } : {}) }
     : null;
+  // The order's own addresses, as the store holds them; a value that is not a row counts as none.
+  const address = (value: unknown, kind: 'billing' | 'shipping') =>
+    (isRow(value) ? fromWooAddress(value as Parameters<typeof fromWooAddress>[0], kind) : undefined);
+  const billingAddress = address(raw.billing, 'billing');
+  const shippingAddress = address(raw.shipping, 'shipping');
 
   const clientOrderId = posUuid(raw.meta_data);
   const cashierId = wpId(metaText(raw.meta_data, '_pos_user'));
@@ -154,6 +159,8 @@ export function toWooStoreOrder(raw: unknown): StoreOrder {
     pricesIncludeTax: raw.prices_include_tax === true,
     ...(metaText(raw.meta_data, 'is_vat_exempt') === 'yes' ? { taxExempt: true as const } : {}),
     customer,
+    ...(billingAddress ? { billingAddress } : {}),
+    ...(shippingAddress ? { shippingAddress } : {}),
     lines: rows(raw.line_items).map((line): StoreOrderLine => {
       const clientLineId = posUuid(line.meta_data);
       const productId = positiveId(line.product_id);

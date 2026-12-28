@@ -30,7 +30,7 @@ const WOO_ADDRESS = [
 type WooAddressRow = { [key in (typeof WOO_ADDRESS)[number][0]]?: string | null };
 
 /** The inverse of toWooAddress: the non-empty fields of a read Woo address, or undefined when none is left. */
-function fromWooAddress(raw: WooAddressRow | null | undefined, kind: 'billing' | 'shipping'): CustomerAddress | undefined {
+export function fromWooAddress(raw: WooAddressRow | null | undefined, kind: 'billing' | 'shipping'): CustomerAddress | undefined {
   const address: CustomerAddress = {};
   for (const [key, field] of WOO_ADDRESS) {
     const value: unknown = raw?.[key];
