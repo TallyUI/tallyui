@@ -61,7 +61,10 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     const { minChars, threshold } = wedgeRule();
     const n = minChars - 1, pace = SCAN_PACE * threshold;
     const afterEnter = last?.key === 'Enter';
-    const prevented = last?.defaultPrevented;
+    // Only a character: the caller can prevent an Enter itself, and that is no sign of a scanner.
+    const prevented = last?.key.length === 1 && last.defaultPrevented;
+    // Mounted during a scan: the scanner hook already stops the first key seen here, so the start went by unseen.
+    const midScan = !queueEnter && !run.length && event.key.length === 1 && event.defaultPrevented;
     last = event;
     marked = detector.handleKey(event.key, time) ? marked + 1 : 0;
     if (gap >= WEDGE_END_OF_SCAN_MS || (scanned && gap >= pace && (afterEnter || event.key === 'Enter'))) marked = 0;
@@ -72,13 +75,18 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     const elapsed = time - run[marked - gaps];
     if (!marked) {
       handOver();
-      held = scanned = typedDigit = false;
+      held = scanned = false;
     }
-    if (gap >= WEDGE_END_OF_SCAN_MS) onStart?.();
+    if (gap >= WEDGE_END_OF_SCAN_MS) {
+      // Not at a shorter gap: a scan can be slow at its start, and its first digit still belongs to it.
+      typedDigit = false;
+      onStart?.();
+    }
     if (scanned) return;
-    if (marked >= n && elapsed < n * pace && (queueEnter || held || pending() || (prevented && (typedDigit || takesKey(event))))) {
+    if (midScan || (marked >= n && elapsed < n * pace && (queueEnter || held || pending() || (prevented && (typedDigit || takesKey(event)))))) {
       typedAt = 0;
       scanned = true;
+      typedDigit = false; // This scan is dealt with, so its digit says nothing about the next one.
       clearTimeout(timer);
       queued.clear();
       onScan(event);

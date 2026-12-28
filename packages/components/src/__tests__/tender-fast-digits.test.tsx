@@ -339,6 +339,88 @@ it('NO6: letters starting 200 ms after a typed digit leave it in place without a
   entry(5);
 });
 
+const part = (code: string) => [...code].forEach(key => {
+  if (/[A-Z]/.test(key)) down('Shift');
+  down(key);
+  wait(10);
+});
+
+it('NP1: a 30 ms gap after the leading digit restores the balance, also with another before the last four keys', () => {
+  for (const again of [false, true]) {
+    start();
+    type('5');
+    wait(30);
+    part('KG-FLOUR');
+    if (again) wait(20);
+    shifted('-BAG');
+    restored(1700);
+    cleanup();
+  }
+});
+
+it('NP2: a 30 ms gap after the leading digit restores the typed amount', () => {
+  start();
+  type('1000', [200]);
+  wait(500);
+  type('5');
+  wait(30);
+  shifted('KG-FLOUR-BAG');
+  restored(1000);
+});
+
+it('NP3: 30 ms gaps around the second digit restore either entry without Enter', () => {
+  for (const minor of [1700, 1000]) {
+    start();
+    if (minor === 1000) type('1000', [200]);
+    wait(500);
+    type('12a', [30]);
+    wait(10);
+    shifted('bcdefgh', false);
+    restored(minor);
+    cleanup();
+  }
+});
+
+it('NP4: a pane mounted during a scan with one leading digit keeps the typed amount', () => {
+  for (const count of [1, 4, 7]) {
+    render(<Scanner />);
+    const show = mountPane();
+    type('1000', [200]);
+    wait(500);
+    part('5KG-FLOUR-BAG'.slice(0, count));
+    show(false);
+    show(true);
+    shifted('5KG-FLOUR-BAG'.slice(count));
+    restored(1000);
+    cleanup();
+  }
+});
+
+it('NP5: a pane mounted before the capital of a mixed code types none of the digits after it', () => {
+  render(<Scanner />);
+  const show = mountPane();
+  type('1000', [200]);
+  wait(500);
+  part('1234');
+  show(false);
+  show(true);
+  shifted('A5678');
+  restored(1000);
+});
+
+it('NP6: the first digit typed after a quiet remount is typed without a message', () => {
+  render(<Scanner />);
+  const show = mountPane();
+  type('1000', [200]);
+  wait(500);
+  show(false);
+  show(true);
+  wait(500);
+  down('5');
+  wait(150);
+  entry(10005);
+});
+
 it('A: the last zero arrives in a change event', () => {
   start();
   type('5000', FAST_LAST);
