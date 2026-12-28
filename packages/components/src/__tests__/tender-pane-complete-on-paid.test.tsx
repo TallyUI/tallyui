@@ -60,14 +60,14 @@ function Pane(props: Props) {
 }
 
 /** A 10.00 sale in tender. `hidden` leaves the pane unmounted until the returned show(true); show's `next` rerenders with other props. `wrapper` renders Tender instead of Pane. */
-function start(props: Props = {}, { onSaleCompleted, hidden = false, wrapper = false, totalMinor = 1000 }: { onSaleCompleted?: Completed; hidden?: boolean; wrapper?: boolean; totalMinor?: number } = {}) {
+function start(props: Props = {}, { onSaleCompleted, hidden = false, wrapper = false, totalMinor = 1000, method = 'cash' }: { onSaleCompleted?: Completed; hidden?: boolean; wrapper?: boolean; totalMinor?: number; method?: 'cash' | 'external' } = {}) {
   const tree = (shown: boolean, next: Props = props) => <SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }} capabilities={{ orderCreate: 12, cashRounding: true }} onSaleCompleted={onSaleCompleted}>
     {(current) => !shown ? null : wrapper ? <Tender sale={{ ...current, complete, addTender }} {...next} /> : <Pane {...next} />}
   </SaleHarness>;
   const root = render(tree(!hidden));
   act(() => sale.add(blue, traits));
   act(() => sale.setUnitPrice(sale.order.lineItems[0].id, totalMinor));
-  act(() => sale.startTender('cash'));
+  act(() => sale.startTender(method));
   return (shown: boolean, next?: Props) => root.rerender(tree(shown, next));
 }
 
@@ -563,6 +563,19 @@ it('Z15: a zero total in tender waits for Complete sale', { timeout: 20_000 }, (
   expect(sale.order.balanceDueMinor).toBe(0);
   expect(complete).not.toHaveBeenCalled();
   expect(label()).toBe('Complete sale');
+});
+
+it('Z17: a zero total started with card waits for Complete sale, shows no card reference and completes with no payment (#3443)', { timeout: 20_000 }, async () => {
+  start({ completeOnPaid: true }, { totalMinor: 0, method: 'external' });
+  expect(sale.stage).toEqual({ kind: 'tender', method: 'external' });
+  expect(sale.order.totalMinor).toBe(0);
+  expect(complete).not.toHaveBeenCalled();
+  expect(label()).toBe('Complete sale');
+  expect(screen.queryByRole('textbox', { name: 'Terminal reference' })).toBeNull();
+  await act(async () => { press('tender-complete'); });
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('receipt');
+  expect(legs()).toEqual([]);
 });
 
 it('Z16: remounting after a recovered payment completed does not complete again', { timeout: 20_000 }, async () => {
