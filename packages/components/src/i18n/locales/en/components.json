@@ -602,6 +602,8 @@
 	"refund_form.invalid_update_plugin": "Update the store's plugin to refund part of {name}.",
 	"refund_form.invalid_shipping_max": "Shipping can be at most {amount}.",
 	"refund_form.invalid_quantity": "You can refund at most {left} of {name}.",
+	"refund_form.invalid_part_quantity": "{name} has a part quantity. Refund this order in your store.",
+	"refund_form.whole_quantity": "Refund a whole quantity of {name}.",
 	"refund_form.invalid_nothing": "Choose something to refund.",
 	"refund_form.invalid_not_positive": "The refund total must be more than 0.",
 	"refund_form.invalid_too_much": "You can refund at most {amount}.",
