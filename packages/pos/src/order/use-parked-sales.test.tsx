@@ -218,6 +218,22 @@ it('T11: discard removes a live draft left by a crash', async () => {
   expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
 });
 
+it.each([
+  ['holds a payment', paidData],
+  ['holds nothing', '{}'],
+])('D12: approval cannot discard a sale that is open in a till and %s, without a cash question', async (_, saved) => {
+  const live = { sessionId: 'session', at: '2026-12-17T10:00:00.000Z' };
+  const doc = await db.pos_drafts.insert({ id: 'open', data: JSON.stringify({ ...JSON.parse(saved), live }) });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  mountedSales.set(doc.id, 1);
+  try {
+    await expect(result.current.discardWithApproval(doc.id, approval)).rejects.toThrow(PARKED_SALE_GONE);
+    const kept = await db.pos_drafts.findOne(doc.id).exec();
+    expect(kept?.toJSON()).toEqual(doc.toJSON());
+    expect(kept?.revision).toBe(doc.revision);
+  } finally { mountedSales.delete(doc.id); }
+});
+
 it('D1: discard leaves a saving draft at the same revision', async () => {
   const doc = await db.pos_drafts.insert({ id: 'empty', data: '{}' });
   const { result } = renderHook(() => useParkedSales(db.pos_drafts));

@@ -44,6 +44,14 @@ async function stored(held: number, live = false, reopened = false) {
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
 const drafts = async () => (await db.pos_drafts.find().exec()).map(doc => JSON.parse(doc.toJSON().data));
 const restored = (till: ReturnType<typeof mount>) => waitFor(() => expect(till.result.current.restored).not.toBeNull());
+/** Holds the next draft write until `release()`. */
+function holdWrite() {
+  const upsert = db.pos_drafts.upsert.bind(db.pos_drafts);
+  let release!: () => void;
+  const gate = new Promise<void>(resolve => { release = resolve; });
+  const writes = vi.spyOn(db.pos_drafts, 'upsert').mockImplementationOnce(async draft => { await gate; return upsert(draft); });
+  return { writes, release };
+}
 
 describe('cause 1: a resumed sale is stored at every moment', () => {
   it.each([['L1 parked', false], ['L2 live', true]] as const)('K1 a %s sale whose next write fails is still stored', async (_, live) => {
@@ -481,6 +489,150 @@ describe('cause 1: another till and the last write', () => {
       expect(till.result.current.order).toMatchObject({ lineItems: [], payments: [] });
       expect(await drafts()).toEqual(before);
     } finally { mountedSales.delete(id); }
+  });
+});
+
+describe('cause 1: an edit while the session is away', () => {
+  // A sale that holds money takes no line or quantity edit, so the edit is its note.
+  const session = () => ({ id: sessionId, sessions: db.register_sessions });
+
+  it('U1 keeps the copy from before the edit and stores the newest sale once the session is back', async () => {
+    const options: Options = {}, id = await stored(400, true), till = mount(options);
+    await restored(till);
+    await settle();
+    const before = await drafts();
+    expect(before).toMatchObject([{ id, live: { sessionId }, payments: [{ amountMinor: 400 }] }]);
+    options.session = undefined;
+    till.rerender();
+    act(() => till.result.current.setNote('while away'));
+    expect(till.result.current.order.note).toBe('while away');
+    await settle();
+    expect(await drafts()).toEqual(before);
+    options.session = session();
+    till.rerender();
+    await waitFor(async () => expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, note: 'while away',
+      payments: [{ amountMinor: 400 }], balanceDueMinor: 600 }]), { timeout: 8000 });
+  }, 20_000);
+
+  it('U1b an earlier write that lands after the edit does not end the plan to store it', async () => {
+    const options: Options = {}, id = await stored(400, true), till = mount(options);
+    await restored(till);
+    await settle();
+    const { writes, release } = holdWrite();
+    try {
+      act(() => till.result.current.setNote('first'));
+      await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+      options.session = undefined;
+      till.rerender();
+      act(() => till.result.current.setNote('second'));
+    } finally { release(); }
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, note: 'first', payments: [{ amountMinor: 400 }] }]);
+    options.session = session();
+    till.rerender();
+    await waitFor(async () => expect(await drafts()).toMatchObject([{ id, live: { sessionId }, note: 'second',
+      payments: [{ amountMinor: 400 }] }]), { timeout: 8000 });
+  }, 20_000);
+
+  it('U2 the next till gets the sale with its money when the session never came back', async () => {
+    const options: Options = {}, id = await stored(400, true), first = mount(options);
+    await restored(first);
+    await settle();
+    options.session = undefined;
+    first.rerender();
+    act(() => first.result.current.setNote('while away'));
+    await settle();
+    first.unmount();
+    const second = mount();
+    await restored(second);
+    expect(second.result.current.order).toMatchObject({ id, lineItems: [{ name: 'Shirt' }], payments: [{ amountMinor: 400 }], balanceDueMinor: 600 });
+    expect(second.result.current.order.note).not.toBe('while away');
+  });
+
+  it('U3 keeps and stores again a sale whose only money is an entered payment', async () => {
+    const b = createOrderBuilder({ currency: 'EUR', taxContext });
+    b.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+    const enteredPayment = { paymentId: 'entry', registerId, method: 'external', amountMinor: 1000, at } as const;
+    const id = await writeOrderDraft(db.pos_drafts, b.getSnapshot(), undefined, { enteredPayment, live: { sessionId, registerId, at } });
+    const options: Options = {}, till = mount(options);
+    await restored(till);
+    await settle();
+    const before = await drafts();
+    expect(before).toMatchObject([{ id, enteredPayment, payments: [] }]);
+    // Every edit is refused until the cashier answers for the payment; the session going away is itself what asks for a write.
+    options.session = undefined;
+    till.rerender();
+    await settle();
+    expect(await drafts()).toEqual(before);
+    options.session = session();
+    till.rerender();
+    await waitFor(async () => {
+      const [again] = await drafts();
+      expect(again).toMatchObject({ id, live: { sessionId }, enteredPayment });
+      expect(again.live.at > before[0].live.at).toBe(true);
+    }, { timeout: 8000 });
+  }, 20_000);
+
+  it('U6 stores nothing for a sale with only reopened payments', async () => {
+    const options: Options = {}, id = await stored(400, false, true), till = mount(options);
+    await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
+    options.session = undefined;
+    till.rerender();
+    act(() => till.result.current.setNote('while away'));
+    expect(till.result.current.order).toMatchObject({ id, note: 'while away' });
+    await settle();
+    expect(await drafts()).toEqual([]);
+    options.session = session();
+    till.rerender();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1200)); });
+    expect(await drafts()).toEqual([]);
+  }, 20_000);
+});
+
+describe('cause 1: the start of the next till', () => {
+  it('U4 waits for an ordinary write that was still under way at unmount', async () => {
+    const id = await stored(400, true), first = mount();
+    await restored(first);
+    await settle();
+    const { writes, release } = holdWrite();
+    let second!: ReturnType<typeof mount>;
+    try {
+      act(() => first.result.current.setNote('edited'));
+      await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+      act(() => { first.unmount(); second = mount(); });
+      await settle();
+      expect(second.result.current.order.lineItems).toEqual([]);
+    } finally { release(); }
+    await restored(second);
+    expect(second.result.current.order).toMatchObject({ id, note: 'edited', payments: [{ amountMinor: 400 }], balanceDueMinor: 600 });
+  });
+
+  it('U5 lists every stored sale when restoring the newest throws', async () => {
+    const newest = await stored(400, true), older = await stored(300, true);
+    const doc = await db.pos_drafts.findOne(older).exec();
+    await doc.patch({ data: JSON.stringify({ ...JSON.parse(doc.data), live: { sessionId, registerId, at: '2026-12-23T09:00:00.000Z' } }) });
+    // The claim fails after the sale was rendered, so this till still counts it as mounted when the loop starts.
+    const claim = vi.spyOn(db.pos_drafts.storageInstance, 'bulkWrite').mockImplementationOnce(async () => {
+      await vi.waitFor(() => expect(mountedSales.has(newest)).toBe(true));
+      throw new Error('disk full');
+    });
+    const facts: unknown[] = [];
+    registerFactsLogger.addSink({ id: 'failed-restore', levels: ['warn'], write: entry => facts.push(entry.data?.context) });
+    try {
+      const till = mount();
+      await waitFor(() => expect(till.result.current.demoted.map(entry => entry.id).sort()).toEqual([newest, older].sort()));
+      await settle();
+      expect(claim).toHaveBeenCalled();
+      expect(till.result.current.order).toMatchObject({ lineItems: [], payments: [] });
+      expect(facts).toEqual([expect.objectContaining({ type: 'register.sale-autosave-failed', orderId: '', error: 'disk full' })]);
+    } finally { registerFactsLogger.removeSink('failed-restore'); }
+    const saved = await drafts();
+    expect(saved).toHaveLength(2);
+    for (const [id, amountMinor] of [[newest, 400], [older, 300]]) {
+      const sale = saved.find(draft => draft.id === id);
+      expect(sale).toMatchObject({ unfinished: { sessionId }, payments: [{ amountMinor }] });
+      expect(sale).not.toHaveProperty('live');
+    }
   });
 });
 

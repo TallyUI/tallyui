@@ -339,6 +339,8 @@ export const HUNG_SAVE_CHECK_MS = 5000;
 export const SAVE_TIMEOUT_MS = 60_000;
 // Retry a failed live write after one second, then five, then every thirty seconds.
 const AUTOSAVE_RETRY_MS = [1000, 5000, 30_000];
+// Reopened legs are already in the stored order; a draft under that id would block reopen.
+const holdsOwnMoney = (sale: Order, entered?: EnteredPayment) => !!entered || sale.payments.some(leg => leg.reopened !== true);
 
 /** Runs a builder call; an `Error` it throws becomes the refusal message to show, anything else is rethrown. */
 function refusalOf<T>(run: () => T): T | string {
@@ -1200,8 +1202,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function liveDraftFor(sale: Order) {
     const { opts: now, legSessionId } = autosaveNow.current, sessionId = legSessionId();
     if (!sessionId || now.autosave === false) return;
-    // Reopened legs are already in the stored order; a draft under that id would block reopen.
-    if (enteredNow.current || sale.payments.some(leg => leg.reopened !== true)) return { sessionId, cart: false };
+    if (holdsOwnMoney(sale, enteredNow.current)) return { sessionId, cart: false };
     if (now.orders && !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length)) return { sessionId, cart: true };
   }
 
@@ -1227,7 +1228,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function queueLiveDraft(drafts: RxCollection, last = false): Promise<void> {
     const snapshot = builderNow.current.getSnapshot(), live = liveDraftFor(snapshot);
     if (!live) {
-      if (liveDraftId.current === snapshot.id) clearLiveDraft();
+      if (liveDraftId.current !== snapshot.id) return autosaves.current;
+      const { opts: now, legSessionId } = autosaveNow.current;
+      // The stored copy is the only record of this money, so a missing session keeps it and the retry stores the newest sale later.
+      // Planned after the queued writes, because a write that succeeds ends the plan.
+      if (now.autosave !== false && !legSessionId() && holdsOwnMoney(snapshot, enteredNow.current)) void autosaves.current.then(() => retryWrite(snapshot.id));
+      else clearLiveDraft();
       return autosaves.current;
     }
     const { sessionId } = live;
@@ -3209,10 +3215,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     }
   }
   const checkedSession = useRef<string>(undefined);
+  const countedSale = useRef<string>(undefined); // the id this till counts in `mountedSales`
   useEffect(() => {
     const id = order.id;
     mountedSales.set(id, (mountedSales.get(id) ?? 0) + 1);
+    countedSale.current = id;
     return () => {
+      countedSale.current = undefined;
       const count = mountedSales.get(id)! - 1;
       if (count === 0) mountedSales.delete(id);
       else mountedSales.set(id, count);
@@ -3223,6 +3232,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     stopRetry();
     const { opts: now, queueLiveDraft } = autosaveNow.current, sale = builderNow.current.getSnapshot();
     if (id === sale.id && !mountedSales.has(id) && stageNow.current.kind !== 'receipt' && now.drafts && liveDraftFor(sale)) registerLastWrite(queueLiveDraft(now.drafts, true));
+    // An ordinary write may still be queued: the next till waits for it too, or it would read the copy from before it.
+    else registerLastWrite(autosaves.current);
   }, []);
   useEffect(() => {
     const { drafts, orders, registerId } = opts, sessionId = opts.session?.id;
@@ -3231,6 +3242,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     checkedSession.current = sessionId;
     const record = (orderId: string, outcome: 'stored' | 'restored' | 'unfinished') =>
       recordRegisterFact({ kind: 'sale-restored', registerId, sessionId, orderId, outcome });
+    const failed = (error: unknown) => {
+      try {
+        recordRegisterFact({ kind: 'sale-autosave-failed', orderId: '', sessionId, registerId, error: error instanceof Error ? error.message : String(error) });
+      } catch { /* A failing sink must not stop the sale. */ }
+    };
     void (async () => {
       const wait = async (running: Promise<void>[]) => {
         let timer: ReturnType<typeof setTimeout> | undefined;
@@ -3288,24 +3304,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const cart = builderNow.current.getSnapshot();
       let restoredId: string | undefined;
       if (newest && stageNow.current.kind === 'cart' && !cart.lineItems.length && !cart.fees?.length && !cart.shipping?.length && !cart.payments.length &&
-        await result.resume(newest.id, { keepParkedPrices: true }) === null) {
+        // A restore that throws counts as refused, so the loop below still lists every stored sale.
+        await result.resume(newest.id, { keepParkedPrices: true }).catch(failed) === null) {
         restoredId = newest.id;
         if (builderNow.current.getSnapshot().payments.length || enteredNow.current) setRestored({ at: new Date().toISOString() });
         record(newest.id, 'restored');
       }
       for (const { id, data, live, park } of remaining) {
-        if (id === restoredId || mountedSales.has(id)) continue;
+        // After a failed restore this till's own count can outlast the sale until the next render; only another till's count holds it.
+        const own = countedSale.current === id && builderNow.current.getSnapshot().id !== id ? 1 : 0;
+        if (id === restoredId || (mountedSales.get(id) ?? 0) > own) continue;
         if (!await demoteLiveDraft(drafts, id, new Date().toISOString(), live)) continue;
         record(id, 'unfinished');
         const reason = park ? 'not-restored' : live.registerId !== registerId ? 'other-register' : live.sessionId !== sessionId ? 'other-session' :
           !eligibleLegs(data) ? 'card-payment' : 'not-restored';
         setDemoted((previous) => previous.some((entry) => entry.id === id) ? previous : [...previous, { id, reason }]);
       }
-    })().catch((error: unknown) => {
-      try {
-        recordRegisterFact({ kind: 'sale-autosave-failed', orderId: '', sessionId, registerId, error: error instanceof Error ? error.message : String(error) });
-      } catch { /* A failing sink must not stop the sale. */ }
-    });
+    })().catch(failed);
   });
   return result;
 }
