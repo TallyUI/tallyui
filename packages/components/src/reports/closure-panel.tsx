@@ -4,6 +4,7 @@ import { minorUnitDigits, useFormatMoney, type Correction } from '@tallyui/core'
 import { countVariance, settledOf, varianceText, type StoreClosureState } from '@tallyui/pos';
 import { useIntlLocale, useT } from '../i18n';
 import { errorText } from '../lib/error-text';
+import { zoneOption } from '../lib/zone-option';
 import { tenderText, varianceWord } from '../register/register-count';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
@@ -15,6 +16,8 @@ export interface ClosurePanelProps {
   state: StoreClosureState;
   /** Currency the closure's minor units are formatted in. */
   currency: string;
+  /** The store's zone for correction times. Uses the device's zone if omitted, set to `'device'` or unrecognised by the runtime. */
+  timezone?: string;
   /** False disables Recount… and says "Connect to recount": a recount is an online call (ADR-093). */
   online: boolean;
   /** Shows Recount… in the footer; omit when the connector has no `closures` (ADR-093 hides recount there). */
@@ -32,12 +35,12 @@ const correctionLabels: Record<Correction['type'], string> = {
   late_refund: 'closure_panel.correction_late_refund', late_movement: 'closure_panel.correction_late_movement',
 };
 
-function defaultFormatDate(iso: string, locale: string) {
+function defaultFormatDate(iso: string, locale: string, timezone?: string) {
   const date = new Date(iso);
-  return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short' }).format(date);
+  return Number.isNaN(date.getTime()) ? iso : new Intl.DateTimeFormat(locale, { dateStyle: 'medium', timeStyle: 'short', ...zoneOption(timezone) }).format(date);
 }
 
-export function ClosurePanel({ state, currency, online, onRecount, onPrint, onClose, scope }: ClosurePanelProps): JSX.Element {
+export function ClosurePanel({ state, currency, timezone, online, onRecount, onPrint, onClose, scope }: ClosurePanelProps): JSX.Element {
   const t = useT();
   const locale = useIntlLocale();
   const { closure } = state;
@@ -165,7 +168,7 @@ export function ClosurePanel({ state, currency, online, onRecount, onPrint, onCl
                     {!!figures.refunds_delta && <Text testID={`closure-panel-correction-${id}-delta-refunds`}>{t('closure_panel.delta_refunds', { amount: signedMoney(figures.refunds_delta) })}</Text>}
                   </>}
                   {!!reason.trim() && <Text>{reason}</Text>}
-                  <Text className="text-muted-foreground">{defaultFormatDate(created_at, locale)}</Text>
+                  <Text className="text-muted-foreground">{defaultFormatDate(created_at, locale, timezone)}</Text>
                 </View>
               ))}
             </>

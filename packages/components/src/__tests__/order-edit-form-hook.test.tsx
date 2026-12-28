@@ -26,18 +26,19 @@ const press = async (id: string) => { fireEvent.click(byId(id)); await flush(); 
 let pickCustomer: (next: OrderEditCustomer) => void;
 const pickAnn = () => act(() => { pickCustomer({ ...ANN.customer, billingAddress: ANN.billingAddress, shippingAddress: ANN.shippingAddress }); });
 
-function Till({ connector }: { connector: Pick<TallyConnector, 'orderEdit' | 'getOrders'> }) {
+function Till({ connector, shippingFollowsBilling }: { connector: Pick<TallyConnector, 'orderEdit' | 'getOrders'>; shippingFollowsBilling: boolean }) {
   const { edit } = useOrderEdit({ connector, context, orderId: '1', order: ORDER, lock: LOCK });
   if (edit.kind !== 'open') return null;
   const { customer, ...rows } = edit.form;
-  return <><OrderEditForm {...rows} customer={customer && { ...customer, renderPicker: ({ onSelect }) => { pickCustomer = onSelect; return null; } }} /><PortalHost /></>;
+  return <><OrderEditForm {...rows} shippingFollowsBilling={shippingFollowsBilling}
+    customer={customer && { ...customer, renderPicker: ({ onSelect }) => { pickCustomer = onSelect; return null; } }} /><PortalHost /></>;
 }
-async function open(snapshot = SNAPSHOT) {
+async function open(snapshot = SNAPSHOT, { shippingFollowsBilling = false } = {}) {
   const readEdit = vi.fn<OrderEdit['read']>().mockResolvedValue(snapshot);
   const update = vi.fn<OrderEdit['update']>();
   const getOrders = vi.fn<NonNullable<TallyConnector['getOrders']>>().mockResolvedValue([ORDER]);
   const connector = { orderEdit: { fields: ['customerNote', 'customer', 'billingAddress', 'shippingAddress', 'status'], read: readEdit, update } as OrderEdit, getOrders };
-  render(<Till connector={connector} />);
+  render(<Till connector={connector} shippingFollowsBilling={shippingFollowsBilling} />);
   await flush();
   return { readEdit, update, getOrders };
 }
@@ -260,5 +261,43 @@ describe('OrderEditForm on useOrderEdit', { timeout: 20_000 }, () => {
     expect(boxes()).toBe(0);
     expect(off(row)).toBe(true);
     if (row === 'customer') expect(read('billing-fields-city')).toBe('Leeds');
+  });
+
+  it('R14 a lost billing answer followed by the new billing offers the copy from the old shipping', async () => {
+    const { readEdit, update } = await open(SNAPSHOT, { shippingFollowsBilling: true });
+    const billingAddress = { city: 'York' };
+    const stored = { ...SNAPSHOT, billingAddress };
+    update.mockRejectedValueOnce(new Error('net'));
+    readEdit.mockResolvedValue(stored);
+    type('billing-fields-city', billingAddress.city);
+    await press('billing-save');
+    expect(update).toHaveBeenCalledExactlyOnceWith(context, '1', { field: 'billingAddress', from: SNAPSHOT.billingAddress, to: billingAddress });
+    expect(readEdit).toHaveBeenCalledTimes(2);
+    expect(byId('shipping-linked').textContent).toBe('Same as billing');
+    expect(off('shipping')).toBe(false);
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...stored, shippingAddress: billingAddress } });
+    await press('shipping-save');
+    expect(update).toHaveBeenLastCalledWith(context, '1', { field: 'shippingAddress', from: SNAPSHOT.shippingAddress, to: billingAddress });
+  });
+
+  it('R15: a billing-only customer pick still sends shipping after a billing conflict', async () => {
+    const { update } = await open(SNAPSHOT, { shippingFollowsBilling: true });
+    const fresh = { ...SNAPSHOT, billingAddress: { city: 'York' } };
+    const billingAddress = { ...ANN.billingAddress, email: 'ann@example.com' };
+    const pick = { ...ANN.customer, billingAddress };
+    const change = { field: 'customer', from: SNAPSHOT.customer, to: ANN.customer,
+      shippingAddress: { from: SNAPSHOT.shippingAddress, to: ANN.billingAddress } };
+    update.mockResolvedValueOnce({ status: 'conflict', snapshot: fresh });
+    act(() => { pickCustomer(pick); });
+    await press('customer-save');
+    expect(read('billing-fields-city')).toBe(fresh.billingAddress.city);
+    expect(read('shipping-fields-city')).toBe('Hull');
+    update.mockResolvedValueOnce({ status: 'saved', snapshot: { ...SNAPSHOT, customer: ANN.customer, billingAddress, shippingAddress: ANN.billingAddress } });
+    act(() => { pickCustomer(pick); });
+    await press('customer-save');
+    expect(update.mock.calls).toStrictEqual([
+      [context, '1', { ...change, billingAddress: { from: SNAPSHOT.billingAddress, to: billingAddress } }],
+      [context, '1', { ...change, billingAddress: { from: fresh.billingAddress, to: billingAddress } }],
+    ]);
   });
 });

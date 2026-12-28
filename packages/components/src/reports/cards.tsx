@@ -141,6 +141,11 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   const formatWholeMoney = useFormatWholeMoney();
   const money = (minor: number) => formatMoney({ amount: minor, currency }) ?? '';
   const { totals, payments, whereSold, products, categories, brands, cashiers, taxes, refunds } = figures;
+  const onSales = totals.refundBasis === 'embedded';
+  const refundAmount = onSales ? totals.embeddedRefundsMinor : refunds.amountMinor;
+  const refundOrders = onSales ? refunds.embedded?.orders : refunds.orders;
+  const noRefunds = refundAmount === 0 && !totals.uncountedRefunds
+    && (onSales ? !refunds.embedded?.rows.length : refunds.count === 0 && !refunds.rows?.length);
   const { margin } = totals;
   const productNet = products.reduce((sum, row) => sum + row.netMinor, 0);
   const categoryNet = categories.reduce((sum, row) => sum + row.netMinor, 0);
@@ -258,16 +263,18 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
           </>
         )}
       </ReportCard>),
-      shows('refunds') && (<ReportCard key="card-refunds" id="refunds" name={t('sales_cards.card_refunds')} figure={money(refunds.amountMinor)} {...card}>
-        {refunds.count === 0 && refunds.amountMinor === 0 && !refunds.rows?.length && !totals.uncountedRefunds
-          ? <Empty testID="card-refunds-none">{t('sales_cards.none_in_period')}</Empty> : (
+      shows('refunds') && (<ReportCard key="card-refunds" id="refunds" name={t('sales_cards.card_refunds')} figure={money(refundAmount)} {...card}>
+        {noRefunds ? <Empty testID="card-refunds-none">{t(onSales ? 'sales_cards.no_refunds_on_sales' : 'sales_cards.none_in_period')}</Empty> : (
           <StatGrid stats={[
-            { label: t('sales_cards.refunded'), value: money(refunds.amountMinor) },
-            { label: t('sales_cards.card_orders'), value: t('sales_cards.refund_orders', { orders: refunds.orders, total: totals.orderCount }) },
+            { label: t('sales_cards.refunded'), value: money(refundAmount) },
+            { label: t('sales_cards.card_orders'), value: refundOrders === undefined ? UNKNOWN
+              : t('sales_cards.refund_orders', { orders: refundOrders, total: totals.orderCount }) },
             { label: t('sales_cards.kept'), testID: 'card-refunds-kept',
-              value: totals.grossMinor === 0 ? UNKNOWN : percent((totals.grossMinor - refunds.amountMinor) / totals.grossMinor) },
+              value: totals.grossMinor === 0 ? UNKNOWN : percent((totals.grossMinor - refundAmount) / totals.grossMinor) },
           ]} />
         )}
+        {onSales && !noRefunds && <Text testID="card-refunds-basis" className="text-xs text-muted-foreground">
+          {t('sales_cards.refunds_on_sales')}</Text>}
         {!!totals.uncountedRefunds && (
           <Text testID="card-refunds-uncounted" className="text-xs text-muted-foreground">
             {t('sales_cards.refunds_uncounted', { count: totals.uncountedRefunds })}

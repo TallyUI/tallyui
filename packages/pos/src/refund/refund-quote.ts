@@ -14,7 +14,17 @@ export interface RefundSelection {
 }
 
 /** One line of the store's refund quote. stockOnly: the units go back to stock with no money (their figures are 0). */
-export interface RefundQuoteLine { orderLineId: string; quantity: number; netMinor: number; taxMinor: number; stockOnly: boolean }
+export interface RefundQuoteLine {
+  orderLineId: string;
+  quantity: number;
+  netMinor: number;
+  taxMinor: number;
+  stockOnly: boolean;
+  /** The store already refunded money for this item ('line') or the order has less left than its items cost ('order'). */
+  loweredBy?: 'line' | 'order';
+  /** With loweredBy 'line', the amount already refunded for this item, including tax. */
+  refundedMinor?: number;
+}
 
 /** The store's figure for one RefundSelection, matched by selectionKey (#2736). */
 export interface RefundQuote {

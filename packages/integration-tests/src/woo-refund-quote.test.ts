@@ -30,3 +30,13 @@ it('the connector\'s offer is a quote the refund form takes, and its lines give 
   // Without the offer's lines the record would hold the tax of the full shares.
   expect(refundTaxOf({ lines: sold, refunds: [{ lines: [] }], request: lines, orderTaxLines: taxLines })).toMatchObject({ taxMinor: 300 });
 });
+
+it('carries the reason and the earlier refund including tax into RefundQuote', async () => {
+  const lines = ['41', '42'].map(orderLineId => ({ orderLineId, quantity: 1, restock: true }));
+  const selection = { orderId: '11', lines, shippingMinor: 0, adjustmentMinor: 0, cashRoundingMinor: 0 };
+  const offer = await wooRefundQuote(context, selection, { currency: 'USD' });
+  const quote: RefundQuote = { selectionKey: refundSelectionKey({ ...selection, destination: 'cash' }), status: 'ready', ...offer };
+  const mug = quote.lines?.find(line => line.orderLineId === '41');
+  expect(mug?.loweredBy).toBe('line');
+  expect(mug?.refundedMinor).toBe(360);
+});

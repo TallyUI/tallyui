@@ -359,3 +359,43 @@ it('R7 a report without a mismatch shows no currency reason and can be recounted
   fireEvent.click(screen.getByTestId('closure-panel-recount'));
   expect(onRecount).toHaveBeenCalledTimes(1);
 });
+
+describe('ClosurePanel correction times', () => {
+  const correction = { ...recount(1, { cash: 10000 }), created_at: '2026-11-30T23:30:00Z' };
+  const corrected = { ...closure, corrections: [correction] };
+  const date = new Date(correction.created_at);
+  const options = { dateStyle: 'medium', timeStyle: 'short' } as const;
+
+  it.each([
+    ['P1', 'Pacific/Auckland', 'America/New_York'],
+    ['P2', 'America/New_York', 'Pacific/Auckland'],
+  ])('%s shows the correction time in %s', (_, timezone, otherZone) => {
+    const expected = new Intl.DateTimeFormat('en', { ...options, timeZone: timezone }).format(date);
+    setup(state(corrected), { timezone });
+    const first = text('correction-1');
+    expect(first).toContain(expected);
+    cleanup();
+    setup(state(corrected), { timezone: otherZone });
+    expect(text('correction-1')).not.toBe(first);
+  });
+
+  it('P3 uses the device zone when timezone is omitted', () => {
+    setup(state(corrected));
+    expect(text('correction-1')).toContain(new Intl.DateTimeFormat('en', options).format(date));
+  });
+
+  it('P4 uses the device zone for device', () => {
+    setup(state(corrected), { timezone: 'device' });
+    expect(text('correction-1')).toContain(new Intl.DateTimeFormat('en', options).format(date));
+  });
+
+  it('P5 uses the device zone for an unknown zone', () => {
+    setup(state(corrected), { timezone: 'Not/AZone' });
+    expect(text('correction-1')).toContain(new Intl.DateTimeFormat('en', options).format(date));
+  });
+
+  it('P6 shows the raw correction time for an invalid date', () => {
+    setup(state({ ...closure, corrections: [{ ...correction, created_at: 'no date' }] }), { timezone: 'Pacific/Auckland' });
+    expect(text('correction-1')).toContain('no date');
+  });
+});

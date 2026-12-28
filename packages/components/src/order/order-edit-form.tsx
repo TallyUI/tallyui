@@ -6,7 +6,7 @@ import type { CustomerAddress, CustomerTaxId } from '@tallyui/core';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { conflictOf as sharedConflictOf, ConflictBox, dirty, follow, offers, setDraft, startRow, type RowHandle as SharedHandle, type RowKind, type RowState as SharedState } from '../lib/edit-row';
-import { ADDRESS_LABELS, AddressFields, type AddressFieldsProps } from '../customer/address-fields';
+import { ADDRESS_LABELS, AddressFields, sameAsBilling, type AddressFieldsProps } from '../customer/address-fields';
 import { Button } from '../ui/button';
 import { Notice } from '../ui/notice';
 import { Select, SelectContent, SelectItem, SelectTrigger, SelectValue } from '../ui/select';
@@ -35,7 +35,7 @@ export interface OrderEditCustomer {
   label: string;
   /** Set by the host's picker on a pick, so the order takes the picked customer's addresses with the customer; absent leaves the order's address as it is. */
   billingAddress?: CustomerAddress;
-  /** As `billingAddress`, for the order's shipping address. */
+  /** As `billingAddress`, for the order's shipping address. With `shippingFollowsBilling`, a pick without it can give shipping the billing address. */
   shippingAddress?: CustomerAddress;
   /** Set by the host's picker on a pick. Absent means not known; useOrderEdit then leaves the order's tax IDs as they are, except for a change to no customer, which clears them. */
   taxIds?: CustomerTaxId[];
@@ -60,6 +60,11 @@ export interface OrderEditFormProps {
   };
   billingAddress?: OrderEditRow<CustomerAddress> & { showEmail?: boolean };
   shippingAddress?: OrderEditRow<CustomerAddress>;
+  /** Show empty or matching shipping as "Same as billing". Saving billing then makes two writes, billing first,
+   * when shipping needs the copy. A customer pick with only a billing address gives it to shipping too.
+   * Both address rows must be writable. This is WCPOS v2's rule for WooCommerce.
+   * Apps on other platforms decide whether to opt in. Default false. */
+  shippingFollowsBilling?: boolean;
   /** Country options for both address rows. Absent: Country is a text input. */
   countries?: AddressFieldsProps['countries'];
   /** A country's state options for both address rows. Absent, or none for that country: State is a text input. */
@@ -126,7 +131,7 @@ function Row({ id, title, reason, verb, conflict, error, children }: {
   </View>;
 }
 
-export function OrderEditForm({ note, customer, billingAddress, shippingAddress, countries, statesFor, status, onUnsavedChange, locked, testID = 'order-edit-form', className }: OrderEditFormProps) {
+export function OrderEditForm({ note, customer, billingAddress, shippingAddress, shippingFollowsBilling, countries, statesFor, status, onUnsavedChange, locked, testID = 'order-edit-form', className }: OrderEditFormProps) {
   const t = useT();
   const [pending, setPending] = useState(false);
   // E3: the ref stops a second press in the same frame, before `pending` has re-rendered the verbs disabled.
@@ -139,13 +144,39 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
   const billingRow = useRowState(billingAddress?.value, NO_ADDRESS, ADDRESS);
   const shippingRow = useRowState(shippingAddress?.value, NO_ADDRESS, ADDRESS);
   const blocked = !!locked || pending;
+  const lock = useRef(locked);
+  useEffect(() => { lock.current = locked; }, [locked]);
+  const [choice, setChoice] = useState<'own' | { same: number; kept?: { from: CustomerAddress; sent: CustomerAddress[]; moved?: boolean; unsure: boolean } }>();
+  const [customerLink, setCustomerLink] = useState<number>();
+  const [shipping, setShipping] = shippingRow;
+  const matches = sameAsBilling(shipping.base, billingRow[0].base);
+  if (choice && choice !== 'own' && choice.kept && !billingRow[0].saving) {
+    const { same, kept } = choice;
+    const { base } = billingRow[0];
+    if (!kept.unsure) {
+      if (!dirty(billingRow)) setChoice(undefined);
+    } else if (!sameAddress(base, kept.from)) {
+      if (dirty(billingRow)) {
+        if (!kept.moved) setChoice({ same, kept: { ...kept, moved: true } });
+      } else {
+        const landed = kept.moved || kept.sent.some((sent) => sameAddress(base, sent));
+        setChoice(landed && !matches ? { same } : undefined);
+      }
+    }
+  }
+  const canLink = shippingFollowsBilling && !!billingAddress?.onSave && !!shippingAddress?.onSave;
+  const choseSame = canLink && choice !== 'own' && choice?.same === shipping.moves;
+  const linked = choseSame || (canLink && choice !== 'own' && !dirty(shippingRow) && matches);
+  const { email: _email, ...copy } = billingRow[0].draft;
+  const saveShipping = choseSame && !matches && !dirty(billingRow);
+  const canSave = <T,>(handle: RowHandle<T>) => linked && Object.is(handle, shippingRow) ? saveShipping : offers(handle);
 
   const unsaved: OrderEditRowName[] = [];
   if (dirty(customerRow)) unsaved.push('customer');
   if (dirty(statusRow)) unsaved.push('status');
   if (dirty(noteRow)) unsaved.push('note');
   if (dirty(billingRow)) unsaved.push('billingAddress');
-  if (dirty(shippingRow)) unsaved.push('shippingAddress');
+  if (dirty(shippingRow) || (choseSame && !matches)) unsaved.push('shippingAddress');
 
   const previous = useRef<readonly OrderEditRowName[]>([]);
   const latest = useRef(onUnsavedChange);
@@ -162,41 +193,68 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     latest.current?.([]);
   }, []);
 
+  async function write<T>(onSave: NonNullable<OrderEditRow<T>['onSave']>, from: T, to: T, kind: RowKind<T>): Promise<Partial<RowState<T>>> {
+    try {
+      const result = await onSave({ from, to });
+      if (result.kind === 'conflict') {
+        // E5: the fresh value is the next `from`; status and customer reset their pick, text and address keep the draft.
+        return { base: result.fresh, fresh: { value: result.fresh }, ...(kind.resets ? { draft: result.fresh } : {}) };
+      }
+      if (result.kind === 'refused') return { error: result.message || t('order_edit.refused') };
+      return { base: to };
+    } catch {
+      return { error: t('order_edit.failed'), failedTo: { value: to } };
+    }
+  }
+
   /** `carried`: the address rows a customer change writes too. */
   async function send<T>(row: OrderEditRow<T> | undefined, handle: RowHandle<T>, to: T, carried: readonly RowHandle<CustomerAddress>[]) {
     const [state, setState, kind] = handle;
     const onSave = row?.onSave;
-    // `offers` again, not only `disabled`: React Native checks that at the start of a press and runs the newest handler at its end.
-    if (!onSave || locked || busy.current || !offers(handle)) return;
+    // Check again, not only `disabled`: React Native checks that at the start of a press and runs the newest handler at its end.
+    if (!onSave || locked || busy.current || !canSave(handle)) return;
+    const billingLinked = linked && Object.is(handle, billingRow);
+    const shippingLinked = linked && Object.is(handle, shippingRow);
+    const saveCopy = billingLinked && !sameAddress(copy, shipping.base) ? shippingAddress?.onSave : undefined;
     busy.current = true;
     setPending(true);
     // A handler drawn before the newest value sends the old `from`, so that value waits for the answer as if it came during the save.
     setState((current) => ({ ...current, ...(current.base === state.base ? {}
       : { base: state.base, arrived: { value: current.base }, ...(kind.resets ? { draft: state.draft } : {}) }), fresh: undefined, error: undefined, failedTo: undefined, saving: true }));
     for (const [, setAddress] of carried) setAddress((current) => ({ ...current, saving: true }));
-    let next: Partial<RowState<T>>;
-    try {
-      const result = await onSave({ from: state.base, to });
-      if (result.kind === 'conflict') {
-        // E5: the fresh value is the next `from`; status and customer reset their pick, text and address keep the draft.
-        next = { base: result.fresh, fresh: { value: result.fresh }, ...(kind.resets ? { draft: result.fresh } : {}) };
-      } else if (result.kind === 'refused') next = { error: result.message || t('order_edit.refused') };
-      else next = { base: to };
-    } catch {
-      next = { error: t('order_edit.failed'), failedTo: { value: to } };
-    }
+    if (saveCopy) setShipping((current) => ({ ...current, saving: true }));
+    const next = await write(onSave, state.base, to, kind);
+    const written = !next.error && !next.fresh;
+    // Keep the order and shipping base of this press. Only the lock can cancel the second write.
+    const second = written && saveCopy && !(mounted.current && lock.current)
+      ? await write(saveCopy, shipping.base, copy, ADDRESS) : undefined;
     busy.current = false;
     if (!mounted.current) return;
     setPending(false);
-    setState((current) => settle(current, next, next.error !== undefined, kind));
+    setState((current) => settle(current, shippingLinked ? { ...next, draft: to } : next, next.error !== undefined, kind));
+    if (saveCopy) setShipping((current) => settle(current, written
+      ? { draft: copy, fresh: undefined, error: undefined, failedTo: undefined, ...second } : {}, !second || !!second.error, ADDRESS));
+    if (billingLinked) {
+      const kept = choseSame ? choice?.kept : undefined;
+      if (written) setChoice(undefined);
+      else if (choseSame && !kept) setChoice({ same: shipping.moves });
+      else {
+        const prior = kept?.unsure ? kept : { from: billingRow[0].base, sent: [], unsure: false };
+        setChoice({ same: shipping.moves, kept: next.failedTo
+          ? { ...prior, sent: [...prior.sent, billingRow[0].draft], unsure: true } : prior });
+      }
+    }
+    const savingCustomer = Object.is(handle, customerRow);
+    if (shippingLinked || (savingCustomer && written)) setChoice(undefined);
+    if (Object.is(handle, shippingRow) || (written && (savingCustomer || Object.is(handle, billingRow)))) setCustomerLink(undefined);
+    else if (savingCustomer && linked) setCustomerLink(shipping.moves);
     // Written for the new customer: a typed address was the previous customer's, so it goes.
-    const written = !next.error && !next.fresh;
     for (const [, setAddress] of carried) setAddress((current) =>
       settle(current, written ? { draft: current.base, fresh: undefined, error: undefined } : {}, true, ADDRESS));
   }
 
   const verb = <T,>(label: string, handle: RowHandle<T>, row: OrderEditRow<T>, to: T, carried: readonly RowHandle<CustomerAddress>[] = []) =>
-    ({ label, disabled: blocked || !offers(handle), busy: pending, onPress: () => { void send(row, handle, to, carried); } });
+    ({ label, disabled: blocked || !canSave(handle), busy: pending, onPress: () => { void send(row, handle, to, carried); } });
   const conflictOf = <T,>(handle: RowHandle<T>, editable: boolean, lines: (value: T) => readonly string[]) =>
     sharedConflictOf(t, handle, editable, !!locked, lines);
   /** Save sends the whole address, so each part it would overwrite is named. */
@@ -217,13 +275,19 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
   if (customer) {
     const [state] = customerRow;
     const editable = !!customer.onSave && !!customer.renderPicker;
-    const carried = [...(state.draft.billingAddress && billingAddress?.onSave ? [billingRow] : []),
-      ...(state.draft.shippingAddress && shippingAddress?.onSave ? [shippingRow] : [])];
+    let to = state.draft;
+    const retryLinked = canLink && customerLink === shipping.moves && !dirty(shippingRow) && choice !== 'own';
+    if ((linked || retryLinked) && to.billingAddress && to.shippingAddress === undefined) {
+      const { email: _billingEmail, ...shippingAddress } = to.billingAddress;
+      to = { ...to, shippingAddress };
+    }
+    const carried = [...(to.billingAddress && billingAddress?.onSave ? [billingRow] : []),
+      ...(to.shippingAddress && shippingAddress?.onSave ? [shippingRow] : [])];
     // A re-read matching the picked customer clears the row error even if the tax IDs did not land.
     const error = state.failedTo && customer.taxIdsDiffer && state.failedTo.value.id === state.base.id
       && (state.failedTo.value.taxIds || state.failedTo.value.id === null) ? t('order_edit.failed_part') : state.error;
     rows.push(<Row key="customer" id={id('customer')} title={t('order_edit.customer')} reason={editable ? undefined : customer.reason}
-      verb={editable ? verb(t('order_edit.change_customer'), customerRow, customer, state.draft, carried) : undefined}
+      verb={editable ? verb(t('order_edit.change_customer'), customerRow, customer, to, carried) : undefined}
       conflict={conflictOf(customerRow, editable, (value) => [customerText(value)])} error={error}>
       <Text testID={`${id('customer')}-value`} className="text-sm text-foreground">{customerText(state.base)}</Text>
       {customer.taxIds?.length ? <Text testID={`${id('customer')}-tax-ids`} className="text-sm text-muted-foreground">
@@ -275,11 +339,18 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     if (!row) return;
     const [state] = handle;
     const editable = !!row.onSave;
+    const follows = key === 'shipping' && linked;
     rows.push(<Row key={key} id={id(key)} title={t(`order_edit.${key}`)} reason={editable ? undefined : row.reason}
-      verb={editable ? verb(t('common.save'), handle, row, state.draft) : undefined}
+      verb={editable && (!follows || saveShipping) ? verb(t('common.save'), handle, row, follows ? copy : state.draft) : undefined}
       conflict={conflictOf(handle, editable, (value) => addressLines(value, state.draft))} error={state.error}>
-      {editable ? <AddressFields key={state.field} value={state.draft} onChange={(next) => setDraft(handle, next)} countries={countries} statesFor={statesFor} showEmail={showEmail} testID={`${id(key)}-fields`} disabled={!!locked} />
+      {follows ? <Text testID={`${id(key)}-linked`} className="text-sm text-muted-foreground">{t('pos_cart.same_as_billing')}</Text>
+        : editable ? <AddressFields key={state.field} value={state.draft} onChange={(next) => setDraft(handle, next)} countries={countries} statesFor={statesFor} showEmail={showEmail} testID={`${id(key)}-fields`} disabled={!!locked} />
         : <Text testID={`${id(key)}-value`} className="text-sm text-foreground">{addressLine(row.value)}</Text>}
+      {key === 'shipping' && canLink ? <Button variant="link" size="sm" testID={`${id(key)}-${linked ? 'different' : 'same'}`}
+        disabled={blocked} className="h-11 self-start px-0" onPress={() => {
+          setChoice(linked ? 'own' : { same: shipping.moves });
+          setShipping((current) => ({ ...current, draft: linked ? copy : current.base, fresh: undefined, error: undefined }));
+        }}><Text>{linked ? t('pos_cart.use_different_address') : t('pos_cart.same_as_billing')}</Text></Button> : null}
     </Row>);
   };
   address('billing', billingAddress, billingRow, !!billingAddress?.showEmail);

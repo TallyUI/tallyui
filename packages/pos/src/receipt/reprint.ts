@@ -5,6 +5,7 @@ import type { PosOrder } from '../pos-order/types';
 import { refundPartsOf } from '../refund/refund-parts';
 import { roundMicrosToMinor, taxLinesByRate } from '../tax/exact';
 import { recordedTaxByRate, storedCharges, taxedLinesFor } from '../tax/taxed-lines';
+import { asSold } from './as-sold';
 import { receiptMethodTitle, receiptPayBack, receiptRounding } from './build-receipt-data';
 import { carriedRows } from './carried-rows';
 import { cashTenders } from './cash-tender';
@@ -139,6 +140,7 @@ export function buildReceiptDataFromPosOrder(order: PosOrder, config: ReceiptCon
 
 /** Receipt data for reprinting an order read from the store with `getOrders`/`listOrders` (ADR-081). */
 export function buildReceiptDataFromStoreOrder(order: StoreOrder, config: ReceiptConfig): ReceiptData {
+  order = asSold(order);
   const { header, ...blocks } = reprintBlocks(config, order.customer, {
     billing: order.billingAddress, shipping: order.shippingAddress,
   }, order.id);
