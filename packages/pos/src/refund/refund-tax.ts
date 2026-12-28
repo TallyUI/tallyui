@@ -16,11 +16,20 @@ export function refundTaxOf(args: {
   partQuantities?: boolean;
   /** The order's own per-rate rows (StoreOrder.taxLines), for the single-rate fallback. */
   orderTaxLines?: ReadonlyArray<{ code?: string; ratePpm: number }>;
+  /** The store's own net and tax for each chosen line, from its quote. They replace the priced ones. */
+  figures?: ReadonlyArray<{ orderLineId: string; netMinor: number; taxMinor: number }>;
   shipping?: { lines?: ReadonlyArray<Pick<StoreOrderCharge, 'totalMinor' | 'taxMinor' | 'taxLines'>>; refundableMinor: number; amountMinor: number };
 }): PosRefundTax | undefined {
-  const { lines, refunds, request, unrounded, partQuantities, orderTaxLines, shipping } = args;
+  const { lines, refunds, request, unrounded, partQuantities, orderTaxLines, shipping, figures } = args;
   const priced = priceRefund(lines, refunds, request, unrounded, { partQuantities });
-  let taxMinor = priced.taxMinor;
+  const shares = !figures ? priced.priced : priced.priced.map((share) => {
+    const figure = figures.find((line) => line.orderLineId === share.orderLineId);
+    // Only a line sold for less than 0 gives a figure below 0.
+    const valid = (key: 'netMinor' | 'taxMinor') => figure && Number.isSafeInteger(figure[key]) && (figure[key] >= 0 || share[key] < 0);
+    if (!figure || !valid('netMinor') || !valid('taxMinor')) throw new RangeError(`No usable figure for refund line ${share.orderLineId}`);
+    return { ...share, netMinor: figure.netMinor, taxMinor: figure.taxMinor };
+  });
+  let taxMinor = shares.reduce((sum, share) => sum + share.taxMinor, 0);
   const available = refundableLines(lines, refunds, { partQuantities });
   const rates = new Map<string, PosRefundTaxRate>();
   const key = (row: { code?: string; ratePpm: number }) => JSON.stringify([row.code ?? '', row.ratePpm]);
@@ -34,7 +43,7 @@ export function refundTaxOf(args: {
     if (existing) { existing.netMinor += netMinor; existing.taxMinor += taxMinor; }
     else rates.set(key(row), { ...(row.code === undefined ? {} : { code: row.code }), ratePpm: row.ratePpm, netMinor, taxMinor });
   };
-  for (const share of priced.priced) {
+  for (const share of shares) {
     const index = lines.findIndex((line) => line.id === share.orderLineId);
     const line = lines[index], rows = line.taxLines;
     // priceRefund's basis: sold figures win when present (medusapos#636).

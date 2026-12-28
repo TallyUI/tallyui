@@ -475,3 +475,38 @@ it.each([1, 2, 3])('a returned line does not change the tax split of %i of the s
   const expected = { taxMinor: 150 * quantity, rates: [{ ...vat, netMinor: 1500 * quantity, taxMinor: 150 * quantity }] };
   for (const lines of [[mug], [mug, cap], [cap, mug]]) expect(refundTaxOf({ lines, refunds: [], request })).toStrictEqual(expected);
 });
+
+describe('refundTaxOf with the figures of a store quote', () => {
+  const plain = { id: 'b', quantity: 1, totalMinor: 1000, taxMinor: 200 };
+  const chosen = { orderLineId: 'b', quantity: 1, restock: true };
+
+  it('takes net and tax from the figures at the order\'s single rate', () => {
+    const figures = [{ orderLineId: 'b', netMinor: 700, taxMinor: 140 }];
+    expect(refundTaxOf({ lines: [plain], refunds: [], request: [chosen], orderTaxLines: single, figures }))
+      .toStrictEqual({ taxMinor: 140, rates: [{ ...single[0], netMinor: 700, taxMinor: 140 }] });
+  });
+
+  it('splits a lower tax over the line\'s own rows, and adds up over the lines', () => {
+    const figures = [{ orderLineId: 'b', netMinor: 1000, taxMinor: 200 }, { orderLineId: 'a', netMinor: 1500, taxMinor: 200 }];
+    // 200 over 301 and 90: 154 and 46.
+    expect(refundTaxOf({ lines: [L3, plain], refunds: [], request: [{ ...requestA, quantity: 3 }, chosen], figures })).toStrictEqual({ taxMinor: 400,
+      rates: [{ code: 'GST', ratePpm: 100000, netMinor: 1500, taxMinor: 154 }, { code: 'PST', ratePpm: 30000, netMinor: 1500, taxMinor: 46 }] });
+  });
+
+  it.each([
+    ['no figure for a chosen line', [{ orderLineId: 'a', netMinor: 700, taxMinor: 140 }]],
+    ['a net that is not a whole number', [{ orderLineId: 'b', netMinor: 0.5, taxMinor: 0 }]],
+    ['a tax that is not a number', [{ orderLineId: 'b', netMinor: 700, taxMinor: NaN }]],
+    ['a net below 0', [{ orderLineId: 'b', netMinor: -1, taxMinor: 0 }]],
+    ['a tax below 0', [{ orderLineId: 'b', netMinor: 1, taxMinor: -1 }]],
+  ])('refuses %s', (_, figures) => {
+    expect(() => refundTaxOf({ lines: [plain], refunds: [], request: [chosen], figures })).toThrow(RangeError);
+  });
+
+  it('takes a net below 0 for a line sold for less than 0, but not its tax', () => {
+    const lines = [{ ...plain, totalMinor: -500, taxMinor: 0 }];
+    const args = { lines, refunds: [], request: [chosen] };
+    expect(refundTaxOf({ ...args, figures: [{ orderLineId: 'b', netMinor: -500, taxMinor: 0 }] })).toStrictEqual({ taxMinor: 0 });
+    expect(() => refundTaxOf({ ...args, figures: [{ orderLineId: 'b', netMinor: -500, taxMinor: -1 }] })).toThrow(RangeError);
+  });
+});
