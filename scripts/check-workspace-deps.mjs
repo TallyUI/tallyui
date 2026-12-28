@@ -179,7 +179,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // #3203: the parked sale's moved total, a pure string builder (no hook, no store) sale-error-text maps to its key.
   'parkedTotalChanged',
   // #3249: the entered payment refusal and its two pure sentence builders for sale-error-text.
-  'PARKED_PAYMENT_ENTERED', 'enteredNotCompleted', 'enteredMoreThanDue',
+  'PARKED_PAYMENT_ENTERED', 'PARKED_SALE_SAVING', 'enteredNotCompleted', 'enteredMoreThanDue',
   // U3 (c) (#1357): the restart-leg refusal strings sale-error-text maps to catalogue keys; pure string constants, never a hook or the store.
   // #2466 d2a: the restart lookup refusal strings; pure string constants.
   'PAYMENT_NOT_RELEASABLE', 'RELEASE_NEEDS_REASON', 'PAYMENT_RELEASE_NOT_RECORDED',

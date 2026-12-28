@@ -13,7 +13,7 @@ import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
-import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -2529,7 +2529,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * A call while another is in flight returns that call's promise, and a call on the receipt does nothing. While
      * `cashierRef` or `registerId` is out of bounds (shown as `error`), a call does nothing either,
      * unless it's the Retry of a pending completion, which was built with the options as they were.
-     * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
+     * Refused with `SALE_SAVING` while a park, resume or switch is in flight or another till completes the same sale.
      * Refused with `REGISTER_CLOSING`, changing nothing, while a close for this register is in flight (#1275).
      * Except for store orders, Complete checks resumed sales, sales with reopened payments and known finished copies
      * before asking about a payment in motion, an entered payment or a settle-only sale (`answerInMotion`).
@@ -2803,11 +2803,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /**
      * Resumes a draft into an empty cart; resolves to a refusal message, or null once resumed; refused with SALE_PARTLY_PAID while the live sale holds a taken payment.
+     * Refused with `PARKED_SALE_SAVING` while another till completes the same sale.
      * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
      * Refused with `REGISTER_CLOSING` while a close for this register is in flight (#1275).
      */
     async resume(draftId: string, options?: { keepParkedPrices?: boolean }): Promise<string | null> {
-      if (busy() || runningCompletions(draftId, inFlight).length) { setError(SALE_SAVING); return SALE_SAVING; }
+      if (busy()) { setError(SALE_SAVING); return SALE_SAVING; }
+      if (runningCompletions(draftId, inFlight).length) { setError(PARKED_SALE_SAVING); return PARKED_SALE_SAVING; }
       if (registerClosing()) return REGISTER_CLOSING;
       startMove();
       let lookUp: OrderBuilder | undefined;
@@ -3179,7 +3181,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
             new Promise<void>(resolve => { timer = setTimeout(resolve, opts.saveTimeoutMs ?? SAVE_TIMEOUT_MS); }),
           ]);
         } finally { clearTimeout(timer); }
-        if (unmounted.current || autosaveNow.current.opts.session?.id !== sessionId) return;
+        if (unmounted.current) return;
+        if (autosaveNow.current.opts.session?.id !== sessionId) {
+          if (checkedSession.current === sessionId) checkedSession.current = undefined;
+          return;
+        }
         liveDrafts = liveFrom(await readFresh(drafts, { selector: {} }));
       }
       const remaining = [], finished = [];

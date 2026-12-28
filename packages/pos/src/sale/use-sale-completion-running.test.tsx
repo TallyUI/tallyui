@@ -6,12 +6,13 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { firstValueFrom } from 'rxjs';
-import { createOrderBuilder, orderDraftSchema, parkedOrderSummaries$, writeOrderDraft } from '../order';
+import { createOrderBuilder, orderDraftSchema, PARKED_SALE_SAVING, parkedOrderSummaries$, writeOrderDraft } from '../order';
 import { finalizeOrder, posOrderCollection, reopenRefusedOrder, uuidv7, type PosOrder } from '../pos-order';
 import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_PAID, SALE_SAVING, useSale } from './use-sale';
+import { registerCompletion } from './mounted-sales';
+import { SALE_FINISHED_ELSEWHERE, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -111,24 +112,25 @@ describe('a completion still running when the till mounts again', () => {
     expect(second.result.current.order.payments).toHaveLength(0);
     expect(await firstValueFrom(parkedOrderSummaries$(db.pos_drafts))).toMatchObject([{ id }]);
     const before = await revision(id);
-    await act(async () => { expect(await second.result.current.resume(id)).toBe(SALE_SAVING); });
-    expect(second.result.current.error).toBe(SALE_SAVING);
+    await act(async () => { expect(await second.result.current.resume(id)).toBe(PARKED_SALE_SAVING); });
+    expect(second.result.current.error).toBe(PARKED_SALE_SAVING);
     expect(await revision(id)).toBe(before);
     await finish(true);
     expect(await db.pos_orders.find().exec()).toHaveLength(1);
   });
 
-  it('R4 once the save has landed the parked copy resumes and says the sale is finished', async () => {
+  it('R4 once the save has landed the parked copy is refused as finished and leaves the list', async () => {
     const { first, id, finish } = await saving();
     first.unmount();
     const save = vi.fn(async (sold: PosOrder) => { await db.pos_orders.insert(sold); });
     const second = mount({ saveTimeoutMs: 20, onSaleCompleted: save });
     await waitFor(() => expect(second.result.current.demoted).toEqual([{ id, reason: 'not-restored' }]));
     await finish(true);
-    await act(async () => { expect(await second.result.current.resume(id)).toBeNull(); });
-    expect(second.result.current.order).toMatchObject({ id });
-    await act(async () => { await second.result.current.complete(); });
-    expect([SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_PAID]).toContain(second.result.current.error);
+    await act(async () => {
+      expect(await second.result.current.resume(id)).toBe(SALE_FINISHED_ELSEWHERE);
+    });
+    expect(second.result.current.order.lineItems).toEqual([]);
+    expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
     expect(save).not.toHaveBeenCalled();
     expect(await db.pos_orders.find().exec()).toHaveLength(1);
   });
@@ -223,8 +225,8 @@ describe('a completion still running when the till mounts again', () => {
     const before = await revision(id);
     const second = mount();
     await settle();
-    await act(async () => { expect(await second.result.current.resume(id)).toBe(SALE_SAVING); });
-    expect(second.result.current.error).toBe(SALE_SAVING);
+    await act(async () => { expect(await second.result.current.resume(id)).toBe(PARKED_SALE_SAVING); });
+    expect(second.result.current.error).toBe(PARKED_SALE_SAVING);
     expect(await revision(id)).toBe(before);
     expect(first.result.current.saving).toBe(true);
     await finish(true);
@@ -285,5 +287,24 @@ describe('a completion still running when the till mounts again', () => {
     await act(async () => { await second.result.current.complete(); });
     expect(save).not.toHaveBeenCalled();
     expect(await db.pos_orders.find().exec()).toHaveLength(1);
+  });
+
+  it('R14 checks s1 again when its wait ended in s2 and the save then fails back in s1', async () => {
+    const id = await stored(1000, true);
+    let fail!: (error: Error) => void;
+    const saving = new Promise<void>((_, reject) => { fail = reject; });
+    registerCompletion(id, {}, saving);
+    const till = mount({ saveTimeoutMs: 100 });
+    await settle();
+    // While s2's orders are loading it cannot start a restore check of its own.
+    till.rerender({ session: { id: 's2', sessions: db.register_sessions }, orders: null });
+    await settle();
+    await settle();
+    till.rerender({});
+    await settle();
+    await act(async () => { fail(new Error('save failed')); await Promise.allSettled([saving]); });
+    await restored(till);
+    expect(till.result.current.order).toMatchObject({ id, paidMinor: 1000 });
+    expect(till.result.current.demoted).toEqual([]);
   });
 });
