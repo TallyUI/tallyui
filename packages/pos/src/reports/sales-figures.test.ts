@@ -298,6 +298,39 @@ it('names an unpaid or unknown remainder, and Taken leaves out the unpaid', () =
   ], takenMinor: 300 });
 });
 
+describe('refunds on the period’s sales', () => {
+  const period = { range, timezone: 'UTC' };
+  const sale = order({ id: 'A', reference: '1042', totalMinor: 10000, refunds: [
+    { id: 'r1', amountMinor: 1000 }, { id: 'r2', amountMinor: 500 },
+  ] });
+
+  it('P1 keeps each refund in order and counts only the period’s refunded orders', () => {
+    const { refunds } = salesFigures({ ...period, orders: [
+      sale, order({ id: 'B', totalMinor: 5000, refunds: [{ id: 'r3', amountMinor: 500 }] }),
+      order({ id: 'C', totalMinor: 5000 }), { ...sale, id: 'D', at: '2026-11-09T10:00:00Z' },
+    ] });
+    expect(refunds.embedded).toStrictEqual({ count: 3, orders: 2, rows: [
+      { id: 'r1', orderId: 'A', orderReference: '1042', amountMinor: 1000 },
+      { id: 'r2', orderId: 'A', orderReference: '1042', amountMinor: 500 },
+      { id: 'r3', orderId: 'B', amountMinor: 500 },
+    ] });
+    expect(refunds.amountMinor).toBe(0);
+  });
+
+  it('P2 omits embedded for both empty and populated dated lists', () => {
+    for (const refunds of [[], [{ id: 'r', orderId: sale.id, at: sale.at, amountMinor: 700 }]]) {
+      expect(salesFigures({ ...period, orders: [sale], refunds }).refunds).not.toHaveProperty('embedded');
+    }
+  });
+
+  it.each([['P3', -500, 500], ['P4', 0, 0]] as const)('%s counts the row and its order for %i', (_, amountMinor, amount) => {
+    const orders = [order({ refunds: [{ id: 'r', amountMinor }] })];
+    expect(salesFigures({ ...period, orders }).refunds.embedded).toStrictEqual({
+      count: 1, orders: 1, rows: [{ id: 'r', orderId: 'o1', amountMinor: amount }],
+    });
+  });
+});
+
 it('counts a refund on the day it was made, not on its order\'s day', () => {
   const orders = [order({ at: '2026-11-02T10:00:00.000Z' })];
   const refunds: ReportRefund[] = [{ id: 'r1', orderId: 'o1', at: '2026-11-04T09:00:00.000Z', amountMinor: 250 }];

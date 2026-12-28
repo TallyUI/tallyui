@@ -608,6 +608,62 @@ describe('refunds panel', () => {
   ];
   const figures = salesFigures({ orders: refundOrders, refunds, range: day, timezone: 'UTC' });
 
+  const embedded = figuresOf([
+    order('A', 10000, { reference: '1042', refunds: [{ id: 'r1', amountMinor: 1000 }, { id: 'r2', amountMinor: 500 }] }),
+    order('B', 5000, { refunds: [{ id: 'r3', amountMinor: 500 }] }), order('C', 5000),
+  ]);
+  const embeddedHead = ['Order', 'Amount'];
+  const embeddedRows = [['#1042', money(1000)], ['#1042', money(500)], ['#B', money(500)]];
+  const embeddedTotal = ['Refunded on these sales', money(2000)];
+
+  it('L1 shows and exports the refunds on the period’s sales in two columns', () => {
+    const { onExportCsv } = setup('refunds', embedded);
+    expect(head()).toEqual(embeddedHead);
+    expect(embeddedRows.map((_, i) => cells(`detail-panel-row-${i}`))).toEqual(embeddedRows);
+    expect(screen.queryByTestId('detail-panel-row-3')).toBeNull();
+    expect(cells('detail-panel-total')).toEqual(embeddedTotal);
+    expect(text('refunds-panel-basis')).toBe("Paid back on this period's sales, on any day");
+    fireEvent.click(screen.getByTestId('detail-panel-export'));
+    expect(onExportCsv.mock.calls[0][0]).toBe(csvFromCells([embeddedHead, ...embeddedRows, embeddedTotal]));
+  });
+
+  it('L2 prints the same two-column table and total', async () => {
+    const onPrint = vi.fn<(table: ReportTable) => void>();
+    setup('refunds', embedded, { onPrint });
+    await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+    const [table] = onPrint.mock.calls[0];
+    expect(table.keys).toEqual(['order', 'amount']);
+    expect(table.head).toEqual(embeddedHead);
+    expect(table.rows.map((row) => row.cells)).toEqual(embeddedRows);
+    expect(table.total).toEqual(embeddedTotal);
+    expect(table.totalRaw).toEqual(['Refunded on these sales', 20]);
+  });
+
+  it('L3 hides the table and basis while loading refunds', () => {
+    setup('refunds', embedded, { refundsLoading: true });
+    expect(screen.queryByTestId('detail-panel-table')).toBeNull();
+    expect(screen.queryByTestId('refunds-panel-basis')).toBeNull();
+  });
+
+  it('L4 counts the amount owed once for an order with two embedded refunds', () => {
+    const owed: PosRefund = {
+      id: 'r1', commandId: 'cmd', sessionId: 'session', registerId: 'till', envelope: {} as PosRefund['envelope'],
+      createdAt: at, updatedAt: at, orderId: 'A', status: 'applied', result: {
+        totalMinor: 600, byMethod: { card: 600 },
+        refunds: [{ id: 'r1', paymentId: 'p', state: 'succeeded', totalMinor: 600 }],
+        owed: [{ paymentId: 'p', methodId: 'card', totalMinor: 400 }],
+      },
+    };
+    setup('refunds', embedded, { refunds: [owed] });
+    expect(text('refunds-panel-owed')).toBe(`Refund owed ${money(400)}`);
+  });
+
+  it('L5 keeps four columns and no basis note for dated refunds', () => {
+    setup('refunds', figures);
+    expect(head()).toEqual(['Order', 'Time', 'Reason', 'Amount']);
+    expect(screen.queryByTestId('refunds-panel-basis')).toBeNull();
+  });
+
   const refund = { id: 'r', orderId: 'o1', at, amountMinor: 1000 };
   it.each([
     [undefined, 'Refund reversed'],

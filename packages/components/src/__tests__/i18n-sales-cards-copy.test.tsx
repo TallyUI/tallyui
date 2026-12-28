@@ -36,6 +36,7 @@ const fr = { fr: {
   'sales_cards.no_brands': 'Aucune marque sur ces produits',
   'sales_cards.no_orders': 'Aucune commande sur la période',
   'sales_cards.no_payments': 'Aucun paiement sur la période',
+  'sales_cards.no_refunds_on_sales': 'Aucun remboursement sur les ventes de cette période',
   'sales_cards.no_sales': 'Aucune vente sur la période',
   'sales_cards.none_in_period': 'Aucun sur la période',
   'sales_cards.on_net': 'sur {amount}',
@@ -45,6 +46,7 @@ const fr = { fr: {
   'sales_cards.other': 'Autres',
   'sales_cards.refund_orders': '{orders} sur {total}',
   'sales_cards.refunded': 'Remboursé',
+  'sales_cards.refunds_on_sales': 'Remboursé sur les ventes de cette période, quelle que soit la date',
   'sales_cards.rounding': 'Arrondi',
   'sales_cards.sold_one': '{count} vendu',
   'sales_cards.sold_other': '{count} vendus',
@@ -119,8 +121,19 @@ describe('Sales cards with a French catalogue', () => {
     expect(card('payments').getByText('Autres')).toBeTruthy();
   });
 
+  it('R1 translates the basis of refunds on sales', () => {
+    renderCards(figuresOf([order('a', at, 1500, { refunds: [{ id: 'r', amountMinor: 500 }] })]));
+    expect(card('refunds').getByTestId('card-refunds-basis').textContent)
+      .toBe('Remboursé sur les ventes de cette période, quelle que soit la date');
+  });
+
+  it('R3 translates the empty line for refunds on sales', () => {
+    renderCards(figuresOf([order('a', at, 1500)]));
+    expect(card('refunds').getByTestId('card-refunds-none').textContent).toBe('Aucun remboursement sur les ventes de cette période');
+  });
+
   it('translates each empty line and distinguishes orders left out', () => {
-    const empty = figuresOf([]);
+    const empty = salesFigures({ orders: [], range, timezone: 'UTC', refunds: [] });
     const { rerender } = renderCards(empty);
     expect(card('orders').getByText('Aucune commande sur la période')).toBeTruthy();
     expect(card('payments').getByText('Aucun paiement sur la période')).toBeTruthy();

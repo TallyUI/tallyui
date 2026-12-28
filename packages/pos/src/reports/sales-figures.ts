@@ -80,6 +80,7 @@ export interface SalesFiguresInput {
   /** IANA zone of the store, or 'device'. */
   timezone: string;
 }
+type EmbeddedRefundRow = { id: string; orderId: string; orderReference?: string; amountMinor: number };
 export interface SalesFigures {
   range: DayRange;
   totals: SalesTotals;
@@ -97,6 +98,11 @@ export interface SalesFigures {
     count: number; amountMinor: number; orders: number;
     /** The period's dated refunds, in the order given. Always set by salesFigures; optional so hosts that build figures themselves keep compiling. */
     rows?: readonly ReportRefund[];
+    /**
+     * The refunds recorded on the period's orders, in order. Set by `salesFigures` only when `totals.refundBasis` is `'embedded'`.
+     * It is what was paid back on these sales, on any day, never what was paid back in the period.
+     */
+    embedded?: { count: number; orders: number; rows: readonly EmbeddedRefundRow[] };
   };
   series: DayPoint[];
   hourly?: HourPoint[];
@@ -313,6 +319,13 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
     refunds,
     series,
   };
+  if (totals.refundBasis === 'embedded') {
+    const refunded = orders.filter((order) => order.refunds.length > 0);
+    const rows = refunded.flatMap((order) => order.refunds.map(({ id, amountMinor }) => ({
+      id, orderId: order.id, ...(order.reference !== undefined && { orderReference: order.reference }), amountMinor: Math.abs(amountMinor),
+    })));
+    result.refunds.embedded = { count: rows.length, orders: refunded.length, rows };
+  }
   if (hourly) result.hourly = hourly;
   if (input.compare) {
     const comparison = periodFigures(input, input.compare);

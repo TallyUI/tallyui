@@ -32,6 +32,7 @@ const fr = { fr: {
   'card_panel.col_reason': 'Motif',
   'card_panel.total_counted': 'Total compté',
   'card_panel.total_all_products': 'Tous les produits',
+  'card_panel.total_refunded_on_sales': 'Remboursé sur ces ventes',
   'card_panel.yes': 'Oui',
   'card_panel.no': 'Non',
   'card_panel.loading': 'Chargement…',
@@ -60,6 +61,7 @@ const fr = { fr: {
   'sales_cards.unpaid': 'Impayée',
   'sales_cards.rounding': 'Arrondi',
   'sales_cards.refunded': 'Remboursé',
+  'sales_cards.refunds_on_sales': 'Remboursé sur les ventes de cette période, quelle que soit la date',
   'sales_cards.no_brands': 'Aucune marque sur ces produits',
   'common.close': 'Fermer',
   'orders_checklist.left_out_one': '{count} exclue',
@@ -99,10 +101,16 @@ describe('SalesCardPanel in French', () => {
     ['brands', 'Ventes par marque', ['Marque', 'Qté', 'Montant', 'Coût', 'Bénéfice', 'Marge en %', 'Part'], 'Total général'],
     ['refunds', 'Remboursements', ['Commande', 'Heure', 'Motif', 'Montant'], 'Remboursé'],
   ] as const)('shows the %s title, head and total', (card, title, head, total) => {
-    setup(card);
+    setup(card, card === 'refunds' ? salesFigures({ orders, range: day, timezone: 'UTC', refunds: [] }) : undefined);
     expect(screen.getByText(title)).toBeTruthy();
     expect(within(screen.getByTestId('detail-panel-table')).getAllByRole('columnheader').map((cell) => cell.textContent)).toEqual(head);
     expect(screen.getByTestId('detail-panel-total').firstElementChild?.textContent).toBe(total);
+  });
+
+  it('L1 translates the total and note for refunds on sales', () => {
+    setup('refunds', figuresOf([order('a', 1500, { refunds: [{ id: 'r', amountMinor: 500 }] })]));
+    expect(screen.getByTestId('detail-panel-total').firstElementChild?.textContent).toBe('Remboursé sur ces ventes');
+    expect(text('refunds-panel-basis')).toBe('Remboursé sur les ventes de cette période, quelle que soit la date');
   });
 
   it('uses the same French orders table for the checklist, print and CSV', async () => {

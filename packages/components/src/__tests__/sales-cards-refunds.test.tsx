@@ -16,6 +16,47 @@ const money = (amount: number) => formatMoney({ amount, currency: 'EUR' })!;
 
 afterEach(cleanup);
 
+const period = { range: day, timezone: 'UTC' };
+const sale = { ...order, totalMinor: 1500, refunds: [{ id: 'r', amountMinor: 500 }] };
+const sales = [
+  { ...order, id: 'A', refunds: [{ id: 'r1', amountMinor: 1000 }, { id: 'r2', amountMinor: 500 }] },
+  { ...sale, id: 'B', totalMinor: 5000 }, { ...order, id: 'C', totalMinor: 5000 },
+];
+const host: SalesFigures = {
+  range: day, products: [], categories: [], brands: [], taxes: [], cashiers: [], series: [],
+  payments: { rows: [], takenMinor: 0 }, whereSold: { channel: [] },
+  refunds: { count: 0, orders: 0, amountMinor: 0 },
+  totals: {
+    grossMinor: 1500, netMinor: 1500, taxMinor: 0, discountMinor: 0, roundingMinor: 0, items: 1,
+    orderCount: 1, averageMinor: 1500, refundBasis: 'embedded', embeddedRefundsMinor: 500,
+    refundsMinor: 0, grossAfterRefundsMinor: 1000,
+    margin: { costedNetMinor: 0, costMinor: 0, profitMinor: 0, marginPct: null, missingLines: 1, missingQuantity: 1 },
+  },
+};
+const note = "Paid back on this period's sales, on any day";
+const none = "None on this period's sales";
+
+it.each([
+  ['R1', salesFigures({ ...period, orders: [sale] }), 500, '1 of 1', '66.7%', note, undefined],
+  ['R2', salesFigures({ ...period, orders: sales }), 2000, '2 of 3', '90.0%', note, undefined],
+  ['R3', salesFigures({ ...period, orders: [order] }), 0, undefined, undefined, undefined, none],
+  ['R4', salesFigures({ ...period, orders: [sale], refunds: [] }), 0, undefined, undefined, undefined, 'None in this period'],
+  ['R5', salesFigures({ ...period, orders: [sale], refunds: [{ ...refund, amountMinor: 700 }] }), 700, '1 of 1', '53.3%', undefined, undefined],
+  ['R6', salesFigures({ ...period, orders: [{ ...sale, id: 'old', at: '2026-11-10T09:00:00Z' }, order] }), 0, undefined, undefined, undefined, none],
+  ['R7', host, 500, '—', '66.7%', note, undefined],
+  ['P4', salesFigures({ ...period, orders: [{ ...order, refunds: [{ id: 'r', amountMinor: 0 }] }] }), 0, '1 of 1', '100.0%', note, undefined],
+  ['zero gross', salesFigures({ ...period, orders: [{ ...sale, totalMinor: 0 }] }), 500, '1 of 1', '—', note, undefined],
+] as const)('%s shows the amount, orders, kept and words for the refund basis', (_, figures, amount, orders, kept, basis, empty) => {
+  render(<SalesCards figures={figures} currency="EUR" />);
+  const card = within(screen.getByTestId('card-refunds'));
+  expect(card.getByTestId('card-refunds-figure').textContent).toBe(money(amount));
+  expect(card.getAllByText(money(amount))).toHaveLength(empty ? 1 : 2);
+  expect(card.queryByText('Orders')?.nextElementSibling?.textContent).toBe(orders);
+  expect(card.queryByTestId('card-refunds-kept')?.textContent).toBe(kept);
+  expect(card.queryByTestId('card-refunds-basis')?.textContent).toBe(basis);
+  expect(card.queryByTestId('card-refunds-none')?.textContent).toBe(empty);
+});
+
 it.each([
   ['T2', [refund, correction], 0, '100.0%', null],
   ['T3', [correction], -1000, '110.0%', null],
