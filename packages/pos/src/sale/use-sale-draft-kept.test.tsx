@@ -495,6 +495,26 @@ describe('cause 1: another till and the last write', () => {
 describe('cause 1: an edit while the session is away', () => {
   // A sale that holds money takes no line or quantity edit, so the edit is its note.
   const session = () => ({ id: sessionId, sessions: db.register_sessions });
+  /** A live stored sale of 10.00 with these payments, taken on a separate card machine unless a leg says otherwise. */
+  async function storedLegs(...legs: { amountMinor: number; method?: 'cash'; reopened?: true }[]) {
+    const b = createOrderBuilder({ currency: 'EUR', taxContext });
+    b.addLine({ productId: 'shirt', variantId: 'v1', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+    for (const leg of legs) b.addPayment({ id: uuidv7(), method: 'external', takenAt: at, sessionId, ...leg });
+    return writeOrderDraft(db.pos_drafts, b.getSnapshot(), undefined, { live: { sessionId, registerId, at } });
+  }
+  /** Restores the stored sale, takes the session away and cancels the first payment. */
+  async function cancelledWhileAway(options: Options) {
+    const till = mount(options);
+    await restored(till);
+    await settle();
+    const before = await drafts(), [leg] = till.result.current.order.payments;
+    options.session = undefined;
+    till.rerender();
+    act(() => { expect(till.result.current.voidTender(leg.id)).toBe(true); });
+    expect(till.result.current.order.payments[0]).toMatchObject({ id: leg.id, status: 'voided' });
+    await settle();
+    return { till, before, leg };
+  }
 
   it('U1 keeps the copy from before the edit and stores the newest sale once the session is back', async () => {
     const options: Options = {}, id = await stored(400, true), till = mount(options);
@@ -587,6 +607,83 @@ describe('cause 1: an edit while the session is away', () => {
     await act(async () => { await new Promise(resolve => setTimeout(resolve, 1200)); });
     expect(await drafts()).toEqual([]);
   }, 20_000);
+
+  it.each([
+    ['', []],
+    [' beside a reopened one', [{ amountMinor: 300, method: 'cash', reopened: true }]],
+  ] as const)('U7 a cancelled payment%s does not come back as held at the next till', async (_, others) => {
+    const id = await storedLegs({ amountMinor: 400 }, ...others);
+    const { till, before } = await cancelledWhileAway({});
+    expect(before).toMatchObject([{ id, live: { sessionId }, payments: [{ amountMinor: 400 }, ...others] }]);
+    expect(await drafts()).toEqual([]);
+    till.unmount();
+    const next = mount();
+    await settle();
+    expect(next.result.current.order).toMatchObject({ lineItems: [], payments: [] });
+  });
+
+  it('U7b stores the sale with its cancelled payment once the session is back', async () => {
+    const options: Options = {}, id = await storedLegs({ amountMinor: 400 });
+    const { till, leg } = await cancelledWhileAway(options);
+    options.session = session();
+    till.rerender();
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, payments: [{ id: leg.id, status: 'voided' }], balanceDueMinor: 1000 }]);
+  });
+
+  it('U8 keeps the copy from before while another payment is still held', async () => {
+    const id = await storedLegs({ amountMinor: 400 }, { amountMinor: 300 });
+    const { before } = await cancelledWhileAway({});
+    expect(before).toMatchObject([{ id, payments: [{ amountMinor: 400 }, { amountMinor: 300 }], balanceDueMinor: 300 }]);
+    expect(await drafts()).toEqual(before);
+  });
+
+  it('U9 stores the newest sale at once when the session is back, before the retry is due', async () => {
+    const options: Options = {}, id = await stored(400, true), till = mount(options);
+    await restored(till);
+    await settle();
+    options.session = undefined;
+    till.rerender();
+    act(() => till.result.current.setNote('while away'));
+    await settle();
+    options.session = session();
+    till.rerender();
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, note: 'while away', payments: [{ amountMinor: 400 }] }]);
+  });
+
+  it('U10 stores a sale whose first payment was taken while the session was away', async () => {
+    const options: Options = {}, till = mount(options);
+    act(() => { expect(till.result.current.addCustomLine({ name: 'Mug', priceMinor: 1000 })).toHaveProperty('id'); });
+    const { id } = till.result.current.order;
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId }, payments: [] }]);
+    options.session = undefined;
+    till.rerender();
+    await settle();
+    expect(await drafts()).toEqual([]);
+    act(() => till.result.current.startTender('cash'));
+    act(() => { expect(till.result.current.addTender({ method: 'cash', amountMinor: 400 })).toEqual(expect.any(String)); });
+    await settle();
+    expect(await drafts()).toEqual([]);
+    options.session = session();
+    till.rerender();
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, payments: [{ method: 'cash', amountMinor: 400 }], balanceDueMinor: 600 }]);
+  });
+
+  it('U11 writes nothing when one session follows another without a gap', async () => {
+    const options: Options = {}, id = await stored(400, true), till = mount(options);
+    await restored(till);
+    await settle();
+    const before = await drafts(), writes = vi.spyOn(db.pos_drafts, 'upsert');
+    expect(before).toMatchObject([{ id, live: { sessionId }, payments: [{ amountMinor: 400 }] }]);
+    options.session = { ...session(), id: 's2' };
+    till.rerender();
+    await settle();
+    expect(writes).not.toHaveBeenCalled();
+    expect(await drafts()).toEqual(before);
+  });
 });
 
 describe('cause 1: the start of the next till', () => {
