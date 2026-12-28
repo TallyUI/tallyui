@@ -87,6 +87,60 @@ describe('WooCommerce orders', () => {
     expect(order).toMatchObject({ fees: [], shipping: [], coupons: [], refunds: [] });
   });
 
+  describe('the addresses of an order (WOO-ORDER-ADDRESSES-READ)', () => {
+    const { billing: _billing, shipping: _shipping, ...bare } = list[0]!;
+    const blank = {
+      first_name: '', last_name: '', company: '', address_1: '', address_2: '', city: '', state: '', postcode: '', country: '', phone: '',
+    };
+
+    it('A1 reads every part of both addresses', () => {
+      const order = toWooStoreOrder({
+        ...bare,
+        billing: {
+          first_name: 'Ann', last_name: 'Bell', company: 'Bell Ltd', address_1: '1 High St', address_2: 'Flat 2', city: 'Leeds',
+          state: 'WYK', postcode: 'LS1 1AA', country: 'GB', email: 'ann@example.com', phone: '0113 1',
+        },
+        shipping: {
+          first_name: 'Sam', last_name: 'Lee', company: 'Lee Ltd', address_1: '9 Low Rd', address_2: 'Unit 4', city: 'York',
+          state: 'NYK', postcode: 'YO1 2BB', country: 'IE', phone: '01904 2',
+        },
+      });
+      expect(order.billingAddress).toStrictEqual({
+        firstName: 'Ann', lastName: 'Bell', company: 'Bell Ltd', address1: '1 High St', address2: 'Flat 2', city: 'Leeds',
+        state: 'WYK', postcode: 'LS1 1AA', country: 'GB', email: 'ann@example.com', phone: '0113 1',
+      });
+      expect(order.shippingAddress).toStrictEqual({
+        firstName: 'Sam', lastName: 'Lee', company: 'Lee Ltd', address1: '9 Low Rd', address2: 'Unit 4', city: 'York',
+        state: 'NYK', postcode: 'YO1 2BB', country: 'IE', phone: '01904 2',
+      });
+    });
+
+    it('A2 leaves out an address whose every part is empty', () => {
+      const order = toWooStoreOrder({ ...bare, billing: { ...blank, email: '' }, shipping: blank });
+      expect(order).not.toHaveProperty('billingAddress');
+      expect(order).not.toHaveProperty('shippingAddress');
+    });
+
+    it('A3 keeps a billing address that has only an email', () => {
+      const order = toWooStoreOrder({ ...bare, billing: { first_name: '', last_name: '', email: 'guest@example.com' } });
+      expect(order.billingAddress).toStrictEqual({ email: 'guest@example.com' });
+      expect(order).not.toHaveProperty('shippingAddress');
+      expect(order.customer).toStrictEqual({ email: 'guest@example.com' });
+    });
+
+    it('A4 reads a billing or shipping that is not a row as none', () => {
+      const order = toWooStoreOrder({ ...bare, customer_id: 0, billing: null, shipping: [] });
+      expect(order).not.toHaveProperty('billingAddress');
+      expect(order).not.toHaveProperty('shippingAddress');
+      expect(order.customer).toBeNull();
+    });
+
+    it('A5 leaves an email out of the shipping address', () => {
+      const order = toWooStoreOrder({ ...bare, shipping: { ...blank, city: 'York', email: 'sam@example.com' } });
+      expect(order.shippingAddress).toStrictEqual({ city: 'York' });
+    });
+  });
+
   it('reports no payments for an unpaid order', () => {
     const raw = {
       id: 9, status: 'pending', currency: 'USD', date_created_gmt: '2026-10-06T04:54:03',
