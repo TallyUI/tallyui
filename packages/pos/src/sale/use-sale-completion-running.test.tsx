@@ -245,4 +245,45 @@ describe('a completion still running when the till mounts again', () => {
     await finish(true);
     expect(await db.pos_orders.find().exec()).toHaveLength(2);
   });
+
+  it('R12 a save the first till gave up waiting for is still waited for after that till has gone', async () => {
+    const id = await stored(1000, true);
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const first = mount({ saveTimeoutMs: 20, onSaleCompleted: async sold => { await waiting; await db.pos_orders.insert(sold); } });
+    await restored(first);
+    await act(async () => { await first.result.current.complete(); });
+    expect(first.result.current.error).toContain('the save took too long');
+    first.unmount();
+    const second = mount();
+    await settle();
+    expect(second.result.current.order.lineItems).toHaveLength(0);
+    await act(async () => { release(); });
+    await settle();
+    expect(second.result.current.order.lineItems).toHaveLength(0);
+    expect(await db.pos_orders.find().exec()).toHaveLength(1);
+    expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+  });
+
+  it('R13 of two mounted tills holding one sale only the first to press saves it', async () => {
+    const id = await stored(1000, true);
+    let release!: () => void;
+    const waiting = new Promise<void>(resolve => { release = resolve; });
+    const first = mount({ onSaleCompleted: async sold => { await waiting; await db.pos_orders.insert(sold); } });
+    await restored(first);
+    await settle();
+    const save = vi.fn(async (sold: PosOrder) => { await db.pos_orders.insert(sold); });
+    const second = mount({ onSaleCompleted: save });
+    await settle();
+    await act(async () => { expect(await second.result.current.resume(id)).toBeNull(); });
+    let running!: Promise<void>;
+    act(() => { running = first.result.current.complete(); });
+    await settle();
+    await act(async () => { await second.result.current.complete(); });
+    expect(second.result.current.error).toBe(SALE_SAVING);
+    await act(async () => { release(); await running; });
+    await act(async () => { await second.result.current.complete(); });
+    expect(save).not.toHaveBeenCalled();
+    expect(await db.pos_orders.find().exec()).toHaveLength(1);
+  });
 });
