@@ -50,6 +50,8 @@ export interface TenderState {
   entryShare?: boolean;
   /** The digits typed did not fit, so the whole entry is refused: it is worth 0 and takes no digit until it is cleared or something else writes the entry. */
   entryRefused?: true;
+  /** A barcode scan left the previous entry in place. The next write to the entry clears the message. */
+  entryScanned?: true;
   /** Money reads the keypad as minor units; percent reads it as a whole percent of the balance. */
   entryMode: 'money' | 'percent';
   plan: TenderPlan | null;
@@ -79,6 +81,8 @@ export type TenderAction =
   | { type: 'pick-reader'; readerId: string | null }
   | { type: 'tender-started'; paymentId?: string; /** The units the recorded leg carries; frozen in place of pickedUnits when given (`{}` for a money-only leg). */ units?: Readonly<Record<string, number>> }
   | { type: 'key'; key: TenderKey }
+  /** Put back the entry from before a scan, including any refusal, while still entering the same kind of amount. */
+  | { type: 'restore-entry'; entry: Pick<TenderState, 'entryMinor' | 'entryDirty' | 'entryShare' | 'entryRefused' | 'entryMode'> }
   | { type: 'set-entry'; minor: number; /** The chip of a method without change (`entryShare`). Not read in percent entry, where every accepted value counts as a chip. */ share?: boolean }
   | { type: 'set-entry-mode'; mode: 'money' | 'percent' }
   | { type: 'back' }
@@ -139,8 +143,8 @@ export function initTenderState({
 }
 
 export function tenderReducer(state: TenderState, action: TenderAction): TenderState {
-  // Every action that writes the entry starts from `unrefused`, so the mark never outlives the entry it refused.
-  const { entryRefused, ...unrefused } = state;
+  // Every action that writes the entry starts from `unrefused`, so neither message outlives the entry.
+  const { entryRefused, entryScanned: _scanned, ...unrefused } = state;
   switch (action.type) {
     case 'pick-method':
       return {
@@ -171,12 +175,18 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
       if (entryRefused) return state;
       const digit = Number(action.key);
       if (!state.entryDirty || (state.entryMode === 'percent' && state.entryShare)) {
-        return { ...state, entryMinor: digit, entryDirty: true, entryShare: undefined };
+        return { ...unrefused, entryMinor: digit, entryDirty: true, entryShare: undefined };
       }
       const entryMinor = state.entryMinor * 10 + digit;
       // Dirty, because an untouched entry means the whole balance.
-      if (entryMinor > (state.entryMode === 'percent' ? MAX_PERCENT : MAX_TENDER_MINOR)) return { ...state, entryMinor: 0, entryShare: undefined, entryRefused: true };
-      return { ...state, entryMinor, entryShare: undefined };
+      if (entryMinor > (state.entryMode === 'percent' ? MAX_PERCENT : MAX_TENDER_MINOR)) return { ...unrefused, entryMinor: 0, entryShare: undefined, entryRefused: true };
+      return { ...unrefused, entryMinor, entryShare: undefined };
+    }
+    case 'restore-entry': {
+      const { entryMinor, entryDirty, entryShare, entryMode } = action.entry;
+      if (state.view !== 'amount' || entryMode !== state.entryMode) return state;
+      return { ...unrefused, entryMinor, entryDirty, entryShare, entryMode,
+        ...(action.entry.entryRefused ? { entryRefused: true as const } : { entryScanned: true as const }) };
     }
     case 'set-entry':
       if (state.entryMode === 'percent' && action.minor > MAX_PERCENT) return state;

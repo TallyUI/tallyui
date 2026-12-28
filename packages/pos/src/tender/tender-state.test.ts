@@ -273,6 +273,61 @@ describe('a refused entry', () => {
   });
 });
 
+describe('restore-entry after a scan', () => {
+  const cash = initTenderState({ methodId: 'cash', balanceMinor: 1700 });
+  const percent = tenderReducer(cash, { type: 'set-entry-mode', mode: 'percent' });
+  const first = { type: 'key', key: '9' } as const;
+  const scanned = tenderReducer(tenderReducer(cash, first), { type: 'restore-entry', entry: cash });
+
+  it('restores untouched money and marks it until a digit replaces it', () => {
+    expect(scanned).toEqual({ ...cash, entryScanned: true });
+    expect(tenderReducer(scanned, first)).toEqual(tenderReducer(cash, first));
+  });
+
+  it('restores a percent chip and its next digit starts a new number', () => {
+    const entry = tenderReducer(percent, { type: 'set-entry', minor: 25 });
+    const next = tenderReducer(tenderReducer(entry, first), { type: 'restore-entry', entry });
+    expect(next).toEqual({ ...entry, entryScanned: true });
+    expect(tenderReducer(next, first)).toEqual(tenderReducer(percent, first));
+  });
+
+  it('restores a typed percent even if the first scan digit refused it', () => {
+    const entry = { ...percent, entryMinor: 25, entryDirty: true };
+    const refused = tenderReducer(entry, first);
+    expect(refused.entryRefused).toBe(true);
+    expect(tenderReducer(refused, { type: 'restore-entry', entry })).toEqual({ ...entry, entryScanned: true });
+  });
+
+  it('keeps only the earlier refusal', () => {
+    const entry = { ...cash, entryMinor: 0, entryDirty: true, entryRefused: true as const };
+    expect(tenderReducer(scanned, { type: 'restore-entry', entry })).toEqual(entry);
+  });
+
+  it.each([percent, initialTenderState, tenderReducer(cash, { type: 'request-cancel' })])(
+    'does nothing in $entryMode / $view', (state) => {
+      expect(tenderReducer(state, { type: 'restore-entry', entry: cash })).toBe(state);
+    });
+
+  it.each<TenderAction>([
+    first,
+    { type: 'key', key: 'backspace' },
+    { type: 'key', key: 'clear' },
+    { type: 'set-entry', minor: 5000 },
+    { type: 'pick-method', methodId: 'external', prefillMinor: 1700, readerId: null },
+    { type: 'set-entry-mode', mode: 'percent' },
+    { type: 'back' },
+    { type: 'tender-started' },
+    { type: 'tender-recorded', rowsSinceFrom: [], balanceMinor: 1000 },
+    { type: 'set-plan', plan: { kind: 'even', ways: 2, from: 0 }, balanceMinor: 1000 },
+    { type: 'clear-plan', balanceMinor: 1000 },
+    { type: 'arm-custom' },
+    { type: 'reset' },
+  ])('$type clears the scan message on a typed entry', action => {
+    const state = { ...scanned, entryDirty: true, entryMinor: 12 };
+    expect(tenderReducer(state, action)).not.toHaveProperty('entryScanned');
+  });
+});
+
 describe('initTenderState', () => {
   it('P2-U2: rebuilds allocations from payments and keeps the default without payments', () => {
     const payments = [{ id: 'p1', method: 'cash', amountMinor: 300, units: { l1: 2 } }];

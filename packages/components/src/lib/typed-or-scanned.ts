@@ -1,0 +1,90 @@
+import { createWedgeDetector, wedgeKeyTime, wedgeRule, WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
+
+// Scanner keys average under the threshold. Half as much again allows one late key and uneven Bluetooth scanners.
+// Eight keys in 252 ms is out of reach for fingers.
+const SCAN_PACE = 1.5;
+
+// Listen on window so we also see the keys useBarcodeScanner stops there.
+export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPendingPress, onStart }: {
+  takesKey: (event: KeyboardEvent) => boolean;
+  runKey: (key: string) => void;
+  onScan: (event: KeyboardEvent) => void;
+  queueEnter: boolean;
+  onPendingPress?: (event: KeyboardEvent) => void;
+  onStart?: () => void;
+}) {
+  let held = false, scanned = false;
+  const queued = new Set<KeyboardEvent>();
+  const pending = () => [...queued].some(event => event.defaultPrevented);
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const handOver = () => {
+    clearTimeout(timer);
+    for (const event of queued) {
+      queued.delete(event);
+      if (event.defaultPrevented) { held = true; runKey(event.key); }
+    }
+  };
+  // React renders discrete event updates before the next task and timer updates after it.
+  const timerTarget = document.createElement('i');
+  timerTarget.addEventListener('change', handOver);
+  // Look up Date.now on each key in case a test replaced it after the keypad opened.
+  const detector = createWedgeDetector({ getSettings: () => ({ ...wedgeRule(), prefix: '', suffix: '' }), onScan: () => {}, now: () => Date.now() });
+  let marked = 0;
+  const run: number[] = [];
+  let typedAt = 0; // 0 after a key that types nothing
+  const stop = () => {
+    clearTimeout(timer);
+    queued.clear();
+    timerTarget.removeEventListener('change', handOver);
+    window.removeEventListener('keydown', onScanKey, true);
+    window.removeEventListener('pointerdown', handOver, true);
+    detector.dispose();
+  };
+  const onScanKey = (event: KeyboardEvent) => {
+    if (!queueEnter && event.key === undefined) return;
+    if ([...queued].some(pending => pending.key === 'Enter')) handOver();
+    typedAt = event.key.length === 1 ? Date.now() : 0;
+    const time = wedgeKeyTime(event);
+    marked = detector.handleKey(event.key, time) ? marked + 1 : 0;
+    // A scan's terminator ends the code even if the detector still holds the next typed digit.
+    if (scanned && event.key === 'Enter') marked = 0;
+    if (!marked) run.length = 0;
+    run.push(time);
+    const { minChars, threshold } = wedgeRule();
+    const n = minChars - 1, pace = SCAN_PACE * threshold;
+    // Only the last n gaps count, so a scan can follow typing in the same run.
+    const gaps = Math.min(marked, n);
+    const elapsed = time - run[marked - gaps];
+    if (!marked) {
+      handOver();
+      held = scanned = false;
+      onStart?.();
+    } else if (scanned) return;
+    if (marked >= n && elapsed < n * pace && (queueEnter || held || pending())) {
+      typedAt = 0;
+      scanned = true;
+      clearTimeout(timer);
+      queued.clear();
+      onScan(event);
+      return;
+    }
+    const typed = marked > 0 && elapsed >= gaps * pace;
+    if (typed) handOver();
+    if (onPendingPress && (event.key === 'Enter' || event.key === ' ') && pending()) onPendingPress(event);
+    if ((!marked && !event.defaultPrevented) || !takesKey(event)) return;
+    if ((queueEnter && event.key === 'Enter' && typed) || [...event.key].length === 1) {
+      queued.add(event);
+      clearTimeout(timer);
+      timer = setTimeout(() => timerTarget.dispatchEvent(new Event('change')), typed ? 0 : WEDGE_END_OF_SCAN_MS);
+    }
+  };
+  window.addEventListener('keydown', onScanKey, true);
+  window.addEventListener('pointerdown', handOver, true);
+  return {
+    handled: (event: KeyboardEvent) => queued.delete(event),
+    startsRun: () => !marked,
+    scanned: () => scanned,
+    handOver, stop, detector,
+    get typedAt() { return typedAt; },
+  };
+}

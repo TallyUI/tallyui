@@ -1,0 +1,327 @@
+import { useCallback } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { formatMoney, paymentMethodOf } from '@tallyui/core';
+import { useBarcodeScanner, type TenderAction } from '@tallyui/pos';
+import { READ_AS_SCAN } from '../sale/entry-limits';
+import { Tender } from '../sale/tender';
+import { useTender } from '../sale/use-tender';
+import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
+
+const SCAN = '9780201379624';
+const FAST_LAST = [120, 120, 10];
+const methods = [paymentMethodOf('cash'), paymentMethodOf('external')];
+const id = (name: string) => screen.getByTestId(name);
+const money = (amount: number) => formatMoney({ amount, currency: 'EUR' }) ?? '';
+const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+const press = (name: string) => fireEvent.click(id(name));
+const setBalance = (minor: number) => act(() => sale.setUnitPrice(sale.order.lineItems[0].id, minor));
+const writes: (string | undefined)[] = [];
+let tender: ReturnType<typeof useTender>;
+
+beforeEach(() => { vi.useFakeTimers(); writes.length = 0; });
+afterEach(() => { cleanup(); vi.useRealTimers(); });
+
+function Scanner({ every }: { every?: boolean }) {
+  useBarcodeScanner({ onScan: () => {}, gapRule: every ? 'every' : undefined });
+  return null;
+}
+
+function Pane() {
+  tender = useTender(sale, methods);
+  const { dispatch } = tender;
+  const record = useCallback((action: TenderAction) => {
+    if (action.type === 'key') writes.push(window.event?.type);
+    dispatch(action);
+  }, [dispatch]);
+  return <Tender sale={sale} methods={methods} tender={{ ...tender, dispatch: record }} percentSplit />;
+}
+
+function start(scanner: 'on' | 'every' | 'off' = 'on') {
+  const hook = scanner === 'off' ? null : render(<Scanner every={scanner === 'every'} />);
+  render(<SaleHarness settings={{ ...pricing, taxRatesPpm: { default: 0 } }}>
+    {() => <Pane />}
+  </SaleHarness>);
+  act(() => sale.add(blue, traits));
+  setBalance(1700);
+  act(() => sale.startTender('cash'));
+  return hook;
+}
+
+function down(key: string, target: Element = id('tender-pane')) {
+  const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  act(() => { target.dispatchEvent(event); });
+  return !event.defaultPrevented;
+}
+
+function type(digits: string, gaps = [10], target?: Element) {
+  [...digits].forEach((key, index) => {
+    if (index) wait(gaps[index - 1] ?? gaps[0]);
+    down(key, target);
+  });
+}
+
+function scan(digits = SCAN, target?: Element) {
+  type(digits, [10], target);
+  wait(10);
+  down('Enter', target);
+}
+
+function entry(minor: number, message?: string) {
+  expect(id('tender-entry-amount').textContent).toBe(money(minor));
+  expect(screen.queryAllByRole('alert').map(alert => alert.textContent)).toEqual(message ? [message] : []);
+}
+
+function restored(minor: number) {
+  entry(minor, READ_AS_SCAN);
+  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN);
+  expect(id('tender-take').textContent).toContain(money(minor));
+  expect(id('tender-take').getAttribute('aria-disabled')).not.toBe('true');
+}
+
+function paid() {
+  expect(sale.order.payments).toHaveLength(1);
+  expect(sale.order.payments[0]).toMatchObject({ method: 'cash', amountMinor: 1700, tenderedMinor: 5000, changeMinor: 3300 });
+}
+
+it('A: the last zero arrives in a change event', () => {
+  start();
+  type('5000', FAST_LAST);
+  wait(149);
+  entry(500);
+  wait(1);
+  entry(5000);
+  expect(writes).toEqual(['keydown', 'keydown', 'keydown', 'change']);
+});
+
+it('B: the folded rule holds the second digit and both slow digits', () => {
+  start();
+  type('5000', [10, 120, 120]);
+  wait(0);
+  entry(5000);
+});
+
+it('C: every releases the second digit before the third reaches the pane', () => {
+  start('every');
+  type('5000', [10, 120, 120]);
+  entry(5000);
+});
+
+it('D: pointerdown hands over the last digit before Take', () => {
+  start();
+  type('5000', FAST_LAST);
+  wait(10);
+  fireEvent.pointerDown(id('tender-take'));
+  entry(5000);
+  press('tender-take');
+  paid();
+});
+
+it('E: Backspace deletes the late digit', () => {
+  start();
+  type('5000', FAST_LAST);
+  wait(120);
+  down('Backspace');
+  wait(150);
+  entry(500);
+});
+
+it('F: a scan restores untouched cash that still follows the balance', () => {
+  start();
+  scan();
+  wait(150);
+  restored(1700);
+  expect(tender.state.entryDirty).toBe(false);
+  setBalance(2100);
+  entry(2100);
+  expect(id('tender-take').textContent).toContain(money(2100));
+});
+
+it('G: the entry before the first scan digit stands', () => {
+  const hook = start();
+  type('12', [120]);
+  wait(500);
+  scan();
+  restored(12);
+  expect(tender.state.entryDirty).toBe(true);
+
+  // The hook can start listening a digit late. The next unblocked digit belongs to the same run.
+  hook!.unmount();
+  wait(500);
+  down(SCAN[0]);
+  render(<Scanner />);
+  wait(10);
+  scan(SCAN.slice(1));
+  restored(12);
+});
+
+it('H: eight digits suffice for a scan', () => {
+  start();
+  scan('12345678');
+  restored(1700);
+  expect(tender.state.entryDirty).toBe(false);
+});
+
+it('I: a short run arrives whole 150 ms after the last digit', () => {
+  start();
+  type('12345');
+  wait(149);
+  entry(1);
+  wait(1);
+  entry(12345);
+  cleanup();
+
+  // A non-digit latches the hook with the first digit, so both digits reach sendKey together.
+  start();
+  type('x12');
+  entry(1700);
+  wait(150);
+  entry(12);
+  press('tender-method-external');
+  press('tender-quick-balance');
+  type('x34');
+  wait(150);
+  entry(170034);
+
+  // On cash the chip follows a smaller balance. Start from the displayed figure just once.
+  press('tender-quick-balance');
+  press('tender-method-cash');
+  setBalance(1600);
+  entry(1600);
+  type('x56');
+  wait(150);
+  entry(160056);
+});
+
+it('J: a slow digit after the scan replaces untouched cash and clears the alert', () => {
+  start();
+  scan();
+  restored(1700);
+  wait(120);
+  down('7');
+  wait(150);
+  entry(7);
+});
+
+it('K: a chip, method, keypad digit or Back clears the alert', () => {
+  for (const action of ['tender-quick-2000', 'tender-method-external', 'tender-keypad-key-4', 'Back']) {
+    start();
+    scan();
+    restored(1700);
+    if (action === 'Back') {
+      fireEvent.click(screen.getByRole('button', { name: 'Back' }));
+      expect(screen.queryByTestId('tender-pane')).toBeNull();
+    } else {
+      press(action);
+      entry(action === 'tender-quick-2000' ? 2000 : action === 'tender-method-external' ? 1700 : 4);
+      if (action === 'tender-method-external') expect(tender.state.methodId).toBe('external');
+    }
+    expect(screen.queryByTestId('tender-entry-scanned')).toBeNull();
+    cleanup();
+  }
+});
+
+it('L: an earlier refusal is the only message', () => {
+  start();
+  for (const digit of SCAN) press(`tender-keypad-key-${digit}`);
+  const message = 'That number is too large. Clear it to type an amount.';
+  entry(0, message);
+  scan();
+  entry(0, message);
+  expect(tender.state.entryRefused).toBe(true);
+  expect(id('tender-take').textContent).toContain(money(0));
+});
+
+it('M: a scan leaves 25 percent and its cash amount in place', () => {
+  start();
+  press('tender-split-chip');
+  press('tender-percent');
+  press('tender-percent-25');
+  scan();
+  restored(425);
+  expect(tender.state).toMatchObject({ entryMode: 'percent', entryMinor: 25, entryShare: true });
+});
+
+it('N: without the hook every digit goes straight into the entry', () => {
+  start('off');
+  type('5000', FAST_LAST);
+  entry(5000);
+  cleanup();
+  start('off');
+  scan();
+  entry(0, 'That number is too large. Clear it to type an amount.');
+  expect(tender.state.entryRefused).toBe(true);
+  cleanup();
+  start('off');
+  scan('12345678');
+  entry(12345678);
+  wait(150);
+  entry(12345678);
+});
+
+function focusTake() {
+  const take = id('tender-take');
+  act(() => take.focus());
+  expect(document.activeElement).toBe(take);
+  type('5000', FAST_LAST, take);
+}
+
+function activate(key: string) {
+  const target = id('tender-take');
+  expect(document.activeElement).toBe(target);
+  const allowed = down(key, target);
+  // jsdom leaves the browser's default click on a native button to the test.
+  if (allowed && target.tagName === 'BUTTON' && key === 'Enter') fireEvent.click(target);
+  act(() => { fireEvent.keyUp(target, { key }); });
+  if (allowed && target.tagName === 'BUTTON' && key === ' ') fireEvent.click(target);
+  return allowed;
+}
+
+it('O: a fast Enter or Space releases the digit and only the next Enter takes it', () => {
+  // Also let the hook go after it held the digit, so it cannot hide a missing guard on the press.
+  for (const key of ['Enter', ' ']) for (const listening of [true, false]) {
+    const hook = start();
+    focusTake();
+    if (!listening) hook!.unmount();
+    wait(10);
+    expect(activate(key)).toBe(false);
+    expect(sale.order.payments).toEqual([]);
+    entry(5000);
+    wait(200);
+    activate('Enter');
+    paid();
+    cleanup();
+  }
+});
+
+it('P: Enter after 200 ms takes the whole amount on its first press', () => {
+  start();
+  focusTake();
+  wait(200);
+  entry(5000);
+  activate('Enter');
+  paid();
+});
+
+it('unmount removes the listeners and leaves no timer for a later scan', () => {
+  const added = vi.spyOn(window, 'addEventListener');
+  const removed = vi.spyOn(window, 'removeEventListener');
+  try {
+    start();
+    type('12');
+    cleanup();
+    const before = writes.slice();
+    const state = tender.state;
+    const listeners = added.mock.calls.filter(([name, , capture]) => capture === true && (name === 'keydown' || name === 'pointerdown'));
+    expect(listeners.map(([name]) => name)).toEqual(expect.arrayContaining(['keydown', 'pointerdown']));
+    expect(removed.mock.calls).toEqual(expect.arrayContaining(listeners));
+    expect(vi.getTimerCount()).toBe(0);
+    scan(SCAN, document.body);
+    expect(vi.getTimerCount()).toBe(0);
+    expect(writes).toEqual(before);
+    expect(tender.state).toBe(state);
+  } finally {
+    added.mockRestore();
+    removed.mockRestore();
+  }
+});
