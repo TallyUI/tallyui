@@ -915,7 +915,7 @@ it('C22: replacing the filled-in card after Check payment with a 6.00 cash Take 
 
 it('C23: a filled-in card ends the arm, so cash the host records later waits for Complete sale', { timeout: 20_000 }, async () => {
   await checkPayment({ amountMinor: 400, fillCard: true });
-  const card = sale.order.payments.find(leg => leg.method === 'external')!;
+  const card = sale.order.payments.find(leg => leg.method === 'external' && !leg.paymentIntentId)!;
   act(() => { sale.removeTender(card.id); });
   expect(sale.order.balanceDueMinor).toBe(600);
   await act(async () => { sale.addTender({ method: 'cash', amountMinor: 600 }); });
