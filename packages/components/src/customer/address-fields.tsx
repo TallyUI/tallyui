@@ -105,7 +105,7 @@ export interface ShippingAddressFieldsProps {
 }
 
 /** v2 shipsToBilling (address-rows.tsx:41-48): no part set, or billing's copy; email is not compared, absent reads as ''. */
-const sameAsBilling = (value: CustomerAddress | undefined, billing: CustomerAddress | undefined) =>
+export const sameAsBilling = (value: CustomerAddress | undefined, billing: CustomerAddress | undefined) =>
   !PARTS.some((part) => value?.[part]) || PARTS.every((part) => (value?.[part] ?? '') === (billing?.[part] ?? ''));
 
 /** Shipping reads "Same as billing" until the cashier uses a different address. The link is read once, at mount, so a copy of

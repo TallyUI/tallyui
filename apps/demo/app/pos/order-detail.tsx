@@ -44,15 +44,16 @@ let note = 'Leave at the side door';
 let customer: OrderEditCustomer = BRENDA;
 let billing: OrderEditAddress = { firstName: 'Brenda', lastName: 'Walsh', email: 'brenda@example.com',
   address1: '12 Elm Street', city: 'Mobile', state: 'AL', postcode: '36602', country: 'US' };
+let shipping: OrderEditAddress = {};
 let revision = 1;
 
 const STATUS_OPTIONS = [{ value: 'pending', label: 'Pending' }, { value: 'on-hold', label: 'On hold' }];
-const fields: readonly OrderEditField[] = ['customerNote', 'customer', 'billingAddress', 'status'];
+const fields: readonly OrderEditField[] = ['customerNote', 'customer', 'billingAddress', 'shippingAddress', 'status'];
 const wait = () => new Promise((resolve) => setTimeout(resolve, 300));
 
 function snapshot(): OrderEditSnapshot {
   return {
-    customerNote: note, customer, billingAddress: billing,
+    customerNote: note, customer, billingAddress: billing, shippingAddress: shipping,
     status: { value: order.status, label: STATUS_OPTIONS.find((option) => option.value === order.status)?.label ?? order.status,
       options: STATUS_OPTIONS, unavailable: [{ value: 'cancelled', label: 'Cancelled', reason: 'Refund the payment first' }] },
     revision: String(revision),
@@ -85,6 +86,7 @@ const orderEdit: OrderEdit = {
         order.customer = change.to.id === null ? null : { ...order.customer, id: change.to.id, name: change.to.label };
         break;
       case 'billingAddress': billing = { ...change.to }; break;
+      case 'shippingAddress': shipping = { ...change.to }; break;
       case 'status': order.status = change.to; break;
     }
     revision += 1;
@@ -140,7 +142,7 @@ export default function OrderDetailScreen() {
   const editContent = edit.kind === 'open'
     ? (
       <ScrollView className="flex-1" contentContainerClassName="py-2">
-        <OrderEditForm {...edit.form} customer={edit.form.customer && { ...edit.form.customer, renderPicker }} />
+        <OrderEditForm {...edit.form} shippingFollowsBilling customer={edit.form.customer && { ...edit.form.customer, renderPicker }} />
       </ScrollView>
     )
     : edit.kind === 'none' ? null : <Text className="px-4 py-3 text-sm text-muted-foreground">{EDIT_STATES[edit.kind]}</Text>;
