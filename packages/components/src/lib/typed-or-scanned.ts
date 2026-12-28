@@ -43,6 +43,8 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     window.removeEventListener('keydown', onScanKey, true);
     window.removeEventListener('pointerdown', handOver, true);
     detector.dispose();
+    // The next scan can start while nothing listens here, so its start cannot be reported then.
+    if (Date.now() - (run.at(-1) ?? startedAt) >= WEDGE_END_OF_SCAN_MS) onStart?.();
   };
   const onScanKey = (event: KeyboardEvent) => {
     if (!queueEnter && event.key === undefined) return;

@@ -421,6 +421,24 @@ it('NP6: the first digit typed after a quiet remount is typed without a message'
   entry(10005);
 });
 
+it('NP7: a scan that starts while the pane is hidden keeps the amount typed before', () => {
+  for (const code of ['5KG-FLOUR-BAG', SCAN]) {
+    render(<Scanner />);
+    const show = mountPane();
+    type('1000', [200]);
+    wait(500);
+    show(false);
+    wait(500);
+    // The pane is not there to take these keys.
+    type(code.slice(0, 4), [10], document.body);
+    wait(10);
+    show(true);
+    shifted(code.slice(4));
+    restored(1000);
+    cleanup();
+  }
+});
+
 it('A: the last zero arrives in a change event', () => {
   start();
   type('5000', FAST_LAST);
