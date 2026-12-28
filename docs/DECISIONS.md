@@ -7692,7 +7692,25 @@ interface OrderCreatePayload {
   - An item the merchant has part-refunded in the store admin is therefore not refunded in full by the till. Front desk,
     2026-12-27: "the words say how much is left for it and "refund the rest in your store". If the till can work out what
     is left for that item, it offers that amount instead of only refusing; if it cannot, refusing is right." The refusal
-    names the amount. The offer is not built yet.
+    names the amount.
+  - **The offer.** `wooRefundQuote` says what a refund would be, and `wooRefundToStore` builds it from the same function.
+    A line that would go above the limit gives back what is left of its net and of its tax, the tax by what is left at
+    each rate. It is still refused when nothing is left, when more net or more tax went back than was sold, or when the
+    earlier refunds of a line with several rates can't be read by rate. After the lines comes the order: when they add
+    up to more than is left on it, the nets are lowered first, then the taxes, each in proportion. That is done when
+    every remaining item is chosen, or when the order's total covers its lines. For that check, shipping and fees come
+    off the total with their tax, and one minor unit is allowed for each line, shipping row and fee taken off. If it
+    does not cover them, a gift card may have paid part, what is left may belong to the other items, and the refund is
+    refused.
+  - The send reads the store again and takes only the total it then works out itself; any other total is refused. A
+    line for which nothing can be offered is refused with its own sentence before the order's, also on an order with one
+    item whose money is all given back. The amounts per line now always add up to the refund's amount (#3445).
+  - Limits of the offer. Front desk, 2026-12-28: "an earlier refund that carries money with quantity 0 and no line it can
+    be put to is skipped, so only the order total limits it". Two quotes with the same total but other amounts per line
+    are not told apart at the send: the fresh amounts go out. A negative fee stays in the total, because it can be a
+    gift card. Some of the items on a sale with a negative fee, or whose total was rounded down, by more than the
+    allowance are then refused when the order's limit would lower them; choosing every item works. A returned item, or a
+    credit written as an order line, counts as part of the order, so one item can take all that is left on it.
   - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
     else refused.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older

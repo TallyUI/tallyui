@@ -100,16 +100,20 @@ it.each([['JPY', '1200', '1000', '200'], ['KWD', '1.200', '1.000', '0.200']])('B
 
 const over = { ...untaxed, total: '10.01' };
 const rounded = { ...order, total: '10', line_items: [over] };
-it('B9 caps the last refund at the order remainder and preserves the line', async () => {
-  expect((await build({ totalMinor: 1000 }, rounded)).body).toMatchObject({ amount: '10.00', line_items: [{ refund_total: '10.01' }] });
+it('B9 caps the last refund and its line at the order remainder', async () => {
+  expect((await build({ totalMinor: 1000 }, rounded)).body).toMatchObject({ amount: '10.00', line_items: [{ refund_total: '10.00' }] });
+});
+
+it('B10 refuses a non-final amount', async () => {
+  await expect(build({ totalMinor: 1000 }, { ...rounded, total: '10.01' })).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
 });
 
 it.each([
-  { ...rounded, line_items: [over, { ...untaxed, id: 42, total: '0' }] },
-  { ...rounded, total: '10.01' },
-  { ...rounded, line_items: [{ ...over, total: '10.02' }] },
-])('B10 refuses an open line, a non-final amount or an excessive gap %#', async raw => {
-  await expect(build({ totalMinor: 1000 }, raw)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+  ['a free line stays open', { ...rounded, line_items: [over, { ...untaxed, id: 42, total: '0' }] }],
+  ['the line costs two minor units more', { ...rounded, line_items: [{ ...over, total: '10.02' }] }],
+])('B10 builds exactly what is left on the order when %s', async (_, raw) => {
+  expect((await build({ totalMinor: 1000 }, raw)).body).toMatchObject({ amount: '10.00', line_items: [{ refund_total: '10.00' }] });
+  for (const totalMinor of [999, 1001]) await expect(build({ totalMinor }, raw)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
 });
 
 it.each([399, 401])('B11 refuses a partial refund off by one at %i', async totalMinor => {
@@ -193,11 +197,11 @@ it('B1 stores every ledger method with the title, capture mode and cash classifi
   expect(wire.body).toMatchObject({ meta_data: [{ key: '_wcpos_session', value: sessionId }] });
 });
 
-it('B9 allows one minor unit per line when every remaining item is returned', async () => {
+it('B9 takes one minor unit off each line when every remaining item is returned', async () => {
   const raw = { ...order, total: '24', refunds: [summaries[0]], line_items: [over, { ...over, id: 42 }] };
   // The 4.00 given back was not for an item: the two items cost 20.02 of the 24.00.
   const wire = await build({ lines: [item, second], totalMinor: 2000 }, raw, [Response.json([previous(50, 41, 0, '0.000000', '0.000000')])]);
-  expect(wire.body).toMatchObject({ amount: '20.00', line_items: [{ refund_total: '10.01' }, { refund_total: '10.01' }] });
+  expect(wire.body).toMatchObject({ amount: '20.00', line_items: [{ refund_total: '10.00' }, { refund_total: '10.00' }] });
 });
 
 it('stores whether a page took each payment, a provider could refund it and it held money', async () => {
@@ -270,7 +274,7 @@ it.each([
   const lines = [{ ...item, quantity: 2 }, { ...second, quantity }];
   const sent = build({ lines, totalMinor }, raw, earlierHalf(), 'USD', undefined, true);
   if (verdict === 'refuses') await expect(sent).rejects.toMatchObject({ field: 'totalMinor' });
-  else expect((await sent).body).toMatchObject({ amount: '33.99', line_items: [{ refund_total: '20.00' }, { quantity: 1.5, refund_total: '10.00' }] });
+  else expect((await sent).body).toMatchObject({ amount: '33.99', line_items: [{ refund_total: '19.99' }, { quantity: 1.5, refund_total: '10.00' }] });
 });
 
 it.each([0.5, NaN, '-0.5'])('BP7 refuses an unreadable earlier quantity %s', async quantity => {
@@ -415,12 +419,13 @@ it.each([
   await expect(build({ lines, totalMinor }, exchange)).rejects.toMatchObject({ name: 'WooRefundBuildError', field, message });
 });
 
-// The same rule as the refund form: a full refund is lowered by up to one minor unit per refunded line.
-it.each([[1, 1499, true], [2, 1498, false]])('a returned item worth %i minor units: a refund of %i is built: %s', async (cents, totalMinor, builds) => {
+it.each([[1, 1499, '14.99'], [2, 1498, '14.98']])('a returned item worth %i minor units: only a refund of %i, all that is left, is built', async (cents, totalMinor, amount) => {
   const small = { ...order, total: (totalMinor / 100).toFixed(6), line_items: [{ ...untaxed, name: 'Mug', quantity: 1, total: '15.000000' },
     { ...untaxed, id: 42, name: 'Cap', quantity: -1, total: `-0.0${cents}0000` }] };
-  if (builds) await expect(build({ totalMinor }, small)).resolves.toMatchObject({ totalMinor, body: { amount: '14.99' } });
-  else await expect(build({ totalMinor }, small)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+  await expect(build({ totalMinor }, small)).resolves.toMatchObject({ totalMinor, body: { amount, line_items: [{ refund_total: amount }] } });
+  for (const other of [totalMinor - 1, totalMinor + 1]) {
+    await expect(build({ totalMinor: other }, small)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+  }
 });
 
 // A net that ends on half a cent (#3427).
