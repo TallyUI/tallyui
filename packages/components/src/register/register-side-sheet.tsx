@@ -7,6 +7,7 @@ import { isCashReturnId } from '@tallyui/pos';
 import { useFormatMoney } from '@tallyui/core';
 import { useT } from '../i18n';
 import { useIsPhone } from '../lib/use-is-phone';
+import { zoneOption } from '../lib/zone-option';
 import { useHeroFigureStyle } from '../scale/hero-figure';
 import { Avatar, avatarInitials } from '../ui/avatar';
 import { Button } from '../ui/button';
@@ -19,7 +20,8 @@ import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
 import { tenderText } from './register-count';
 
-const clock = (date: Date) => `${String(date.getHours()).padStart(2, '0')}:${String(date.getMinutes()).padStart(2, '0')}`;
+/** HH:mm in every language, in the store's zone. `toLocaleTimeString` does not throw on a date that cannot be read. */
+const clock = (date: Date, timezone?: string) => date.toLocaleTimeString('en-GB', { hour: '2-digit', minute: '2-digit', hourCycle: 'h23', ...zoneOption(timezone) });
 
 /** v2's ageLabel (register-bar.helpers.ts): whole minutes from `fromMs` to `toMs`, "5 m" or "1 h 5 m", never negative. */
 export function ageText(t: TFunction, fromMs: number, toMs: number): string {
@@ -32,12 +34,12 @@ export function ageText(t: TFunction, fromMs: number, toMs: number): string {
  * · age · opener. The session row holds only the opener's id, never a name, so the host may name
  * the opener (`openerName`); otherwise it is v2's own fallback, "Cashier" (`register.unknown_cashier`).
  */
-export function describeSession(t: TFunction, session: RegisterSession | null, storeName: string | undefined, now: Date, openerName?: string) {
+export function describeSession(t: TFunction, session: RegisterSession | null, storeName: string | undefined, now: Date, openerName?: string, timezone?: string) {
   const parts = [storeName];
   if (session) {
     const opened = new Date(session.opened_at_gmt);
     const closed = session.status === 'closed' && session.closed_at_gmt ? new Date(session.closed_at_gmt) : null;
-    parts.push(closed ? t('register_side.closed_at', { time: clock(closed) }) : t('register_side.open_since', { time: clock(opened) }),
+    parts.push(closed ? t('register_side.closed_at', { time: clock(closed, timezone) }) : t('register_side.open_since', { time: clock(opened, timezone) }),
       ageText(t, opened.getTime(), (closed ?? now).getTime()),
       openerName || t('register_side.cashier_fallback'));
   }
@@ -45,9 +47,9 @@ export function describeSession(t: TFunction, session: RegisterSession | null, s
 }
 
 /** The sheet's title block: the register mark, the register's name and the header line. */
-export function RegisterSideHeader({ session, registerName, storeName, now, openedBy }: {
+export function RegisterSideHeader({ session, registerName, storeName, now, openedBy, timezone }: {
   session: RegisterSession | null; registerName?: string; storeName?: string; now?: () => Date;
-  openedBy?: { name: string; avatar?: string };
+  openedBy?: { name: string; avatar?: string }; timezone?: string;
 }) {
   const t = useT();
   return (
@@ -58,7 +60,7 @@ export function RegisterSideHeader({ session, registerName, storeName, now, open
           <Text testID="register-panel-amount">{registerName ?? t('register_panel.register')}</Text>
         </DialogTitle>
         <DialogDescription testID="register-panel-description">
-          {describeSession(t, session, storeName, now ? now() : new Date(), openedBy?.name)}
+          {describeSession(t, session, storeName, now ? now() : new Date(), openedBy?.name, timezone)}
         </DialogDescription>
       </View>
     </View>
@@ -66,11 +68,11 @@ export function RegisterSideHeader({ session, registerName, storeName, now, open
 }
 
 /** v2's opener line (`user-sheet.tsx:141-159`): "opened HH:MM by" and the opener's avatar or initials. */
-export function RegisterSideOpener({ session, openedBy }: { session: RegisterSession; openedBy: { name: string; avatar?: string } }) {
+export function RegisterSideOpener({ session, openedBy, timezone }: { session: RegisterSession; openedBy: { name: string; avatar?: string }; timezone?: string }) {
   const t = useT();
   return (
     <View testID="register-panel-opened-by" className="flex-row items-center gap-1">
-      <Text className="text-muted-foreground text-sm">{t('register_side.opened_by', { time: clock(new Date(session.opened_at_gmt)) })}</Text>
+      <Text className="text-muted-foreground text-sm">{t('register_side.opened_by', { time: clock(new Date(session.opened_at_gmt), timezone) })}</Text>
       <Avatar
         size="sm"
         tone="primary"

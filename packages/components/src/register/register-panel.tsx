@@ -194,7 +194,7 @@ export function RegisterPanel({
             header (the Front desk review, 2026-09-28) — only the body below it scrolls. */}
         {side ? (
           <View className="relative flex-row items-center gap-2 py-4 pl-4 pr-14">
-            <RegisterSideHeader session={session} registerName={registerName} storeName={storeName} now={now} openedBy={openedBy} />
+            <RegisterSideHeader session={session} registerName={registerName} storeName={storeName} now={now} openedBy={openedBy} timezone={register.timezone} />
             {closeButton}
           </View>
         ) : (
@@ -273,7 +273,7 @@ export function RegisterPanel({
             </View>
           )}
           {side && <RegisterSideHero terms={terms} blind={blind} currency={currency} salesCount={salesCount} />}
-          {side && session && openedBy && <RegisterSideOpener session={session} openedBy={openedBy} />}
+          {side && session && openedBy && <RegisterSideOpener session={session} openedBy={openedBy} timezone={register.timezone} />}
           <View className="flex-row gap-2">
             {(['paid_in', 'paid_out', 'no_sale'] as const).map((type) => (
               <Button

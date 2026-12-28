@@ -1,14 +1,19 @@
 // The register screens print a stored moment in the store's zone. No zone is set for the process: the expected text
 // comes from `Intl` with the store's zone, or without one for the device rows.
 import type { ReactNode } from 'react';
-import { cleanup, render, screen } from '@testing-library/react';
+import { cleanup, render, renderHook, screen } from '@testing-library/react';
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { AccessibilityInfo } from 'react-native';
-import { closeSession, writeClosure, type Closure, type UnlistedRefund, type useRegisterSession } from '@tallyui/pos';
+import {
+  closeSession, writeClosure, type Closure, type RegisterSession, type UnlistedRefund, type useRegisterSession,
+} from '@tallyui/pos';
+import { useT } from '../i18n';
 import { ClosureSheet } from '../register/closure-sheet';
 import { OpenRegisterCard, type OpenRegisterCardProps } from '../register/open-register-card';
+import { RegisterColumn } from '../register/register-column';
 import { RegisterPanel } from '../register/register-panel';
 import { RegisterPicker, type RegisterPickerRegister } from '../register/register-picker';
+import { describeSession } from '../register/register-side-sheet';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 
 type Register = ReturnType<typeof useRegisterSession>;
@@ -131,4 +136,71 @@ it("D10 the picker without a timezone keeps the device's zone", () => {
 it('D11 the picker gives the time an open register opened in the store zone', () => {
   const at = aucklandMoment(TIME);
   expect(pickerLine({ status: 'open', openedAt: at }, AUCKLAND)).toContain(`Open since ${text(at, TIME, AUCKLAND)}`);
+});
+
+const CLOCK = { hour: '2-digit', minute: '2-digit', hourCycle: 'h23' } as const;
+
+/** The header line of the panel's side presentation, over an open session opened at `at`. */
+async function sideHeader(at: string, timezone: string, openedBy?: { name: string }) {
+  const session = await seedSession(db);
+  await db.register_sessions.findOne(session.id).incrementalPatch({ opened_at_gmt: at });
+  show(timezone, (register) => (
+    <RegisterPanel register={register} currency="EUR" open onOpenChange={() => {}} presentation="side" openedBy={openedBy}
+      now={() => new Date(Date.parse(at) + 15 * 60_000)} />
+  ));
+  return (await screen.findByTestId('register-panel-description')).textContent;
+}
+
+it('S1 the side panel says since when the register is open in the store zone', async () => {
+  const at = aucklandMoment(CLOCK);
+  expect(await sideHeader(at, AUCKLAND)).toBe(`open since ${text(at, CLOCK, AUCKLAND)} · 15 m · Cashier`);
+});
+
+it('S3 the side panel gives the time in its opened-by line in the store zone', async () => {
+  const at = aucklandMoment(CLOCK);
+  await sideHeader(at, AUCKLAND, { name: 'Ada Lovelace' });
+  expect(screen.getByTestId('register-panel-opened-by').textContent).toBe(`opened ${text(at, CLOCK, AUCKLAND)} byAL`);
+});
+
+it("S4 the side panel keeps the device's zone for 'device'", async () => {
+  const opened = new Date(deviceAt);
+  const time = [opened.getHours(), opened.getMinutes()].map((part) => String(part).padStart(2, '0')).join(':');
+  expect(await sideHeader(deviceAt, 'device')).toContain(`open since ${time} · `);
+});
+
+const describeParts = (session: Partial<RegisterSession>, timezone?: string) => describeSession(
+  renderHook(() => useT()).result.current, { status: 'open', ...session } as RegisterSession, undefined,
+  new Date('2026-12-28T12:00:00Z'), undefined, timezone,
+).split(' · ');
+
+it('S2 a closed session gives its close time in the store zone and keeps its age', () => {
+  const at = aucklandMoment(CLOCK);
+  const closed = { status: 'closed', opened_at_gmt: '2026-12-27T10:00:00Z', closed_at_gmt: at } as const;
+  const [time, age] = describeParts(closed, AUCKLAND);
+  expect(time).toBe(`closed ${text(at, CLOCK, AUCKLAND)}`);
+  expect(age).toBe(describeParts(closed)[1]);
+});
+
+it('S5 a session opened at midnight in the store zone reads 00:00', () => {
+  expect(describeParts({ opened_at_gmt: '2026-12-27T11:00:00Z' }, AUCKLAND)[0]).toBe('open since 00:00');
+});
+
+it('S6 the column gives the store zone to its picker', () => {
+  const at = aucklandMoment(DAY);
+  render(
+    <RegisterHarness db={db} overrides={{ registerId: null, timezone: AUCKLAND }}>
+      {(register) => (
+        <RegisterColumn register={register} registerId={null} onPick={() => {}} currency="EUR"
+          registers={[{ id: 'front', name: 'Front', status: 'closed', lastClosure: { number: 41, closedAt: at } }]}>
+          {null}
+        </RegisterColumn>
+      )}
+    </RegisterHarness>,
+  );
+  expect(screen.getByTestId('register-picker-row-front-status').textContent)
+    .toContain(`last closure #41, ${text(at, DAY, AUCKLAND)}, ${text(at, TIME, AUCKLAND)}`);
+});
+
+it('S7 an opening time that is not a date does not throw', () => {
+  expect(() => describeParts({ opened_at_gmt: 'not a date' }, AUCKLAND)).not.toThrow();
 });

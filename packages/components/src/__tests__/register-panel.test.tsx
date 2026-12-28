@@ -981,7 +981,7 @@ it('side: an overdue session keeps the plain Close register label, the hook givi
 it('side: the header line holds the store, open since, the age and the opener', async () => {
   const [row] = await db.register_sessions.find({ selector: { id: sessionId } }).exec();
   const opened = new Date(row!.opened_at_gmt);
-  const time = `${String(opened.getHours()).padStart(2, '0')}:${String(opened.getMinutes()).padStart(2, '0')}`;
+  const time = `${String(opened.getUTCHours()).padStart(2, '0')}:${String(opened.getUTCMinutes()).padStart(2, '0')}`;
   await renderSide({ storeName: 'Main Street', now: () => new Date(opened.getTime() + 75 * 60_000) });
   expect(screen.getByTestId('register-panel-title').textContent).toBe('Front');
   expect(screen.getByTestId('register-panel-description').textContent).toBe(`Main Street · open since ${time} · 1 h 15 m · Cashier`);
@@ -990,7 +990,7 @@ it('side: the header line holds the store, open since, the age and the opener', 
 it('side: openedBy names the opener in the header and adds the opened-by line', async () => {
   const [row] = await db.register_sessions.find({ selector: { id: sessionId } }).exec();
   const opened = new Date(row!.opened_at_gmt);
-  const time = `${String(opened.getHours()).padStart(2, '0')}:${String(opened.getMinutes()).padStart(2, '0')}`;
+  const time = `${String(opened.getUTCHours()).padStart(2, '0')}:${String(opened.getUTCMinutes()).padStart(2, '0')}`;
   await renderSide({
     storeName: 'Main Street', now: () => new Date(opened.getTime() + 75 * 60_000), openedBy: { name: 'Ada Lovelace' },
   });
