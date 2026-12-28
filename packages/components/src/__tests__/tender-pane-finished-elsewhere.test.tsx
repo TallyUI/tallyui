@@ -9,7 +9,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { defaultPaymentMethods, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   couponPricingBasis, createOrderBuilder, createPaymentDriverRegistry, createSimulatedDriver, createTaxContext, finalizeOrder, orderDraftSchema, posOrderCollection,
-  reopenRefusedOrder, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER,
+  reopenRefusedOrder, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_NOT_TAKEN, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER,
   SIMULATED_PROVIDER, TaxProvider, taxProviderProps, useSale, uuidv7, type PaymentDriver, type PosOrder,
 } from '@tallyui/pos';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
@@ -198,13 +198,49 @@ describe('with a real sale and real stored orders', () => {
     expect(alerts()).toEqual([SALE_FINISHED_ELSEWHERE_READER]);
   });
 
-  it('the pane tells, and still takes a payment', timing, async () => {
-    const { order } = await start();
+  /** Take was refused: nothing recorded, the live sentence and the new one both shown. */
+  function expectNotTaken() {
+    expect(sale.order).toMatchObject({ balanceDueMinor: 100, payments: [{ reopened: true }] });
+    expect(sale.order.payments).toHaveLength(1);
+    expect(alerts()).toEqual([OPEN]);
+    expect(everyAlert()).toContain(SALE_FINISHED_ELSEWHERE_NOT_TAKEN);
+  }
+
+  it('FER T24 and T27 Take on a finished sale: not recorded, both sentences shown; the cart keeps the live one, and park and resume clear the copy', timing, async () => {
+    const onTaken = vi.fn(), { order } = await start({ onTaken });
     await finishElsewhere(order.id);
     expect(screen.getByTestId('tender-take').getAttribute('aria-disabled')).not.toBe('true');
     await press('tender-take');
-    expect(sale.order.payments[1]).toMatchObject({ method: 'cash', amountMinor: 100 });
-    expect(alerts()).toEqual([SALE_FINISHED_ELSEWHERE_PAID]);
+    expectNotTaken();
+    expect(onTaken).not.toHaveBeenCalled();
+    await act(async () => { fireEvent.click(screen.getByRole('button', { name: 'Back' })); });
+    expect(sale).toMatchObject({ stage: { kind: 'cart' }, finishedElsewhere: OPEN });
+    await act(async () => { expect(await sale.park()).toBeNull(); });
+    await act(async () => { expect(await sale.resume(order.id)).toBe(SALE_FINISHED_ELSEWHERE); });
+    expect(await db.order_drafts.find().exec()).toEqual([]);
+    expect(sale.order).toMatchObject({ lineItems: [], payments: [] });
+  });
+
+  it('FER T25 S arrives while beforeTake is open, which then says yes: the cash is not recorded', timing, async () => {
+    let approve!: (yes: boolean) => void;
+    const beforeTake = vi.fn(() => new Promise<boolean>((resolve) => { approve = resolve; })), onTaken = vi.fn();
+    const { order } = await start({ beforeTake, onTaken });
+    await press('tender-take');
+    expect(beforeTake).toHaveBeenCalledTimes(1);
+    await finishElsewhere(order.id);
+    await act(async () => { approve(true); });
+    expectNotTaken();
+    expect(onTaken).not.toHaveBeenCalled();
+  });
+
+  it('FER T26 with completeOnPaid: not recorded, and Complete is not called', timing, async () => {
+    const { order } = await start({ completeOnPaid: true }), complete = vi.fn(async () => {});
+    await finishElsewhere(order.id);
+    replace({ complete });
+    await press('tender-take');
+    await act(async () => { await wait(20); });
+    expectNotTaken();
+    expect(complete).not.toHaveBeenCalled();
   });
 
   it('Complete answers with the same sentence: one alert, not two; any other error stays beside it', timing, async () => {

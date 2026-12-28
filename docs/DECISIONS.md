@@ -5478,6 +5478,17 @@ interface OrderCreatePayload {
           Cancel, so Try again starts fresh, and it still tells the driver as well. The look after the read also uses
           the warning the till shows by then, so an order that arrives during a read that fails or takes too long
           still stops the reader. A till that restarts during these checks still lists the payment for a look-up.
+        - *2026-12-28 (no new cash or hand-recorded card, #3442; amends the entries of 2026-12-23 and 2026-12-24):* a
+          sale that another order had finished still took cash and a card payment recorded by hand, with only the
+          warning. The reason was that the till can give those back, but until somebody noticed the warning the customer
+          had paid twice. While `finishedElsewhere` is set, `addTender` and `setTender` now record nothing and set
+          `SALE_FINISHED_ELSEWHERE_NOT_TAKEN`. That sentence says to hand back any cash and to reverse a card charged on
+          a separate terminal on that terminal: the money may have moved before the press, nothing is recorded, and the
+          till can't reverse a charge made on a terminal it does not drive. Two things stay open.
+          `settleEnteredPayment(true)` still records a payment that was taken before a restart, so that it can be given
+          back. Checkout still opens, because the cashier gives back earlier cash there; it fills in no card amount.
+          Take stays enabled and answers with the sentence. A window stays: a payment recorded before the other order
+          arrives, or before the till has read it, is on the sale, and the sentence to give it back covers that.
         - *2026-12-24 (Front desk, switching away from a partly paid sale, #3236; amends the two entries of 2026-12-23
           above):* `switchSale` refused a partly paid sale, and any sale in the tender stage, so a customer who went to
           fetch the rest of the money blocked the till. It now parks the sale with its payments, from the cart and from

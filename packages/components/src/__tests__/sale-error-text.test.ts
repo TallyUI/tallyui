@@ -31,6 +31,7 @@ it('translates the five sentences for a copy that another order finished, with t
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_IN_MOTION)).toBe('T:pos_sale.finished_elsewhere_in_motion');
   expect(catalogue['pos_sale.finished_elsewhere_in_motion']).toBe("This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.");
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_OPEN)).toBe('T:pos_sale.finished_elsewhere_open');
+  expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_NOT_TAKEN)).toBe('T:pos_sale.finished_elsewhere_not_taken');
   expect(catalogue['pos_sale.finished_elsewhere_open']).toBe('This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.');
 });
 it('B3 B5 B7: translates the manager release refusals, sharing the identical restart sentence', () => {

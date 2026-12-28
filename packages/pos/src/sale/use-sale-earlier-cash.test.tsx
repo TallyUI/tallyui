@@ -314,13 +314,16 @@ describe('a pre-filled payment on a copy marked by the register', () => {
     if (scenario === 'older draft') builder.addPayment({ method, amountMinor: 400, status: 'captured' });
     await act(() => writeOrderDraft(db.pos_drafts, scenario === 'lost answer' ? filled : builder.getSnapshot()));
     await act(() => close(a, [], 'EUR', [order]));
-    const { sale, resume } = mount({ id: await act(open), earlierCash: actions, deferOrders: true });
-    await resume(draft.id);
+    const next = { id: await act(open), earlierCash: actions };
+    const { sale, resume, rerender } = mount({ ...next, deferOrders: true });
+    expect(await act(() => sale().resume(draft.id))).toBeNull();
+    /** The till reads the stored order only now: from here on the copy takes no new payment (#3442). */
+    const ordersRead = () => rerender(next);
     const mark = async () => {
       expect(await act(() => sale().voidEarlierCash(id))).toBe(false);
       expect(sale().error).toBe(EARLIER_CASH_SALE_FINISHED);
     };
-    return { sale, resume, mark, id, saleId: draft.id, order, filled };
+    return { sale, resume, ordersRead, mark, id, saleId: draft.id, order, filled };
   }
 
   it.each([
@@ -331,11 +334,12 @@ describe('a pre-filled payment on a copy marked by the register', () => {
     ['R4 card after an app restart', 'external', 400, 'restart', false],
     ['R5 card entered before marking', 'external', 400, 'same run', true],
   ] as const)('%s stays on the copy to give back', async (_name, method, amountMinor, scenario, beforeMark) => {
-    const { sale, mark, id, saleId, order } = await copy(method, scenario);
+    const { sale, ordersRead, mark, id, saleId, order } = await copy(method, scenario);
     if (!beforeMark) await mark();
     if (method === 'external') act(() => sale().startTender(method));
     else act(() => sale().setTender({ method, amountMinor }));
     if (beforeMark) await mark();
+    ordersRead();
     const payment = sale().order.payments[1];
     expect(payment).toMatchObject({ method, amountMinor });
     expect(payment.id).not.toBe(order.payments[1].id);
@@ -347,9 +351,10 @@ describe('a pre-filled payment on a copy marked by the register', () => {
   });
 
   it('R3 voiding the extra card lets Complete clear the copy', async () => {
-    const { sale, mark, saleId } = await copy('external');
+    const { sale, ordersRead, mark, saleId } = await copy('external');
     await mark();
     act(() => sale().startTender('external'));
+    ordersRead();
     await act(() => sale().complete());
     expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE_PAID);
     expect(await act(() => sale().voidTender(sale().order.payments[1].id))).toBe(true);
@@ -360,10 +365,11 @@ describe('a pre-filled payment on a copy marked by the register', () => {
   });
 
   it.each([['R6', 'lost answer'], ['R9', 'older draft']] as const)('%s the order holds the untimed payment (%s)', async (_, scenario) => {
-    const { sale, mark, saleId, filled } = await copy('external', scenario);
+    const { sale, ordersRead, mark, saleId, filled } = await copy('external', scenario);
     const payment = sale().order.payments[1];
     expect(payment.takenAt).toBeUndefined();
     expect(payment.id === filled.payments[1].id).toBe(scenario === 'lost answer');
+    ordersRead();
     await mark();
     await act(() => sale().complete());
     expect(sale().error).toBe(SALE_FINISHED_ELSEWHERE);
@@ -372,9 +378,10 @@ describe('a pre-filled payment on a copy marked by the register', () => {
   });
 
   it('R8 resuming the marked copy asks about its new entry even when an earlier order holds an equal card payment', async () => {
-    const { sale, mark, saleId, resume } = await copy('external', 'restart');
+    const { sale, ordersRead, mark, saleId, resume } = await copy('external', 'restart');
     await mark();
     act(() => sale().setTender({ method: 'external', amountMinor: 400 }));
+    ordersRead();
     expect(await act(() => sale().park())).toBeNull();
     await resume(saleId);
     const sentence = enteredNotCompleted('€4.00');
