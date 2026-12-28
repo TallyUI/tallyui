@@ -37,7 +37,7 @@ export interface SalesCardPanelProps {
   orderReference?: (order: ReportOrder) => string;
   /** Formats the refund's local time in the store zone, e.g. 14:05. */
   refundTime?: (refund: ReportRefund) => string;
-  /** Till refund records for the orders with refunds in this period. */
+  /** Till refund records for the orders behind the refund rows: refunded in this period or, on a store without dated refunds, this period's orders refunded on any day. */
   refunds?: readonly PosRefund[];
   /** The orders are still loading. */
   loading?: boolean;

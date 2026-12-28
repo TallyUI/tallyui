@@ -100,7 +100,7 @@ export interface SalesFigures {
     rows?: readonly ReportRefund[];
     /**
      * The refunds recorded on the period's orders, in order. Set by `salesFigures` only when `totals.refundBasis` is `'embedded'`.
-     * It is what was paid back on these sales, on any day, never what was paid back in the period.
+     * It is what was refunded on these sales, on any day, never what was refunded in the period. A refund the store still holds as pending counts too.
      */
     embedded?: { count: number; orders: number; rows: readonly EmbeddedRefundRow[] };
   };

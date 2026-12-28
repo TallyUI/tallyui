@@ -33,7 +33,7 @@ const host: SalesFigures = {
     margin: { costedNetMinor: 0, costMinor: 0, profitMinor: 0, marginPct: null, missingLines: 1, missingQuantity: 1 },
   },
 };
-const note = "Paid back on this period's sales, on any day";
+const note = "Refunded on this period's sales, on any day";
 const none = "None on this period's sales";
 
 it.each([

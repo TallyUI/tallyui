@@ -622,7 +622,7 @@ describe('refunds panel', () => {
     expect(embeddedRows.map((_, i) => cells(`detail-panel-row-${i}`))).toEqual(embeddedRows);
     expect(screen.queryByTestId('detail-panel-row-3')).toBeNull();
     expect(cells('detail-panel-total')).toEqual(embeddedTotal);
-    expect(text('refunds-panel-basis')).toBe("Paid back on this period's sales, on any day");
+    expect(text('refunds-panel-basis')).toBe("Refunded on this period's sales, on any day");
     fireEvent.click(screen.getByTestId('detail-panel-export'));
     expect(onExportCsv.mock.calls[0][0]).toBe(csvFromCells([embeddedHead, ...embeddedRows, embeddedTotal]));
   });

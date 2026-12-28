@@ -1927,7 +1927,7 @@
 	"sales_cards.other": "Other",
 	"sales_cards.refund_orders": "{orders} of {total}",
 	"sales_cards.refunded": "Refunded",
-	"sales_cards.refunds_on_sales": "Paid back on this period's sales, on any day",
+	"sales_cards.refunds_on_sales": "Refunded on this period's sales, on any day",
 	"sales_cards.refunds_uncounted_one": "{count} refund could not be read and is not counted",
 	"sales_cards.refunds_uncounted_other": "{count} refunds could not be read and are not counted",
 	"sales_cards.rounding": "Rounding",
