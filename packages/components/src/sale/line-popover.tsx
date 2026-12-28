@@ -427,6 +427,8 @@ interface PanelKeys {
   overlay: RefObject<View | null>;
   active: boolean;
   grow?: string;
+  /** Tab closes this keypad and commits its draft. */
+  closesOnTab?: boolean;
   onKey: (key: string) => void;
   onScan: () => void;
   /** Enter with the focus on the panel or on nothing. */
@@ -483,7 +485,20 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
     };
     const queued = new Set<KeyboardEvent>();
     let timer: ReturnType<typeof setTimeout> | undefined;
-    let enterTimer: ReturnType<typeof setTimeout> | undefined;
+    const waiting = new Set<KeyboardEvent>();
+    let keyTimer: ReturnType<typeof setTimeout> | undefined;
+    const runKey = (key: string) => key === 'Enter' ? latest.current.onEnter() : latest.current.onKey(key);
+    // Give React a task to render the late digit and each subsequent key before the next reads the draft.
+    const nextKey = () => {
+      const [event] = waiting;
+      waiting.delete(event);
+      if (waiting.size) keyTimer = setTimeout(nextKey, 0);
+      if (!queued.delete(event) || event.defaultPrevented) runKey(event.key);
+    };
+    const defer = (event: KeyboardEvent) => {
+      if (!waiting.size) keyTimer = setTimeout(nextKey, 0);
+      waiting.add(event);
+    };
     // Keep this set until close: a later digit can render before the late one.
     let late = false;
     const handOver = (source?: Event | 'timer') => {
@@ -493,18 +508,22 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
         queued.delete(event);
         if (!event.defaultPrevented) continue;
         if (source === 'timer') late = true;
-        latest.current.onKey(event.key);
+        if (waiting.size) defer(event);
+        else runKey(event.key);
       }
     };
     const onKeyDown = (event: KeyboardEvent) => {
       queued.delete(event);
+      if (waiting.delete(event) && !waiting.size) clearTimeout(keyTimer);
       if (!takesKey(event)) return;
-      if (event.key !== 'Enter') return latest.current.onKey(event.key);
+      const { key } = event;
+      const tab = key === 'Tab' && latest.current.closesOnTab;
+      const readsDraft = key === 'Enter' || key === 'ArrowUp' || key === 'ArrowDown' || tab;
+      const wait = key !== 'Escape' && (waiting.size || (late && readsDraft));
       // The focus goes back to the trigger with the key still down, and the browser would press it.
-      event.preventDefault();
-      if (!late) return latest.current.onEnter();
-      clearTimeout(enterTimer);
-      enterTimer = setTimeout(() => latest.current.onEnter(), 0);
+      if (key === 'Enter' || (tab && wait)) event.preventDefault();
+      if (wait) defer(event);
+      else runKey(key);
     };
     const onFocusIn = (event: FocusEvent) => {
       const target = event.target as Node;
@@ -521,7 +540,8 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
     let typedAt = 0; // 0 after a key that types nothing
     const stop = () => {
       clearTimeout(timer);
-      clearTimeout(enterTimer);
+      clearTimeout(keyTimer);
+      waiting.clear();
       queued.clear();
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('focusin', onFocusIn, true);
@@ -554,11 +574,7 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       if ((!marked && !event.defaultPrevented) || !takesKey(event)) return;
       if (event.key === 'Enter' && typed) {
         queued.add(event);
-        // Let the digits render before Enter reads the draft.
-        clearTimeout(enterTimer);
-        enterTimer = setTimeout(() => {
-          if (queued.delete(event) && event.defaultPrevented) latest.current.onEnter();
-        }, 0);
+        defer(event);
       } else if ([...event.key].length === 1) {
         queued.add(event);
         clearTimeout(timer);

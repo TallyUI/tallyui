@@ -153,7 +153,7 @@ export function EntryKeypad({ kind, testID, label, text, rest, places, separator
   const content = (grow?: string) =>
     <Panel testID={phone ? `${testID}-panel` : undefined} panel={panelRef} overlay={overlayRef} onKey={onKey}
       onScan={() => { if (!closed.current) { close(true); onScan?.(); } }}
-      onEnter={close} onLeave={close} active={open} grow={grow} className={phone ? 'gap-2' : 'gap-0'}>
+      onEnter={close} onLeave={close} closesOnTab active={open} grow={grow} className={phone ? 'gap-2' : 'gap-0'}>
       {grow === 'up' ? null : row(false)}
       <Keypad testID={`${testID}-keypad`} face={phone ? 'key' : 'cell'} flush={!phone} rows={decimalRows(t, places, separator)} onPress={press} />
       {phone ? <Button testID={`${testID}-done`} className="w-full" onPress={() => close()}>

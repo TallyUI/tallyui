@@ -302,6 +302,142 @@ it('E7 a prevented unmarked digit that reaches the keypad appears once', () => {
   }
 });
 
+it('K1 ArrowUp after a late pair writes 13 once', () => {
+  const { write } = setup('count', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' });
+  });
+  expect(write).not.toHaveBeenCalled();
+  wait(0);
+  expect(write.mock.calls).toEqual([[13]]);
+});
+
+it('K2 ArrowDown after a late pair writes 11 once', () => {
+  const { write } = setup('count', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(document.body, { key: 'ArrowDown' });
+  });
+  expect(write).not.toHaveBeenCalled();
+  wait(0);
+  expect(write.mock.calls).toEqual([[11]]);
+});
+
+describe.each([['basePrice', 1200], ['stockOnHand', 12]] as const)('%s', (field, amount) => {
+  const trigger = `product-edit-${field}`;
+  const commit = vi.fn<ProductEditController['commit']>();
+  beforeEach(() => {
+    commit.mockClear();
+    const doc = { id: 'beanie', title: 'Beanie', status: 'published', variants: [{ id: 'grey', title: 'Grey', sku: 'GREY',
+      prices: [{ amount: 18, currency_code: 'eur' }], manage_inventory: true, inventory_quantity: 52 }] };
+    const snapshot: ProductEditSnapshot = { stockOnHand: { quantity: 52 }, basePrice: { amount: 1800, currency: 'EUR', taxInclusive: false } };
+    const edit: ProductEditController = { targetOf: () => ({ productId: doc.id }), stateOf: () => ({ phase: 'open', snapshot, notice: null }),
+      open: vi.fn(), commit, dismiss: vi.fn() };
+    function Screen() {
+      return <ProductTable items={[doc]} columns={useProductsScreenColumns({ edit })} />;
+    }
+    render(<ConnectorProvider connector={medusaConnector} traitContext={{ currency: 'EUR' }}>
+      <ScannerHook scanner="hook" /><Screen /><PortalHost />
+    </ConnectorProvider>);
+    open(trigger);
+  });
+
+  it('K3 Tab after a late pair commits 12 once and closes the cell', () => {
+    send('12', [10], false);
+    act(() => {
+      vi.advanceTimersByTime(150);
+      fireEvent.keyDown(document.body, { key: 'Tab' });
+    });
+    expect(commit).not.toHaveBeenCalled();
+    wait(0);
+    wait(1000);
+    expect(commit.mock.calls).toEqual([[{ productId: 'beanie' }, field, amount]]);
+    expect(screen.queryByTestId(`${trigger}-value`)).toBeNull();
+  });
+
+  it('K7 Tab after slow typing commits 12 immediately and allows focus to move', () => {
+    send('12', [300], false);
+    expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(true);
+    expect(commit.mock.calls).toEqual([[{ productId: 'beanie' }, field, amount]]);
+  });
+
+  it('K8 Tab after a late pair prevents the browser from moving focus', () => {
+    send('12', [10], false);
+    act(() => {
+      vi.advanceTimersByTime(150);
+      expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(false);
+    });
+    wait(0);
+    expect(commit.mock.calls).toEqual([[{ productId: 'beanie' }, field, amount]]);
+  });
+});
+
+it('K4 ArrowUp writes 13 before Enter closes the count keypad', () => {
+  const { write } = setup('count', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(document.body, { key: 'ArrowUp' });
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+  });
+  expect(write).not.toHaveBeenCalled();
+  wait(0);
+  expect(write.mock.calls).toEqual([[13]]);
+  expect(isOpen('count')).toBe(true);
+  wait(1);
+  wait(300);
+  expect(isOpen('count')).toBe(false);
+  expect(write.mock.calls).toEqual([[13]]);
+});
+
+it('K5 Enter before 7 writes only 12 after a late pair', () => {
+  const { write } = setup('quantity', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    fireEvent.keyDown(document.body, { key: '7' });
+  });
+  expect(write).not.toHaveBeenCalled();
+  wait(0);
+  wait(300);
+  expect(write.mock.calls).toEqual([[12]]);
+});
+
+it('K6 ArrowUp after slow typing writes 13 immediately', () => {
+  const { write } = setup('count', 'hook');
+  send('12', [300], false);
+  press('ArrowUp');
+  expect(write.mock.calls).toEqual([[13]]);
+});
+
+it('K9 Tab after a late pair in cart price stays unprevented and writes nothing', () => {
+  const { write } = setup('price', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    expect(fireEvent.keyDown(document.body, { key: 'Tab' })).toBe(true);
+  });
+  wait(300);
+  expect(write).not.toHaveBeenCalled();
+});
+
+it('K10 Escape cancels a waiting Enter in cart price', () => {
+  const { write } = setup('price', 'hook');
+  send('12', [10], false);
+  act(() => {
+    vi.advanceTimersByTime(150);
+    fireEvent.keyDown(document.body, { key: 'Enter' });
+    fireEvent.keyDown(document.body, { key: 'Escape' });
+  });
+  wait(300);
+  expect(write).not.toHaveBeenCalled();
+  expect(isOpen('price')).toBe(false);
+});
+
 describe.each(['price', 'quantity'] as const)('%s', (kind) => {
   it.each(['close', 'apply'] as const)('S4 reports a scan once, commit %s', (commit) => {
     const { write, refused } = setup(kind, 'none', commit);
