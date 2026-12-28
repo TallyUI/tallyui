@@ -41,7 +41,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, seenFinished } from './mounted-sales';
+import { finishedCopies, isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, seenFinished, unmarkLeft } from './mounted-sales';
 import { heldByStoredOrder, paymentsToGiveBack, unheldPayments } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -729,10 +729,37 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     waitingCart.current = undefined; // a later add needs its own write after the removal
     const id = liveDraftId.current, drafts = opts.drafts;
     liveDraftId.current = undefined;
-    if (id && drafts) queueAutosave(id, legSessionId(), async () => {
-      const doc = await drafts.findOne(id).exec();
-      if (doc && liveRecord(doc.toJSON().data)) await doc.remove();
+    if (id && drafts) void queueRemoval(drafts, id);
+  }
+  function queueRemoval(drafts: RxCollection, id: string) {
+    const left = isLeft(drafts, id);
+    return queueAutosave(id, legSessionId(), async () => {
+      try {
+        const doc = await drafts.findOne(id).exec();
+        if (left && !isLeft(drafts, id)) return; // resumed since: the copy belongs to that till now
+        if (doc && liveRecord(doc.toJSON().data)) await doc.remove();
+        unmarkLeft(drafts, id);
+      } catch (error) {
+        if (left) retryLeft();
+        throw error;
+      }
     });
+  }
+  // Apart from `retry`, which follows the open sale and stops when that sale ends: these sales have already ended.
+  const leftRetry = useRef<{ step: number; timer?: ReturnType<typeof setTimeout> }>({ step: 0 });
+  function retryLeft() {
+    const plan = leftRetry.current;
+    if (unmounted.current || plan.timer !== undefined) return;
+    plan.timer = setTimeout(() => {
+      plan.timer = undefined;
+      const { opts: { drafts }, queueRemoval } = autosaveNow.current;
+      // Every left sale, not only the last: several can fail in a row. One a till holds open is that till's to store.
+      if (drafts) for (const id of leftSalesOf(drafts)) if (!mountedSales.has(id)) void queueRemoval(drafts, id);
+      void autosaves.current.then(() => {
+        if (drafts && leftSalesOf(drafts).length) retryLeft();
+        else plan.step = 0;
+      });
+    }, AUTOSAVE_RETRY_MS[Math.min(plan.step++, AUTOSAVE_RETRY_MS.length - 1)]);
   }
   // #1095: a removal from an older epoch is stale; bumped by every resetSale (new sale, park, resume, switch, receipt exit)
   // and every accepted customer change (setCustomer, setAddresses, setTaxIds).
@@ -830,16 +857,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const [from, to] = [before, now].map(({ totalMinor: amount }) => formatMoney({ amount, currency: now.currency }) ?? `${amount} ${now.currency}`);
     return parkedTotalChanged(from, to);
   }
+  /** Shows newSale()'s refusal and returns it, so the caller can tell a refused call from a sale that was left. */
+  function showRefusal(sentence: string | null) {
+    setError(sentence);
+    return sentence;
+  }
   // newSale()'s body (see its doc comment for the guards): `newSale()` is `resetSale()` after newSale's guard, on the default customer.
   function resetSale(customer: CustomerSummary | null = defaulted(), restored?: OrderBuilder, restoredTax?: SaleTax,
-    kept?: { addresses: SaleAddresses; addressSource: SaleAddressSource }) {
-    if (inFlight.current && !pending.current) return setError(SALE_SAVING);
+    kept?: { addresses: SaleAddresses; addressSource: SaleAddressSource }): string | null {
+    if (inFlight.current && !pending.current) return showRefusal(SALE_SAVING);
     if (pending.current && confirmed.current !== pending.current) {
       if (inFlight.current) checkStored(pending.current);
-      return setError(SALE_SAVING);
+      return showRefusal(SALE_SAVING);
     }
     setRestored(null);
     markEntered(); prefillTime.current = undefined;
+    // Before the removal, which can fail: only a sale that was left is marked, never an open one whose cart was emptied.
+    if (liveDraftId.current && opts.drafts) markLeft(opts.drafts, liveDraftId.current);
     clearLiveDraft();
     confirm(null); pending.current = null;
     inFlight.current = null;
@@ -874,6 +908,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     stageNow.current = { kind: 'cart' };
     setStage(stageNow.current);
     setError(null);
+    return null;
   }
   useEffect(() => {
     const subscription = rendered.order$.subscribe(setOrder);
@@ -1185,8 +1220,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** The session this tender is pinned to, as complete() stamps the order (S3). */
   const legSessionId = () => (tenderSession.current?.session ?? opts.session)?.id;
 
-  const autosaveNow = useRef({ opts, legSessionId, queueLiveDraft });
-  autosaveNow.current = { opts, legSessionId, queueLiveDraft };
+  const autosaveNow = useRef({ opts, legSessionId, queueLiveDraft, queueRemoval });
+  autosaveNow.current = { opts, legSessionId, queueLiveDraft, queueRemoval };
   const lastAutosaveInputs = useRef<readonly unknown[] | null>(null);
   useEffect(() => {
     if (retry.current && (!opts.drafts || opts.autosave === false)) stopRetry();
@@ -2772,13 +2807,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * An unfinished sale with an unlocked leg in motion refuses with SALE_CARD_IN_PROGRESS, changing nothing.
      * Both refusals say `finishedElsewhere` instead while it is set.
      * Refused with `SALE_SAVING` while a park, resume or switch is in flight.
+     * Returns the refusal, the same sentence as `error`, with the sale unchanged; null when the sale was left.
      */
-    newSale() {
-      if (moving.current > 0) return setError(SALE_SAVING);
-      if (enteredNow.current) return setError(busy() ? SALE_SAVING : finishedElsewhere ?? enteredSentence());
-      if (stageNow.current.kind !== 'receipt' && !inFlight.current && !pending.current && builderNow.current.getSnapshot().payments.some((p) => !p.locked && isInMotion(p))) return setError(finishedElsewhere ?? SALE_CARD_IN_PROGRESS);
-      if (stageNow.current.kind !== 'receipt' && !inFlight.current && !pending.current && holdsTakenPayment()) return setError(finishedElsewhere ?? SALE_PARTLY_PAID);
-      resetSale();
+    newSale(): string | null {
+      if (moving.current > 0) return showRefusal(SALE_SAVING);
+      if (enteredNow.current) return showRefusal(busy() ? SALE_SAVING : finishedElsewhere ?? enteredSentence());
+      if (stageNow.current.kind !== 'receipt' && !inFlight.current && !pending.current && builderNow.current.getSnapshot().payments.some((p) => !p.locked && isInMotion(p))) return showRefusal(finishedElsewhere ?? SALE_CARD_IN_PROGRESS);
+      if (stageNow.current.kind !== 'receipt' && !inFlight.current && !pending.current && holdsTakenPayment()) return showRefusal(finishedElsewhere ?? SALE_PARTLY_PAID);
+      return resetSale();
     },
     /**
      * S3: the live sale's legs its session counts now and no stored order counts yet, for `useRegisterSession`'s
@@ -2876,7 +2912,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (!doc) return 'That parked sale is no longer there';
         if (discardedRecord(doc.toJSON().data)) return PARKED_SALE_DISCARDED;
         const data = doc.toJSON().data;
-        if (mountedLiveDraft(draftId, data)) return 'That parked sale is no longer there';
+        // A live copy newSale() left is over, and only waits for its removal.
+        const { drafts } = opts, taken = () => mountedLiveDraft(draftId, data) || (isLeft(drafts, draftId) && !!liveRecord(data));
+        if (taken()) return 'That parked sale is no longer there';
         const note = enteredPaymentOf(data);
         const saved: Order & { restart?: RestartLegs; finishedCopy?: unknown } = JSON.parse(data);
         if (saved.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That parked sale is in another currency';
@@ -3004,10 +3042,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         const stored = doc.toJSON();
         const keepLive = liveDraftFor(heldSnapshot);
-        if (mountedLiveDraft(draftId, data)) {
+        if (taken()) {
           resetSale(); lookUp = undefined;
           return 'That parked sale is no longer there';
         }
+        unmarkLeft(drafts, draftId); // open again: a removal still planned must not take the claimed copy
         // Claim the revision we read. If autosaving, the claim itself stores the live sale.
         try {
           if (keepLive) {
@@ -3230,6 +3269,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   useEffect(() => () => {
     const id = retry.current?.id;
     stopRetry();
+    clearTimeout(leftRetry.current.timer);
     const { opts: now, queueLiveDraft } = autosaveNow.current, sale = builderNow.current.getSnapshot();
     if (id === sale.id && !mountedSales.has(id) && stageNow.current.kind !== 'receipt' && now.drafts && liveDraftFor(sale)) registerLastWrite(queueLiveDraft(now.drafts, true));
     // An ordinary write may still be queued: the next till waits for it too, or it would read the copy from before it.
@@ -3278,6 +3318,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       const remaining = [], finished = [];
       for (const draft of liveDrafts) {
+        // Left by newSale(): only its removal is tried again, for the app may hold a copy of its own.
+        if (isLeft(drafts, draft.id)) { void queueRemoval(drafts, draft.id); continue; }
         const stored = await readFresh(orders, { selector: { saleId: draft.id } });
         const sale: Order = JSON.parse(draft.data), note = enteredPaymentOf(draft.data);
         const unmatched = note && unmatchedEntry(sale, note, stored);
@@ -3314,6 +3356,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         // After a failed restore this till's own count can outlast the sale until the next render; only another till's count holds it.
         const own = countedSale.current === id && builderNow.current.getSnapshot().id !== id ? 1 : 0;
         if (id === restoredId || (mountedSales.get(id) ?? 0) > own) continue;
+        if (isLeft(drafts, id)) { void queueRemoval(drafts, id); continue; } // left while this read the orders
         if (!await demoteLiveDraft(drafts, id, new Date().toISOString(), live)) continue;
         record(id, 'unfinished');
         const reason = park ? 'not-restored' : live.registerId !== registerId ? 'other-register' : live.sessionId !== sessionId ? 'other-session' :

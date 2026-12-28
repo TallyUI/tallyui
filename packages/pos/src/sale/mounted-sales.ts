@@ -51,3 +51,16 @@ export const resumedSales = new Set<string>();
 
 // Sales a stored order finished while a copy stayed open.
 export const seenFinished = new Set<string>();
+
+// Sales left by newSale() whose live copy may still be stored, per drafts collection. The app may have parked its own copy, so
+// this one is never restored or resumed: the same sale could then be paid twice.
+const leftSales = new WeakMap<object, Set<string>>();
+
+export function markLeft(drafts: object, id: string) {
+  const ids = leftSales.get(drafts);
+  if (ids) ids.add(id);
+  else leftSales.set(drafts, new Set([id]));
+}
+export const unmarkLeft = (drafts: object, id: string) => { leftSales.get(drafts)?.delete(id); };
+export const isLeft = (drafts: object, id: string) => leftSales.get(drafts)?.has(id) === true;
+export const leftSalesOf = (drafts: object) => Array.from(leftSales.get(drafts) ?? []);
