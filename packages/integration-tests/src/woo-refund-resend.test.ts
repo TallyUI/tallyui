@@ -234,8 +234,11 @@ it.each([
 
 // The plugin that owns the refund route is off (#3424): the till names the cause, and holds the refund as before.
 it('NR1 a refund whose answer was lost stays held while the refund route is missing', async () => {
-  const { submit, submitNew, record, calls, posts, breakList } = await setup();
+  const { envelope, buildWire, submit, record, calls, posts, breakList } = await setup();
   const before = await record();
+  // Built while the list can still be read: a refund cannot be built without it.
+  const payload = { ...envelope.payload, clientRefundId: newId };
+  const another = { envelope: { ...envelope, id: newId, payload }, wire: await buildWire(payload) };
   breakList(() => Response.json({ code: noRoute[1], message: 'No route.' }, { status: noRoute[0] }));
   const { outcome, calls: made } = await submit();
   expect(outcome).toEqual({ kind: 'unknown', reason: 'refund_route_missing' });
@@ -243,7 +246,7 @@ it('NR1 a refund whose answer was lost stays held while the refund route is miss
   expect(made).toEqual([refundsRead]);
   expect(await record()).toEqual(before);
   expect(before.status).toBe('pending');
-  await expect(submitNew()).rejects.toBeInstanceOf(RefundAnswerPendingError);
+  await expect(submit(another)).rejects.toBeInstanceOf(RefundAnswerPendingError);
   expect(calls).toEqual([]);
   expect(posts).toHaveLength(1);
   breakList();
