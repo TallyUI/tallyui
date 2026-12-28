@@ -1,5 +1,22 @@
 # @tallyui/components
 
+## 6.61.0
+
+### Minor Changes
+
+- a4fc6c2: `RefundForm` and `RefundModal` take `partQuantities`, to refund part of a unit such as 0.5 of a line of 2.5. Pass it only for a store that books part quantities in a refund. Without it, an order with a part quantity now shows a message instead of crashing the form. `QuantityKeypad` takes `allowDecimal` for up to six decimal places, and `@tallyui/core` exports `formatQuantity`.
+- b78efb5: On WooCommerce, a refund that waits to be sent again is no longer sent when the order has had another refund in the meantime. It is marked as not sent, and the order is free for a new refund. A refund that is parked for a manager stays parked. `submitOrderRefund` has a new outcome for this, `refunded_since`, which an app must show: the refund may still be owed. The new `RefundNotSentNotice` shows it, and also tells the cashier when nothing was sent because the order could not be read.
+
+### Patch Changes
+
+- Updated dependencies [a4fc6c2]
+- Updated dependencies [d49864e]
+- Updated dependencies [b78efb5]
+  - @tallyui/core@6.61.0
+  - @tallyui/pos@6.61.0
+  - @tallyui/primitives@6.61.0
+  - @tallyui/theme@6.61.0
+
 ## 6.60.0
 
 ### Minor Changes

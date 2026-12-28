@@ -1,5 +1,16 @@
 # @tallyui/core
 
+## 6.61.0
+
+### Minor Changes
+
+- a4fc6c2: `RefundForm` and `RefundModal` take `partQuantities`, to refund part of a unit such as 0.5 of a line of 2.5. Pass it only for a store that books part quantities in a refund. Without it, an order with a part quantity now shows a message instead of crashing the form. `QuantityKeypad` takes `allowDecimal` for up to six decimal places, and `@tallyui/core` exports `formatQuantity`.
+- b78efb5: On WooCommerce, a refund that waits to be sent again is no longer sent when the order has had another refund in the meantime. It is marked as not sent, and the order is free for a new refund. A refund that is parked for a manager stays parked. `submitOrderRefund` has a new outcome for this, `refunded_since`, which an app must show: the refund may still be owed. The new `RefundNotSentNotice` shows it, and also tells the cashier when nothing was sent because the order could not be read.
+
+### Patch Changes
+
+- d49864e: A WooCommerce refund is refused when the store already gave back so much for an item that it would be refunded for more than it cost, apart from one minor unit for the net and one for each tax rate per earlier refund, which rounding can take. This holds for every app, also one that does not pass `partQuantities`. The message says how much is left for that item. With this limit in place an app may pass `partQuantities: true` to `wooRefundToStore`, but only while the store's `decimalQuantity` capability is 1, read afresh for each refund. The refund sums refuse a stored quantity above the safe integers.
+
 ## 6.60.0
 
 ### Minor Changes
