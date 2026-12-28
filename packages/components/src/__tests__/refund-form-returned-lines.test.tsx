@@ -89,7 +89,6 @@ it('names the first returned item in the order when there are two', () => {
 
 it('says a returned part quantity is one, basis or not', () => {
   setup({ lines: [mug, { ...cap, quantity: -0.5 }], unroundedBasis: mugBasis });
-  plus('mug');
   expect(text('refund-invalid')).toBe('Cap has a part quantity. Refund this order in your store.');
   expect(submitOff()).toBe(true);
 });
