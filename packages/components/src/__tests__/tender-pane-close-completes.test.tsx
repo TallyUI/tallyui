@@ -363,3 +363,33 @@ it('X25: Back with cash taken and the remaining cash filled in opens the cancel 
   expect(complete).not.toHaveBeenCalled();
   expect(cancelView()).not.toBeNull();
 });
+
+it('X26: Back does nothing while Complete sale saves cash and a pre-filled card', async () => {
+  const save = hangingSave();
+  start({}, save.onSaleCompleted);
+  cash(400);
+  act(() => sale.startTender('external'));
+  await press('tender-complete');
+  expect(sale.saving).toBe(true);
+  await back();
+  expect(cancelView()).toBeNull();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('tender');
+  await act(async () => { save.resolve(); });
+  expect(receipt().payments).toMatchObject([{ method: 'cash', amountMinor: 400 }, { method: 'external', amountMinor: 600 }]);
+  expect(save.onSaleCompleted).toHaveBeenCalledTimes(1);
+});
+
+it('X27: Back opens the cancel view without retrying after saving cash and a pre-filled card fails', async () => {
+  const onSaleCompleted = vi.fn<Completed>().mockRejectedValue(new Error('disk full'));
+  start({}, onSaleCompleted);
+  cash(400);
+  act(() => sale.startTender('external'));
+  await press('tender-complete');
+  expect(sale.error).toContain('disk full');
+  expect(sale.saving).toBe(true);
+  await back();
+  expect(cancelView()).not.toBeNull();
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(sale.stage.kind).toBe('tender');
+});
