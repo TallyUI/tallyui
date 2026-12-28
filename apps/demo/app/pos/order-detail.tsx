@@ -140,7 +140,7 @@ export default function OrderDetailScreen() {
   const editContent = edit.kind === 'open'
     ? (
       <ScrollView className="flex-1" contentContainerClassName="py-2">
-        <OrderEditForm {...edit.form} customer={edit.form.customer && { ...edit.form.customer, renderPicker }} />
+        <OrderEditForm {...edit.form} shippingFollowsBilling customer={edit.form.customer && { ...edit.form.customer, renderPicker }} />
       </ScrollView>
     )
     : edit.kind === 'none' ? null : <Text className="px-4 py-3 text-sm text-muted-foreground">{EDIT_STATES[edit.kind]}</Text>;
