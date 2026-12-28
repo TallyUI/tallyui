@@ -311,6 +311,8 @@ export function openSession(
     openedBy: string;
     /** The store's day, not the device's UTC day. */
     businessDay: { year: number; month: number; day: number };
+    /** The moment the business day was taken from, as ISO UTC. Default: now. */
+    openedAt?: string;
     /**
      * @deprecated when omitted. Omitting storeKey is deprecated: a session without one writes closures that count as
      * any store's. It becomes required at the next major.
@@ -344,7 +346,7 @@ export function openSession(
     register_id: input.registerId,
     store_key: input.storeKey ?? null,
     status: 'open',
-    opened_at_gmt: new Date().toISOString(),
+    opened_at_gmt: input.openedAt ?? new Date().toISOString(),
     opened_by: input.openedBy,
     business_day: `${year}-${String(month).padStart(2, '0')}-${String(day).padStart(2, '0')}`,
     expected_float_minor: input.expectedFloatMinor,

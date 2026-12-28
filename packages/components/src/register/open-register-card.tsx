@@ -12,6 +12,7 @@ import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { moneyInputText, readMoneyText } from '../lib/money-input';
+import { zoneOption } from '../lib/zone-option';
 import { useHeroFieldFit } from '../scale/hero-figure';
 import { useRowChevronSize } from '../scale/sort-icon-size';
 import { Button } from '../ui/button';
@@ -190,7 +191,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         <Text testID="open-register-held-cash">{t('register.held_cash', { amount: heldAmount })}</Text>
       )}
       {asked.map(({ refundId, closureNumber, cashMinor, refundedAt }) => {
-        const date = new Date(refundedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium' });
+        const date = new Date(refundedAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'medium', ...zoneOption(register.timezone) });
         const amount = formatMoney({ amount: cashMinor, currency });
         const sentence = closureNumber === undefined
           ? t('register.late_refund_cash_no_closure', { amount, date })

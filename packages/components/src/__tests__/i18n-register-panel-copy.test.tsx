@@ -119,7 +119,7 @@ describe('register views in French', () => {
   it('labels the side header, opener, hero, footer and print failure', async () => {
     await seedSale('sale-1');
     const opened = new Date(session.opened_at_gmt);
-    const time = `${String(opened.getHours()).padStart(2, '0')}:${String(opened.getMinutes()).padStart(2, '0')}`;
+    const time = `${String(opened.getUTCHours()).padStart(2, '0')}:${String(opened.getUTCMinutes()).padStart(2, '0')}`;
     const now = () => new Date(opened.getTime() + 15 * 60_000);
     const onPrintXReport = vi.fn().mockRejectedValue(new Error('Printer'));
     const side = (openedBy?: { name: string }) => <RegisterHarness db={db}>{(register) => (

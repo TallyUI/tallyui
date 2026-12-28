@@ -180,7 +180,7 @@ describe('sales left for the next session', () => {
     const closure = await closeWithCount(10600);
     await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, held_out_sales: [entry] } });
     await renderClosure({ blind: false });
-    const time = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short' }).format(new Date(entry.confirmed_at));
+    const time = new Intl.DateTimeFormat('en', { dateStyle: 'medium', timeStyle: 'short', timeZone: 'UTC' }).format(new Date(entry.confirmed_at));
     expect(screen.getByTestId('closure-held-out-local').textContent).toBe(heading + reason + cash + 'Confirmed by Sam' + time);
   });
 

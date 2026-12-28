@@ -70,7 +70,7 @@ export function RegisterColumn({
     return (
       <RegisterPicker
         registers={registers} onPick={onPick} switchHint={pickerSwitchHint}
-        unreachable={pickerUnreachable} onRetry={onPickerRetry} onOpenGuide={onOpenRegisterGuide} className="flex-1"
+        unreachable={pickerUnreachable} onRetry={onPickerRetry} onOpenGuide={onOpenRegisterGuide} timezone={register.timezone} className="flex-1"
       />
     );
   }

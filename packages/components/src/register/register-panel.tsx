@@ -9,6 +9,7 @@ import { cn } from '@tallyui/theme';
 import { useIntlLocale, useT } from '../i18n';
 import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
+import { zoneOption } from '../lib/zone-option';
 import { Button } from '../ui/button';
 import { Dialog, DialogClose, DialogContent, DialogTitle } from '../ui/dialog';
 import { IconButton } from '../ui/icon-button';
@@ -150,7 +151,7 @@ export function RegisterPanel({
   if (lastClosure) {
     closureParts.push(t('register.closure_n', { n: lastClosure.number }));
     const date = new Date(lastClosure.closed_at);
-    if (!Number.isNaN(date.getTime())) closureParts.push(date.toLocaleDateString(locale, { day: 'numeric', month: 'short' }));
+    if (!Number.isNaN(date.getTime())) closureParts.push(date.toLocaleDateString(locale, { day: 'numeric', month: 'short', ...zoneOption(register.timezone) }));
     const cash = lastClosure.counted.cash;
     if (!blind && typeof cash === 'number') {
       const varianceMinor = lastClosure.variance.cash ?? countVariance(cash, lastClosure.expected.cash ?? 0);
@@ -193,7 +194,7 @@ export function RegisterPanel({
             header (the Front desk review, 2026-09-28) — only the body below it scrolls. */}
         {side ? (
           <View className="relative flex-row items-center gap-2 py-4 pl-4 pr-14">
-            <RegisterSideHeader session={session} registerName={registerName} storeName={storeName} now={now} openedBy={openedBy} />
+            <RegisterSideHeader session={session} registerName={registerName} storeName={storeName} now={now} openedBy={openedBy} timezone={register.timezone} />
             {closeButton}
           </View>
         ) : (
@@ -272,7 +273,7 @@ export function RegisterPanel({
             </View>
           )}
           {side && <RegisterSideHero terms={terms} blind={blind} currency={currency} salesCount={salesCount} />}
-          {side && session && openedBy && <RegisterSideOpener session={session} openedBy={openedBy} />}
+          {side && session && openedBy && <RegisterSideOpener session={session} openedBy={openedBy} timezone={register.timezone} />}
           <View className="flex-row gap-2">
             {(['paid_in', 'paid_out', 'no_sale'] as const).map((type) => (
               <Button

@@ -981,7 +981,7 @@ it('side: an overdue session keeps the plain Close register label, the hook givi
 it('side: the header line holds the store, open since, the age and the opener', async () => {
   const [row] = await db.register_sessions.find({ selector: { id: sessionId } }).exec();
   const opened = new Date(row!.opened_at_gmt);
-  const time = `${String(opened.getHours()).padStart(2, '0')}:${String(opened.getMinutes()).padStart(2, '0')}`;
+  const time = `${String(opened.getUTCHours()).padStart(2, '0')}:${String(opened.getUTCMinutes()).padStart(2, '0')}`;
   await renderSide({ storeName: 'Main Street', now: () => new Date(opened.getTime() + 75 * 60_000) });
   expect(screen.getByTestId('register-panel-title').textContent).toBe('Front');
   expect(screen.getByTestId('register-panel-description').textContent).toBe(`Main Street · open since ${time} · 1 h 15 m · Cashier`);
@@ -990,7 +990,7 @@ it('side: the header line holds the store, open since, the age and the opener', 
 it('side: openedBy names the opener in the header and adds the opened-by line', async () => {
   const [row] = await db.register_sessions.find({ selector: { id: sessionId } }).exec();
   const opened = new Date(row!.opened_at_gmt);
-  const time = `${String(opened.getHours()).padStart(2, '0')}:${String(opened.getMinutes()).padStart(2, '0')}`;
+  const time = `${String(opened.getUTCHours()).padStart(2, '0')}:${String(opened.getUTCMinutes()).padStart(2, '0')}`;
   await renderSide({
     storeName: 'Main Street', now: () => new Date(opened.getTime() + 75 * 60_000), openedBy: { name: 'Ada Lovelace' },
   });
@@ -1194,7 +1194,7 @@ it("LC1 shows the last closure's number, date, count and Exact", async () => {
   await renderPanel();
   const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
   expect(detail).toContain(`Closure ${c.number}`);
-  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }));
   expect(detail).toContain('100.00');
   expect(detail).toContain('Exact');
   expect(detail).not.toMatch(/Short|Over/);
@@ -1212,7 +1212,7 @@ it("LC1b the last closure detail takes the locale's separator", async () => {
   );
   const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
   expect(detail).toBe([
-    `Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }), '€100.00', 'Exact',
+    `Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }), '€100.00', 'Exact',
   ].join(' / '));
 });
 
@@ -1239,10 +1239,10 @@ it('LC4 blind shows the number and date but no count or word', async () => {
   await renderPanel({ blind: true });
   const detail = (await screen.findByTestId('register-panel-last-closure-detail')).textContent;
   expect(detail).toContain(`Closure ${c.number}`);
-  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' }));
+  expect(detail).toContain(new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' }));
   expect(detail).not.toContain('95.00');
   expect(detail).not.toMatch(/Short|Over|Exact/);
-  expect(detail).toBe([`Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short' })].join(' · '));
+  expect(detail).toBe([`Closure ${c.number}`, new Date(c.closed_at).toLocaleDateString(undefined, { day: 'numeric', month: 'short', timeZone: 'UTC' })].join(' · '));
 });
 
 it('LC5 keeps the previous closure while a new session is open', async () => {

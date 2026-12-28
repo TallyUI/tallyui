@@ -32,9 +32,9 @@ The status line shows the register's live state when the app passes `status`, as
 
 | `status` | Status line |
 |----------|-------------|
-| `'open'` | Open since 9:02 AM · Amy Okafor (the time is `openedAt` in the device's own format; just Open without `openedAt`) |
+| `'open'` | Open since 9:02 AM · Amy Okafor (the time is `openedAt` in the store's zone, see `timezone`; just Open without `openedAt`) |
 | `'counting'` | Counting · Sam Lee |
-| `'closed'` | Closed · last closure #41, Dec 10, 9:40 PM (the date and time are `lastClosure.closedAt` in the device's own format; Closed alone without `lastClosure`). `actor` is not shown |
+| `'closed'` | Closed · last closure #41, Dec 10, 9:40 PM (the date and time are `lastClosure.closedAt` in the store's zone, see `timezone`; Closed alone without `lastClosure`). `actor` is not shown |
 | not set, or any other value | Not opened, with no dot |
 
 Each part after the state is shown only when the app passes it.
@@ -47,6 +47,7 @@ A register with `currencyMismatch: 'other'` belongs to a store with another curr
 |------|------|---------|-------------|
 | `registers` | `RegisterPickerRegister[]` | required | The app's list of registers for the store |
 | `onPick` | `(id: string) => void` | required | Called with the selected register's ID |
+| `timezone` | `string` | the device's zone | The store's IANA zone, for the dates and times under each register |
 | `switchHint` | `boolean` | `false` | Shows the footnote 'Change it later from your avatar · Switch register.' under the rows; set it when your app offers that switch |
 | `unreachable` | `boolean` | `false` | Shows the gate card when the store's registers could not be loaded |
 | `onRetry` | `() => void` | --- | Called when the user selects "Try again" |
