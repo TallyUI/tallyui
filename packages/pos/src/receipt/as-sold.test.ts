@@ -175,6 +175,13 @@ describe('asSold', () => {
     expect(asSold(order)).toBe(order);
   });
 
+  it('B11 restores the sale when the return shipping charge was paid on its own', () => {
+    const order = { ...a1, lines: [{ ...shirt, name: 'Coat', soldTotalMinor: 5000 }], totalMinor: 500,
+      shipping: [{ name: 'Return', totalMinor: 500, taxMinor: 0 }],
+      payments: [{ method: 'cash', amountMinor: 5000 }, { method: 'card', amountMinor: 500 }] };
+    expect(asSold(order)).toMatchObject({ totalMinor: 5500, lines: [{ totalMinor: 5000 }] });
+  });
+
   it('B3 keeps the store figures for an even swap', () => {
     const order = { ...a1, lines: [shirt, { ...trousers, subtotalMinor: 2000, totalMinor: 2000, soldTotalMinor: 2000 }],
       totalMinor: 2000, payments: [payment] };
@@ -197,6 +204,11 @@ describe('asSold', () => {
     const sold = asSold(b5);
     expect(sold).toMatchObject({ totalMinor: 11280, taxMinor: 1801, taxLines: [{ amountMinor: 172 }, { amountMinor: 1629 }] });
     expect(sold.taxLines.reduce((sum, row) => sum + row.amountMinor, 0)).toBe(sold.taxMinor);
+  });
+
+  it('B10 finds the largest tax row when it comes first', () => {
+    const sold = asSold({ ...b5, taxLines: [b5.taxLines[1]!, b5.taxLines[0]!] });
+    expect(sold).toMatchObject({ taxMinor: 1801, taxLines: [{ amountMinor: 1629 }, { amountMinor: 172 }] });
   });
 
   it('B6 keeps the summed tax when prices include tax', () => {
@@ -225,7 +237,7 @@ describe('asSold', () => {
   });
 
   it.each([
-    ['A1', a1], ['A2', a2], ['A3', a3], ['A4', a4], ['A5', a5], ['A6', a6], ['A8', a8],
+    ['A1', a1], ['A2', a2], ['A3', a3], ['A4', a4], ['A5', a5], ['A6', a6], ['A8', a8], ['B5', b5],
   ] as const)('%s both builders show the amount paid at the sale', (_, order) => {
     const config = { storeName: 'Shop' };
     const paid = order.payments[0]!.amountMinor;
