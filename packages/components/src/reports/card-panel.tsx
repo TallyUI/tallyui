@@ -177,6 +177,7 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
           keys: ['order', 'amount'], source: refunds,
           rows: refunds.map((refund) => [orderLabel(refund), money(refund.amountMinor)]),
           total: [t('card_panel.total_refunded_on_sales'), money(totals.embeddedRefundsMinor)],
+          exportedTotalLabel: t('sales_cards.refunds_on_sales'),
         };
       }
       const refunds = figures.refunds.rows ?? [];
@@ -197,7 +198,7 @@ function panelValues(card: SalesPanelId, { figures, currency, cashierName, order
 }
 
 function panelCells(...args: Parameters<typeof panelValues>) {
-  const { head, keys, rows, total, source, costMissing } = panelValues(...args);
+  const { head, keys, rows, total, source, costMissing, exportedTotalLabel } = panelValues(...args);
   const types: ReportTable['types'] = keys.map((key) => ['amount', 'avg_order', 'net', 'tax', 'gross', 'total', 'cost', 'profit'].includes(key) ? 'money'
     : ['orders', 'qty', 'share', 'margin'].includes(key) ? 'number' : 'text');
   const line = (values: typeof total | (typeof rows)[number]) => ({
@@ -210,11 +211,15 @@ function panelCells(...args: Parameters<typeof panelValues>) {
       const item = source[index];
       return { key: item ? ('id' in item ? item.id : 'method' in item ? item.method : item.key) : 'rounding', ...line(row) };
     }), total: summary.cells, totalRaw: summary.raw };
-  return { table, costMissing };
+  // Print and CSV leave the sentence under the table behind, so their total row carries it.
+  const exported: ReportTable = exportedTotalLabel === undefined ? table : { ...table,
+    total: [exportedTotalLabel, ...table.total.slice(1)], totalRaw: [exportedTotalLabel, ...table.totalRaw.slice(1)] };
+  return { table, exported, costMissing };
 }
 
 // 9 px per character covers text-sm digits and currency letters, plus the px-2 padding (16 px).
 const columnWidth = (longestCellLength: number) => longestCellLength * 9 + 16;
+const tableLines = (table: ReportTable) => [table.head, ...table.rows.map((row) => row.cells), table.total];
 
 /** On screen a column is right-aligned only where the table's `align` (as Print and CSV) says right. */
 function Cells({ cells, widths, align, head }: { cells: string[]; widths: number[]; align: ReportTable['align']; head?: boolean }): JSX.Element {
@@ -240,6 +245,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
   const { totals } = figures;
   const panel = card === null ? null : panelCells(card, props, money, t);
   const cells = panel?.table;
+  const exported = panel?.exported;
   const waiting = (card === 'orders' && props.loading) || (card === 'refunds' && props.refundsLoading);
   const onSales = totals.refundBasis === 'embedded';
   // A bad row in the table says so itself; this counts the ones the table cannot show.
@@ -256,14 +262,14 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
     }
   }
   const excluded = card === 'orders' ? cells?.rows.filter(({ key }) => leftOut?.has(String(key))).length ?? 0 : 0;
-  const lines = cells ? [cells.head, ...cells.rows.map((row) => row.cells), cells.total] : [];
+  const lines = cells ? tableLines(cells) : [];
   const widths = card === 'orders' ? [] : (cells?.head ?? []).map((_, i) => columnWidth(Math.max(...lines.map((line) => line[i]?.length ?? 0))));
   const costMissing = (card === 'products' || card === 'categories') && totals.margin.missingLines > 0
     ? `${t('common.detail_separator')}${t('card_panel.cost_missing', { missing: totals.margin.missingQuantity, count: totals.items })}` : '';
 
   return (
     <Dialog open={card !== null} onOpenChange={(open) => !open && onClose()}>
-      {card !== null && cells && (
+      {card !== null && cells && exported && (
         <DialogContent side="right" testID="detail-panel" className="max-w-2xl">
           <DialogHeader>
             <DialogTitle>{t(TITLE_KEYS[card])}</DialogTitle>
@@ -305,7 +311,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
             <Button testID="detail-panel-close" variant="outline" className="min-h-11" onPress={onClose}><Text className="text-base">{t('common.close')}</Text></Button>
             {onExportCsv && !waiting && (
               <Button testID="detail-panel-export" variant="outline" className="min-h-11"
-                onPress={() => onExportCsv(csvFromCells(lines), `sales-${CSV_NAMES[card] ?? card}-${figures.range.from}-${figures.range.to}.csv`)}>
+                onPress={() => onExportCsv(csvFromCells(tableLines(exported)), `sales-${CSV_NAMES[card] ?? card}-${figures.range.from}-${figures.range.to}.csv`)}>
                 <Text className="text-base">{t('card_panel.export_csv')}</Text>
               </Button>
             )}
@@ -314,7 +320,7 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
                 const pending = { card, status: 'printing' } as const;
                 setPrintState(pending);
                 let status: 'idle' | 'error';
-                try { status = await onPrint(cells) === false ? 'error' : 'idle'; }
+                try { status = await onPrint(exported) === false ? 'error' : 'idle'; }
                 catch { status = 'error'; }
                 setPrintState((current) => current === pending ? { card, status } : current);
               }}><Text className="text-base">{t('card_panel.print_report')}</Text></Button>
