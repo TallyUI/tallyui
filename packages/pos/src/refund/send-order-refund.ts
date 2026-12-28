@@ -8,12 +8,15 @@ export type OrderRefundOutcome =
   | { kind: 'needs_admin'; reason: string; message: string }
   | { kind: 'unknown'; reason: string; retryAfterMs?: number }
   | { kind: 'refused'; status: number; reason: string }
-  | { kind: 'unauthorized' };
+  | { kind: 'unauthorized' }
+  | { kind: 'refunded_since'; message: string };
 
 /** Online only, never queued (ADR-080). On unknown or needs_admin, resend the same envelope (same id; Check again).
  * Rejected ends the attempt when this was its first send, or when `released` is set: a new attempt needs a new id. Without the mark,
  * a rejected resend says nothing about the earlier send (#3250; submitOrderRefund keeps such a refund pending).
  * Refused and unauthorized mean the store did not take the batch.
+ * Refunded_since comes from submitOrderRefund only: nothing was sent, because the order has had another refund since this one was built (#3417).
+ * Show it to the cashier, since the refund may still be owed. A new attempt needs a new id.
  * A stored wire replaces the ISO payload on send without sending the wire key itself. */
 export async function sendOrderRefund(
   transport: CommandTransport<OrderRefundEnvelope>, envelope: OrderRefundEnvelope & { wire?: OrderRefundWire },

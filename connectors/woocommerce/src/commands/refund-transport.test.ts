@@ -383,3 +383,15 @@ it('SP1 sends a stored part quantity as it is', async () => {
   expect(applied(outcome).totalMinor).toBe(1200);
   expect(calls[0].body).toBe(JSON.stringify(part.body));
 });
+
+it('RS5 asks with one order read whether the order has had another refund', async () => {
+  const command = await stored();
+  const calls: string[] = [];
+  const fetch: typeof globalThis.fetch = async (url, init) => {
+    calls.push(`${init?.method} ${url}`);
+    return Response.json([{ id: 11, currency: 'USD', refunds: [{ id: 91 }] }]);
+  };
+  const transport = createWooRefundTransport({ baseUrl, fetch, getHeaders: () => ({}) });
+  expect(await transport.readRefundedSince({ envelope: { ...envelope, wire: command.payload } as unknown as OrderRefundEnvelope })).toBe('yes');
+  expect(calls).toEqual([`GET ${baseUrl}/orders?include=11&per_page=1&dp=6`]);
+});

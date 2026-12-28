@@ -1,0 +1,37 @@
+---
+title: RefundNotSentNotice
+description: A notice for a refund that was not sent again
+---
+
+Tells the cashier that a refund was not sent again, and why. Before a refund goes to the store again, `submitOrderRefund` looks at the order in the store when the connector can read it. If the order has had a refund that this one was not built with, nothing is sent: the customer might otherwise be paid twice.
+
+An app must show this. A refund that was not sent may still be owed to the customer.
+
+Show it with the reason `refunded_since` for the `refunded_since` outcome, or for an `unsent` `pos_refunds` record whose `error.code` is `refunded_since`. The record keeps the error, so the notice can be shown after a restart too. The order is free again. When the refund is still owed, make a new one with a new `clientRefundId`: sending the old one again gives the same answer for as long as the other refund is there.
+
+Show it with the reason `order_unread` for the `unknown` outcome with that reason. The order could not be read, so nothing was sent and the record is as it was. Try again submits the same refund envelope with the same id.
+
+A refund that is parked for a manager stays parked: show [RefundNeedsAdminNotice](/docs/components/refund-needs-admin-notice) for it.
+
+The look at the order and the send are two steps. A refund made in the store between them is not seen.
+
+## Usage
+
+```tsx
+import { RefundNotSentNotice } from '@tallyui/components';
+
+// `outcome` and `record` are app state, from the last submitOrderRefund.
+if (record.status === 'unsent' && record.error?.code === 'refunded_since') {
+  return <RefundNotSentNotice reason="refunded_since" />;
+}
+if (outcome?.kind === 'unknown' && outcome.reason === 'order_unread') {
+  return <RefundNotSentNotice reason="order_unread" onTryAgain={() => submitAgain(record.envelope)} />;
+}
+```
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `reason` | `'refunded_since' \| 'order_unread'` | --- | Required; which of the two texts is shown |
+| `onTryAgain` | `() => void` | --- | Submits the same envelope again; the button is shown for `order_unread` only, and hidden without it |

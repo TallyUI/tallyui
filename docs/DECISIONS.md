@@ -5986,7 +5986,7 @@ interface OrderCreatePayload {
       a concurrent resend never answers over another send of the same envelope (#1290).
       Since #3250 this holds for all refunds of one order, on every store.
     - A `rejected` record replays its rejection for the same envelope id. An `unsent` record may be sent again with
-      the same envelope. Either one may take a new attempt with a new envelope id (decision 2), which replaces the
+      the same envelope, unless the order has gained a refund since (amendment 11). Either one may take a new attempt with a new envelope id (decision 2), which replaces the
       record's attempt. A refund a manager released is the exception: the app takes a new `clientRefundId`
       (ADR-039, amendment of 2026-12-24).
     - The answer is written only while the record is still that attempt's `pending`, so a late answer never
@@ -6120,7 +6120,7 @@ interface OrderCreatePayload {
     | Reading | Record | Sent? |
     |---|---|---|
     | `found` | `applied`, `duplicate: true`, with the refund the store has | no |
-    | `absent`, and every other `pending` refund of the order also reads `absent` | stays `pending`, `updatedAt` moves to the new send | the stored envelope, once |
+    | `absent`, and every other `pending` refund of the order also reads `absent` | stays `pending`, `updatedAt` moves to the new send | the stored envelope, once, unless the order has gained a refund since (amendment 11) |
     | `absent`, but another `pending` refund of the order reads anything else, or its read fails | unchanged; the answer is `unknown`, `refund_answer_pending` | no |
     | `released` | `rejected` with the reading's error, so a new attempt takes a new id | no |
     | `unknown`, or the read fails, or its refund does not add up or has another total than the command | unchanged | no |
@@ -6302,6 +6302,27 @@ interface OrderCreatePayload {
     - A store may ignore a left-out id that it can't match to a card payment its own reader took. It then counts the payment, and the
       difference shows as variance.
     - The schema step is one-way: after an app rollback the older app does not see orders stored at version 35.
+- **Amendment 11 (front desk ruling, 2026-12-27): a refund is not sent again once the order has had another one (TallyUI#3417).**
+  - **Why.** A refund that was refused is `unsent`, and one the store never got reads `absent`. Both went out again with their first
+    key and body. When a colleague refunded the same goods in between, the store paid both, as long as the order had money left.
+  - **The ruling:** "absent: sent once, unless the order has gained a refund since", for `unsent` records too. "The rule does not look at
+    which items the new refund covers: any new refund stops the send. A parked refund stays parked."
+  - **What the till does.** Nothing is sent, the record becomes or stays `unsent` with the error `refunded_since`, the order is free, and
+    the outcome is `refunded_since` with a message for the cashier. An app must show it ("never a silent drop"); `RefundNotSentNotice` does.
+    A refund that is still owed is made again, under a new id. A parked refund (`needs_admin`) is not sent either and stays parked;
+    as in amendment 6, one parked as `session_closed` gets the reason `resent` before the read.
+  - **Where "gained" comes from.** From the store, at the time of the resend: a refund of the order that was not there when this one was built.
+    - After a lost answer it is part of the `absent` reading (`refundedSince`), from the same look at the store. A second look could meet
+      our own refund arriving late, take it for another one and free the order, and the customer could be paid twice.
+    - For an `unsent` record the transport has its own read, `readRefundedSince`. When the order can't be read, nothing is sent, the record
+      does not change, and the outcome is `unknown` with the reason `order_unread`. A read the store refuses for the login is `unauthorized`.
+  - **Which stores.** WooCommerce. A transport without these answers sends as before.
+  - **Limits.**
+    - A refund made between the read and the send is not seen.
+    - The refunds known at build are read from the store when the refund is built. A refund made between the build and the first send is not
+      seen by that send. A later resend sees it and stops.
+    - A first request that is still running 5 minutes later can arrive after the order was freed. If the cashier has made the refund again
+      by then, both can be paid: the new one was built from a read that did not have the first one yet.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 

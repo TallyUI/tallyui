@@ -1,4 +1,4 @@
-import { minorUnitDigits, parseCommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult } from '@tallyui/core';
+import { minorUnitDigits, parseCommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult, type OrderRefundedSince } from '@tallyui/core';
 import { minor, paymentLedger } from '../orders';
 import type { Answer, createWooCall } from './http';
 import { paymentFacts, type WooRefundData } from './refund-wire';
@@ -152,7 +152,8 @@ export async function readWooRefund(
     const elapsed = wire.storeTime !== undefined && Number.isFinite(storeNow) ? storeNow - wire.storeTime : undefined;
     if (end - created < LIFETIME - MARGIN) {
       if (elapsed !== undefined && elapsed >= LIFETIME - MARGIN) return unknown('clock');
-      return { kind: 'absent' };
+      // From this one reading: a second read could show our own refund and take it for another one (#3417).
+      return { kind: 'absent', ...([...ids].some(id => !wire.knownRefundIds.includes(id)) ? { refundedSince: true as const } : {}) };
     }
     if (start - sent > LIFETIME + MARGIN) {
       if (elapsed !== undefined && elapsed <= LIFETIME + MARGIN) return unknown('clock');
@@ -162,5 +163,31 @@ export async function readWooRefund(
     return unknown('key_expiry');
   } catch {
     return unknown('read_failed');
+  }
+}
+
+/**
+ * For an `unsent` refund: has the order had another refund since it was built (#3417)? After a lost answer our own refund
+ * can still arrive; it then counts as another one, and nothing is sent.
+ */
+export async function readWooRefundedSince(
+  envelope: OrderRefundEnvelope,
+  call: ReturnType<typeof createWooCall>['call'],
+  storedWire: (payload: unknown) => WooRefundData | undefined,
+): Promise<OrderRefundedSince> {
+  try {
+    const wire = storedWire('wire' in envelope ? envelope.wire : undefined);
+    if (!wire) return 'unknown';
+    const { status, body, aborted } = await call(`orders?include=${wire.orderId}&per_page=1&dp=6`, { method: 'GET' });
+    if (aborted) return 'unknown';
+    if (status === 401 || (status === 403 && body?.code === 'rest_forbidden')) return 'unauthorized';
+    if (status !== 200 || !Array.isArray(body) || body.length !== 1) return 'unknown';
+    const order = body[0];
+    if (idText(order?.id) !== wire.orderId || order.currency !== wire.currency || !Array.isArray(order.refunds)) return 'unknown';
+    const ids: string[] = order.refunds.map((refund: { id?: unknown } | null) => idText(refund?.id));
+    if (ids.includes('')) return 'unknown';
+    return ids.some(id => !wire.knownRefundIds.includes(id)) ? 'yes' : 'no';
+  } catch {
+    return 'unknown';
   }
 }

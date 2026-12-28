@@ -197,6 +197,8 @@ export {
   type RefundModalProps,
   RefundNeedsAdminNotice,
   type RefundNeedsAdminNoticeProps,
+  RefundNotSentNotice,
+  type RefundNotSentNoticeProps,
   OrderFilterBar,
   type OrderFilterBarProps,
   type OrderFilterOption,

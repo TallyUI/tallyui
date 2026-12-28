@@ -73,12 +73,15 @@ export interface OrderRefundResult {
 export type OrderRefundReading =
   /** The store made this refund. */
   | { kind: 'found'; refund: OrderRefundResult }
-  /** The store has no such refund, and the same command may be sent again. */
-  | { kind: 'absent' }
+  /** The store has no such refund, and the same command may be sent again. Not with `refundedSince`: the same reading
+   * shows a refund of the order that was not there when this one was built, so this command is not sent again (#3417). */
+  | { kind: 'absent'; refundedSince?: true }
   /** The store has no such refund, and the command is given up: a new attempt needs a new id. */
   | { kind: 'released'; error: CommandError }
   /** Not settled: the store could not be read, or a refund there may be this one. Nothing is sent. */
   | { kind: 'unknown'; reason: string };
+/** Whether the store shows a refund of the order that was not there when this refund was built (#3417). `unknown`: the order could not be read. */
+export type OrderRefundedSince = 'no' | 'yes' | 'unauthorized' | 'unknown';
 /** Per-command refund refusals (ADR-080 decision 5). */
 export type OrderRefundRejectionCode = 'nothing_to_refund' | 'quantity_exceeds' | 'amount_mismatch'
   | 'order_state' | 'not_till_order' | 'forbidden' | 'no_open_session';
