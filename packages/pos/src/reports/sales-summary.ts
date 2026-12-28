@@ -5,14 +5,15 @@ import type { SalesFigures } from './sales-figures';
 export type SalesSummaryLabels = {
   count: string; amount: string;
   sales: string; orders: string; netSales: string; tax: string; refunded: string; refundsNotCounted: string; discounts: string; totalSales: string;
+  /** The Refunded row on the embedded basis; else the host's `refunded`. */ refundedOnSales?: string;
   paymentMethods: string; taken: string; unpaid: string; unknown: string;
   taxes: string; taxFallback: string; taxCollected: string;
 };
 
 // Ports v2's summarySpec English strings.
-const ENGLISH: SalesSummaryLabels = {
+const ENGLISH: Required<SalesSummaryLabels> = {
   count: 'Count', amount: 'Amount', sales: 'Sales', orders: 'Orders', netSales: 'Net sales', tax: 'Tax',
-  refunded: 'Refunded', refundsNotCounted: 'Refunds not counted', discounts: 'Discounts', totalSales: 'Total sales', paymentMethods: 'Payment methods',
+  refunded: 'Refunded', refundedOnSales: 'Refunded on these sales', refundsNotCounted: 'Refunds not counted', discounts: 'Discounts', totalSales: 'Total sales', paymentMethods: 'Payment methods',
   taken: 'Taken', unpaid: 'Unpaid', unknown: 'Unknown', taxes: 'Taxes', taxFallback: 'Tax', taxCollected: 'Tax collected',
 };
 
@@ -25,6 +26,9 @@ export function salesSummaryTable(
   const scale = 10 ** minorUnitDigits(options.currency);
   const dated = totals.refundBasis === 'dated';
   const refunded = dated ? totals.refundsMinor : totals.embeddedRefundsMinor;
+  const refundCount = dated ? figures.refunds.count : figures.refunds.embedded?.count ?? '';
+  // A host that translated only `refunded` gets that word, not English.
+  const refundedLabel = dated ? labels.refunded : options.labels?.refundedOnSales ?? options.labels?.refunded ?? ENGLISH.refundedOnSales;
   const row = (key: string, label: string, count: number | '', minor: number | '') => ({
     key, cells: [label, String(count), minor === '' ? '' : options.formatMoney(minor)],
     raw: [label, count, minor === '' ? '' : minor / scale],
@@ -41,8 +45,8 @@ export function salesSummaryTable(
         row('orders', labels.orders, totals.orderCount, ''),
         row('net', labels.netSales, '', totals.netMinor),
         row('tax', labels.tax, '', totals.taxMinor),
-        ...(refunded !== 0 || (dated && figures.refunds.count > 0)
-          ? [row('refunded', labels.refunded, dated ? figures.refunds.count : '', refunded === 0 ? 0 : -refunded)] : []),
+        ...(refunded !== 0 || refundCount
+          ? [row('refunded', refundedLabel, refundCount, refunded === 0 ? 0 : -refunded)] : []),
         ...(totals.uncountedRefunds ? [row('refunds_not_counted', labels.refundsNotCounted, totals.uncountedRefunds, '')] : []),
         row('discounts', labels.discounts, '', totals.discountMinor),
       ] },
