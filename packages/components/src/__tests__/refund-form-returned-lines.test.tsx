@@ -53,6 +53,21 @@ it('N11: refuses more than the order holds after the exchange', () => {
   expect(submitOff()).toBe(true);
 });
 
+// v2 refuses both of these; the form lowers a full refund by up to one minor unit per refunded line.
+it('gives back what is left when the returned item took one cent off the order', () => {
+  setup({ lines: [{ ...mug, quantity: 1, totalMinor: 1500 }, { ...cap, totalMinor: -1 }], orderTotalMinor: 1499 });
+  plus('mug');
+  expect(text('refund-total')).toBe(eur(1499));
+  expect(submitOff()).toBe(false);
+});
+
+it('refuses when the returned item took two cents off the order', () => {
+  setup({ lines: [{ ...mug, quantity: 1, totalMinor: 1500 }, { ...cap, totalMinor: -2 }], orderTotalMinor: 1498 });
+  plus('mug');
+  expect(text('refund-invalid')).toBe(`You can refund at most ${eur(1498)}.`);
+  expect(submitOff()).toBe(true);
+});
+
 it.each([-500, 0])('N9: says a basis cannot be used with a returned item of %i', (totalMinor) => {
   setup({ lines: [mug, { ...cap, totalMinor }], unroundedBasis: { currency: 'EUR', lines: [] } });
   plus('mug');

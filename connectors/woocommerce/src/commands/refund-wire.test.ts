@@ -414,3 +414,11 @@ it.each([
 ])('%s', async (_, lines, totalMinor, field, message) => {
   await expect(build({ lines, totalMinor }, exchange)).rejects.toMatchObject({ name: 'WooRefundBuildError', field, message });
 });
+
+// The same rule as the refund form: a full refund is lowered by up to one minor unit per refunded line.
+it.each([[1, 1499, true], [2, 1498, false]])('a returned item worth %i minor units: a refund of %i is built: %s', async (cents, totalMinor, builds) => {
+  const small = { ...order, total: (totalMinor / 100).toFixed(6), line_items: [{ ...untaxed, name: 'Mug', quantity: 1, total: '15.000000' },
+    { ...untaxed, id: 42, name: 'Cap', quantity: -1, total: `-0.0${cents}0000` }] };
+  if (builds) await expect(build({ totalMinor }, small)).resolves.toMatchObject({ totalMinor, body: { amount: '14.99' } });
+  else await expect(build({ totalMinor }, small)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+});
