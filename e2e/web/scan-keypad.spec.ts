@@ -24,29 +24,35 @@ async function scan(cdp: CDPSession, code: string | string[], gaps?: number[]) {
 }
 
 test.describe('a busy page', () => {
-  type BusyWindow = Window & { __busy?: boolean; __shown?: string | null };
+  type BusyWindow = Window & { __busy?: boolean; __caught?: boolean; __shown?: string | null };
   test.beforeEach(async ({ page }) => {
     await page.addInitScript(() => {
       const win: BusyWindow = window;
       const timeout = win.setTimeout.bind(win);
+      const keyWaits = () => (navigator as unknown as { scheduling: { isInputPending(): boolean } }).scheduling.isInputPending();
+      // The scanner detectors start a 150 ms timer on the same key, before the keypad does. Only the last one, the
+      // keypad's, keeps the page busy, until the next key waits behind it: that key runs before React's own task.
+      let last = 0;
       win.setTimeout = (callback, delay, ...args) => {
         if (typeof callback !== 'function') return timeout(callback, delay, ...args);
-        return timeout(() => {
+        const id = timeout(() => {
           callback.apply(win, args);
-          if (win.__busy) {
-            const until = performance.now() + 80;
-            while (performance.now() < until) { /* keep this task busy */ }
-          }
+          if (!win.__busy || id !== last) return;
+          const until = performance.now() + 1000;
+          while (performance.now() < until && !keyWaits()) { /* keep this task busy */ }
+          if (keyWaits()) win.__caught = true;
         }, delay);
+        if (delay === 150) last = id;
+        return id;
       };
     });
   });
 
   for (const { name, stock, keys, gaps, expected } of [
-    { name: 'B1 Enter writes the cart price', stock: false, keys: ['1', '2', 'Enter'], gaps: [10, 185], expected: '€12.00' },
-    { name: 'B2 two steps then Enter write stock', stock: true, keys: ['1', '2', 'ArrowUp', 'ArrowUp', 'Enter'], gaps: [10, 185, 185, 185], expected: '14' },
-    { name: 'B3 Tab writes stock and moves focus', stock: true, keys: ['1', '2', 'Tab'], gaps: [10, 185], expected: '12' },
-    { name: 'B4 a third digit then Enter write the cart price', stock: false, keys: ['1', '2', '3', 'Enter'], gaps: [10, 185, 30], expected: '€123.00' },
+    { name: 'B1 Enter writes the cart price', stock: false, keys: ['1', '2', 'Enter'], gaps: [10, 250], expected: '€12.00' },
+    { name: 'B2 two steps then Enter write stock', stock: true, keys: ['1', '2', 'ArrowUp', 'ArrowUp', 'Enter'], gaps: [10, 250, 250, 250], expected: '14' },
+    { name: 'B3 Tab writes stock and moves focus', stock: true, keys: ['1', '2', 'Tab'], gaps: [10, 250], expected: '12' },
+    { name: 'B4 a third digit then Enter write the cart price', stock: false, keys: ['1', '2', '3', 'Enter'], gaps: [10, 250, 30], expected: '€123.00' },
   ]) {
     test(name, async ({ page }) => {
       await page.goto(stock ? '/pos/products-edit?scanner=1' : '/pos/sale-charges?editor=popover&commit=close&scanner=1');
@@ -72,6 +78,7 @@ test.describe('a busy page', () => {
       if (stock) await expect(row.getByTestId('product-edit-busy')).toHaveCount(0);
       await expect(stock ? trigger : page.getByTestId('price-popover-trigger-value').first()).toHaveText(expected);
       if (keys.includes('Tab')) await expect(trigger).not.toBeFocused();
+      expect(await page.evaluate(() => (window as BusyWindow).__caught)).toBe(true);
       expect(await page.evaluate(() => (window as BusyWindow).__shown)).toBe('12');
     });
   }
