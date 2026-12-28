@@ -1,11 +1,11 @@
 import { ConnectorUnauthorizedError, decideOrderEdit, type OrderEdit, type OrderEditField, type OrderEditSnapshot, type SyncContext } from '@tallyui/core';
+import { ADDR, type RawAddress, toOrderAddress } from './order-address';
 import { gql, VendureApiError } from './replication/products';
 
 export const VENDURE_ORDER_EDIT_FIELDS: readonly OrderEditField[] = ['billingAddress', 'shippingAddress', 'status'];
 
 // The way back runs even after the caller gave up, so it gets its own time limit instead of the caller's signal.
 const WAY_BACK_TIMEOUT_MS = 30_000;
-const ADDR = 'fullName company streetLine1 streetLine2 city province postalCode countryCode phoneNumber';
 const ORDER = `id state nextStates totalWithTax billingAddress { ${ADDR} } shippingAddress { ${ADDR} }`;
 const READ = `query ($id: ID!) { order(id: $id) { ${ORDER} } }`;
 const TRANSITION = `mutation ($id: ID!, $state: String!) { transitionOrderToState(id: $id, state: $state) {
@@ -19,7 +19,6 @@ const MODIFY = `mutation ($input: ModifyOrderInput!) { modifyOrder(input: $input
   ... on Order { ${ORDER} } ... on ErrorResult { errorCode message }
 } }`;
 
-type RawAddress = Record<string, unknown> | null;
 interface RawOrder {
   state: string; nextStates: string[]; totalWithTax: number;
   billingAddress: RawAddress; shippingAddress: RawAddress;
@@ -40,12 +39,7 @@ function toSnapshot(order: RawOrder): OrderEditSnapshot {
   };
   const snapshot: OrderEditSnapshot = { readOnly };
   for (const field of ['billingAddress', 'shippingAddress'] as const) {
-    const raw = order[field];
-    const value = Object.fromEntries([
-      ['firstName', raw?.fullName], ['company', raw?.company], ['address1', raw?.streetLine1],
-      ['address2', raw?.streetLine2], ['city', raw?.city], ['state', raw?.province],
-      ['postcode', raw?.postalCode], ['country', raw?.countryCode], ['phone', raw?.phoneNumber],
-    ].filter(([, part]) => typeof part === 'string' && part.length > 0));
+    const value = toOrderAddress(order[field]);
     if (order.nextStates.includes('Modifying')) snapshot[field] = value;
     else readOnly[field] = { value, reason: state === 'Cancelled' ? "Cancelled orders can't be edited"
       : state === 'Modifying' ? 'This order is being modified in Vendure Admin' : `Vendure can't modify an order in state ${state}` };

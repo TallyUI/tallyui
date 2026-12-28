@@ -85,6 +85,60 @@ const plainFixture: VendureOrder = {
 
 afterEach(() => vi.restoreAllMocks());
 
+describe('Vendure order addresses', () => {
+  it('V1 maps all nine parts of each address and uses the country code', () => {
+    const billingAddress = {
+      fullName: 'Bob Smith', company: 'Books', streetLine1: '1 Markt', streetLine2: 'Floor 2',
+      city: 'Leipzig', province: 'Saxony', postalCode: '04109', countryCode: 'DE', country: 'Germany', phoneNumber: '+49 123',
+    };
+    const shippingAddress = {
+      fullName: 'Sam Lee', company: 'Coffee', streetLine1: '2 Main St', streetLine2: 'Unit 3',
+      city: 'Portland', province: 'OR', postalCode: '97201', countryCode: 'US', country: 'United States', phoneNumber: '+1 456',
+    };
+    const order = toVendureStoreOrder({ ...fixture, billingAddress, shippingAddress }, false);
+    expect(order.billingAddress).toStrictEqual({
+      firstName: 'Bob Smith', company: 'Books', address1: '1 Markt', address2: 'Floor 2',
+      city: 'Leipzig', state: 'Saxony', postcode: '04109', country: 'DE', phone: '+49 123',
+    });
+    expect(order.shippingAddress).toStrictEqual({
+      firstName: 'Sam Lee', company: 'Coffee', address1: '2 Main St', address2: 'Unit 3',
+      city: 'Portland', state: 'OR', postcode: '97201', country: 'US', phone: '+1 456',
+    });
+  });
+
+  it('V2 omits addresses with only null parts', () => {
+    const empty = {
+      fullName: null, company: null, streetLine1: null, streetLine2: null, city: null,
+      province: null, postalCode: null, countryCode: null, phoneNumber: null,
+    };
+    const order = toVendureStoreOrder({ ...fixture, billingAddress: empty, shippingAddress: empty }, false);
+    expect(order).not.toHaveProperty('billingAddress');
+    expect(order).not.toHaveProperty('shippingAddress');
+  });
+
+  it('V3 omits null addresses', () => {
+    const order = toVendureStoreOrder({ ...fixture, billingAddress: null, shippingAddress: null }, false);
+    expect(order).not.toHaveProperty('billingAddress');
+    expect(order).not.toHaveProperty('shippingAddress');
+  });
+
+  it('V4 leaves missing addresses absent', () => {
+    const order = toVendureStoreOrder(fixture, false);
+    expect(order).not.toHaveProperty('billingAddress');
+    expect(order).not.toHaveProperty('shippingAddress');
+  });
+
+  it('V5 keeps only the billing city when every other part is an empty string', () => {
+    const billingAddress = {
+      fullName: '', company: '', streetLine1: '', streetLine2: '', city: 'Leipzig',
+      province: '', postalCode: '', countryCode: '', phoneNumber: '',
+    };
+    const order = toVendureStoreOrder({ ...fixture, billingAddress, shippingAddress: null }, false);
+    expect(order.billingAddress).toStrictEqual({ city: 'Leipzig' });
+    expect(order).not.toHaveProperty('shippingAddress');
+  });
+});
+
 describe('Vendure order money precision', () => {
   const yen = { ...fixture, currencyCode: 'JPY' };
 

@@ -23,6 +23,29 @@ const order: VendureOrder = {
   taxSummary: [], discounts: [], couponCodes: [],
 };
 
+describe('Vendure order reprint customer name', () => {
+  const customer = { id: '1', firstName: 'Ada', lastName: 'Park', emailAddress: 'ada@example.com' };
+  const empty = {
+    fullName: null, company: null, streetLine1: null, streetLine2: null, city: null,
+    province: null, postalCode: null, countryCode: null, phoneNumber: null,
+  };
+
+  it('V6 uses the billing name before the account name', () => {
+    const sale = toVendureStoreOrder({ ...order, customer, billingAddress: { fullName: 'Bob Smith' } }, false);
+    expect(buildReceiptDataFromStoreOrder(sale, config).header.customer).toBe('Bob Smith');
+  });
+
+  it('V7 uses the account name when both addresses have only null parts', () => {
+    const sale = toVendureStoreOrder({ ...order, customer, billingAddress: empty, shippingAddress: empty }, false);
+    expect(buildReceiptDataFromStoreOrder(sale, config).header.customer).toBe('Ada Park');
+  });
+
+  it('V8 uses the shipping name when the billing address has only null parts', () => {
+    const sale = toVendureStoreOrder({ ...order, customer, billingAddress: empty, shippingAddress: { fullName: 'Sam Lee' } }, false);
+    expect(buildReceiptDataFromStoreOrder(sale, config).header.customer).toBe('Sam Lee');
+  });
+});
+
 describe('Vendure zero-tax store order reprint', () => {
   it('marks the receipt totals exempt when the plugin marked the order', () => {
     const receipt = buildReceiptDataFromStoreOrder(toVendureStoreOrder(order, false), config);
