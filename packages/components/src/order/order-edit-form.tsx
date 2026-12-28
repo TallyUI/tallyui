@@ -218,10 +218,8 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
     setState((current) => settle(current, shippingLinked ? { ...next, draft: to } : next, next.error !== undefined, kind));
     if (saveCopy) setShipping((current) => settle(current, written
       ? { draft: copy, fresh: undefined, error: undefined, failedTo: undefined, ...second } : {}, !second || !!second.error, ADDRESS));
-    if (billingLinked && next.fresh) setChoice({ same: shipping.moves });
-    if (billingLinked && written) setChoice(saveCopy && (!second || second.error || second.fresh) ? 'own' : undefined);
-    if (shippingLinked) setChoice(written ? undefined : 'own');
-    if (Object.is(handle, customerRow) && written) setChoice(undefined);
+    if (billingLinked) setChoice(written ? undefined : { same: shipping.moves });
+    if (shippingLinked || (Object.is(handle, customerRow) && written)) setChoice(undefined);
     // Written for the new customer: a typed address was the previous customer's, so it goes.
     for (const [, setAddress] of carried) setAddress((current) =>
       settle(current, written ? { draft: current.base, fresh: undefined, error: undefined } : {}, true, ADDRESS));
@@ -249,13 +247,18 @@ export function OrderEditForm({ note, customer, billingAddress, shippingAddress,
   if (customer) {
     const [state] = customerRow;
     const editable = !!customer.onSave && !!customer.renderPicker;
-    const carried = [...(state.draft.billingAddress && billingAddress?.onSave ? [billingRow] : []),
-      ...(state.draft.shippingAddress && shippingAddress?.onSave ? [shippingRow] : [])];
+    let to = state.draft;
+    if (linked && to.billingAddress && to.shippingAddress === undefined) {
+      const { email: _billingEmail, ...shippingAddress } = to.billingAddress;
+      to = { ...to, shippingAddress };
+    }
+    const carried = [...(to.billingAddress && billingAddress?.onSave ? [billingRow] : []),
+      ...(to.shippingAddress && shippingAddress?.onSave ? [shippingRow] : [])];
     // A re-read matching the picked customer clears the row error even if the tax IDs did not land.
     const error = state.failedTo && customer.taxIdsDiffer && state.failedTo.value.id === state.base.id
       && (state.failedTo.value.taxIds || state.failedTo.value.id === null) ? t('order_edit.failed_part') : state.error;
     rows.push(<Row key="customer" id={id('customer')} title={t('order_edit.customer')} reason={editable ? undefined : customer.reason}
-      verb={editable ? verb(t('order_edit.change_customer'), customerRow, customer, state.draft, carried) : undefined}
+      verb={editable ? verb(t('order_edit.change_customer'), customerRow, customer, to, carried) : undefined}
       conflict={conflictOf(customerRow, editable, (value) => [customerText(value)])} error={error}>
       <Text testID={`${id('customer')}-value`} className="text-sm text-foreground">{customerText(state.base)}</Text>
       {customer.taxIds?.length ? <Text testID={`${id('customer')}-tax-ids`} className="text-sm text-muted-foreground">

@@ -386,4 +386,166 @@ describe('OrderEditForm shippingFollowsBilling', { timeout: 20_000 }, () => {
     expect(shipping.mock.calls[1]).toStrictEqual([{ from: answer === 'conflict' ? STORE : OTHER, to: COPY }]);
     expect(report).toHaveBeenLastCalledWith([]);
   });
+
+  it('R1: a re-read showing that billing landed offers the missing shipping copy', async () => {
+    const { billing, shipping, report, rerender } = mount();
+    billing.mockRejectedValueOnce(new Error('network'));
+    edit();
+    await press('billing-save');
+    expect(byId('billing-error').textContent).toContain('Could not save');
+    expect(shipping).not.toHaveBeenCalled();
+    const billingAddress = { value: EDIT, onSave: billing };
+    rerender({ billingAddress, shippingAddress: { value: COPY, onSave: shipping } });
+    expectLinked(true);
+    expect(query('billing-error')).toBeNull();
+    expect(report).toHaveBeenLastCalledWith(['shippingAddress']);
+    await press('shipping-save');
+    expect(shipping.mock.calls).toStrictEqual([[{ from: COPY, to: SHIP }]]);
+    rerender({ billingAddress, shippingAddress: { value: SHIP, onSave: shipping } });
+    expectLinked();
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
+
+  it('R2: refused billing stays linked and retrying billing sends the copy', async () => {
+    const { billing, shipping } = mount();
+    billing.mockResolvedValueOnce({ kind: 'refused', message: 'Address refused' });
+    edit();
+    await press('billing-save');
+    expectLinked();
+    expect(byId('billing-error').textContent).toBe('Address refused');
+    expect(shipping).not.toHaveBeenCalled();
+    await press('billing-save');
+    expect(billing).toHaveBeenCalledTimes(2);
+    expect(shipping.mock.calls).toStrictEqual([[{ from: COPY, to: SHIP }]]);
+  });
+
+  it('R3: saving a refused copy from its fields restores the link for the next billing change', async () => {
+    const { billing, shipping, rerender } = mount();
+    shipping.mockResolvedValueOnce({ kind: 'refused' });
+    edit();
+    await press('billing-save');
+    expectInputs(SHIP);
+    expect(byId('shipping-error')).toBeTruthy();
+    await press('shipping-save');
+    expect(shipping.mock.calls).toStrictEqual([[{ from: COPY, to: SHIP }], [{ from: COPY, to: SHIP }]]);
+    rerender({ billingAddress: { value: EDIT, onSave: billing }, shippingAddress: { value: SHIP, onSave: shipping } });
+    expectLinked();
+    type('billing-fields-city', STORE.city);
+    await press('billing-save');
+    expect(billing.mock.calls[1]).toStrictEqual([{ from: EDIT, to: { ...EDIT, city: STORE.city } }]);
+    expect(shipping.mock.calls[2]).toStrictEqual([{ from: SHIP, to: STORE }]);
+  });
+
+  it('R4: a re-read showing that the failed copy landed clears the error and restores the link', async () => {
+    const { billing, shipping, report, rerender } = mount();
+    shipping.mockRejectedValueOnce(new Error('network'));
+    edit();
+    await press('billing-save');
+    expectInputs(SHIP);
+    expect(byId('shipping-error').textContent).toContain('Could not save');
+    rerender({ billingAddress: { value: EDIT, onSave: billing }, shippingAddress: { value: SHIP, onSave: shipping } });
+    expectLinked();
+    expect(query('shipping-error')).toBeNull();
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
+
+  it('R5: saving a separate shipping address equal to billing keeps the fields separate', async () => {
+    const { billing, shipping, rerender } = mount({});
+    click('shipping-different');
+    expectInputs(COPY);
+    await press('shipping-save');
+    expect(shipping.mock.calls).toStrictEqual([[{ from: {}, to: COPY }]]);
+    rerender({ shippingAddress: { value: COPY, onSave: shipping } });
+    expectInputs(COPY);
+    edit();
+    await press('billing-save');
+    expect(billing).toHaveBeenCalledExactlyOnceWith({ from: BILLING, to: EDIT });
+    expect(shipping).toHaveBeenCalledOnce();
+  });
+
+  const customer = { id: '1', label: 'Ann' };
+  const ben = { id: '2', label: 'Ben' };
+  const pick = { ...ben, billingAddress: { ...EDIT, firstName: 'Ben', email: 'ben@example.com' } };
+
+  it.each([{}, { shippingAddress: undefined }])('R6: a linked billing-only pick carries shipping without email and drops typed addresses (%j)', async (extra) => {
+    const change = vi.fn(async () => SAVED);
+    const { billing, shipping, report, rerender } = mount(OTHER, { customer: {
+      value: customer, onSave: change,
+      renderPicker: ({ onSelect }) => <button type="button" onClick={() => onSelect({ ...pick, ...extra })}>Ben</button>,
+    } });
+    type('shipping-fields-city', STORE.city);
+    click('shipping-same');
+    type('billing-fields-city', STORE.city);
+    expectLinked();
+    fireEvent.click(screen.getByText('Ben'));
+    await press('customer-save');
+    const address = { ...SHIP, firstName: 'Ben' };
+    expect(change.mock.calls).toStrictEqual([[{ from: customer, to: { ...pick, shippingAddress: address } }]]);
+    expect(report).toHaveBeenLastCalledWith([]);
+    rerender({ billingAddress: { value: pick.billingAddress, onSave: billing }, shippingAddress: { value: address, onSave: shipping } });
+    expect(byId('billing-fields-city')).toHaveProperty('value', address.city);
+    expectLinked();
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
+
+  it.each([
+    { row: 'R7: separate shipping', value: OTHER, selected: pick },
+    { row: 'R8: explicit empty shipping', value: COPY, selected: { ...pick, shippingAddress: {} } },
+    { row: 'R8: explicit shipping', value: COPY, selected: { ...pick, shippingAddress: STORE } },
+    { row: 'R9: no addresses', value: COPY, selected: ben },
+    { row: 'R10: Use a different address', value: COPY, selected: pick, own: true },
+  ])('$row sends the pick unchanged', async ({ value, selected, own }) => {
+    const change = vi.fn(async () => SAVED);
+    mount(value, { customer: {
+      value: customer, onSave: change,
+      renderPicker: ({ onSelect }) => <button type="button" onClick={() => onSelect(selected)}>Ben</button>,
+    } });
+    if (own) click('shipping-different');
+    if (own || value === OTHER) expectInputs(value);
+    else expectLinked();
+    fireEvent.click(screen.getByText('Ben'));
+    await press('customer-save');
+    expect(change.mock.calls).toStrictEqual([[{ from: customer, to: selected }]]);
+  });
+
+  it('R11: Same as billing drops the typed shipping address and its error', async () => {
+    const { shipping, report } = mount();
+    click('shipping-different');
+    type('shipping-fields-city', OTHER.city);
+    shipping.mockResolvedValueOnce({ kind: 'refused' });
+    await press('shipping-save');
+    expectInputs(OTHER);
+    expect(byId('shipping-error')).toBeTruthy();
+    click('shipping-same');
+    expectLinked();
+    expect(query('shipping-error')).toBeNull();
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
+
+  it('R12: a refused customer change keeps the choice to save shipping as billing', async () => {
+    mount(OTHER, { customer: {
+      value: customer, onSave: async () => ({ kind: 'refused' }),
+      renderPicker: ({ onSelect }) => <button type="button" onClick={() => onSelect(pick)}>Ben</button>,
+    } });
+    click('shipping-same');
+    expectLinked(true);
+    fireEvent.click(screen.getByText('Ben'));
+    await press('customer-save');
+    expect(byId('customer-error')).toBeTruthy();
+    expectLinked(true);
+  });
+
+  it.each([
+    { value: COPY, button: 'shipping-different' },
+    { value: OTHER, button: 'shipping-same' },
+  ])('R13: $button is disabled during a Save', async ({ value, button }) => {
+    const { billing } = mount(value);
+    const wait = hold(billing);
+    edit();
+    expect(disabled(button)).toBe(false);
+    click('billing-save');
+    expect(disabled(button)).toBe(true);
+    await wait.finish();
+    expect(disabled(button)).toBe(false);
+  });
 });
