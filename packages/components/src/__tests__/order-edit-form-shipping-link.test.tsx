@@ -355,4 +355,35 @@ describe('OrderEditForm shippingFollowsBilling', { timeout: 20_000 }, () => {
     expect(shipping).toHaveBeenCalledOnce();
     expectLinked();
   });
+
+  it.each(['conflict', 'refused'] as const)('K24: chosen Same as billing, then billing Save: shipping %s opens the copy', async (answer) => {
+    const { billing, shipping, report } = mount(OTHER);
+    shipping.mockResolvedValueOnce(answer === 'conflict' ? { kind: 'conflict', fresh: STORE } : { kind: 'refused', message: 'Address refused' });
+    click('shipping-same');
+    edit();
+    await press('billing-save');
+    expect(billing).toHaveBeenCalledOnce();
+    expect(shipping.mock.calls).toStrictEqual([[{ from: OTHER, to: SHIP }]]);
+    expectInputs(SHIP);
+    expect(byId(answer === 'conflict' ? 'shipping-conflict' : 'shipping-error').textContent).toContain(answer === 'conflict' ? STORE.city : 'Address refused');
+    expect(report).toHaveBeenLastCalledWith(['shippingAddress']);
+    await press('shipping-save');
+    expect(shipping.mock.calls[1]).toStrictEqual([{ from: answer === 'conflict' ? STORE : OTHER, to: SHIP }]);
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
+
+  it.each(['conflict', 'refused'] as const)('K25: chosen Same as billing, then shipping Save: %s opens the copy', async (answer) => {
+    const { billing, shipping, report } = mount(OTHER);
+    shipping.mockResolvedValueOnce(answer === 'conflict' ? { kind: 'conflict', fresh: STORE } : { kind: 'refused', message: 'Address refused' });
+    click('shipping-same');
+    await press('shipping-save');
+    expect(shipping.mock.calls).toStrictEqual([[{ from: OTHER, to: COPY }]]);
+    expect(billing).not.toHaveBeenCalled();
+    expectInputs(COPY);
+    expect(byId(answer === 'conflict' ? 'shipping-conflict' : 'shipping-error').textContent).toContain(answer === 'conflict' ? STORE.city : 'Address refused');
+    expect(report).toHaveBeenLastCalledWith(['shippingAddress']);
+    await press('shipping-save');
+    expect(shipping.mock.calls[1]).toStrictEqual([{ from: answer === 'conflict' ? STORE : OTHER, to: COPY }]);
+    expect(report).toHaveBeenLastCalledWith([]);
+  });
 });
