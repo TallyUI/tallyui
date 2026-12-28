@@ -5,8 +5,8 @@ import type { RefundQuote, RefundQuoteLine, RefundSelection } from '@tallyui/pos
 import { PortalHost } from '@tallyui/primitives';
 import { RefundForm, type RefundFormProps } from '../order/refund-form';
 import { Text } from '../ui/text';
-import { findFiber } from './fiber';
-import { plus } from './refund-quantity';
+import { findFiber, renderedClasses } from './fiber';
+import { plus, quantityBox } from './refund-quantity';
 
 // Let each Confirm press follow the dialog's 500 ms guard.
 vi.mock('../lib/clock', () => { let now = 0; return { monotonicNow: () => (now += 1000) }; });
@@ -147,4 +147,49 @@ it('L11 hides both reasons on a stock-only line', () => {
     show({ ...lowered, loweredBy, stockOnly: true, netMinor: 0, taxMinor: 0 }, { totalMinor: 0 });
     expect(screen.queryByTestId('refund-lowered-mug')).toBeNull();
   }
+});
+
+it('D1 keeps the border on the table row without a quote', () => {
+  setup();
+  expect(screen.queryByTestId('refund-line-divider-mug')).toBeNull();
+  expect(renderedClasses(screen.getByTestId('refund-line-mug'))).toContain('border-b');
+});
+
+it('D2 puts the table divider after the lowered message', () => {
+  const { show } = setup();
+  show(lowered);
+  const divider = screen.getByTestId('refund-line-divider-mug');
+  expect(screen.getByTestId('refund-lowered-mug').nextElementSibling).toBe(divider);
+  expect(renderedClasses(screen.getByTestId('refund-line-mug'))).not.toContain('border-b');
+  expect(renderedClasses(divider)).toContain('border-b');
+});
+
+it('D3 puts the table divider after a refused quantity', () => {
+  setup();
+  fireEvent.click(quantityBox('mug'));
+  fireEvent.click(screen.getByTestId('count-popover-keypad-key-5'));
+  fireEvent.click(screen.getByTestId('count-popover-done'));
+  expect(screen.getByTestId('refund-qty-error-mug').nextElementSibling).toBe(screen.getByTestId('refund-line-divider-mug'));
+  expect(renderedClasses(screen.getByTestId('refund-line-mug'))).not.toContain('border-b');
+});
+
+it('D4 puts one table divider after the keypad refusal and the lowered message', () => {
+  const { show } = setup();
+  show(lowered);
+  fireEvent.click(quantityBox('mug'));
+  for (const digit of '9780201379624') fireEvent.click(screen.getByTestId(`count-popover-keypad-key-${digit}`));
+  fireEvent.click(screen.getByTestId('count-popover-overlay'));
+  const row = screen.getByTestId('refund-line-mug');
+  const error = screen.getByTestId('refund-qty-error-mug');
+  const message = screen.getByTestId('refund-lowered-mug');
+  expect(renderedClasses(row)).not.toContain('border-b');
+  expect(row.nextElementSibling).toBe(error);
+  expect(error.nextElementSibling).toBe(message);
+  expect(message.nextElementSibling).toBe(screen.getByTestId('refund-line-divider-mug'));
+});
+
+it('D5 adds no divider to a stacked line with a lowered message', () => {
+  const { show } = setup({ lineLayout: 'stacked' });
+  show(lowered);
+  expect(screen.queryByTestId('refund-line-divider-mug')).toBeNull();
 });

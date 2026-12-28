@@ -445,7 +445,9 @@ export function RefundForm({
             {loweredMessage}
           </View>;
           return <Fragment key={id}>
-            <View testID={`refund-line-${id}`} className="flex-row items-center gap-2 border-b border-border py-2">
+            <View testID={`refund-line-${id}`} className={limitMessage || loweredMessage
+              ? 'flex-row items-center gap-2 py-2'
+              : 'flex-row items-center gap-2 border-b border-border py-2'}>
               <View className={LINE_COLUMNS.product}><Text numberOfLines={2}>{name}</Text></View>
               <View className={LINE_COLUMNS.price}>{price}</View>
               <View className={LINE_COLUMNS.qty}>{remaining}</View>
@@ -455,6 +457,7 @@ export function RefundForm({
             </View>
             {limitMessage}
             {loweredMessage}
+            {(limitMessage || loweredMessage) && <View testID={`refund-line-divider-${id}`} className="border-b border-border" />}
           </Fragment>;
         })}
         {refundableShippingMinor > 0 && <View className="gap-2">
