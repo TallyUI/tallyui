@@ -1,5 +1,5 @@
 export { sendOrderRefund, type OrderRefundOutcome } from './send-order-refund';
-export { refundNeedsAdminLine } from './needs-admin-line';
+export { refundNeedsAdminLine, refundRouteMissing } from './needs-admin-line';
 export { refundPartsOf, type RefundParts } from './refund-parts';
 export { posRefundSchema, posRefundCollection, posRefundCreator, type PosRefund, type PosRefundStatus, type PosRefundCollection } from './pos-refund';
 export { addPosRefundCollection, PosRefundOpenClosedError, posRefundsLogger, POS_REFUND_MIGRATION_CLOSE_WAIT_MS } from './open';

@@ -12,13 +12,16 @@ export type RefundNeedsAdminNoticeProps = {
   reason: string;
   /** The server's message: shown under the lead line as plain text, cut to NEEDS_ADMIN_MESSAGE_MAX. */
   message?: string;
+  /** The store's refund route is missing (`refundRouteMissing`): one more line says so and what to do. Pass it only while the record is `pending`.
+   * `pluginName` is the plugin that owns the route. */
+  storeCannotAnswer?: { pluginName?: string };
   /** Resends the same refund envelope (same id); omit to hide the button. */
   onCheckAgain?: () => void;
   /** Lets a manager release this refund by hand. With `approve` there is a button; without it only a line that a manager can. */
   release?: RefundReleaseRequest;
 };
 
-export function RefundNeedsAdminNotice({ reason, message, onCheckAgain, release }: RefundNeedsAdminNoticeProps): JSX.Element {
+export function RefundNeedsAdminNotice({ reason, message, storeCannotAnswer, onCheckAgain, release }: RefundNeedsAdminNoticeProps): JSX.Element {
   const t = useT();
   const approve = release?.approve;
   // The refund the button stands for, as the dialog describes it; null when there is nothing to open.
@@ -30,6 +33,9 @@ export function RefundNeedsAdminNotice({ reason, message, onCheckAgain, release 
     <Text testID="refund-needs-admin-line" accessibilityLiveRegion="polite" className="text-destructive">
       {refundNeedsAdminLine(reason)}
     </Text>
+    {storeCannotAnswer ? <Text testID="refund-needs-admin-store-line" className="text-muted-foreground">
+      {t('refund_needs_admin.store_cannot_answer', { pluginName: storeCannotAnswer.pluginName ?? t('sync_status.default_plugin_name') })}
+    </Text> : null}
     {message ? <Text testID="refund-needs-admin-message" className="text-muted-foreground">
       {message.slice(0, NEEDS_ADMIN_MESSAGE_MAX)}
     </Text> : null}

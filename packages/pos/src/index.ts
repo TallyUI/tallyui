@@ -205,7 +205,7 @@ export { createBackendNotFound } from './outbox/backend-not-found';
 export type { BackendNotFound } from './outbox/backend-not-found';
 export type { HttpTransportOptions, OrderOutboxOptions, OrderOutbox, TransportOutcome, CommandTransport, OrderTransportContext, OutboxState, UseOrderOutboxOptions, UseOrderOutboxResult } from './outbox';
 export { sendOrderRefund, type OrderRefundOutcome, posRefundSchema, posRefundCollection, posRefundCreator, addPosRefundCollection, PosRefundOpenClosedError, posRefundsLogger, POS_REFUND_MIGRATION_CLOSE_WAIT_MS, submitOrderRefund, RefundAnswerPendingError, type OrderRefundTransport, type PosRefund, type PosRefundStatus, type PosRefundCollection, refundableLines, priceRefund } from './refund';
-export { refundNeedsAdminLine } from './refund';
+export { refundNeedsAdminLine, refundRouteMissing } from './refund';
 export { releaseRefund, type RefundReleaseRefusal, type RefundReleaseResult } from './refund';
 export { refundPartsOf, type RefundParts } from './refund';
 export { refundTaxOf, type PosRefundTax, type PosRefundTaxRate } from './refund';

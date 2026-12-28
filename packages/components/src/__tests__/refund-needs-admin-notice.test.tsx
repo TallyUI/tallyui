@@ -73,3 +73,28 @@ it('D3: with a manager check there is the release button and no line', () => {
   expect(screen.queryByTestId('refund-release-dialog')).toBeNull();
   for (const part of ['line', 'message', 'check-again']) expect(screen.getByTestId(`refund-needs-admin-${part}`)).toBeTruthy();
 });
+
+const storeLine = (plugin: string) => `The store can't say what became of this refund: ${plugin} is missing there or switched off. `
+  + 'Ask the store owner to switch it on, then check again. If it is gone for good, a manager must look for the refund in the order in the store admin.';
+
+it.each([
+  ['the given plugin', { pluginName: 'WCPOS Pro' }, 'WCPOS Pro'],
+  ['the default plugin name', {}, 'the POS plugin'],
+])('says that the store cannot answer, with %s', (_, storeCannotAnswer, plugin) => {
+  const { rerender } = render(<RefundNeedsAdminNotice reason="no_answer" storeCannotAnswer={storeCannotAnswer} />);
+  const line = screen.getByTestId('refund-needs-admin-store-line');
+  expect(line.textContent).toBe(storeLine(plugin));
+  expect(line.textContent).not.toMatch(/not paid|released/i);
+  expect(screen.getByTestId('refund-needs-admin-line').textContent)
+    .toBe('Not finished. A manager must check this refund in the store admin before any money is handed over.');
+  rerender(<RefundNeedsAdminNotice reason="no_answer" />);
+  expect(screen.queryByTestId('refund-needs-admin-store-line')).toBeNull();
+});
+
+it('puts the store line between the lead line and the message, and keeps Check again and release', () => {
+  const { container } = render(<RefundNeedsAdminNotice reason="no_answer" message="Ask." onCheckAgain={vi.fn()}
+    release={{ ...release, approve }} storeCannotAnswer={{ pluginName: 'WCPOS Pro' }} />);
+  expect(Array.from(container.querySelectorAll('[data-testid]'), (part) => part.getAttribute('data-testid'))).toEqual([
+    'refund-needs-admin-line', 'refund-needs-admin-store-line', 'refund-needs-admin-message',
+    'refund-needs-admin-check-again', 'refund-needs-admin-release']);
+});
