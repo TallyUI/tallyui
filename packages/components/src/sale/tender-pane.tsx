@@ -308,10 +308,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (!cancelLegs(order, sale.heldElsewhere).length) return sale.cancelTender();
     setCancelling(true);
   };
-  const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null as Parameters<Sale['addTender']>[0] | null });
-  latest.current = { sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null };
+  const latest = useRef({ sale, state, dispatch, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null as Parameters<Sale['addTender']>[0] | null });
+  latest.current = { sale, state, dispatch, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null };
   // The on-screen keypad's send while it shows (set just before the main return), else null: physical keys go nowhere.
-  const keypadKeys = useRef<{ sendKey: (key: TenderKey, run?: 'start' | 'on') => void; send: (action: TenderAction) => void; root: { current: unknown } } | null>(null);
+  const keypadKeys = useRef<{ sendKey: (key: TenderKey, run?: true) => void; send: (action: TenderAction) => void; root: { current: unknown } } | null>(null);
   keypadKeys.current = null;
   const paneRoot = useRef<View>(null);
   // A digit from the physical keyboard reached the keypad, and since then only characters other than Space were typed: a
@@ -341,17 +341,15 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       return root;
     };
     const digit = (key: string) => /^[0-9]$/.test(key);
-    let start = false;
     const runKey = (key: string) => {
       if (!keypadKeys.current) return;
-      keypadKeys.current.sendKey(key as TenderKey, start ? 'start' : 'on');
-      if (!latest.current.pending) start = false;
+      keypadKeys.current.sendKey(key as TenderKey, true);
       digitLast.current = true;
     };
     const keys = typedOrScanned({
       takesKey: event => digit(event.key) && !!rootFor(event),
       runKey, queueEnter: false,
-      onStart: () => { start = true; },
+      onStart: () => latest.current.dispatch({ type: 'run-start' }),
       onScan: () => keypadKeys.current?.send({ type: 'scan-read' }),
       onPendingPress: event => {
         const root = keypadKeys.current?.root.current as Node | null | undefined;
@@ -730,10 +728,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   // Backspace on untouched cash starts from the amount on the line, which can differ from the pre-typed balance.
   // So does a digit after the chip of a method without change (entryShare); untouched cash nobody set is replaced.
   let firstKey = true; // Several queued digits can arrive before the next render.
-  const sendKey = (key: TenderKey, run?: 'start' | 'on') => {
+  const sendKey = (key: TenderKey, run?: true) => {
     if (firstKey && (key === 'backspace' || (key !== 'clear' && state.entryShare)) && untouchedCash && figures.entryMinor !== state.entryMinor) {
       send({ type: 'set-entry', minor: figures.entryMinor, ...(run && { run }) });
-      if (run) run = 'on';
     }
     firstKey = false;
     send({ type: 'key', key, ...(run && { run }) });

@@ -31,6 +31,8 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
   const detector = createWedgeDetector({ getSettings: () => ({ ...wedgeRule(), prefix: '', suffix: '' }), onScan: () => {}, now: () => Date.now() });
   let marked = 0;
   const run: number[] = [];
+  const startedAt = Date.now();
+  let last: KeyboardEvent | undefined;
   let typedAt = 0; // 0 after a key that types nothing
   const stop = () => {
     clearTimeout(timer);
@@ -42,17 +44,27 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
   };
   const onScanKey = (event: KeyboardEvent) => {
     if (!queueEnter && event.key === undefined) return;
+    if (event.key.length > 1 && event.key !== 'Enter' && event.key !== 'Tab') {
+      if (/^(Shift|Control|Alt|AltGraph|Meta|CapsLock|NumLock)$/.test(event.key)) return;
+      const wasHeld = held;
+      handOver();
+      held = wasHeld;
+      typedAt = 0;
+      return;
+    }
     if ([...queued].some(pending => pending.key === 'Enter')) handOver();
     typedAt = event.key.length === 1 ? Date.now() : 0;
     const time = wedgeKeyTime(event);
-    const previous = run.at(-1);
-    marked = detector.handleKey(event.key, time) ? marked + 1 : 0;
-    // A scan's terminator ends the code even if the detector still holds the next typed digit.
-    if (scanned && event.key === 'Enter') marked = 0;
-    if (!marked) run.length = 0;
-    run.push(time);
+    const gap = time - (run.at(-1) ?? startedAt);
     const { minChars, threshold } = wedgeRule();
     const n = minChars - 1, pace = SCAN_PACE * threshold;
+    const afterEnter = last?.key === 'Enter';
+    const prevented = last?.defaultPrevented;
+    last = event;
+    marked = detector.handleKey(event.key, time) ? marked + 1 : 0;
+    if (gap >= WEDGE_END_OF_SCAN_MS || (scanned && gap >= pace && (afterEnter || event.key === 'Enter'))) marked = 0;
+    if (!marked) run.length = 0;
+    run.push(time);
     // Only the last n gaps count, so a scan can follow typing in the same run.
     const gaps = Math.min(marked, n);
     const elapsed = time - run[marked - gaps];
@@ -60,9 +72,9 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
       handOver();
       held = scanned = false;
     }
-    if (previous === undefined || time - previous >= WEDGE_END_OF_SCAN_MS) onStart?.();
+    if (gap >= WEDGE_END_OF_SCAN_MS) onStart?.();
     if (scanned) return;
-    if (marked >= n && elapsed < n * pace && (queueEnter || held || pending())) {
+    if (marked >= n && elapsed < n * pace && (queueEnter || held || pending() || (prevented && takesKey(event)))) {
       typedAt = 0;
       scanned = true;
       clearTimeout(timer);
@@ -83,7 +95,10 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
   window.addEventListener('keydown', onScanKey, true);
   window.addEventListener('pointerdown', handOver, true);
   return {
-    handled: (event: KeyboardEvent) => queued.delete(event),
+    handled: (event: KeyboardEvent) => {
+      if (last === event) last = undefined;
+      return queued.delete(event);
+    },
     scanned: () => scanned,
     handOver, stop, detector,
     get typedAt() { return typedAt; },

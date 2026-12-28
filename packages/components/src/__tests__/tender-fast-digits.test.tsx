@@ -90,6 +90,203 @@ function paid() {
   expect(sale.order.payments[0]).toMatchObject({ method: 'cash', amountMinor: 1700, tenderedMinor: 5000, changeMinor: 3300 });
 }
 
+function shifted(code: string, enter = true) {
+  for (const key of code) {
+    if (/[A-Z]/.test(key)) down('Shift');
+    down(key);
+    wait(10);
+  }
+  if (enter) down('Enter');
+  wait(150);
+}
+
+it('NC1: Shift before each capital leaves the balance in place', () => {
+  start();
+  shifted('SKU-BLUE-X42');
+  restored(1700);
+});
+
+it('NC2: Shift before each capital leaves the typed amount in place', () => {
+  start();
+  type('1000', [200]);
+  wait(500);
+  shifted('SKU-BLUE-X42');
+  restored(1000);
+});
+
+it('NC3: mixed codes keep the balance or the earlier amount and Shift releases no digits', () => {
+  for (const code of ['ABC-12X4567', '1234A5678', 'TSHIRT-RED-1', 'P-12345-X99']) {
+    for (const minor of [1700, 1000]) {
+      start();
+      if (minor === 1000) type('1000', [200]);
+      wait(500);
+      const before = writes.length;
+      shifted(code);
+      restored(minor);
+      expect(writes.length - before).toBe(code === '1234A5678' ? 1 : 0);
+      cleanup();
+    }
+  }
+});
+
+it('NB1: a leading letter keeps all four earlier digits, including a waiting last zero', () => {
+  for (const gaps of [[200], [120], FAST_LAST]) {
+    start();
+    type('1000', gaps);
+    if (gaps === FAST_LAST) vi.setSystemTime(Date.now() + 500);
+    else wait(500);
+    scan('A97802013796');
+    restored(1000);
+    cleanup();
+  }
+});
+
+it('NB2: a leading letter keeps the cash handed over', () => {
+  start();
+  type('5000', [200]);
+  wait(500);
+  scan('A97802013796');
+  entry(5000, READ_AS_SCAN);
+});
+
+it('NB3: a leading letter keeps the typed percentage', () => {
+  start();
+  press('tender-split-chip');
+  press('tender-percent');
+  type('25', [200]);
+  wait(500);
+  scan('A97802013796');
+  restored(425);
+  expect(tender.state).toMatchObject({ entryMode: 'percent', entryMinor: 25 });
+});
+
+it('NB4: a scan starting during Take keeps the amount when approval is declined after key three', async () => {
+  let approve!: (value: boolean) => void;
+  render(<Scanner />);
+  mountPane(() => new Promise<boolean>(resolve => { approve = resolve; }));
+  type('1000', [200]);
+  wait(500);
+  press('tender-take');
+  type(SCAN.slice(0, 3));
+  await act(async () => { approve(false); });
+  wait(10);
+  scan(SCAN.slice(3));
+  restored(1000);
+  expect(sale.order.payments).toHaveLength(0);
+});
+
+it('NB5: the first scan after a quiet remount keeps the displayed entry', () => {
+  render(<Scanner />);
+  const show = mountPane();
+  type('1000', [200]);
+  show(false);
+  show(true);
+  wait(500);
+  const displayed = id('tender-entry-amount').textContent;
+  scan('A97802013796');
+  expect(id('tender-entry-amount').textContent).toBe(displayed);
+  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN);
+});
+
+it('NM1: digits after Backspace at key nine leave the correction alone', () => {
+  start();
+  type(SCAN.slice(0, 9));
+  wait(10);
+  down('Backspace');
+  const corrected = tender.state.entryMinor;
+  entry(corrected);
+  wait(10);
+  scan(SCAN.slice(9));
+  wait(150);
+  entry(corrected);
+});
+
+it('NM2: Backspace at key seven keeps the correction and the scan is reported', () => {
+  start();
+  type(SCAN.slice(0, 7));
+  wait(10);
+  down('Backspace');
+  const corrected = tender.state.entryMinor;
+  entry(corrected);
+  wait(10);
+  scan(SCAN.slice(7));
+  wait(150);
+  entry(corrected, READ_AS_SCAN);
+});
+
+it('NM3: Enter at key eight or ten does not release the rest of the scan', () => {
+  for (const count of [8, 10]) {
+    start();
+    scan(SCAN.slice(0, count));
+    wait(10);
+    scan(SCAN.slice(count));
+    wait(150);
+    restored(1700);
+    cleanup();
+  }
+});
+
+it('NM4: pressing another method after key four keeps that method and the pre-scan amount', () => {
+  for (const minor of [1700, 1000]) {
+    start();
+    if (minor === 1000) type('1000', [200]);
+    wait(200);
+    type(SCAN.slice(0, 4));
+    const tile = id('tender-method-external');
+    fireEvent.pointerDown(tile);
+    fireEvent.pointerUp(tile);
+    fireEvent.click(tile);
+    wait(10);
+    scan(SCAN.slice(4));
+    entry(minor, READ_AS_SCAN);
+    expect(id('tender-method-external').getAttribute('aria-selected')).toBe('true');
+    expect(tender.state.methodId).toBe('external');
+    cleanup();
+  }
+});
+
+it('NM5: a single final digit after eight capitals reports a scan without Enter', () => {
+  for (const minor of [1700, 1000]) {
+    start();
+    if (minor === 1000) type('1000', [200]);
+    wait(500);
+    shifted('ABCDEFGH1', false);
+    restored(minor);
+    cleanup();
+  }
+});
+
+it('NG1: without the hook every digit after the letters is typed without a message', () => {
+  start('off');
+  shifted('ABCDEFGH1234', false);
+  entry(1234);
+  expect(writes).toHaveLength(4);
+});
+
+it('NG2: letters alone leave the entry alone without reporting a scan', () => {
+  start();
+  shifted('ABCDEFGHIJ', false);
+  entry(1700);
+});
+
+it('NG3: two scans ending with Enter 100 ms apart leave the entry ready for typing', () => {
+  for (const minor of [1700, 1000]) {
+    start();
+    if (minor === 1000) type('1000', [200]);
+    wait(500);
+    scan();
+    restored(minor);
+    wait(100);
+    scan();
+    restored(minor);
+    wait(100);
+    down('7');
+    wait(150);
+    entry(minor === 1700 ? 7 : 10007);
+    cleanup();
+  }
+});
+
 it('A: the last zero arrives in a change event', () => {
   start();
   type('5000', FAST_LAST);

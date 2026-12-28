@@ -82,9 +82,10 @@ export type TenderAction =
   | { type: 'pick-transport'; transport: PaymentTransport }
   | { type: 'pick-reader'; readerId: string | null }
   | { type: 'tender-started'; paymentId?: string; /** The units the recorded leg carries; frozen in place of pickedUnits when given (`{}` for a money-only leg). */ units?: Readonly<Record<string, number>> }
-  | { type: 'key'; key: TenderKey; run?: 'start' | 'on' }
+  | { type: 'run-start' }
+  | { type: 'key'; key: TenderKey; run?: true }
   | { type: 'scan-read' }
-  | { type: 'set-entry'; minor: number; run?: 'start' | 'on'; /** The chip of a method without change (`entryShare`). Not read in percent entry, where every accepted value counts as a chip. */ share?: boolean }
+  | { type: 'set-entry'; minor: number; run?: true; /** The chip of a method without change (`entryShare`). Not read in percent entry, where every accepted value counts as a chip. */ share?: boolean }
   | { type: 'set-entry-mode'; mode: 'money' | 'percent' }
   | { type: 'back' }
   | {
@@ -144,16 +145,21 @@ export function initTenderState({
 }
 
 export function tenderReducer(state: TenderState, action: TenderAction): TenderState {
+  if (action.type === 'run-start') {
+    if (!state.entryBefore) return state;
+    const { entryBefore: _before, ...current } = state;
+    return current;
+  }
   // Every action that writes the entry starts from `unrefused`, so neither message outlives the entry.
   const { entryRefused, entryScanned: _scanned, entryBefore, ...rest } = state;
   const unrefused: TenderState = rest;
   if ((action.type === 'key' || action.type === 'set-entry') && action.run) {
     const { entryMinor, entryDirty, entryShare, entryMode } = state;
-    unrefused.entryBefore = action.run === 'on' && entryBefore ? entryBefore
-      : { entryMinor, entryDirty, entryShare, entryRefused, entryMode };
+    unrefused.entryBefore = entryBefore ?? { entryMinor, entryDirty, entryShare, entryRefused, entryMode };
   }
   switch (action.type) {
     case 'pick-method':
+      if (entryBefore && !entryBefore.entryRefused) unrefused.entryBefore = entryBefore;
       return {
         ...unrefused,
         view: 'amount',
