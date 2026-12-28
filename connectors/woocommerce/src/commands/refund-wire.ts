@@ -124,7 +124,8 @@ function ratesLeft(sold: Weight[], given: GivenBack['rates'], taxMinor: number):
   return left.some(rate => rate.weight < 0n) || (taxMinor && left.every(rate => !rate.weight)) ? undefined : left;
 }
 
-/** Splits an amount by largest remainder. No part is above its weight when the amount is not above their sum. */
+/** Splits an amount by largest remainder. When the amount is not above the sum of the weights, a part can still be up to
+ * one minor unit above its weight, if the weights are not whole minor units. */
 function split(amountMinor: number, weights: Weight[]) {
   const sum = weights.reduce((total, rate) => total + rate.weight, 0n);
   let leftover = BigInt(amountMinor);
@@ -242,7 +243,11 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
     const last = refundableLines(order.lines, earlier, { partQuantities }).every(line =>
       line.refundableQuantity === (lines.find(item => item.orderLineId === line.orderLineId)?.quantity ?? 0));
     const linesMinor = order.lines.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0); // A returned line counts below 0.
-    if (remaining <= 0 || !(last || order.totalMinor >= linesMinor - order.lines.length)) throw exceeds();
+    // Shipping and fees come off the order's total with their tax, or they would hide what a gift card paid.
+    // A negative fee can be a gift card itself, so it stays in.
+    const charges = [...order.shipping, ...order.fees].map(row => row.totalMinor + row.taxMinor).filter(charge => charge > 0);
+    const paidMinor = charges.reduce((total, charge) => total - charge, order.totalMinor);
+    if (remaining <= 0 || !(last || paidMinor >= linesMinor - order.lines.length - charges.length)) throw exceeds();
     // Nets first, as v2 does: the sale kept its full tax.
     for (const key of ['netMinor', 'taxMinor'] as const) {
       const weights = figures.map((line, id) => ({ id, weight: BigInt(Math.max(0, line[key])) }));

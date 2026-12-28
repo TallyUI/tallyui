@@ -11,28 +11,34 @@ const date = 'Tue, 22 Dec 2026 09:59:00 GMT';
 type Rates = Array<[id: number, total: string]>;
 /** Lines get the ids 41, 42 and so on. `rates` defaults to all the tax at rate 9. */
 type Sold = { net: string; tax?: string; rates?: Rates; quantity?: number; name?: string; subtotal?: string };
-/** Money given back before, written without the minus sign. Each entry is a refund of its own; `line: null` names no item. */
-type Given = { line?: number | null; quantity?: number; net: string; tax?: string; rates?: Rates | 'absent' };
-type Shop = { sold: Sold[]; total: string; given?: Given[]; currency?: string };
+/** Money given back before, written without the minus sign. Each entry is a refund of its own; `line: null` names no item.
+ * `signed`: the amounts are sent exactly as written. */
+type Given = { line?: number | null; quantity?: number; net: string; tax?: string; rates?: Rates | 'absent'; signed?: true };
+type Charge = { net: string; tax?: string };
+type Shop = { sold: Sold[]; total: string; given?: Given[]; currency?: string; shipping?: Charge[]; fees?: Charge[] };
 type Chosen = Array<[line: number, quantity: number]>;
 type Options = Partial<OrderRefundPayload> & { partQuantities?: boolean };
 
 const rateRows = (tax: string, rates?: Rates) => (rates ?? (Number(tax) ? [[9, tax]] as Rates : [])).map(([rate, total]) => ({ id: rate, total, subtotal: total }));
 
-function rawOrder({ sold, total, given = [], currency = 'USD' }: Shop) {
+function rawOrder({ sold, total, given = [], currency = 'USD', shipping = [], fees = [] }: Shop) {
   return { id: 11, currency, date_created_gmt: '2026-12-20T10:00:00', total, total_tax: '0', discount_total: '0', discount_tax: '0',
     payment_method: 'pos_card', payment_method_title: 'Card', refunds: given.map((_, i) => ({ id: 50 + i, total: '0' })),
+    shipping_lines: shipping.map(({ net, tax = '0' }, i) => ({ id: 60 + i, method_title: 'Courier', total: net, total_tax: tax })),
+    fee_lines: fees.map(({ net, tax = '0' }, i) => ({ id: 70 + i, name: 'Fee', total: net, total_tax: tax })),
     line_items: sold.map(({ net, tax = '0', rates, quantity = 1, name = 'Mug', subtotal = net }, i) => ({ id: 41 + i, name, quantity, subtotal,
       subtotal_tax: tax, total: net, total_tax: tax, taxes: rateRows(tax, rates) })) };
 }
 
 function connect(shop: Shop) {
   const calls: string[] = [];
-  const minus = (text: string) => (Number(text) ? `-${text}` : text);
-  const refunds = (shop.given ?? []).map(({ line = 41, quantity = 0, net, tax = '0', rates }, i) => ({ id: 50 + i, parent_id: 11,
-    amount: (Number(net) + Number(tax)).toFixed(6), line_items: [{ id: 80 + i, quantity: quantity ? -quantity : 0, total: minus(net), total_tax: minus(tax),
-      ...(rates === 'absent' ? {} : { taxes: rateRows(minus(tax), rates?.map(([rate, amount]) => [rate, minus(amount)])) }),
-      meta_data: line === null ? [] : [{ key: '_refunded_item_id', value: String(line) }] }] }));
+  const refunds = (shop.given ?? []).map(({ line = 41, quantity = 0, net, tax = '0', rates, signed }, i) => {
+    const minus = (text: string) => (Number(text) && !signed ? `-${text}` : text);
+    return { id: 50 + i, parent_id: 11,
+      amount: Math.abs(Number(net) + Number(tax)).toFixed(6), line_items: [{ id: 80 + i, quantity: quantity ? -quantity : 0, total: minus(net), total_tax: minus(tax),
+        ...(rates === 'absent' ? {} : { taxes: rateRows(minus(tax), rates?.map(([rate, amount]) => [rate, minus(amount)])) }),
+        meta_data: line === null ? [] : [{ key: '_refunded_item_id', value: String(line) }] }] };
+  });
   const fetch: typeof globalThis.fetch = async (url, init) => {
     calls.push(`${init?.method} ${url}`);
     if (calls.at(-1) === `GET ${baseUrl}/orders?include=11&per_page=1&dp=6`) return Response.json([rawOrder(shop)], { headers: { Date: date } });
@@ -333,6 +339,78 @@ it('Q34a two items of 5.015 on an order of 10.03', async () => {
 it('Q34b half of 0.29 and 2.016 after the other half was given back as money', async () => {
   await offers({ sold: [{ net: '0.290000', tax: '2.016000', quantity: 2 }], total: '2.306000', given: [{ net: '0.145000', tax: '1.008000' }] }, one,
     [{ net: 14, tax: 101, sent: ['0.14', [9, '1.01']], by: 'line', back: 116 }]);
+});
+
+const bigMug: Sold = { net: '100.000000' }, bigCup: Sold = { net: '10.000000', name: 'Cup' };
+const taxed: Sold[] = [{ ...bigMug, tax: '20.000000' }, { ...bigCup, tax: '2.000000' }];
+const courier: Charge = { net: '40.000000' }, taxedCourier: Charge = { net: '40.000000', tax: '8.000000' };
+it.each<[string, Shop, number[]]>([
+  ['G1 shipping', { sold: [bigMug, bigCup], shipping: [courier], total: '110.000000', given: [loose('40.000000')] }, [7000, 10000]],
+  ['G2 a fee', { sold: [bigMug, bigCup], fees: [courier], total: '110.000000', given: [loose('40.000000')] }, [7000, 10000]],
+  ['G3 shipping with tax', { sold: taxed, shipping: [taxedCourier], total: '174.000000', given: [loose('60.000000')] }, [11400, 12000]],
+  ['G4 a fee with tax', { sold: taxed, fees: [taxedCourier], total: '174.000000', given: [loose('60.000000')] }, [11400, 12000]],
+  ['G5 shipping, and a negative fee that can be the gift card', { sold: [bigMug, bigCup], shipping: [courier], fees: [{ net: '-20.000000' }], total: '130.000000',
+    given: [loose('40.000000')] }, [9000, 10000]],
+  ['G8 shipping, one minor unit past the rounding', { sold: [mug, cup], shipping: [{ net: '5.000000' }], total: '22.960000', given: [loose('15.000000')] }, [796, 1200]],
+])('%s does not hide that a gift card paid part: refused', async (_, shop, totals) => {
+  for (const totalMinor of totals) await refuses(shop, one, totalMinor, exceeds);
+});
+
+it('G6 shipping and a fee without a gift card: what is left on the order', async () => {
+  await offers({ sold: taxed, shipping: [taxedCourier], fees: [{ net: '5.000000', tax: '1.000000' }], total: '186.000000', given: [loose('80.000000')] }, one,
+    [{ net: 8600, tax: 2000, sent: ['86.00', [9, '20.00']], by: 'order', back: 0 }]);
+});
+
+it('G7 the rounding of one minor unit counts for the shipping row too', async () => {
+  await offers({ sold: [mug, cup], shipping: [{ net: '5.000000' }], total: '22.970000', given: [loose('15.000000')] }, one,
+    [{ net: 597, tax: 200, sent: ['5.97', [9, '2.00']], by: 'order', back: 0 }]);
+});
+
+it('G9 shipping, a gift card, and every item comes back: all that is left', async () => {
+  await offers({ sold: [bigMug, bigCup], shipping: [courier], total: '110.000000', given: [loose('40.000000')] }, both,
+    [{ net: 6364, tax: 0, sent: ['63.64'], by: 'order', back: 0 }, { net: 636, tax: 0, sent: ['6.36'], by: 'order', back: 0 }]);
+});
+
+it('G10 the rates of all earlier refunds count', async () => {
+  const sold: Sold = { net: '30.000000', tax: '3.600000', rates: [[9, '2.700000'], [3, '0.900000']], quantity: 3 };
+  const given: Given[] = [{ net: '10.000000', tax: '1.800000', rates: [[9, '1.800000']] }, { net: '10.000000', tax: '0.900000', rates: [[9, '0.900000']] }];
+  await offers({ sold: [sold], total: '33.600000', given }, [[41, 3]], [{ net: 1000, tax: 90, sent: ['10.00', [3, '0.90']], by: 'line', back: 2270 }]);
+});
+
+it('G11 both limits: the tax goes over the rates left', async () => {
+  await offers({ sold: [twoRates], total: '12.000000', given: [{ net: '4.000000', tax: '0.500000', rates: [[9, '0.500000']] }, loose('6.500000')] }, one,
+    [{ net: 0, tax: 100, sent: ['0.00', [9, '0.67'], [3, '0.33']], by: 'order', back: 450 }]);
+});
+
+it.each<[string, string, Shop, Rates, Rates, Expected, string]>([
+  ['G12 whole yen', 'JPY', { sold: [{ net: '1000', tax: '200', rates: [[9, '150.000000'], [3, '50.000000']] }], total: '1200', given: [{ net: '400', tax: '80' }] },
+    [[9, '60'], [3, '19']], [[9, '60'], [3, '17']], { net: 600, tax: 120, sent: ['600', [9, '89'], [3, '31']], by: 'line', back: 480 }, '720 JPY'],
+  ['G13 three digits', 'KWD', { sold: [{ net: '10.000000', tax: '2.000000', rates: [[9, '1.500000'], [3, '0.500000']] }], total: '12.000000',
+    given: [{ net: '4.000000', tax: '0.800000' }] },
+    [[9, '0.600000'], [3, '0.199000']], [[9, '0.600000'], [3, '0.198000']], { net: 6000, tax: 1200, sent: ['6.000', [9, '0.899'], [3, '0.301']], by: 'line', back: 4800 }, '7.200 KWD'],
+])('%s: rates inside and outside the rounding', async (_, currency, shop, inside, outside, expected, left) => {
+  const at = (rates: Rates): Shop => ({ ...shop, currency, given: [{ ...shop.given![0], rates }] });
+  await offers(at(inside), one, [expected]);
+  await refuses(at(outside), one, expected.net + expected.tax, partLeft(left));
+});
+
+it.each<[string, Sold, Given, Expected]>([
+  ['one rate', mug, { net: '3.000000', tax: '0.600000' }, { net: 700, tax: 140, sent: ['7.00', [9, '1.40']], by: 'line', back: 360 }],
+  ['two rates', twoRates, { net: '4.000000', tax: '0.500000', rates: [[9, '0.500000']] },
+    { net: 600, tax: 150, sent: ['6.00', [9, '1.00'], [3, '0.50']], by: 'line', back: 450 }],
+  ['mixed signs', mug, { net: '-4.000000', tax: '0.500000' }, { net: 600, tax: 200, sent: ['6.00', [9, '2.00']], by: 'line', back: 350 }],
+])('G14 a refund row with a positive amount counts as given back: %s', async (_, sold, given, expected) => {
+  await offers({ sold: [sold], total: '12.000000', given: [{ ...given, signed: true }] }, one, [expected]);
+});
+
+it('G15 two limited lines and another total: the sentence of the first', async () => {
+  const shop = { sold: [mug, cup], total: '18.000000', given: [some, { line: 42, net: '1.000000', tax: '0.200000' }] };
+  await expect(send(shop, 1800, both)).rejects.toMatchObject({ field: 'lines', message: partLeft('8.40 USD') });
+  await offers(shop, both, [{ net: 700, tax: 140, sent: ['7.00', [9, '1.40']], by: 'line', back: 360 }, { net: 400, tax: 80, sent: ['4.00', [9, '0.80']], by: 'line', back: 120 }]);
+});
+
+it('G16 more tax given back than was sold', async () => {
+  for (const totalMinor of [850, 1200]) await refuses({ sold: [mug], total: '12.000000', given: [{ net: '1.000000', tax: '2.500000' }] }, one, totalMinor, partLeft('8.50 USD'));
 });
 
 it('never offers more than is left or than the share, and always builds what it offers', async () => {
