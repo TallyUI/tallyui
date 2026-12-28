@@ -33,9 +33,12 @@ function dayStart(day: StoreDay, timezone: string): string {
   const [year, month, date] = day.split('-').map(Number);
   if (timezone === 'device') return new Date(year, month - 1, date).toISOString();
   const wall = Date.UTC(year, month - 1, date);
-  // Two passes: the offset at the first guess can differ from the offset at the day's start across a DST change.
-  const guess = wall - offsetMs(wall, timezone);
-  return new Date(wall - offsetMs(guess, timezone)).toISOString();
+  // The day starts under the larger of the offsets a day either side, unless that one is not in force at that instant
+  // (clocks go forward at or after midnight, or went back the day before): then under the smaller.
+  const around = [offsetMs(wall - DAY_MS, timezone), offsetMs(wall + DAY_MS, timezone)];
+  const larger = Math.max(...around);
+  const first = wall - larger;
+  return new Date(offsetMs(first, timezone) === larger ? first : wall - Math.min(...around)).toISOString();
 }
 
 const nextDay = (day: StoreDay): StoreDay => {
