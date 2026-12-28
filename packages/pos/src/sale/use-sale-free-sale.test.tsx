@@ -12,7 +12,7 @@ import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
 import { TaxProvider } from '../tax';
 import { paymentMadeFrom } from './mounted-sales';
-import { useSale } from './index';
+import { SALE_HAS_PAYMENT, useSale } from './index';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const at = '2026-12-28T10:00:00.000Z', registerId = 'register-1', sessionId = 's1';
@@ -88,13 +88,45 @@ it.each([['Z5', 1], ['Z6', 4375]] as const)('%s: a total of %i, started with ext
   expect((await db.pos_orders.findOne().exec()).toJSON()).toMatchObject({ totalMinor, payments: [{ method: 'external', amountMinor: totalMinor }] });
 });
 
-// Back clears the filled-in payment itself; without Back only the second start does.
-it.each(['after Back', 'without Back'])('Z7: discounted to 0 %s and started with external again, the first card payment is gone and none is added', async (way) => {
+it('Z7: discounted to 0 after Back and started with external again, the first card payment is gone and none is added', async () => {
   const { result } = cart(1000);
   start(result, 'external');
   expect(legs(result)).toEqual([['external', 1000]]);
-  if (way === 'after Back') act(() => result.current.cancelTender());
+  // While the filled-in payment is there, the total cannot be discounted away under it.
+  act(() => { expect(result.current.applyDiscount(result.current.order.lineItems[0].id, { type: 'percentage', value: 100 })).toBe(SALE_HAS_PAYMENT); });
+  expect(legs(result)).toEqual([['external', 1000]]);
+  act(() => result.current.cancelTender());
   discountAll(result);
+  start(result, 'external');
+  await completesFree(result);
+});
+
+it('Z9: an item added in checkout to a free sale started with external has to be paid', async () => {
+  const { result } = cart(0);
+  start(result, 'external');
+  act(() => { expect(result.current.addCustomLine({ name: 'Priced', priceMinor: 700 })).toEqual({ id: expect.any(String) }); });
+  expect(result.current).toMatchObject({ stage: { kind: 'tender' }, order: { totalMinor: 700, payments: [] } });
+  await act(() => result.current.complete());
+  expect(result.current.stage.kind).toBe('tender');
+  expect(await db.pos_orders.find().exec()).toEqual([]);
+  start(result, 'external');
+  expect(legs(result)).toEqual([['external', 700]]);
+  await act(() => result.current.complete());
+  expect(result.current.stage.kind).toBe('receipt');
+  expect((await db.pos_orders.findOne().exec()).toJSON()).toMatchObject({ totalMinor: 700, payments: [{ method: 'external', amountMinor: 700 }] });
+});
+
+it('Z10: a total below 0, started with external, is filled in as before', () => {
+  const { result } = cart(-500);
+  expect(result.current.order.totalMinor).toBe(-500);
+  start(result, 'external');
+  expect(legs(result)).toEqual([['external', -500]]);
+});
+
+it('Z12: a card payment the app filled in on a free sale is taken away when it starts with external', async () => {
+  const { result } = cart(0);
+  act(() => result.current.setTender({ method: 'external', amountMinor: 0 }));
+  expect(legs(result)).toEqual([['external', 0]]);
   start(result, 'external');
   await completesFree(result);
 });
