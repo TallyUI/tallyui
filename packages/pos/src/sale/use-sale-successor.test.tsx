@@ -2447,6 +2447,22 @@ describe('a payment the copy took itself (part 2)', () => {
       expect(own(till)).toMatchObject([{ id: ids[0], status: 'voided' }]);
     });
 
+    it('FER T24 a parked sale of this till, its own cash given back so that nothing is held: checkout opens for a card, nothing is filled in and no refusal shows', async () => {
+      const till = await ordinarySale('cash', [partCash]), { id } = till.result.current.order;
+      await park(till);
+      await store(id);
+      await resume(till, id);
+      await settle();
+      expect(told(till)).toBe(FINISHED_PAID);
+      act(() => { expect(till.result.current.voidTender(own(till)[0].id)).toBe(true); });
+      act(() => { till.result.current.cancelTender(); });
+      await settle();
+      expect(till.result.current).toMatchObject({ error: null, finishedElsewhere: OPEN, stage: { kind: 'cart' } });
+      await start(till, 'external');
+      expect(till.result.current.order.payments).toMatchObject([{ ...partCash, status: 'voided' }]);
+      expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'tender' } });
+    });
+
     it('FER T17 a payment entered before a restart waits for its answer: its own sentence, nothing changes', async () => {
       const copy = await twoPreFilled('external'), { order, till } = copy;
       await act(async () => { expect(await till.result.current.park()).toBeNull(); });
