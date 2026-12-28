@@ -1,5 +1,5 @@
 import { distinctUntilChanged, map, type Observable } from 'rxjs';
-import type { RxCollection, RxJsonSchema } from 'rxdb';
+import type { RxCollection, RxDocument, RxJsonSchema } from 'rxdb';
 import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
@@ -276,13 +276,12 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 }
 
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment }): Promise<string> {
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment; over?: RxDocument }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   // Another hook may have restored this sale before the late answer arrived.
   const kept = (leg: Payment) => lateTaken.has(lateTakenKey(snapshot.id, leg.id));
   const waiting = snapshot.payments.filter(leg => !kept(leg));
-  await drafts.upsert({
-    id: snapshot.id,
+  const record = {
     data: JSON.stringify({ ...withTakenPayments(saved, kept), ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
       ...(finishedCopies.has(snapshot.id) ? { finishedCopy: true } : {}),
       ...(options?.enteredPayment ? { enteredPayment: options.enteredPayment } : {}),
@@ -291,7 +290,9 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
     itemCount: snapshot.lineItems.length,
     total: snapshot.totalMinor,
     parkedAt: new Date().toISOString(),
-  });
+  };
+  if (options?.over) await options.over.patch(record);
+  else await drafts.upsert({ id: snapshot.id, ...record });
   for (const leg of waiting) if (kept(leg)) await markDraftTaken(drafts, snapshot.id, leg.id);
   return snapshot.id;
 }
