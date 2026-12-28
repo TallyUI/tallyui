@@ -86,7 +86,7 @@ function fromUnits(units: bigint): number {
 
 /** Whether a line's or an earlier refund's quantity can be read. The store may hold more than six places. */
 function isStoredQuantity(quantity: number, partQuantities: boolean | undefined): boolean {
-  return partQuantities ? Number.isInteger(quantity) || Math.abs(quantity) < DECIMAL_QUANTITY_LIMIT : Number.isSafeInteger(quantity);
+  return Number.isSafeInteger(quantity) || (!!partQuantities && Math.abs(quantity) < DECIMAL_QUANTITY_LIMIT);
 }
 
 /** Returns the quantities and amounts still refundable, in order-line order. */
@@ -94,13 +94,13 @@ export function refundableLines(
   lines: readonly RefundableOrderLine[], refunds: readonly EarlierRefund[], { partQuantities }: RefundQuantityOptions = {},
 ): RefundableLine[] {
   const earlier = refunds.flatMap((refund) => refund.lines).map(({ orderLineId, quantity }) => {
-    if (!isStoredQuantity(quantity, partQuantities)) throw new RangeError(`Earlier refund quantity must be a ${partQuantities ? 'finite number' : 'safe integer'}`);
+    if (!isStoredQuantity(quantity, partQuantities)) throw new RangeError(`Earlier refund quantity must be ${partQuantities ? `a safe integer or below ${DECIMAL_QUANTITY_LIMIT}` : 'a safe integer'}`);
     return { orderLineId, units: quantityUnits(Math.abs(quantity)) };
   });
   return lines.map((line) => {
     if (!isStoredQuantity(line.quantity, partQuantities) || line.quantity < 0
       || !Number.isSafeInteger(line.totalMinor) || !Number.isSafeInteger(line.taxMinor)) {
-      throw new RangeError(`Order line ${partQuantities ? 'amounts' : 'values'} must be safe integers and quantity non-negative`);
+      throw new RangeError(`Order line ${partQuantities ? 'amounts' : 'values'} must be safe integers and quantity non-negative${partQuantities ? `, a safe integer or below ${DECIMAL_QUANTITY_LIMIT}` : ''}`);
     }
     const lineUnits = quantityUnits(line.quantity);
     const sum = earlier.reduce((total, refund) => refund.orderLineId === line.id ? total + refund.units : total, 0n);

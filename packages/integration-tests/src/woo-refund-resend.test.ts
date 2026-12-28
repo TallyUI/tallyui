@@ -26,11 +26,11 @@ const cannotCreate: Refusal = [403, 'woocommerce_rest_cannot_create'];
 const noOrder: Refusal = [404, 'woocommerce_rest_shop_order_invalid_id'];
 const noRoute: Refusal = [404, 'rest_no_route'];
 
-/** A refund as the store lists it, by default of one unit of the item that the till refunds. */
-const storeRefund = (refundId: number, key: string | null, amount = '12.00', line = 41, quantity = 1) => ({
+/** A refund as the store lists it, by default of one unit of the item that the till refunds. Of its 12.00 the tax is 1.10; item 42 has none. */
+const storeRefund = (refundId: number, key: string | null, amount = '12.00', line = 41, quantity = 1, tax = line === 41 ? 1.1 : 0) => ({
   id: refundId, parent_id: 11, amount, date_created_gmt: '2026-12-22T10:01:00',
   meta_data: key === null ? [] : [{ key: '_pos_refund_idempotency_key', value: key }],
-  line_items: [{ id: 51, quantity: -quantity, meta_data: [{ key: '_refunded_item_id', value: String(line) }] }],
+  line_items: [{ id: 51, quantity: -quantity, total: (tax - Number(amount)).toFixed(6), total_tax: (-tax).toFixed(6), meta_data: [{ key: '_refunded_item_id', value: String(line) }] }],
 });
 const refund91 = storeRefund(91, otherId), refund93 = storeRefund(93, 'another till');
 /** Another item and another amount than the till's refund. */

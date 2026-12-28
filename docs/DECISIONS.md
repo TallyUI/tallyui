@@ -7664,11 +7664,25 @@ interface OrderCreatePayload {
   - The host asks for part quantities, only while the capability is there, read afresh. With `decimal_qty` off the same
     store cuts the quantity to a whole number (0.5 to 0, 1.5 to 1), pays the money in full and puts only the whole units
     back into stock. It reads earlier part refunds the same way.
-  - **Known gap: the till counts what is left of a line by quantity, never by money.** Once the store has cut the
-    quantity of an earlier refund, the till offers those goods again. When the order has more money on it than that line,
-    from other items, shipping or fees, one line can then be refunded for more than it cost. The last such refund needs no part quantity, so the option does not protect
-    against it. The till needs a limit by money for each line before a host turns the option on.
-  - Without the option, and with an unrounded basis, everything stays as it was: whole quantities, anything
+  - **A WooCommerce refund line is limited by money too (#3422).** The store cuts quantities and takes an amount without
+    any quantity, so a line can read as not refunded while its money is already back. When the order has more money on it
+    than that line, from other items, shipping or fees, the line could then be refunded for more than it cost. The till
+    now adds up what every refund of the order gave back for the line, net and tax, and refuses a refund that would take
+    the line above what it was sold for. Each earlier refund with a quantity may differ by one minor unit for the net
+    and one for each tax rate, because another till or the store admin may have rounded each on its own. This holds with
+    and without the option. A line that adds no money to the refund, such as a free item, is not limited.
+  - Limits of that check. An amount the store ties to no line, or to a line that is not on the order, can't be counted.
+    Net and tax are added up together, not compared one by one. A store that shows fewer price decimals than its currency
+    has (TWD or INR at 0) rounds earlier refunds by more than the allowance, so the last units of a line can be refused;
+    the connector only logs a warning about such a store. A quantity the store cut to 0 gets no allowance either, so the
+    other half can be refused over one minor unit, and a small goodwill amount stops the refund of the last unit. These
+    refusals are safe: the merchant refunds the rest in the store. The allowance grows with each earlier refund that has
+    a quantity, so a line of many cheap units can get back more than it cost by that sum.
+  - An item the merchant has part-refunded in the store admin is therefore not refunded in full by the till. Front desk,
+    2026-12-27: "the words say how much is left for it and "refund the rest in your store". If the till can work out what
+    is left for that item, it offers that amount instead of only refusing; if it cannot, refusing is right." The refusal
+    names the amount. The offer is not built yet.
+  - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
     else refused.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
   tills never send a fractional order of their own; a fractional store order read by an older till is refused at
