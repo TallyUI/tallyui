@@ -116,11 +116,11 @@ it('Z9: an item added in checkout to a free sale started with external has to be
   expect((await db.pos_orders.findOne().exec()).toJSON()).toMatchObject({ totalMinor: 700, payments: [{ method: 'external', amountMinor: 700 }] });
 });
 
-it('Z10: a total below 0, started with external, is filled in as before', () => {
+it('Z10: a price below 0 makes the total 0, not less, so external gets no card payment', () => {
   const { result } = cart(-500);
-  expect(result.current.order.totalMinor).toBe(-500);
+  expect(result.current.order.totalMinor).toBe(0);
   start(result, 'external');
-  expect(legs(result)).toEqual([['external', -500]]);
+  expect(legs(result)).toEqual([]);
 });
 
 it('Z12: a card payment the app filled in on a free sale is taken away when it starts with external', async () => {
