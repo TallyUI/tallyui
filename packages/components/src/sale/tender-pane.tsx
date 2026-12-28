@@ -285,7 +285,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const pressBack = () => {
     if (settling) return sale.cancelTender(); // the sale stays open to be parked, so nothing has to be cancelled first
     if (!cancelLegs(order).length) return sale.cancelTender();
-    if (canComplete) {
+    // Only Complete sale can confirm a payment that is just filled in.
+    if (canComplete && !order.payments.some((leg) => countsTowardPaid(leg) && leg.takenAt === undefined && !sale.tenderHeld(leg.id))) {
       if (saving.current || (sale.saving && !sale.error)) return;
       // Saving with an error means a failed save, which Retry or the cancel view settles.
       if (!offline && !sale.saving && closeTried.current !== order.id) {

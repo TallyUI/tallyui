@@ -42,8 +42,8 @@ Complete sale is enabled once nothing is due and no leg is in motion, and calls 
 
 When money was taken here, Back depends on whether the sale is paid, as in WCPOS v2:
 
-- Fully paid: Back does what Complete sale does, once. While the save it started runs, Back does nothing.
-- Part paid, `offline`, a sale that cannot complete, or one whose save failed or was refused: Back opens the cancel-payment view.
+- Back completes a fully paid sale once, only when every payment was taken. While the save it started runs, Back does nothing.
+- A payment that is only filled in counts as part paid. Back opens the cancel-payment view for a part-paid sale, when `offline`, when a sale cannot complete, or when its save failed or was refused.
 
 On a fully paid sale, a payment is still cancelled from its own Cancel payment in the payments ledger. A host that passes `ledger={false}` shows that ledger elsewhere, such as Cart's `tenderLedger`.
 

@@ -317,3 +317,49 @@ it('X21: Back during a save started by the host leaves that save to finish once'
   expect(sale.stage.kind).toBe('receipt');
   expect(save.onSaleCompleted).toHaveBeenCalledTimes(1);
 });
+
+it('X22: Back with cash taken and a pre-filled card opens the cancel view', async () => {
+  start();
+  cash(400);
+  act(() => sale.startTender('external'));
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(sale.order.payments[1]).toMatchObject({ method: 'external', amountMinor: 600 });
+  expect(sale.order.payments[1].takenAt).toBeUndefined();
+  await back();
+  expect(complete).not.toHaveBeenCalled();
+  expect(cancelView()).not.toBeNull();
+});
+
+it('X23: Cancel and void returns to the cart with the cash voided and the pre-filled card removed', async () => {
+  start();
+  cash(400);
+  act(() => sale.startTender('external'));
+  await back();
+  await press('tender-cancel-confirm');
+  expect(complete).not.toHaveBeenCalled();
+  expect(sale.stage.kind).toBe('cart');
+  expect(sale.order.payments).toMatchObject([{ method: 'cash', amountMinor: 400, status: 'voided' }]);
+});
+
+it('X24: after Keep taking payment, Complete sale confirms the pre-filled card once', async () => {
+  start();
+  cash(400);
+  act(() => sale.startTender('external'));
+  await back();
+  await press('tender-cancel-keep');
+  expect(complete).not.toHaveBeenCalled();
+  await press('tender-complete');
+  expect(complete).toHaveBeenCalledTimes(1);
+  expect(receipt().payments).toMatchObject([{ method: 'cash', amountMinor: 400 }, { method: 'external', amountMinor: 600 }]);
+});
+
+it('X25: Back with cash taken and the remaining cash filled in opens the cancel view', async () => {
+  start();
+  cash(400);
+  act(() => sale.setTender({ method: 'cash', amountMinor: 600 }));
+  expect(sale.order.balanceDueMinor).toBe(0);
+  expect(sale.order.payments[1].takenAt).toBeUndefined();
+  await back();
+  expect(complete).not.toHaveBeenCalled();
+  expect(cancelView()).not.toBeNull();
+});
