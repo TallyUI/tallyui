@@ -6,6 +6,7 @@ import { useBarcodeScanner, type ProductEditCell, type ProductEditController } f
 import { PortalHost } from '@tallyui/primitives';
 import { ProductTable } from '../product/product-table';
 import { useProductsScreenColumns } from '../product/products-screen-columns';
+import { READ_AS_SCAN } from '../sale/entry-limits';
 
 vi.mock('react-native', async (importOriginal) => ({
   ...await importOriginal<typeof import('react-native')>(),
@@ -65,6 +66,7 @@ it('K5 a delayed scan closes the stock keypad without writing and reports the wh
   expect(screen.queryByTestId('product-edit-stockOnHand-value')).toBeNull();
   expect(commit).not.toHaveBeenCalled();
   expect(screen.getByTestId('product-edit-stockOnHand').textContent).toBe('52');
+  expect(screen.getByTestId('product-edit-error').textContent).toBe(READ_AS_SCAN);
   expect(onScan).toHaveBeenCalledExactlyOnceWith(code);
 });
 
@@ -73,6 +75,23 @@ it('K6 queued typing stays visible in the open stock keypad', () => {
   expect(screen.getByTestId('product-edit-stockOnHand-value').textContent).toBe('12345678');
   expect(commit).not.toHaveBeenCalled();
   expect(onScan).not.toHaveBeenCalled();
+});
+
+it.each(['basePrice', 'stockOnHand'])('%s clears the scan message when typing after the store answers', (field) => {
+  const { answerRead } = setup(true);
+  const name = `product-edit-${field}`;
+  act(() => screen.getByTestId(name).focus());
+  fireEvent.click(screen.getByTestId(name));
+  wait(300);
+  for (const key of [...'4006381333931', 'Enter']) press(key, 4);
+  wait(1000);
+  answerRead();
+  act(() => screen.getByTestId(name).focus());
+  fireEvent.click(screen.getByTestId(name));
+  wait(300);
+  expect(screen.getByTestId('product-edit-error').textContent).toBe(READ_AS_SCAN);
+  press('7', 300);
+  expect(screen.queryByTestId('product-edit-error')).toBeNull();
 });
 
 describe.each([['stockOnHand', '52'], ['basePrice', '€18.00'], ['salePrice', '€15.00']])('%s cell', (field, stored) => {
@@ -90,6 +109,7 @@ describe.each([['stockOnHand', '52'], ['basePrice', '€18.00'], ['salePrice', '
     expect(screen.queryByTestId(`${name}-value`)).toBeNull();
     expect(commit).not.toHaveBeenCalled();
     expect(screen.getByTestId(name).textContent).toBe(stored);
+    expect(screen.getByTestId('product-edit-error').textContent).toBe(READ_AS_SCAN);
   });
   describe.each(['4006381333931', '00000123'])('%s', (code) => {
     const rows = [false, true].flatMap((hook) => [false, true].flatMap((read) => ['', '2'].map((before) => [hook, read, before] as const)));
@@ -104,11 +124,12 @@ describe.each([['stockOnHand', '52'], ['basePrice', '€18.00'], ['salePrice', '
       for (const key of [...code, 'Enter']) press(key, 4);
       wait(1000);
       expect(screen.queryByTestId(`${name}-value`)).toBeNull();
+      expect(screen.getByTestId('product-edit-error').textContent).toBe(READ_AS_SCAN);
       if (!read) answerRead();
       wait(1000);
       expect(commit).not.toHaveBeenCalled();
       expect(screen.getByTestId(name).textContent).toBe(stored);
-      expect(screen.queryByTestId('product-edit-error')).toBeNull();
+      expect(screen.getByTestId('product-edit-error').textContent).toBe(READ_AS_SCAN);
       expect(onScan.mock.calls).toEqual(hook ? [[code]] : []);
     });
   });
