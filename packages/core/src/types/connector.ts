@@ -71,7 +71,8 @@ export interface ServerCapabilities {
   taxRounding?: TaxRounding;
   /** Whether one order may carry several payments. Absent means it may: order.create's `payments` has always been a
    * list. A WooCommerce store says false when it is on a plugin before 2.0 that does not advertise the list
-   * (`order_payments_list`). The app offers split tender only when this is not false. */
+   * (`order_payments_list`), or when its price decimals are fewer than its currency's, so that it rounds each payment.
+   * The app offers split tender only when this is not false. */
   multiplePayments?: boolean;
   /**
    * What the store accepts for a fee's, a shipping charge's or a custom line's tax (order.create 5, ADR-075):

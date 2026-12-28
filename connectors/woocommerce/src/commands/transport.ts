@@ -1,7 +1,7 @@
 // ADR-073; M3-spike-paid-push.md proves paid order pushes against WCPOS 1.10.20.
 import { isWireQuantity, lineGrossMinor, minorUnitDigits, moneyFromDecimalString, roundRatio, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
 import { WCPOS_UUID_META_KEY } from '../replication/products';
-import { wooCashRoundingGate, wooLedgerVersion, wooMultiplePaymentsGate, wooPluginSupportsCoupons, wooTaxExemptGate } from '../store-settings';
+import { wooCashRoundingGate, wooLedgerVersion, wooMultiplePaymentsGate, wooPaymentStep, wooPluginSupportsCoupons, wooTaxExemptGate } from '../store-settings';
 import { decodeHtmlEntities } from '../traits/decode-entities';
 import { createWooCall, type Answer } from './http';
 import { paymentRecordBody, wooRecordMethods, type WooRecordMethods } from './money-body';
@@ -352,12 +352,18 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
     if (site.status < 200 || site.status >= 300 || wooLedgerVersion(wcposVersion) === undefined) return failed(site, 'store_version_unknown');
     return { wcposVersion };
   };
+  const readDecimals = async () => {
+    const stores = await call('stores', { method: 'GET' });
+    if (stores.status < 200 || stores.status >= 300 || !Array.isArray(stores.body)) return failed(stores, 'store_decimals_unknown');
+    return { decimals: stores.body[0]?.price_num_decimals as unknown };
+  };
   return {
     async send(batch, context) {
       if (batch.length === 0) return { kind: 'results', results: [] };
       let ledger: boolean | Answer | undefined;
       let methods: WooRecordMethods | undefined;
       let statusRead: Awaited<ReturnType<typeof readStatus>> | undefined, siteRead: Awaited<ReturnType<typeof readSite>> | undefined;
+      let decimalsRead: Awaited<ReturnType<typeof readDecimals>> | undefined;
       let coupons: boolean | undefined, cashRounding: boolean | undefined, split: boolean | undefined;
       const results: CommandResult[] = [];
       for (const envelope of batch) {
@@ -427,6 +433,18 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
             paymentsList = wooMultiplePaymentsGate(statusRead.capabilities);
           }
         }
+        // A split the store would round is refused here, before an order exists.
+        if (ledger && paymentsList) {
+          decimalsRead ??= await readDecimals();
+          if ('kind' in decimalsRead) return results.length ? { kind: 'results', results } : decimalsRead;
+          const digits = wooDigits(envelope.payload), step = wooPaymentStep(decimalsRead.decimals, digits);
+          const unkept = envelope.payload.payments.find(({ amountMinor }) => amountMinor % step !== 0);
+          if (unkept) {
+            results.push({ id: envelope.id, status: 'rejected', error: { code: 'invalid_payload', data: { storeCode: 'price_decimals' },
+              message: `This store keeps payments in steps of ${wooMajor(step, digits)}, so it cannot take one of ${wooMajor(unkept.amountMinor, digits)}. No order was made there. Reopen the sale and take one payment, or payments in whole steps.` } });
+            continue;
+          }
+        }
         if (ledger && !methods && envelope.payload.payments.some(({ methodId }) => methodId !== undefined && methodId !== 'pos_cash' && methodId !== 'pos_card')) {
           const answer = await call('payment-methods', { method: 'GET' });
           if (answer.status >= 200 && answer.status < 300 && !answer.aborted && Array.isArray(answer.body?.methods)) methods = wooRecordMethods(answer.body);
@@ -467,6 +485,8 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
             }
             let failed: Answer | undefined;
             let recorded = 0;
+            // What the store kept, by its answers; NaN once one of them does not say.
+            let keptMinor = 0;
             for (const command of mapped.money ?? []) {
               const path = `orders/${orderId}/${command.path}`;
               let answer = await call(path, { method: 'POST', body: { ...command.body, revision } });
@@ -488,13 +508,23 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
               if (answer.status >= 200 && answer.status < 300 && typeof answer.body?.revision === 'string' && answer.body.revision) {
                 revision = answer.body.revision;
                 recorded += 1;
+                const kept = answer.body.payment?.amount;
+                keptMinor += (typeof kept === 'string' ? wooMinorFromDecimal(kept, envelope.payload.currency) : undefined) ?? NaN;
                 continue;
               }
               failed = answer;
               break;
             }
             const code = failed?.body?.code;
-            const terminal = typeof code === 'string' && (code.startsWith('wcpos_') || code === 'rest_invalid_param' || code === 'rest_forbidden');
+            // An order the store could not read may be readable on the next try.
+            const terminal = typeof code === 'string' && code !== 'wcpos_order_unreadable' && (code.startsWith('wcpos_') || code === 'rest_invalid_param' || code === 'rest_forbidden');
+            if (!failed && mapped.money && mapped.money.length > 1 && keptMinor < totalMinor) {
+              const digits = wooDigits(envelope.payload);
+              results.push({ id: envelope.id, status: 'rejected', error: { code: 'invalid_payload',
+                message: `WooCommerce order #${displayId} was created and its payments were recorded as ${wooMajor(keptMinor, digits)} of ${wooMajor(totalMinor, digits)}: the store rounded them.`,
+                data: { orderId, displayId, storeCode: 'payments_short', recorded, recordedMinor: keptMinor } } });
+              continue;
+            }
             if (!failed) {
               const warnings = [];
               if (totalMinor !== envelope.payload.totalMinor) warnings.push({ code: 'total_mismatch' as const, expectedMinor: envelope.payload.totalMinor, serverMinor: totalMinor });

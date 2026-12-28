@@ -21,13 +21,13 @@ function sale(feature: Feature, id: string = feature): OrderCreateEnvelope {
         { clientPaymentId: card, method: 'external', amountMinor: 200 }] : [{ clientPaymentId: cash, method: 'cash', amountMinor: 300 }] } };
 }
 
-function store(status: 'stock' | 'fork' | 'list' | number, version: string | number, options: Partial<WooCommandTransportOptions> = {}) {
+function store(status: 'stock' | 'fork' | 'list' | number, version: string | number, options: Partial<WooCommandTransportOptions> = {}, decimals?: number) {
   const routes: string[] = [];
   const fetch = vi.fn<typeof globalThis.fetch>(async url => {
     const route = String(url).slice(baseUrl.length + 1);
     routes.push(route);
     switch (route) {
-      case 'stores': return Response.json([{ currency: 'EUR', prices_include_tax: 'no' }]);
+      case 'stores': return Response.json([{ currency: 'EUR', prices_include_tax: 'no', price_num_decimals: decimals }]);
       case 'status': return typeof status === 'number' ? Response.json({ code: 'rest_forbidden' }, { status })
         : Response.json(status === 'stock' ? {} : { capabilities: [status === 'fork' ? 'order_create_v5' : 'order_payments_list'] });
       case 'site': return typeof version === 'number' ? Response.json({}, { status: version }) : Response.json({ wcpos_version: version });
@@ -120,8 +120,20 @@ it.each([
     expect(await transport.send([sale(feature)])).toMatchObject(declared ? sent
       : status === 500 && !ledger && feature !== 'coupons' ? retry('store_status_unknown') : closed);
     expect(routes.slice(start).includes(push)).toBe(declared);
+    expect(routes.slice(start).filter(route => route === 'stores')).toHaveLength(ledger && feature === 'multiplePayments' ? 1 : 0);
     expect(routes.slice(start).filter(route => route === record)).toHaveLength(!ledger || !declared ? 0 : feature === 'multiplePayments' ? 2 : 1);
   }
+});
+
+it('a 2.0.5 store whose price decimals are fewer than its currency declares one payment, and a split of 0.50 + 0.50 is refused without a push', async () => {
+  const { transport, fetch, routes } = store('stock', '2.0.5', { ledgerPayments: undefined }, 0);
+  expect(await readWooCapabilities({ baseUrl, fetch, headers: {}, connectorId: 'woocommerce' })).toMatchObject({ multiplePayments: false });
+  routes.length = 0;
+  const split = sale('multiplePayments');
+  split.payload.payments = split.payload.payments.map(payment => ({ ...payment, amountMinor: 50 }));
+  split.payload.subtotalMinor = split.payload.totalMinor = split.payload.lines[0].unitPriceMinor = 100;
+  expect(await transport.send([split])).toMatchObject(result('rejected', { code: 'invalid_payload', data: { storeCode: 'price_decimals' } }));
+  expect(routes).toEqual(['site', 'stores']);
 });
 
 it.each([

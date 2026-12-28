@@ -4614,7 +4614,11 @@ interface OrderCreatePayload {
   - The contract is in the plugin handoff (`tallyui-order-create-v5-2026-10-06.md` §6).
   - **Amended 2026-12-28 (#3500):** no released plugin advertises `order_payments_list`. A WCPOS 2.0 store records
     each payment through its ledger, so the connector takes the store's version as the answer there and does not
-    read `/status` for it. Older plugins keep the negotiated rule.
+    read `/status` for it. A plugin before 2.0 that advertises the word keeps the negotiated rule.
+    A 2.0 store whose price decimals are fewer than its currency's rounds each payment, so `multiplePayments` is false
+    there. The transport reads `/stores` once per send and refuses a split that does not fit those decimals before the
+    push (`price_decimals`). If the recorded payments still come back below the total, the sale is refused as
+    `payments_short`, with the order and what the store recorded.
 - **Not decided here:** coupons (G6); several rates per class, compound tax, and WooCommerce's shipping tax class
   from store settings (G5). Fees and shipping use the single rate per class that `TaxContext` has today, and G5
   replaces that for every line kind alike.

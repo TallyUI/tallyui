@@ -1045,6 +1045,18 @@ describe('readWooCapabilities', () => {
       siteBody = body;
       expect(await readWooCapabilities(context)).toMatchObject({ multiplePayments: false });
     });
+
+    it.each([
+      ['2.0.11', 'USD', 0, [], false], ['2.0.11', 'USD', 0, ['order_payments_list'], false], ['2.0.11', 'USD', 1, [], false],
+      ['2.0.11', 'USD', 2, [], true], ['2.0.11', 'USD', 3, [], true], ['2.0.11', 'USD', undefined, [], true], ['2.0.11', 'USD', '0', [], true],
+      ['2.0.11', 'JPY', 0, [], true], ['2.0.11', 'KWD', 2, [], false], ['2.0.11', undefined, 2, [], true],
+      ['1.10.20', 'USD', 0, ['order_payments_list'], true],
+    ])('D6 a %s store in %s at %j decimals (capabilities %j) declares %s', async (version, currency, price_num_decimals, capabilities, expected) => {
+      storesBody = [{ ...stores[0], currency, price_num_decimals }];
+      statusBody = { capabilities };
+      siteBody = { wcpos_version: version };
+      expect(await readWooCapabilities(context)).toMatchObject({ multiplePayments: expected });
+    });
   });
 });
 
