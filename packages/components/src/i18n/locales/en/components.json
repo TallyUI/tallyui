@@ -648,6 +648,7 @@
 	"refund_modal.title": "Refund Order #{reference}",
 	"refund_modal.close_panel": "Close panel",
 	"refund_needs_admin.check_again": "Check again",
+	"refund_needs_admin.store_cannot_answer": "The store can't say what became of this refund: {pluginName} is missing there or switched off. Ask the store owner to switch it on, then check again. If it is gone for good, a manager must look for the refund in the order in the store admin.",
 	"refund_needs_admin.release_by_manager": "A manager can release this refund.",
 	"refund_needs_admin.release": "Release this refund",
 	"refund_needs_admin.release_title": "Release this refund?",

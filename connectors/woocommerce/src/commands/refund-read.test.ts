@@ -55,7 +55,7 @@ type Options = {
   destination?: OrderRefundPayload['destination'];
   noPayments?: boolean;
   payments?: readonly Payment[];
-  failure?: [number, number | 'network' | 'timeout' | 'text'];
+  failure?: [number, number | 'network' | 'timeout' | 'text' | ((signal: AbortSignal) => Response)];
   envelope?: Record<string, unknown>;
   lastSentAt?: string;
   now?: () => number;
@@ -76,6 +76,7 @@ async function read(at: typeof early, options: Options = {}) {
       init!.signal!.addEventListener('abort', () => reject(new Error('Aborted')));
     });
     if (fault === 'text') return new Response('not json');
+    if (typeof fault === 'function') return fault(init!.signal!);
     if (calls[n] === getOrder) return Response.json(options.order === null ? [] : [current],
       { status: fault, headers: options.readDate ? { Date: options.readDate } : {} });
     if (calls[n] !== page(n + 1) || n >= 10) throw new Error('Unexpected request');
@@ -437,6 +438,31 @@ it.each<[string, typeof early, Options['rows'], Options, unknown]>([
   ['K12 another key, missing from the order', early, [other], { order: { ...paid, refunds: [] } }, because('refund_ids')],
 ])('%s', async (_title, at, rows, options, expected) => {
   expect((await read(at, { order: paid, ...options, rows })).result).toEqual(expected);
+});
+
+const answers = (code: number, body?: object) => () => body ? Response.json(body, { status: code }) : new Response(null, { status: code });
+const noRoute = { code: 'rest_no_route', message: 'No route.' };
+/** A 404 rest_no_route whose body arrives only after the till gave up on the request. */
+const lateNoRoute = (signal: AbortSignal) => Object.assign(Response.json(noRoute, { status: 404 }), {
+  json: () => new Promise(resolve => { signal.addEventListener('abort', () => resolve(noRoute)); }),
+});
+it.each<[string, NonNullable<Options['failure']>, string]>([
+  ['R1 the refund route is missing', [0, answers(404, noRoute)], 'refund_route_missing'],
+  ['R1 the refund route is missing on page two', [1, answers(404, noRoute)], 'refund_route_missing'],
+  ['R3 404 with another code', [0, answers(404, { code: 'woocommerce_rest_shop_order_invalid_id' })], 'refunds_read'],
+  ['R3 404 without a body', [0, answers(404)], 'refunds_read'],
+  ['R3 404 with an empty list', [0, 404], 'refunds_read'],
+  ['R4 500', [0, answers(500, noRoute)], 'refunds_read'],
+  ['R4 403', [0, answers(403, noRoute)], 'refunds_read'],
+  ['R4 200 that is not a list', [0, answers(200, noRoute)], 'refunds_read'],
+  ['R4 aborted', [0, lateNoRoute], 'refunds_read'],
+  ['R7 the order route is missing', [2, answers(404, noRoute)], 'order_read'],
+])('%s', async (_title, failure, reason) => {
+  for (const at of [early, late]) {
+    const { result, calls } = await read(at, { rows: hundred, pages: '2', failure });
+    expect(result).toEqual(because(reason));
+    expect(calls).toEqual([page(1), page(2), getOrder].slice(0, failure[0] + 1));
+  }
 });
 
 it('F18 another refund for the same amount', async () => {

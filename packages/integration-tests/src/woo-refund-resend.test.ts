@@ -5,7 +5,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createWooRefundTransport, wooRefundToStore } from '@tallyui/connector-woocommerce';
 import type { OrderRefundEnvelope } from '@tallyui/core';
-import { addPosRefundCollection, RefundAnswerPendingError, submitOrderRefund } from '@tallyui/pos';
+import { addPosRefundCollection, RefundAnswerPendingError, refundRouteMissing, submitOrderRefund } from '@tallyui/pos';
 
 const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
 const id = '019965af-0000-7000-8000-000000000003';
@@ -61,7 +61,7 @@ async function setup({ method = 'pos_card', failures = 1, refused = {}, unit = 1
   let others = known;
   const made: typeof others = [];
   const listed = () => [...others, ...made];
-  let faultyOrder: (() => Response) | undefined;
+  let faultyOrder: (() => Response) | undefined, faultyList: typeof faultyOrder;
   const calls: string[] = [];
   const posts: { key: string | null; body: string }[] = [];
   // Each unit costs 12.00, but the second unit's tax rounds differently, so a wire built while the store shows refund 91 has another body.
@@ -79,7 +79,7 @@ async function setup({ method = 'pos_card', failures = 1, refused = {}, unit = 1
     const request = `${init?.method} ${url}`;
     calls.push(request);
     if (request === orderRead) return faultyOrder ? faultyOrder() : Response.json([order()]);
-    if (request === refundsRead) return Response.json(listed());
+    if (request === refundsRead) return faultyList ? faultyList() : Response.json(listed());
     if (request !== post) throw Error(`Unexpected request: ${request}`);
     const key = new Headers(init?.headers).get('X-WCPOS-Idempotency-Key');
     posts.push({ key, body: String(init?.body) });
@@ -124,6 +124,8 @@ async function setup({ method = 'pos_card', failures = 1, refused = {}, unit = 1
     show: (...rows: typeof others) => { others = rows; },
     /** Sets a faulty answer for the order read; with none, the order can be read again. */
     breakOrder: (answer?: () => Response) => { faultyOrder = answer; },
+    /** The same for the refund list. */
+    breakList: (answer?: () => Response) => { faultyList = answer; },
   };
 }
 
@@ -228,6 +230,27 @@ it.each([
   await expect(submitNew()).rejects.toBeInstanceOf(RefundAnswerPendingError);
   expect(calls).toEqual([]);
   expect(posts).toHaveLength(2);
+});
+
+// The plugin that owns the refund route is off (#3424): the till names the cause, and holds the refund as before.
+it('NR1 a refund whose answer was lost stays held while the refund route is missing', async () => {
+  const { envelope, buildWire, submit, record, calls, posts, breakList } = await setup();
+  const before = await record();
+  // Built while the list can still be read: a refund cannot be built without it.
+  const payload = { ...envelope.payload, clientRefundId: newId };
+  const another = { envelope: { ...envelope, id: newId, payload }, wire: await buildWire(payload) };
+  breakList(() => Response.json({ code: noRoute[1], message: 'No route.' }, { status: noRoute[0] }));
+  const { outcome, calls: made } = await submit();
+  expect(outcome).toEqual({ kind: 'unknown', reason: 'refund_route_missing' });
+  expect(refundRouteMissing(outcome)).toBe(true);
+  expect(made).toEqual([refundsRead]);
+  expect(await record()).toEqual(before);
+  expect(before.status).toBe('pending');
+  await expect(submit(another)).rejects.toBeInstanceOf(RefundAnswerPendingError);
+  expect(calls).toEqual([]);
+  expect(posts).toHaveLength(1);
+  breakList();
+  expect(await submit()).toMatchObject({ outcome: { kind: 'applied' }, calls: resend });
 });
 
 // The two ways a refund is sent again (#3417): its first send was refused, or the answer to it was lost.

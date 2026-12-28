@@ -36,6 +36,42 @@ import { submitOrderRefund } from '@tallyui/pos';
 
 Show the notice while the record is `pending`. Take the record again after each resend: the resend can change its reason even when no answer comes.
 
+## When the store can't answer
+
+When the plugin that owns the store's refund route is off or gone, the store can't say what became of a refund, and Check again changes nothing until the plugin is back. `refundRouteMissing` recognises such an outcome of `submitOrderRefund`. It says nothing about whether the refund was paid. Pass `storeCannotAnswer`, and the notice names the cause and what to do.
+
+```tsx
+import { refundRouteMissing, submitOrderRefund, type OrderRefundOutcome } from '@tallyui/pos';
+
+// The last outcome for this record. Clear it when the notice shows another record.
+const [outcome, setOutcome] = useState<OrderRefundOutcome>();
+
+const checkAgain = async () => {
+  try {
+    const { outcome: next, record: nextRecord } = await submitOrderRefund({ refunds, transport, envelope: record.envelope });
+    setOutcome(next);
+    setRecord(nextRecord);
+  } catch (error) {
+    showError(error);
+  }
+};
+
+<RefundNeedsAdminNotice
+  reason={String(record.error?.data?.reason ?? 'no_answer')}
+  message={record.error?.message}
+  storeCannotAnswer={outcome && refundRouteMissing(outcome) ? { pluginName: 'WCPOS Pro' } : undefined}
+  onCheckAgain={checkAgain}
+/>
+```
+
+The record's status matters here too. A first send that finds no refund route has the same outcome, but its record is `unsent`: nothing was paid and nothing is held, so don't show the notice for it.
+
+If the plugin is gone for good, only a [release by a manager](#release-by-a-manager) frees the order:
+
+- `approve` must check that the person is a manager. A cashier must not release a refund.
+- Before releasing, the manager looks at the refunds of the order in the store admin, and asks the payment provider when the refund was not cash.
+- If the refund stands there, don't release it: the customer could be paid twice. It then holds its order for good; see the [limits](#limits).
+
 ## Release by a manager
 
 Some parked refunds never get an answer that ends them, for example when the store runs an older plugin. They hold their order on this till until a manager releases them. Pass `release` with a manager check in `approve`, and the notice shows "Release this refund". Without `approve` there is no button, only the line "A manager can release this refund."
@@ -63,7 +99,7 @@ The dialog names the amount and the order, asks the manager to look the refund u
 
 Attach a sink to `registerFactsLogger` that takes `warn` entries and whose `write` throws when it can't keep one. The till can't see a missing sink, or one that fails later, and then releases the refund with the facts only on the refund record.
 
-Limits:
+### Limits
 
 - The till can't know whether the provider paid the refund. A manager who releases one that was paid, or that someone later finishes in the store admin, makes a second payout possible.
 - A refund the provider did pay can't be marked as paid on the till. It keeps holding its order there; make later refunds of that order in the store admin.
@@ -78,5 +114,6 @@ Limits:
 |------|------|---------|-------------|
 | `reason` | `string` | --- | Required reason; only `session_closed` says "Not paid" |
 | `message` | `string` | --- | Optional server message, shown as plain text and cut to 500 UTF-16 units |
+| `storeCannotAnswer` | `{ pluginName?: string }` | --- | Adds a line that the store can't say what became of the refund, and what to do. `pluginName` is the plugin that owns the refund route, by default the catalogue's `sync_status.default_plugin_name` ("the POS plugin" in English) |
 | `onCheckAgain` | `() => void` | --- | Resends the same envelope; omit to hide the Check again button |
 | `release` | `object` | --- | Optional release by a manager: `refundId`, `amount` as shown, `orderReference`, `onRelease` (call `releaseRefund`) and `approve`, the manager check. `approve` answers `approvedBy` and an optional `approvedByName`, or `null`; without it there is no button |

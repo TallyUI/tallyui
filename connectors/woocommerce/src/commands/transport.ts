@@ -1,5 +1,5 @@
 // ADR-073; M3-spike-paid-push.md proves paid order pushes against WCPOS 1.10.20.
-import { isWireQuantity, lineGrossMinor, minorUnitDigits, moneyFromDecimalString, moneyFromMajor, roundRatio, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
+import { isWireQuantity, lineGrossMinor, minorUnitDigits, moneyFromDecimalString, roundRatio, woocommerceTax, type CommandResult, type OrderAddress, type OrderCreateEnvelope } from '@tallyui/core';
 import { WCPOS_UUID_META_KEY } from '../replication/products';
 import { wooCashRoundingGate, wooLedgerVersion, wooMultiplePaymentsGate, wooPluginSupportsCoupons, wooTaxExemptGate } from '../store-settings';
 import { decodeHtmlEntities } from '../traits/decode-entities';
@@ -48,7 +48,11 @@ export function wooMinorFromDecimal(text: string, currency: string): number | un
   const [whole, fraction = ''] = trimmed.split('.');
   let end = fraction.length;
   while (end > digits && fraction[end - 1] === '0') end--;
-  if (end > digits) return moneyFromMajor(trimmed, currency)?.amount;
+  if (end > digits) {
+    // Rounded from the text: as a floating point number 5.015 * 100 is 501.49999999999994.
+    const amount = Number(BigInt(whole + fraction.slice(0, digits)) + (fraction[digits] >= '5' ? 1n : 0n));
+    return Number.isSafeInteger(amount) ? amount : undefined;
+  }
   return moneyFromDecimalString(end ? `${whole}.${fraction.slice(0, end)}` : whole, currency)?.amount;
 }
 

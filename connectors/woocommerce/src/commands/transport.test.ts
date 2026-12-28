@@ -40,6 +40,19 @@ describe('wooMinorFromDecimal', () => {
   ])('parses %s in %s as %s', (text, currency, expected) => {
     expect(wooMinorFromDecimal(text, currency)).toBe(expected);
   });
+
+  it.each([
+    ['R1', '5.015000', 'USD', 502],
+    ['R2', '1.035', 'USD', 104], ['R2', '1.265', 'USD', 127], ['R2', '8.075', 'USD', 808], ['R2', '159.545', 'USD', 15955],
+    ['R3', '5.014999', 'USD', 501],
+    ['R4', '5.995000', 'USD', 600],
+    ['R5', '0.5', 'JPY', 1], ['R5', '0.499999', 'JPY', 0],
+    ['R6', '1.0005', 'KWD', 1001], ['R6', '1.000499', 'KWD', 1000],
+    ['R8', '00.005', 'USD', 1],
+    ['R9', '90071992547409.915', 'USD', undefined],
+  ])('%s rounds %s in %s half up to %s from the text (#3427)', (_, text, currency, expected) => {
+    expect(wooMinorFromDecimal(text, currency)).toBe(expected);
+  });
 });
 
 describe('createWooCommandTransport', () => {

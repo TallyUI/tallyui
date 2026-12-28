@@ -28,6 +28,18 @@ describe('orderFiltersQuery', () => {
       .toStrictEqual({ after: '2026-10-03T14:00:00.000Z', before: '2026-10-04T13:00:00.000Z' });
   });
 
+  it.each([
+    ['D1 Santiago, forward at midnight', 'America/Santiago', '2026-09-06', '2026-09-06T04:00:00.000Z', '2026-09-07T03:00:00.000Z'],
+    ['D2 Havana, forward at midnight', 'America/Havana', '2026-03-08', '2026-03-08T05:00:00.000Z', '2026-03-09T04:00:00.000Z'],
+    ['D3 Azores, forward at midnight', 'Atlantic/Azores', '2026-03-29', '2026-03-29T01:00:00.000Z', '2026-03-30T00:00:00.000Z'],
+    ['D4 Santiago, the day before D1 ends where D1 starts', 'America/Santiago', '2026-09-05', '2026-09-05T04:00:00.000Z', '2026-09-06T04:00:00.000Z'],
+    ['D5 Havana, midnight twice, starts at the first', 'America/Havana', '2026-11-01', '2026-11-01T04:00:00.000Z', '2026-11-02T05:00:00.000Z'],
+    ['D6 London, forward later in the night', 'Europe/London', '2026-03-29', '2026-03-29T00:00:00.000Z', '2026-03-29T23:00:00.000Z'],
+    ['D6 London, back later in the night', 'Europe/London', '2026-10-25', '2026-10-24T23:00:00.000Z', '2026-10-26T00:00:00.000Z'],
+  ])('starts the day at its first instant: %s', (_name, timezone, day, after, before) => {
+    expect(orderFiltersQuery({ dateRange: { from: day, to: day } }, timezone).dateRange).toStrictEqual({ after, before });
+  });
+
   it('gives midnight Z in UTC, across a month end', () => {
     expect(orderFiltersQuery({ dateRange: { from: '2026-10-28', to: '2026-10-31' } }, 'UTC').dateRange)
       .toStrictEqual({ after: '2026-10-28T00:00:00.000Z', before: '2026-11-01T00:00:00.000Z' });

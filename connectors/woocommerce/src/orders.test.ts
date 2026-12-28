@@ -491,6 +491,36 @@ describe('WooCommerce orders', () => {
     expect(order.fees[0]!.totalMinor + order.fees[0]!.taxMinor).toBe(expected);
   });
 
+  describe('a net that ends on half a cent (#3427)', () => {
+    const lineOf = (total: string, total_tax: string) => ({ ...list[1]!.line_items[0]!, total, total_tax });
+    const nets = (order: ReturnType<typeof toWooStoreOrder>) => order.lines.map((line) => [line.totalMinor, line.taxMinor]);
+
+    // toStrictEqual tells 0 from -0.
+    it.each([
+      ['O1', '5.015000', '0.000000', 502, 0],
+      ['O2', '-5.015000', '0', -502, 0],
+      ['O3', '5.015000', '1.003000', 502, 100],
+    ])('%s reads net %s with tax %s as %s and %s', (_, total, total_tax, totalMinor, taxMinor) => {
+      expect(nets(toWooStoreOrder({ ...list[1], currency: 'USD', line_items: [lineOf(total, total_tax)] }))).toStrictEqual([[totalMinor, taxMinor]]);
+    });
+
+    it.each(['fee', 'shipping', 'coupon'])('O4 reads no tax on an untaxed %s', (kind) => {
+      const order = toWooStoreOrder({
+        ...list[1], currency: 'USD',
+        fee_lines: [{ name: 'Fee', total: '5.015000', total_tax: '0.000000' }],
+        shipping_lines: [{ method_title: 'Post', total: '5.015000', total_tax: '0.000000' }],
+        coupon_lines: [{ code: 'half', discount: '5.015000', discount_tax: '0.000000' }],
+      });
+      expect({ fee: order.fees[0]!.taxMinor, shipping: order.shipping[0]!.taxMinor, coupon: order.coupons[0]!.discountTaxMinor }[kind]).toBe(0);
+    });
+
+    it('O5 reads no tax on any untaxed net from 0.005 to 9.995', () => {
+      const cents = Array.from({ length: 1000 }, (_, i) => i);
+      const line_items = cents.map((i) => lineOf(`${Math.floor(i / 100)}.${String(i % 100).padStart(2, '0')}5000`, '0.000000'));
+      expect(nets(toWooStoreOrder({ ...list[1], currency: 'USD', line_items }))).toStrictEqual(cents.map((i) => [i + 1, 0]));
+    });
+  });
+
   it('maps a negative 6dp fee symmetrically', () => {
     const fee = toWooStoreOrder({ ...list[1], fee_lines: [{ ...list[1]!.fee_lines[0]!, total: '-0.125000', total_tax: '-0.025000' }] }).fees[0]!;
     expect(fee).toStrictEqual({ id: '31', name: 'Loyalty', totalMinor: -13, taxMinor: -2, taxStatus: 'none' });
