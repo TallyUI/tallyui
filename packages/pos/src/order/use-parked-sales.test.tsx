@@ -8,10 +8,10 @@ import { ensureRegister } from '../register/register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from '../register/schemas';
 import { openSession } from '../register/session-store';
 import { useRegisterSession } from '../register/use-register-session';
-import { registerCompletion } from '../sale/mounted-sales';
+import { mountedSales, registerCompletion } from '../sale/mounted-sales';
 import { createOrderBuilder } from './order-builder';
 import { discardedRecord, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING, PARKED_SALE_SAVING_CASH, writeOrderDraft } from './order-drafts';
-import type { ParkedCashOptions } from './parked-cash';
+import { PARKED_SALE_GONE, type ParkedCashOptions } from './parked-cash';
 import { useParkedSales } from './use-parked-sales';
 
 let db: RxDatabase;
@@ -210,6 +210,14 @@ it('P6: discarding an unknown id resolves without removing another draft', async
   expect(await db.pos_drafts.findOne(id).exec()).not.toBeNull();
 });
 
+it('T11: discard removes a live draft left by a crash', async () => {
+  const live = { sessionId: 'earlier', at: '2026-12-17T10:00:00.000Z' };
+  const id = await writeOrderDraft(db.pos_drafts, createOrderBuilder(options).getSnapshot(), undefined, { live });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts));
+  await act(async () => { await result.current.discard(id); });
+  expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+});
+
 it('D1: discard leaves a saving draft at the same revision', async () => {
   const doc = await db.pos_drafts.insert({ id: 'empty', data: '{}' });
   const { result } = renderHook(() => useParkedSales(db.pos_drafts));
@@ -243,6 +251,44 @@ describe('discard while a sale is being saved', () => {
       register: db.register_sessions, storeKey, registerId, enabled: true, actor: { id: '7', name: 'Pat' },
       timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
     })).result.current.actions;
+  });
+
+  it('T8: a stale list cannot discard, ask about cash or approve an open sale', async () => {
+    const doc = (await db.pos_drafts.findOne(id).exec())!;
+    const live = { sessionId, at: '2026-12-17T10:00:00.000Z' };
+    const before = await doc.patch({ data: JSON.stringify({ ...JSON.parse(doc.data), live }) });
+    const earlierCashReturned = vi.fn(actions.earlierCashReturned);
+    const { result } = renderHook(() => useParkedSales(db.pos_drafts, {
+      cash: { earlierCash: { ...actions, earlierCashReturned }, orders: db.pos_orders, currency: 'EUR' },
+    }));
+    mountedSales.set(id, 1);
+    try {
+      await expect(result.current.discard(id)).resolves.toBeUndefined();
+      await expect(result.current.discardCash(id)).resolves.toBeNull();
+      await expect(result.current.discardWithApproval(id, { ...approval, sessionId })).rejects.toThrow(PARKED_SALE_GONE);
+      expect(earlierCashReturned).not.toHaveBeenCalled();
+      expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
+    } finally { mountedSales.delete(id); }
+  });
+
+  it('T9: the sale is resumed while approval checks its cash', async () => {
+    const doc = (await db.pos_drafts.findOne(id).exec())!;
+    const live = { sessionId, at: '2026-12-17T10:00:00.000Z' };
+    const data = JSON.stringify({ ...JSON.parse(doc.data), live });
+    const earlierCashReturned: ParkedCashOptions['earlierCash']['earlierCashReturned'] = async paymentId => {
+      await doc.patch({ data });
+      mountedSales.set(id, 1);
+      return actions.earlierCashReturned(paymentId);
+    };
+    const { result } = renderHook(() => useParkedSales(db.pos_drafts, {
+      cash: { earlierCash: { ...actions, earlierCashReturned }, orders: db.pos_orders, currency: 'EUR' },
+    }));
+    try {
+      await act(async () => {
+        await expect(result.current.discardWithApproval(id, { ...approval, sessionId, cash: { ...cash, answer: 'kept' } })).rejects.toThrow(PARKED_SALE_GONE);
+      });
+      expect((await db.pos_drafts.findOne(id).exec())!.data).toBe(data);
+    } finally { mountedSales.delete(id); }
   });
 
   it.each([

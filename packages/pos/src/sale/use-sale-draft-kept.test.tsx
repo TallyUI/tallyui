@@ -7,10 +7,11 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
 import { posOrderCollection, uuidv7 } from '../pos-order';
+import { registerFactsLogger } from '../register/facts';
 import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { lateTaken, lateTakenKey } from './mounted-sales';
+import { lateTaken, lateTakenKey, mountedSales } from './mounted-sales';
 import { useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
@@ -285,6 +286,201 @@ describe('cause 1: a resumed sale is stored at every moment', () => {
       till.unmount();
       await settle();
     }
+  });
+});
+
+describe('cause 1: another till and the last write', () => {
+  it('T1 two starting tills leave the restored sale live without an unfinished notice or fact', async () => {
+    const id = await stored(400, true);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const storage = db.pos_orders.storageInstance;
+    const query = vi.fn(async (prepared: Parameters<typeof storage.query>[0]) => {
+      await gate;
+      return storage.query(prepared);
+    });
+    const orders = Object.create(db.pos_orders, { storageInstance: { value: Object.create(storage, { query: { value: query } }) } });
+    const facts: unknown[] = [];
+    registerFactsLogger.addSink({ id: 'two-tills', levels: ['info'], write: entry => facts.push(entry.data?.context) });
+    let first!: ReturnType<typeof mount>, second!: ReturnType<typeof mount>;
+    try {
+      act(() => { first = mount(); second = mount({ orders }); });
+      await restored(first);
+      expect(query).toHaveBeenCalled();
+      expect(mountedSales.has(id)).toBe(true);
+      const read = vi.spyOn(db.pos_drafts, 'findOne');
+      release();
+      await waitFor(() => expect(read).toHaveBeenCalledWith(id));
+      await settle();
+      expect(first.result.current.order).toMatchObject({ id, payments: [{ amountMinor: 400 }] });
+      expect(second.result.current.order.lineItems).toEqual([]);
+      expect(second.result.current.demoted).toEqual([]);
+      expect(facts).toContainEqual(expect.objectContaining({ orderId: id, outcome: 'restored' }));
+      expect(facts).not.toContainEqual(expect.objectContaining({ orderId: id, outcome: 'unfinished' }));
+      expect(await drafts()).toMatchObject([{ id, live: { sessionId }, payments: [{ amountMinor: 400 }] }]);
+    } finally { release(); registerFactsLogger.removeSink('two-tills'); }
+  });
+
+  it('T2 a stale startup read cannot demote a fresh claim before its mount effect', async () => {
+    const first = mount();
+    await settle();
+    const id = await stored(400, true);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const storage = db.pos_orders.storageInstance, query = storage.query.bind(storage);
+    const read = vi.spyOn(storage, 'query').mockImplementationOnce(async prepared => {
+      await gate;
+      return query(prepared);
+    });
+    const second = mount({ registerId: 'other' });
+    await waitFor(() => expect(read).toHaveBeenCalled());
+    await act(async () => {
+      expect(await first.result.current.resume(id)).toBeNull();
+      const claimed = await drafts();
+      expect(claimed[0].live.at).not.toBe(at);
+      release();
+      await new Promise(resolve => setTimeout(resolve, 60));
+      expect(mountedSales.has(id)).toBe(false);
+      expect(await drafts()).toEqual(claimed);
+    });
+    expect(second.result.current.demoted).toEqual([]);
+    expect(first.result.current.order.id).toBe(id);
+  });
+
+  it('T3 a replacement till waits for the cancelled payment to be stored before its first read', async () => {
+    const id = await stored(400, true), first = mount();
+    await restored(first);
+    await settle();
+    const upsert = db.pos_drafts.upsert.bind(db.pos_drafts);
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const writes = vi.spyOn(db.pos_drafts, 'upsert').mockRejectedValueOnce(new Error('disk full'))
+      .mockImplementationOnce(async draft => { await gate; return upsert(draft); });
+    act(() => { expect(first.result.current.voidTender(first.result.current.order.payments[0].id)).toBe(true); });
+    await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+    const read = vi.spyOn(db.pos_drafts.storageInstance, 'query');
+    let second!: ReturnType<typeof mount>;
+    act(() => { first.unmount(); second = mount(); });
+    try {
+      await waitFor(() => expect(writes).toHaveBeenCalledTimes(2));
+      expect(read).not.toHaveBeenCalled();
+    } finally { release(); }
+    await restored(second);
+    expect(second.result.current.order).toMatchObject({ id, payments: [{ status: 'voided' }], balanceDueMinor: 1000 });
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId }, balanceDueMinor: 1000 }]);
+  });
+
+  it('T4 the wait for an unanswered last write ends at the save timeout', async () => {
+    const id = await stored(400, true), first = mount();
+    await restored(first);
+    await settle();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const writes = vi.spyOn(db.pos_drafts, 'upsert').mockRejectedValueOnce(new Error('disk full'))
+      .mockImplementationOnce(async () => { await gate; throw new Error('still full'); });
+    act(() => first.result.current.setNote('unsaved'));
+    await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+    first.unmount();
+    await waitFor(() => expect(writes).toHaveBeenCalledTimes(2));
+    const read = vi.spyOn(db.pos_drafts.storageInstance, 'query');
+    const second = mount({ saveTimeoutMs: 100 });
+    try {
+      expect(read).not.toHaveBeenCalled();
+      await restored(second);
+      expect(second.result.current.order).toMatchObject({ id, balanceDueMinor: 600 });
+      expect(second.result.current.order.note).not.toBe('unsaved');
+    } finally { release(); await settle(); }
+  });
+
+  it('T5 the last write gets its turn after another till has restored and edited the sale', async () => {
+    const id = await stored(400, true), first = mount();
+    await restored(first);
+    await settle();
+    let release!: () => void;
+    const gate = new Promise<void>(resolve => { release = resolve; });
+    const writes = vi.spyOn(db.pos_drafts, 'upsert').mockRejectedValueOnce(new Error('disk full'))
+      .mockImplementationOnce(async () => { await gate; throw new Error('still full'); });
+    act(() => first.result.current.setNote('failed'));
+    await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+    act(() => first.result.current.setNote('old till'));
+    await waitFor(() => expect(writes).toHaveBeenCalledTimes(2));
+    first.unmount();
+    const second = mount({ saveTimeoutMs: 50 });
+    try {
+      await restored(second);
+      act(() => second.result.current.setNote('new till'));
+      await waitFor(async () => expect(await drafts()).toMatchObject([{ id, note: 'new till' }]));
+      expect(mountedSales.has(id)).toBe(true);
+    } finally { release(); await settle(); }
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId }, note: 'new till' }]);
+  });
+
+  it('T6 a failed mark after the claim keeps the sale open and retries the whole draft', async () => {
+    const b = createOrderBuilder({ currency: 'EUR', taxContext });
+    b.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
+    const leg = b.addPayment({ id: uuidv7(), method: 'external', methodId: 'card', captureMode: 'server', amountMinor: 400, status: 'pending', paymentIntentId: 'pi_1' });
+    const id = await writeOrderDraft(db.pos_drafts, b.getSnapshot()), key = lateTakenKey(id, leg);
+    const doc = await db.pos_drafts.findOne(id).exec(), patch = doc.patch.bind(doc);
+    const failMark = vi.fn(() => { throw new Error('disk full'); });
+    Object.defineProperty(doc, 'patch', { configurable: true, value: async (record: object) => {
+      const written = await patch(record);
+      lateTaken.add(key);
+      vi.spyOn(db.pos_drafts, 'findOne').mockImplementationOnce(failMark);
+      return written;
+    } });
+    const till = mount();
+    const writes = vi.spyOn(db.pos_drafts, 'upsert');
+    try {
+      // Hold the render's ordinary autosave until the retry has written the mark.
+      await act(async () => {
+        expect(await till.result.current.resume(id)).toBeNull();
+        expect(failMark).toHaveBeenCalledOnce();
+        const [claimed] = await drafts();
+        expect(claimed.live).toMatchObject({ sessionId });
+        expect(claimed.payments[0].providerTaken).not.toBe(true);
+        await waitFor(async () => expect(await drafts()).toMatchObject([{ id, live: { sessionId },
+          payments: [{ id: leg, providerTaken: true }] }]), { timeout: 4000 });
+        expect(writes).toHaveBeenCalledOnce();
+      });
+      expect(till.result.current.order).toMatchObject({ id, payments: [{ id: leg }] });
+      await settle();
+      expect(await drafts()).toMatchObject([{ id, payments: [{ id: leg, providerTaken: true }] }]);
+    } finally { lateTaken.delete(key); }
+  }, 10_000);
+
+  it('T7 a retry due during a missing session writes the latest paid sale when the session returns', async () => {
+    const options: Options = {};
+    const id = await stored(400, true), till = mount(options);
+    await restored(till);
+    await settle();
+    const writes = vi.spyOn(db.pos_drafts, 'upsert').mockRejectedValueOnce(new Error('disk full'));
+    act(() => till.result.current.setNote('latest'));
+    await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+    options.session = undefined;
+    till.rerender();
+    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1200)); });
+    expect(writes).toHaveBeenCalledOnce();
+    options.session = { id: sessionId, sessions: db.register_sessions };
+    till.rerender();
+    await waitFor(async () => expect(await drafts()).toMatchObject([{ id, live: { sessionId }, note: 'latest',
+      payments: [{ amountMinor: 400 }] }]), { timeout: 8000 });
+  }, 20_000);
+
+  it('T10 another till holds the live sale between the first read and the claim', async () => {
+    const till = mount();
+    await settle();
+    const id = await stored(400, true), before = await drafts();
+    const storage = db.pos_orders.storageInstance, query = storage.query.bind(storage);
+    const read = vi.spyOn(storage, 'query').mockImplementationOnce(async prepared => {
+      mountedSales.set(id, 1);
+      return query(prepared);
+    });
+    try {
+      await act(async () => { expect(await till.result.current.resume(id)).toBe('That parked sale is no longer there'); });
+      expect(read).toHaveBeenCalled();
+      expect(till.result.current.order).toMatchObject({ lineItems: [], payments: [] });
+      expect(await drafts()).toEqual(before);
+    } finally { mountedSales.delete(id); }
   });
 });
 

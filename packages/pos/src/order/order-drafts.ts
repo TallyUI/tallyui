@@ -4,7 +4,7 @@ import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
-import { finishedCopies, lateTaken, lateTakenKey } from '../sale/mounted-sales';
+import { finishedCopies, lateTaken, lateTakenKey, mountedSales } from '../sale/mounted-sales';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { addressPersonName, saleAddresses } from './sale-addresses';
@@ -97,15 +97,21 @@ export function liveRecord(data: unknown): LiveRecord | undefined {
   } catch { return undefined; }
 }
 
+export const mountedLiveDraft = (id: string, data: unknown) => mountedSales.has(id) && !!liveRecord(data);
+
 /** U3 (b): an unfinished live draft becomes an ordinary parked sale, marked unfinished, from the session that wrote it. No-op when it is not live. */
-export async function demoteLiveDraft(drafts: RxCollection, id: string, at: string): Promise<void> {
+export async function demoteLiveDraft(drafts: RxCollection, id: string, at: string, expected?: LiveRecord): Promise<boolean> {
   const doc = await drafts.findOne(id).exec();
+  let changed = false;
   await doc?.incrementalModify((current: { data: string }) => {
     const live = liveRecord(current.data);
-    if (!live) return current;
+    changed = false;
+    if (!live || (expected && (live.at !== expected.at || live.sessionId !== expected.sessionId))) return current;
+    changed = true;
     const { live: _, ...saved } = JSON.parse(current.data);
     return { ...current, data: JSON.stringify({ ...saved, unfinished: { sessionId: live.sessionId, at } }) };
   });
+  return changed;
 }
 
 function withTakenPayments(saved: Partial<Order>, matches: (leg: Payment) => boolean): Partial<Order> {
@@ -276,7 +282,7 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 }
 
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment; over?: RxDocument }): Promise<string> {
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment; over?: RxDocument; onMarkFailure?: () => void }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   // Another hook may have restored this sale before the late answer arrived.
   const kept = (leg: Payment) => lateTaken.has(lateTakenKey(snapshot.id, leg.id));
@@ -293,7 +299,12 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
   };
   if (options?.over) await options.over.patch(record);
   else await drafts.upsert({ id: snapshot.id, ...record });
-  for (const leg of waiting) if (kept(leg)) await markDraftTaken(drafts, snapshot.id, leg.id);
+  try {
+    for (const leg of waiting) if (kept(leg)) await markDraftTaken(drafts, snapshot.id, leg.id);
+  } catch (error) {
+    if (!options?.over) throw error;
+    options.onMarkFailure?.();
+  }
   return snapshot.id;
 }
 

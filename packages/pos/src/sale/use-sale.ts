@@ -13,7 +13,7 @@ import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
-import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, mountedLiveDraft, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -41,7 +41,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, registerCompletion, resumedSales, runningCompletions, seenFinished } from './mounted-sales';
+import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, seenFinished } from './mounted-sales';
 import { heldByStoredOrder, paymentsToGiveBack, unheldPayments } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -703,9 +703,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (plan.timer !== undefined) return;
     plan.timer = setTimeout(() => {
       plan.timer = undefined;
-      const { opts: now, queueLiveDraft } = autosaveNow.current;
+      const { opts: now, legSessionId, queueLiveDraft } = autosaveNow.current;
       const sale = builderNow.current.getSnapshot();
-      if (sale.id !== id || stageNow.current.kind === 'receipt' || !now.drafts || !liveDraftFor(sale)) return stopRetry();
+      if (sale.id !== id || stageNow.current.kind === 'receipt' || !now.drafts || now.autosave === false) return stopRetry();
+      if (!legSessionId()) return retryWrite(id);
+      if (!liveDraftFor(sale)) return stopRetry();
       if (moving.current > 0) return retryWrite(id);
       void queueLiveDraft(now.drafts);
     }, AUTOSAVE_RETRY_MS[Math.min(plan.step++, AUTOSAVE_RETRY_MS.length - 1)]);
@@ -1185,7 +1187,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   autosaveNow.current = { opts, legSessionId, queueLiveDraft };
   const lastAutosaveInputs = useRef<readonly unknown[] | null>(null);
   useEffect(() => {
-    if (retry.current && (!opts.drafts || !liveDraftFor(builderNow.current.getSnapshot()))) stopRetry();
+    if (retry.current && (!opts.drafts || opts.autosave === false)) stopRetry();
     // This guard stands in for a deps array, following this file's effect pattern.
     const inputs = [order, stage, saving, switching, entered, ...(order.payments.length ? [] : [opts.drafts, opts.orders, opts.session?.id])];
     if (lastAutosaveInputs.current?.every((value, index) => value === inputs[index])) return;
@@ -1206,12 +1208,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function liveWrite(drafts: RxCollection, snapshot: Order, { sessionId, cart }: NonNullable<ReturnType<typeof liveDraftFor>>, over?: RxDocument) {
     const { order, parts, enteredPayment } = draftSnapshot(builderNow.current);
     return async () => {
+      let markFailed = false;
       try {
         await writeOrderDraft(drafts, cart ? draftWithCoupons(order) : order, parts, { enteredPayment, over,
+          onMarkFailure: () => { markFailed = true; },
           restart: restartLegsOf(snapshot.payments, restart.current, canLookUp),
           live: { sessionId, registerId: autosaveNow.current.opts.registerId, at: new Date().toISOString() },
         });
         if (retry.current?.id === snapshot.id) stopRetry();
+        if (markFailed) retryWrite(snapshot.id);
       } catch (error) {
         if (!over) retryWrite(snapshot.id);
         throw error;
@@ -1219,7 +1224,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     };
   }
 
-  function queueLiveDraft(drafts: RxCollection): Promise<void> {
+  function queueLiveDraft(drafts: RxCollection, last = false): Promise<void> {
     const snapshot = builderNow.current.getSnapshot(), live = liveDraftFor(snapshot);
     if (!live) {
       if (liveDraftId.current === snapshot.id) clearLiveDraft();
@@ -1238,6 +1243,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         // A coupon re-price may have changed the generation. Save the latest cart when our turn comes.
         const { opts: now } = autosaveNow.current;
         const current = builderNow.current.getSnapshot(), latest = liveDraftFor(current);
+        if (last && mountedSales.has(current.id)) return;
         if (now.drafts && latest?.cart) await liveWrite(now.drafts, current, latest)();
       });
     }
@@ -1245,6 +1251,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const queuedGeneration = generation.current, write = liveWrite(drafts, snapshot, live);
     return queueAutosave(snapshot.id, sessionId, async () => {
       if (generation.current !== queuedGeneration || moving.current > 0) return;
+      if (last && mountedSales.has(snapshot.id)) return;
       await write();
     });
   }
@@ -2863,7 +2870,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (!doc) return 'That parked sale is no longer there';
         if (discardedRecord(doc.toJSON().data)) return PARKED_SALE_DISCARDED;
         const data = doc.toJSON().data;
-        if (liveRecord(data) && mountedSales.has(draftId)) return 'That parked sale is no longer there';
+        if (mountedLiveDraft(draftId, data)) return 'That parked sale is no longer there';
         const note = enteredPaymentOf(data);
         const saved: Order & { restart?: RestartLegs; finishedCopy?: unknown } = JSON.parse(data);
         if (saved.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That parked sale is in another currency';
@@ -2991,6 +2998,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
         const stored = doc.toJSON();
         const keepLive = liveDraftFor(heldSnapshot);
+        if (mountedLiveDraft(draftId, data)) {
+          resetSale(); lookUp = undefined;
+          return 'That parked sale is no longer there';
+        }
         // Claim the revision we read. If autosaving, the claim itself stores the live sale.
         try {
           if (keepLive) {
@@ -3211,7 +3222,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const id = retry.current?.id;
     stopRetry();
     const { opts: now, queueLiveDraft } = autosaveNow.current, sale = builderNow.current.getSnapshot();
-    if (id === sale.id && !mountedSales.has(id) && stageNow.current.kind !== 'receipt' && now.drafts && liveDraftFor(sale)) void queueLiveDraft(now.drafts);
+    if (id === sale.id && !mountedSales.has(id) && stageNow.current.kind !== 'receipt' && now.drafts && liveDraftFor(sale)) registerLastWrite(queueLiveDraft(now.drafts, true));
   }, []);
   useEffect(() => {
     const { drafts, orders, registerId } = opts, sessionId = opts.session?.id;
@@ -3221,6 +3232,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const record = (orderId: string, outcome: 'stored' | 'restored' | 'unfinished') =>
       recordRegisterFact({ kind: 'sale-restored', registerId, sessionId, orderId, outcome });
     void (async () => {
+      const wait = async (running: Promise<void>[]) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            Promise.allSettled(running),
+            new Promise<void>(resolve => { timer = setTimeout(resolve, opts.saveTimeoutMs ?? SAVE_TIMEOUT_MS); }),
+          ]);
+        } finally { clearTimeout(timer); }
+        if (unmounted.current) return false;
+        if (autosaveNow.current.opts.session?.id !== sessionId) {
+          if (checkedSession.current === sessionId) checkedSession.current = undefined;
+          return false;
+        }
+        return true;
+      };
+      const last = runningLastWrites();
+      if (last.length && !await wait(last)) return;
       const rows = await readFresh(drafts, { selector: {} });
       const liveFrom = (draftsRead: typeof rows) => draftsRead.flatMap(({ id, data }) => {
         const live = liveRecord(data);
@@ -3229,18 +3257,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let liveDrafts = liveFrom(rows);
       const running = liveDrafts.flatMap(({ id }) => runningCompletions(id));
       if (running.length) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          await Promise.race([
-            Promise.allSettled(running),
-            new Promise<void>(resolve => { timer = setTimeout(resolve, opts.saveTimeoutMs ?? SAVE_TIMEOUT_MS); }),
-          ]);
-        } finally { clearTimeout(timer); }
-        if (unmounted.current) return;
-        if (autosaveNow.current.opts.session?.id !== sessionId) {
-          if (checkedSession.current === sessionId) checkedSession.current = undefined;
-          return;
-        }
+        if (!await wait(running)) return;
         liveDrafts = liveFrom(await readFresh(drafts, { selector: {} }));
       }
       const remaining = [], finished = [];
@@ -3277,8 +3294,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         record(newest.id, 'restored');
       }
       for (const { id, data, live, park } of remaining) {
-        if (id === restoredId) continue;
-        await demoteLiveDraft(drafts, id, new Date().toISOString());
+        if (id === restoredId || mountedSales.has(id)) continue;
+        if (!await demoteLiveDraft(drafts, id, new Date().toISOString(), live)) continue;
         record(id, 'unfinished');
         const reason = park ? 'not-restored' : live.registerId !== registerId ? 'other-register' : live.sessionId !== sessionId ? 'other-session' :
           !eligibleLegs(data) ? 'card-payment' : 'not-restored';

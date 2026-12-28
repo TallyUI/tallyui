@@ -4,7 +4,7 @@ import { createRxDatabase, addRxPlugin, type RxDatabase } from 'rxdb';
 import { RxDBDevModePlugin } from 'rxdb/plugins/dev-mode';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { registerCompletion } from '../sale/mounted-sales';
+import { mountedSales, registerCompletion } from '../sale/mounted-sales';
 import { createOrderManager } from './order-manager';
 import { couponPricingBasis, createOrderBuilder } from './order-builder';
 import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, stampDiscarded, writeOrderDraft } from './order-drafts';
@@ -384,6 +384,31 @@ describe('OrderManager', () => {
       expect(await firstValueFrom(mgr.activeOrder$)).toBe(active);
       expect(active.getSnapshot()).toEqual(snapshot);
     } finally { finish(); await saving; }
+  });
+
+  it('T8: cannot delete or resume a live sale held by another till', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    builder.addProduct(product, traits);
+    const live = { sessionId: 'open', at: '2026-12-17T10:00:00.000Z' };
+    const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot(), undefined, { live });
+    const before = (await db.pos_drafts.findOne(id).exec())!;
+    const active = await firstValueFrom(mgr.activeOrder$);
+    mountedSales.set(id, 1);
+    try {
+      await expect(mgr.deleteParkedOrder(id)).resolves.toBeUndefined();
+      await expect(mgr.resumeOrder(id)).rejects.toThrow(`Parked order ${id} not found`);
+      expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
+      expect(await firstValueFrom(mgr.activeOrder$)).toBe(active);
+    } finally { mountedSales.delete(id); }
+  });
+
+  it('T11: deletes a live draft left by a crash', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const live = { sessionId: 'earlier', at: '2026-12-17T10:00:00.000Z' };
+    const id = await writeOrderDraft(db.pos_drafts, createOrderBuilder({ currency: 'USD', taxContext }).getSnapshot(), undefined, { live });
+    await mgr.deleteParkedOrder(id);
+    expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
   });
 
   it('deletes a parked order', async () => {
