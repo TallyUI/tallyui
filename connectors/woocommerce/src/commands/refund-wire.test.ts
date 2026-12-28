@@ -397,3 +397,22 @@ it.each(['total', 'total_tax'])('M18 refuses an earlier refund line without %s',
   const row = { ...previous(50, 41, 0), line_items: [{ ...previous(50, 41, 0).line_items[0], [key]: undefined }] };
   await expect(build({ totalMinor: 400 }, { ...three, refunds: [summaries[0]] }, [Response.json([row])])).rejects.toMatchObject({ field: 'refunds' });
 });
+
+// A net that ends on half a cent (#3427).
+const halfCent = { ...untaxed, total: '5.015000', total_tax: '0.000000' };
+it('W1 refunds an untaxed line of 5.015 in full', async () => {
+  const { body } = await build({ totalMinor: 502 }, { ...order, total: '5.02', line_items: [halfCent] });
+  expect(body).toMatchObject({ amount: '5.02', line_items: [{ id: 41, quantity: 1, refund_total: '5.02', refund_tax: [] }] });
+});
+
+it('W2 refunds a taxed line of 5.015 in full with its own tax', async () => {
+  const sold = { ...halfCent, total_tax: '1.003000', taxes: [{ id: 9, total: '1.003000' }] };
+  const { body } = await build({ totalMinor: 602 }, { ...order, total: '6.02', line_items: [sold] });
+  expect(body).toMatchObject({ amount: '6.02', line_items: [{ refund_total: '5.02', refund_tax: [{ id: 9, refund_total: '1.00' }] }] });
+});
+
+it('W3 refuses two lines of 5.015 on an order of 10.03, as before', async () => {
+  const raw = { ...order, total: '10.03', line_items: [halfCent, { ...halfCent, id: 42 }] };
+  await expect(build({ lines: [item, second], totalMinor: 1004 }, raw)).rejects.toMatchObject({
+    name: 'WooRefundBuildError', field: 'totalMinor', message: 'The refund exceeds the amount left on the order.' });
+});
