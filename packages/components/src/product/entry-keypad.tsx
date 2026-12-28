@@ -28,6 +28,8 @@ interface EntryKeypadProps {
   onOpen: () => void;
   onText: (next: string) => boolean;
   onClose: (discard: boolean) => void;
+  /** Called after `onClose(true)` when the keypad reads a barcode scan. */
+  onScan?: () => void;
   className?: string;
   textClassName?: string;
 }
@@ -42,7 +44,7 @@ function countOf(text: string) {
 
 /** The cell owns the text, including any store answer that arrives while this keypad is open. */
 export function EntryKeypad({ kind, testID, label, text, rest, places, separator = '.', busy,
-  onOpen, onText, onClose, className, textClassName }: EntryKeypadProps) {
+  onOpen, onText, onClose, onScan, className, textClassName }: EntryKeypadProps) {
   const t = useT();
   const price = kind === 'price';
   const [open, setOpen] = useState(false);
@@ -150,6 +152,7 @@ export function EntryKeypad({ kind, testID, label, text, rest, places, separator
   };
   const content = (grow?: string) =>
     <Panel testID={phone ? `${testID}-panel` : undefined} panel={panelRef} overlay={overlayRef} onKey={onKey}
+      onScan={() => { if (!closed.current) { close(true); onScan?.(); } }}
       onEnter={close} onLeave={close} active={open} grow={grow} className={phone ? 'gap-2' : 'gap-0'}>
       {grow === 'up' ? null : row(false)}
       <Keypad testID={`${testID}-keypad`} face={phone ? 'key' : 'cell'} flush={!phone} rows={decimalRows(t, places, separator)} onPress={press} />

@@ -14,7 +14,7 @@ import { DiscountChips, DiscountForm } from './discount-form';
 import { PriceForm } from './price-form';
 import { LineRecordEditor } from './line-record-editor';
 import { ChargeForm } from './charge-form';
-import { NUMBER_TOO_LARGE, refusesDigits } from './entry-limits';
+import { NUMBER_TOO_LARGE, READ_AS_SCAN, refusesDigits } from './entry-limits';
 import { LinePopover } from './line-popover';
 import { OrderNoteSheet } from './order-note-sheet';
 import { TenderLedger } from './tender-ledger';
@@ -270,10 +270,10 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         // A refused write already shows in the cart's sale.error alert. A number refused for its digits is never sent, so the line shows it until its quantity is written.
         value={line.quantity} onApply={(quantity) => {
           const refused = setQuantity(line.id, quantity);
-          if (refused === null) setPriceError((now) => (now?.lineId === line.id && refusesDigits(now.message) ? null : now));
+          if (refused === null) setPriceError((now) => (now?.lineId === line.id && (refusesDigits(now.message) || now.message === READ_AS_SCAN) ? null : now));
           return refused;
         }} commit={lineCommit}
-        onCloseRefused={(message) => { if (message === NUMBER_TOO_LARGE) setPriceError({ lineId: line.id, message }); }}
+        onCloseRefused={(message) => { if (message === NUMBER_TOO_LARGE || message === READ_AS_SCAN) setPriceError({ lineId: line.id, message }); }}
         onRemove={lineCommit === 'close' ? () => removeLine(line.id) : undefined} actions={[
           ...(canDiscount && !pricePopover ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
           ...(canEditPrice && !pricePopover ? [{ id: 'price', label: t('common.price'), onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),

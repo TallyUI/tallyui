@@ -6,7 +6,7 @@ import { minorUnitDigits, ProductEditPricesChangedError, resolvePrice, useFormat
 import type { ProductEditCell, ProductEditController, ProductEditNotice } from '@tallyui/pos';
 import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
-import { limitPrice, MAX_COUNT } from '../sale/entry-limits';
+import { limitPrice, MAX_COUNT, READ_AS_SCAN } from '../sale/entry-limits';
 import { parsePrice } from '../sale/price-form';
 import { saleErrorText } from '../sale/sale-error-text';
 import { Button, HStack, Switch, Text, Textarea, Toast, ToastClose, ToastDescription, VStack } from '../ui';
@@ -453,6 +453,7 @@ function PriceCell({ doc, field, edit, traits, context, currencySymbol = '$', lo
       text={value} rest={(showSnapshot || typedDuringRead) && text !== storedText ? text : money ? display(money) : '—'}
       places={minorUnitDigits(price?.currency ?? shown?.currency ?? context?.currency ?? '')} separator={format?.decimalSeparator || '.'}
       busy={busy} onOpen={focus} onText={change} onClose={close}
+      onScan={() => setError(READ_AS_SCAN)}
       className={look === 'field' ? 'mx-0 h-11 min-w-10 max-w-full rounded-lg border border-border bg-card px-3' : undefined} />
       : <FontTextInput testID={`product-edit-${field}`} accessibilityLabel={label}
         inputMode="decimal" className="min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-right text-foreground"
@@ -554,6 +555,7 @@ function StockCell({ doc, edit, traits, target }: CellProps & { target: ProductE
       : KEYPAD_CELLS ? <EntryKeypad kind="count" testID="product-edit-stockOnHand" label={label}
         text={value} rest={(showSnapshot || typedDuringRead) && text !== String(stock?.quantity ?? '') ? text : value || '—'}
         places={0} busy={cell?.phase === 'reading' && !typedDuringRead} onOpen={focus} onText={change} onClose={close}
+        onScan={() => setError(saleErrorText(t, READ_AS_SCAN))}
         className="relative z-10 w-full items-center text-center" />
       : <FontTextInput testID="product-edit-stockOnHand" accessibilityLabel={label} inputMode="numeric"
         className="relative z-10 min-w-0 self-stretch rounded-md border border-border bg-background px-3 py-2 text-center text-foreground"

@@ -175,7 +175,7 @@ it('K7 the shortest barcode closes it: 8 keys, or the hook\'s minChars', () => {
   expect(closesAt(open)).toBe(4);
 });
 
-it.each([['price', undefined, 471100], ['quantity', undefined, 4711], ['price', {}, 400], ['quantity', {}, 4]] as const)('K8 known limit (#3378): %s, hook %j: Enter or Done writes %i', (kind, hook, written) => {
+it.each([['price', undefined, 471100], ['quantity', undefined, 4711], ['price', {}, 471100], ['quantity', {}, 4711]] as const)('K8 known limit (#3378): %s, hook %j: Enter or Done writes %i', (kind, hook, written) => {
   const { open, onApply } = setup(kind, 'close', hook && { hook });
   open();
   scan(SHORT);
@@ -246,12 +246,12 @@ it('L3 Enter writes six fast digits without a hook', () => {
   expect(onApply.mock.calls).toEqual([[400638]]);
 });
 
-it('L3 six fast digits and Enter with the hook leave the keypad open with the first digit', () => {
+it('L3 six fast digits and Enter with the hook leave the keypad open with all six digits', () => {
   setup('quantity', 'close', { hook: {} }).open();
   scan('400638');
   wait(300);
   expect(isOpen('quantity')).toBe(true);
-  expect(typed()).toBe('4');
+  expect(typed()).toBe('400638');
 });
 
 it('L4 Enter 200 ms after seven fast digits writes the quantity once', () => {
@@ -364,19 +364,13 @@ function interruptedScan(key: string) {
   wait(300);
 }
 
-it.each([['Backspace', 1345], ['Shift', 12345]])('L14 without a hook, 0012, %s, 345 and Enter writes %i once', (key, value) => {
-  const { open, onApply } = setup('quantity', 'close');
-  open();
-  interruptedScan(key);
-  expect(onApply.mock.calls).toEqual([[value]]);
-});
-
-it.each(['Backspace', 'Shift'])('L14 with the hook, 0012, %s, 345 and Enter leaves the keypad open without writing', (key) => {
-  const { open, onApply } = setup('quantity', 'close', { hook: {} });
-  open();
-  interruptedScan(key);
-  expect(isOpen('quantity')).toBe(true);
-  expect(onApply).not.toHaveBeenCalled();
+describe.each([undefined, {}])('L14 hook %j', (hook) => {
+  it.each([['Backspace', 1345], ['Shift', 12345]])('0012, %s, 345 and Enter writes %i once', (key, value) => {
+    const { open, onApply } = setup('quantity', 'close', hook && { hook });
+    open();
+    interruptedScan(key);
+    expect(onApply.mock.calls).toEqual([[value]]);
+  });
 });
 
 it('a keypad that closes on a refused key keeps the rest of the burst from its trigger', () => {

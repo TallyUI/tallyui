@@ -7,14 +7,15 @@ const LONG = '4006381333931', ZEROS = '00000123', SHORT = '4711';
 const SLOW = '0 0000123';
 const HOOKS = [{ query: '', codes: [LONG, ZEROS, SLOW] }, { query: '&scanner=1', codes: [LONG, ZEROS, SLOW] }, { query: '&scanner=1&min=4', codes: [SHORT] }];
 
-async function scan(cdp: CDPSession, code: string) {
+async function scan(cdp: CDPSession, code: string, gaps?: number[]) {
   const pending = [];
   const keys = [...code, 'Enter'];
   for (const [index, key] of keys.entries()) {
     if (key === ' ') continue;
-    if (index) await new Promise(resolve => setTimeout(resolve, keys[index - 1] === ' ' ? 40 : 4));
+    if (index) await new Promise(resolve => setTimeout(resolve, gaps ? gaps[index - 1] : keys[index - 1] === ' ' ? 40 : 4));
     const digit = key !== 'Enter';
-    const params = { key, code: digit ? `Digit${key}` : 'Enter', windowsVirtualKeyCode: digit ? key.charCodeAt(0) : 13 };
+    const params = key === '.' ? { key, code: 'Period', windowsVirtualKeyCode: 190 }
+      : { key, code: digit ? `Digit${key}` : 'Enter', windowsVirtualKeyCode: digit ? key.charCodeAt(0) : 13 };
     pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text: digit ? key : '\r' }));
     pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params }));
   }
@@ -65,6 +66,18 @@ test('a scan on a slow till leaves the stockOnHand cell unchanged', async ({ pag
 });
 
 for (const hook of HOOKS) {
+  if (!hook.query || hook.query === '&scanner=1') {
+    test(`a fast pair at the start of a typed price still writes the whole price (${hook.query || 'no hook'})`, async ({ page }) => {
+      await page.goto(`/pos/sale-charges?editor=popover&commit=close${hook.query}`);
+      await page.getByRole('button', { name: 'Add Shirt', exact: true }).click();
+      await page.getByTestId('price-popover-trigger').first().click();
+      await expect(page.getByTestId('price-popover')).toBeVisible();
+      await page.waitForTimeout(300);
+      await scan(await page.context().newCDPSession(page), '1234.56', [12, 123, 122, 123, 120, 123, 124]);
+      await expect(page.getByTestId('price-popover')).toHaveCount(0);
+      await expect(page.getByTestId('price-popover-trigger-value').first()).toContainText('1,234.56');
+    });
+  }
   for (const commit of ['close', 'apply']) for (const part of ['price', 'quantity']) {
     test(`a scan into the cart ${part} keypad changes nothing (commit=${commit}${hook.query})`, async ({ page }) => {
       await page.goto(`/pos/sale-charges?editor=popover&commit=${commit}${hook.query}`);
