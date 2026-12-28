@@ -14,9 +14,11 @@ async function sendKeys(cdp: CDPSession, keys: string[], gaps: number[]) {
       await new Promise(resolve => setTimeout(resolve, gap));
     }
     const timestamp = time / 1000;
+    const capital = /^[A-Z]$/.test(key);
     const params = key === 'Enter' ? { key, code: key, windowsVirtualKeyCode: 13 }
-      : { key, code: `Digit${key}`, windowsVirtualKeyCode: key.charCodeAt(0) };
-    const text = key === 'Enter' ? '\r' : key;
+      : key === 'Shift' ? { key, code: 'ShiftLeft', windowsVirtualKeyCode: 16 }
+      : { key, code: `${capital ? 'Key' : 'Digit'}${key}`, windowsVirtualKeyCode: key.charCodeAt(0), modifiers: capital ? 8 : 0 };
+    const text = key === 'Enter' ? '\r' : key === 'Shift' ? undefined : key;
     pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text, timestamp }));
     pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params, timestamp }));
   }
@@ -58,4 +60,15 @@ test('B3: a scan restores the original cash entry', async ({ page }) => {
   await sendKeys(await page.context().newCDPSession(page), [...code, 'Enter'], Array(code.length).fill(4));
   await expect(page.getByTestId('tender-entry-scanned')).toBeVisible();
   await expect(page.getByTestId('tender-entry-amount')).toHaveText('€10.00');
+});
+
+test('B4: a scan with Shift before each capital leaves the amount typed before it', async ({ page }) => {
+  const cdp = await page.context().newCDPSession(page);
+  await sendKeys(cdp, [...'5000'], [120, 120, 120]);
+  await expect(page.getByTestId('tender-entry-amount')).toHaveText('€50.00');
+  await new Promise(resolve => setTimeout(resolve, 300));
+  const keys = [...'AB12CD3456'].flatMap(key => /[A-Z]/.test(key) ? ['Shift', key] : [key]);
+  await sendKeys(cdp, [...keys, 'Enter'], Array(keys.length).fill(4));
+  await expect(page.getByTestId('tender-entry-scanned')).toBeVisible();
+  await expect(page.getByTestId('tender-entry-amount')).toHaveText('€50.00');
 });
