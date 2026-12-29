@@ -619,6 +619,7 @@ describe('WooCommerce customers', () => {
       ['TN11', 'one number in two keys, once', german, [billingVat('123456789'), { key: 'vat_number', value: '123456789' }], '123456789'],
       ['TN12', 'another number', german, [billingVat('987654321')], '987654321'],
       ['TN19', 'letters WCPOS never adds to a number that is no VAT number', { ...bare, country: 'DE' }, [billingVat('DE123456789')], 'DE123456789'],
+      ['TN21', 'the letters WCPOS adds to a UK number', { type: 'gb_vat', value: '123456789', country: 'GB' }, [billingVat('GB123456789')], undefined],
     ])('%s: reads %s', async (_id, _name, id, entries, unlisted) => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([stores([id], ...entries)]));
       const read = await customers.getCustomer(context, '3');
@@ -645,9 +646,9 @@ describe('WooCommerce customers', () => {
       expect(await sent(stores([german]), { taxIds: [changed], seenTaxIds })).toStrictEqual({ tax_ids: [changed] });
     });
 
-    it('TN17: refuses when one of two entries with the same number was seen', async () => {
-      const twice = [{ ...german, value: bare.value }, bare];
-      await refused(stores(twice), { taxIds: [changed], seenTaxIds: [bare] }, twice);
+    const twice = [german, { type: 'other', value: german.value }];
+    it.each([[twice, [german]], [[german], twice]])('TN17: saves when a number is repeated on one side only %j %j', async (tax_ids, seenTaxIds) => {
+      expect(await sent(stores(tax_ids), { taxIds: [changed], seenTaxIds })).toStrictEqual({ tax_ids: [changed] });
     });
 
     it('TN18: without seenTaxIds refuses the tax ids and saves the name', async () => {
@@ -655,6 +656,15 @@ describe('WooCommerce customers', () => {
       await refused(fresh, { taxIds: [changed] }, [german, bare]);
       vi.restoreAllMocks(); // the refusal leaves its unused push answer queued
       expect(await sent(fresh, { firstName: 'Geo' })).toStrictEqual({ first_name: 'Geo' });
+    });
+
+    it('TN20: saves when the tax ids of a refusal are sent back as seen', async () => {
+      const fresh = stores([german], billingVat(bare.value));
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([fresh])).mockResolvedValueOnce(echo(fresh));
+      const refusal: unknown = await customers.updateCustomer(context, '3', { taxIds: [changed], seenTaxIds: [german] }).catch((error: unknown) => error);
+      if (!(refusal instanceof CustomerTaxIdsChangedError)) throw new Error('The first save was not refused.');
+      vi.restoreAllMocks(); // the refusal leaves its unused push answer queued
+      expect(await sent(fresh, { taxIds: [changed], seenTaxIds: [...refusal.taxIds] })).toStrictEqual({ tax_ids: [changed] });
     });
   });
 

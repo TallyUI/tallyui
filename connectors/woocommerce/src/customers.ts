@@ -64,7 +64,7 @@ const cleanTaxNumber = (value: string) => value.replace(/\s/g, '').toUpperCase()
 
 /**
  * Whether a customer's stored number is the listed one, as listed or as WCPOS writes it: with the country in front for an EU or
- * UK VAT number. `eu_vat_data` keeps the number without those letters, beside its `country` (#3542).
+ * UK VAT number. `eu_vat_data` keeps the number as it was entered, often without those letters, beside its `country` (#3542).
  */
 function isListedCustomerTaxId(listed: CustomerTaxId, id: CustomerTaxId, country: string): boolean {
   const number = cleanTaxNumber(listed.value);
@@ -74,9 +74,9 @@ function isListedCustomerTaxId(listed: CustomerTaxId, id: CustomerTaxId, country
   return forms.includes(stored) || forms.includes(country + stored);
 }
 
-/** The same numbers, each as often on both sides, in any order. */
+/** The same distinct numbers on both sides: order and repeats do not count, so a number listed twice needs to be seen once. */
 function sameCustomerTaxNumbers(a: CustomerTaxId[], b: CustomerTaxId[]): boolean {
-  const numbers = (ids: CustomerTaxId[]) => ids.map(({ value }) => cleanTaxNumber(value)).sort().join('\n');
+  const numbers = (ids: CustomerTaxId[]) => [...new Set(ids.map(({ value }) => cleanTaxNumber(value)))].sort().join('\n');
   return numbers(a) === numbers(b);
 }
 
