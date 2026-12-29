@@ -55,7 +55,8 @@ const settle = (ms = 40) => act(async () => { await new Promise(resolve => setTi
 const wrapper = ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider>;
 
 /** A register screen and the till beside it, wired as an app does. */
-function mount(onSaleCompleted: (order: PosOrder) => Promise<void>, { registerId = 'register-1', saveTimeoutMs = 20_000 } = {}) {
+function mount(onSaleCompleted: (order: PosOrder) => Promise<void>, { registerId = 'register-1', saveTimeoutMs = 20_000, isStored }:
+  { registerId?: string; saveTimeoutMs?: number; isStored?: (order: PosOrder) => Promise<boolean> } = {}) {
   const view = renderHook(() => {
     const saleRef = useRef<ReturnType<typeof useSale> | null>(null);
     const register = useRegisterSession({
@@ -65,7 +66,7 @@ function mount(onSaleCompleted: (order: PosOrder) => Promise<void>, { registerId
       liveSale: () => saleRef.current?.registerView() ?? { takenLegs: [], saving: false },
     });
     const sale = useSale(pricing, { registerId, cashierRef, capabilities: { orderCreate: 12 }, drafts: db.order_drafts, saveTimeoutMs,
-      onSaleCompleted, session: register.saleSession });
+      onSaleCompleted, isStored, hungSaveCheckMs: 20, session: register.saleSession });
     saleRef.current = sale;
     return { register, sale };
   }, { wrapper });
@@ -220,5 +221,22 @@ describe('the register waits for a sale that is still being saved after its scre
     let closure!: Awaited<ReturnType<typeof close>>;
     await act(async () => { closure = await close(next, 2000); });
     expect(closure.till_expected.cash).toBe(2000);
+  });
+
+  it('CW8 Continue after a save that hangs with its order already stored frees the register at once', async () => {
+    const never = new Promise<void>(() => {});
+    const till = mount(async (order) => { await db.pos_orders.insert(order); await never; },
+      { isStored: async order => !!(await db.pos_orders.findOne(order.id).exec()) });
+    await open(till);
+    act(() => { till.now().sale.addCustomLine({ name: 'Item', priceMinor: 1000, taxStatus: 'none' }); });
+    act(() => { till.now().sale.addTender({ method: 'cash', amountMinor: 1000 }); });
+    act(() => { void till.now().sale.complete(); });
+    await waitFor(() => expect(till.now().sale.canContinue).toBe(true));
+    await refuses(till); // the cashier has not gone on yet
+    act(() => { till.now().sale.continueSale(); });
+    let closure!: Awaited<ReturnType<typeof close>>;
+    await act(async () => { closure = await close(till, 2000); });
+    expect(closure.till_expected.cash).toBe(2000);
+    expect(cashSales(closure)).toBe(1000);
   });
 });
