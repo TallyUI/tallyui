@@ -55,6 +55,8 @@ export interface TenderState {
   entryScanned?: true;
   /** The entry from before a run of fast digits, for a scan to go back to. */
   entryBefore?: Pick<TenderState, 'entryMinor' | 'entryDirty' | 'entryShare' | 'entryRefused' | 'entryMode'> & { /** The time of the last key an unmounted pane saw. */ endedAt?: number };
+  /** The payments the entry was last pre-typed for, so that a pane mounted again knows whether they changed. */
+  preTypedLegs?: string;
   /** Money reads the keypad as minor units; percent reads it as a whole percent of the balance. */
   entryMode: 'money' | 'percent';
   plan: TenderPlan | null;
@@ -84,7 +86,7 @@ export type TenderAction =
   | { type: 'pick-reader'; readerId: string | null }
   | { type: 'tender-started'; paymentId?: string; /** The units the recorded leg carries; frozen in place of pickedUnits when given (`{}` for a money-only leg). */ units?: Readonly<Record<string, number>> }
   | { type: 'run-start'; /** The time of a new pane's first key, which may still belong to the run before. */ at?: number }
-  | { type: 'run-end'; /** The time of the last key the pane saw; absent when it saw none. */ at?: number; /** The time that pane opened; saved only when no time is known yet. */ opened?: number }
+  | { type: 'run-end'; /** The time of the last key the pane saw; absent when it saw none. */ at?: number }
   | { type: 'key'; key: TenderKey; run?: true }
   | { type: 'scan-read' }
   | { type: 'set-entry'; minor: number; run?: true; /** The chip of a method without change (`entryShare`). Not read in percent entry, where every accepted value counts as a chip. */ share?: boolean }
@@ -95,6 +97,8 @@ export type TenderAction =
       rowsSinceFrom: { title: string; amountMinor: number }[];
       /** The order's balance once this row counts, so the next leg can be pre-typed. */
       balanceMinor: number;
+      /** The payments this pre-types for, saved as `preTypedLegs`; without it the state keeps the one it has. */
+      legsKey?: string;
     }
   | { type: 'open-split' }
   | { type: 'close-split' }
@@ -151,7 +155,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
     if (!state.entryBefore) return state;
     const { entryBefore: { endedAt, ...before }, ...current } = state;
     if (action.type === 'run-end') {
-      const at = action.at ?? endedAt ?? action.opened;
+      const at = action.at ?? endedAt;
       return at === undefined ? current : { ...current, entryBefore: { ...before, endedAt: at } };
     }
     if (action.at === undefined) return current;
@@ -278,6 +282,7 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
       return {
         ...unrefused,
         ...(cleared ? { plan: null } : {}),
+        ...(action.legsKey !== undefined ? { preTypedLegs: action.legsKey } : {}),
         view: state.methodId ? 'amount' : 'select',
         entryMinor,
         entryDirty: false,

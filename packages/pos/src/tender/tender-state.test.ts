@@ -311,13 +311,6 @@ describe('scan-read after a run of fast digits', () => {
       expect(tenderReducer(running, { type: 'run-end' })).toStrictEqual(tenderReducer(running, start));
     });
 
-    it('run-end without a time saves when the pane opened, but only when no time is saved yet', () => {
-      expect(tenderReducer(running, { type: 'run-end', opened: 1000 })).toStrictEqual(ended);
-      expect(tenderReducer(ended, { type: 'run-end', opened: 2000 })).toStrictEqual(ended);
-      expect(tenderReducer(running, { type: 'run-end', at: 1000, opened: 500 })).toStrictEqual(ended);
-      expect(tenderReducer(scanned, { type: 'run-end', opened: 1000 })).toBe(scanned);
-    });
-
     it('run-start less than 150 ms from the last key keeps the saved entry and drops the time', () => {
       for (const at of [1149, 1010, 990]) expect(startAt(at)).toStrictEqual(running);
     });
@@ -832,6 +825,22 @@ describe('split by units', () => {
     const moneyOnly = tenderReducer(state, { type: 'tender-started', paymentId: 'p1', units: {} });
     expect(moneyOnly.unitAllocations).toBe(state.unitAllocations);
     expect(moneyOnly.pickedUnits).toEqual({});
+  });
+});
+
+describe('tender-recorded with the payments it pre-types for', () => {
+  const recorded = { type: 'tender-recorded' as const, rowsSinceFrom: [], balanceMinor: 1700 };
+  const saved = tenderReducer(initialTenderState, { ...recorded, legsKey: 'p1:captured' });
+
+  it('saves them, also when there are none, and keeps them when an action names none', () => {
+    expect(saved.preTypedLegs).toBe('p1:captured');
+    expect(tenderReducer(saved, { ...recorded, legsKey: '' }).preTypedLegs).toBe('');
+    expect(tenderReducer(saved, recorded).preTypedLegs).toBe('p1:captured');
+  });
+
+  it('adds no key when neither the action nor the state names them, and reset drops them', () => {
+    expect('preTypedLegs' in tenderReducer(initialTenderState, recorded)).toBe(false);
+    expect('preTypedLegs' in tenderReducer(saved, { type: 'reset' })).toBe(false);
   });
 });
 

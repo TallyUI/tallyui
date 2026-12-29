@@ -992,6 +992,32 @@ it('BR16: an old amount does not come back after a remount without keys', () => 
   restored(1000);
 });
 
+it('BR17: cash recorded while the pane is hidden pre-types the rest and drops the scan message', () => {
+  const { show } = busyPane('');
+  scan();
+  wait(150);
+  restored(1700);
+  show(false);
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 500 }); });
+  show(true);
+  entry(1200);
+  expect(tender.state.entryDirty).toBe(false);
+});
+
+it('BR18: a scan after a typed amount and two remounts keeps the typed amount', () => {
+  render(<Scanner />);
+  const show = mountPane();
+  const again = () => { show(false); show(true); };
+  // Under 150 ms between the digits: one run, so the amount from before it is the balance.
+  type('1000', [120]);
+  wait(100);
+  again();
+  wait(130);
+  // 250 ms after the last digit the pane is mounted again; the scan's first key was made at 240 ms and arrives after it.
+  busyScan(() => { again(); entry(1000); }, 0, 20);
+  restored(1000);
+});
+
 it('BR5: a busy remount before the letters of a code keeps the typed amount', () => {
   const { again } = busyPane();
   busyScan(() => { entry(1000978); again(); }, 3, 160, '978ABCDEFGH');
