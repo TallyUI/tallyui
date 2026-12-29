@@ -996,8 +996,8 @@ export async function writeClosure({
 /**
  * The payments marked as taken with no session known, for the Z to name. One payment gives one row: a stored order
  * answers for it, then its draft, then the live sale. One this Z counts is always named; any other only by the register
- * that took it, and once: not when an earlier Z of that register named it. The register's first Z on this till cannot
- * know what came before it, so it names a completed sale's uncounted payment only from its own opening on.
+ * that took it, and once: not when an earlier Z of that register named it. A completed sale's uncounted payment taken
+ * before the register's first opening this till knows (its earlier Zs' or this session's) is on no Z.
  */
 async function takenOutsideSession({ closures, session, currency, orders, outsideSessionOrders, drafts, liveSaleId, liveOutsideLegs, bound, counted }: {
   closures: ClosureCollection; session: RegisterSession; currency?: string; orders: readonly PosOrder[]; outsideSessionOrders: readonly PosOrder[];
@@ -1034,8 +1034,8 @@ async function takenOutsideSession({ closures, session, currency, orders, outsid
   const uncounted = [...found.values()].filter(({ registerId, row }) => !row.counted && registerId === session.register_id);
   const earlier = uncounted.length ? (await readFresh(closures, { selector: { register_id: session.register_id } })).filter(({ id }) => id !== session.id) : [];
   const named = new Set(earlier.flatMap((closure) => closureFigures(closure).takenOutsideSession.map(({ paymentId }) => paymentId)));
-  const here = uncounted.filter(({ completed, row }) => !named.has(row.payment_id)
-    && (earlier.length > 0 || !completed || Date.parse(row.taken_at) >= Date.parse(session.opened_at_gmt)));
+  const firstOpening = Math.min(...[session.opened_at_gmt, ...earlier.map((closure) => closure.opened_at)].map((at) => Date.parse(at)).filter(Number.isFinite));
+  const here = uncounted.filter(({ completed, row }) => !named.has(row.payment_id) && (!completed || Date.parse(row.taken_at) >= firstOpening));
   return [...[...found.values()].filter(({ row }) => row.counted), ...here].map(({ row }) => row)
     .sort((left, right) => left.taken_at.localeCompare(right.taken_at) || left.payment_id.localeCompare(right.payment_id));
 }

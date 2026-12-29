@@ -5,7 +5,7 @@ import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { createOrderBuilder, orderDraftSchema } from '../order';
+import { createOrderBuilder, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, useParkedSales } from '../order';
 import { couponPricingBasis } from '../order/order-builder';
 import { sessionTakenLegs, stampDiscarded } from '../order/order-drafts';
 import type { Payment } from '../order/types';
@@ -584,4 +584,17 @@ it('NS14: the close names a stored payment and the live one that were taken with
     { payment_id: 'p', sale_id: 'sale', method: 'cash', amount_minor: 600, taken_at: takenAt, counted: false },
     { payment_id: leg.id, sale_id: live.current.order.id, method: 'cash', amount_minor: 300, taken_at: leg.takenAt, counted: false },
   ]));
+});
+
+it('NS5: a parked sale with cash taken outside a session, discarded with approval, is named by the next close', async () => {
+  await park([{ ...cash, status: 'captured', noSessionRegisterId: registerId }]);
+  expect(Date.parse(at)).toBeLessThan(Date.parse((await db.sessions.findOne(sessionId).exec()).opened_at_gmt));
+  const { result: parked } = renderHook(() => useParkedSales(db.drafts));
+  await act(async () => { await expect(parked.current.discard('park')).rejects.toThrow(PARKED_DISCARD_NEEDS_APPROVAL); });
+  await act(async () => { await parked.current.discardWithApproval('park', { sessionId, approvedBy: 'mgr' }); });
+  const payload = await close(await register(), { counted: { cash: 1100 } });
+  expect(payload).toMatchObject({ tillExpected: { cash: 1100 }, heldPayments: [], orderIds: [] });
+  expect((await db.closures.findOne(payload.sessionId).exec()).toJSON().breakdowns.taken_outside_session).toEqual([
+    { payment_id: 'p', sale_id: 'park', method: 'cash', amount_minor: 600, taken_at: at, counted: false, discarded: true },
+  ]);
 });

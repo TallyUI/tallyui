@@ -2476,9 +2476,9 @@ describe('payments taken outside a session (no figure moves)', () => {
 
   it('NS9: a sale taken and completed with no session is on the next close, not counted', async () => {
     await close(await open());
-    const sold = order([leg({ amountMinor: 1000, tenderedMinor: 1000 })]);
+    const sold = order([leg({ amountMinor: 1000, tenderedMinor: 1000, takenAt: nine })]);
     expect(await close(await open('register', ten), { outsideSessionOrders: [sold] }))
-      .toEqual({ expected: { cash: 10000 }, list: [row({ amount_minor: 1000 })] });
+      .toEqual({ expected: { cash: 10000 }, list: [row({ amount_minor: 1000, taken_at: nine })] });
   });
 
   it('NS10: only marked payments are listed, by time', async () => {
@@ -2490,9 +2490,9 @@ describe('payments taken outside a session (no figure moves)', () => {
 
   it('NS11: taken on R1 and completed on R2, R2 lists it as counted and the next close of R1 as not counted', async () => {
     await close(await open('register'));
-    const r2 = await open('second'), sold = order([leg(), rest(r2)], { sessionId: r2 });
-    expect(await close(r2, { orders: [sold], outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 11000 }, list: [row({ counted: true })] });
-    expect(await close(await open('register', ten), { outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 10000 }, list: [row()] });
+    const r2 = await open('second'), sold = order([leg({ takenAt: nine }), rest(r2)], { sessionId: r2 });
+    expect(await close(r2, { orders: [sold], outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 11000 }, list: [row({ counted: true, taken_at: nine })] });
+    expect(await close(await open('register', ten), { outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 10000 }, list: [row({ taken_at: nine })] });
   });
 
   it('NS15: lists what is left after money was paid back, and nothing once all of it was, or for a cancelled payment', async () => {
