@@ -2500,7 +2500,7 @@ describe('payments taken outside a session (no figure moves)', () => {
       payment.id === cashId ? { ...payment, amountMinor, paidBackMinor, paidBackKind: 'cash_returned' } : payment) });
     await close(await open());
     const drafts = (['voided', 'failed', 'pending'] as const).map((status) => ({ ...draft([card({ id: status, status })]), id: status }));
-    expect(await close(await open('register', ten), { outsideSessionOrders: [paidBack(order([leg()]), 0, 600)], drafts }))
+    expect(await close(await open('register', ten), { outsideSessionOrders: [paidBack(order([leg({ takenAt: nine })]), 0, 600)], drafts }))
       .toEqual({ expected: { cash: 10000 }, list: undefined });
     const s3 = await open('register', ten), partly = paidBack(order([leg(), rest(s3)], { sessionId: s3 }), 400, 200);
     expect(await close(s3, { orders: [partly], outsideSessionOrders: [partly] }))
@@ -2516,6 +2516,21 @@ describe('payments taken outside a session (no figure moves)', () => {
       .toEqual({ expected: { cash: 10000 }, list: [row({ payment_id: stampedId, sale_id: 'between', taken_at: ten })] });
     expect(await close(await open('register', eleven), { outsideSessionOrders: [sold, during, between] }))
       .toEqual({ expected: { cash: 10000 }, list: undefined });
+  });
+
+  it.each([
+    ['taken over', 'superseded', 'register', ten, true], ['abandoned', 'abandoned', 'register', ten, true],
+    ['the day before', 'superseded', 'register', '2026-12-28T10:00:00.000Z', false], ['another register', 'superseded', 'second', ten, false],
+  ])('NS17: a payment completed after a session that ended without a report is named once: %s', async (_, status, endedRegister, paidAt, listed) => {
+    const ended = await db.register_sessions.findOne(await open(endedRegister)).exec(true);
+    await ended.incrementalPatch({ status: status as 'superseded' | 'abandoned' });
+    const outsideSessionOrders = [order([leg({ takenAt: paidAt })])];
+    const closeNext = async () => {
+      const id = await open('register', eleven);
+      return close(id, { outsideSessionOrders, registerSessions: await db.register_sessions.find().exec() });
+    };
+    expect(await closeNext()).toEqual({ expected: { cash: 10000 }, list: listed ? [row({ taken_at: paidAt })] : undefined });
+    expect(await closeNext()).toEqual({ expected: { cash: 10000 }, list: undefined });
   });
 
   it.each<[string, Input]>([

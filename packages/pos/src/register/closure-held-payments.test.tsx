@@ -586,6 +586,19 @@ it('NS14: the close names a stored payment and the live one that were taken with
   ]));
 });
 
+it('NS18: the close reaches back to a session that was taken over', async () => {
+  const ended = await openSession(db.sessions, { registerId, storeKey, expectedFloatMinor: 1100, countedFloatMinor: 1100,
+    openedBy: '7', businessDay: { year: 2026, month: 12, day: 24 }, openedAt: '2026-12-24T09:00:00.000Z' });
+  await ended.incrementalPatch({ status: 'superseded' });
+  expect(Date.parse(at)).toBeLessThan(Date.parse((await db.sessions.findOne(sessionId).exec()).opened_at_gmt));
+  await order([{ ...cash, noSessionRegisterId: registerId }], { sessionId: undefined, syncStatus: 'pending', noSessionTakenAt: at });
+  const payload = await close(await register(), { counted: { cash: 1100 } });
+  expect(payload).toMatchObject({ tillExpected: { cash: 1100 }, heldPayments: [], orderIds: [] });
+  expect((await db.closures.findOne(payload.sessionId).exec()).toJSON().breakdowns.taken_outside_session).toEqual([
+    { payment_id: 'p', sale_id: 'sale', method: 'cash', amount_minor: 600, taken_at: at, counted: false },
+  ]);
+});
+
 it('NS5: a parked sale with cash taken outside a session, discarded with approval, is named by the next close', async () => {
   await park([{ ...cash, status: 'captured', noSessionRegisterId: registerId }]);
   expect(Date.parse(at)).toBeLessThan(Date.parse((await db.sessions.findOne(sessionId).exec()).opened_at_gmt));

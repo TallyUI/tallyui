@@ -623,6 +623,7 @@ export async function writeClosure({
   liveLegs,
   liveRoundings,
   outsideSessionOrders = [],
+  registerSessions = [],
   liveOutsideLegs,
   refunds,
   refundedOrders = [],
@@ -661,6 +662,8 @@ export async function writeClosure({
   liveRoundings?: readonly CashRounding[];
   /** Orders of any session holding payments taken with no session known (`noSessionTakenAt`), for the Z's list of them only. */
   outsideSessionOrders?: readonly PosOrder[];
+  /** This register's session rows on this till, for the first opening the outside-session list reaches back to. */
+  registerSessions?: readonly RegisterSession[];
   /** The live sale's payments taken with no session known (`registerView().outsideSessionLegs`), for the same list. Left out, the sale's saved copy answers. */
   liveOutsideLegs?: readonly Payment[];
   /** `pos_refunds` rows; only the applied ones this session counts are counted (ADR-080 amendments 1 and 5). */
@@ -751,7 +754,7 @@ export async function writeClosure({
     }];
   }).sort((left, right) => left.discarded_at.localeCompare(right.discarded_at) || left.draft_id.localeCompare(right.draft_id));
   const taken_outside_session = await takenOutsideSession({
-    closures, session, currency, orders, outsideSessionOrders, drafts: drafts ?? [], liveSaleId, liveOutsideLegs, bound,
+    closures, session, registerSessions, currency, orders, outsideSessionOrders, drafts: drafts ?? [], liveSaleId, liveOutsideLegs, bound,
     counted: ledgerPaymentIds(session.id, countedSale, bound),
   });
   const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]
@@ -997,10 +1000,11 @@ export async function writeClosure({
  * The payments marked as taken with no session known, for the Z to name. One payment gives one row: a stored order
  * answers for it, then its draft, then the live sale. One this Z counts is always named; any other only by the register
  * that took it, and once: not when an earlier Z of that register named it. A completed sale's uncounted payment taken
- * before the register's first opening this till knows (its earlier Zs' or this session's) is on no Z.
+ * before the register's first opening this till knows (its earlier Zs', this session's, or that of a session row that
+ * ended with no Z: taken over or abandoned) is on no Z.
  */
-async function takenOutsideSession({ closures, session, currency, orders, outsideSessionOrders, drafts, liveSaleId, liveOutsideLegs, bound, counted }: {
-  closures: ClosureCollection; session: RegisterSession; currency?: string; orders: readonly PosOrder[]; outsideSessionOrders: readonly PosOrder[];
+async function takenOutsideSession({ closures, session, registerSessions, currency, orders, outsideSessionOrders, drafts, liveSaleId, liveOutsideLegs, bound, counted }: {
+  closures: ClosureCollection; session: RegisterSession; registerSessions: readonly RegisterSession[]; currency?: string; orders: readonly PosOrder[]; outsideSessionOrders: readonly PosOrder[];
   drafts: readonly { id?: string; data?: unknown }[]; liveSaleId?: string; liveOutsideLegs?: readonly Payment[];
   bound: readonly PosOrder[]; counted: ReadonlySet<string>;
 }) {
@@ -1034,7 +1038,8 @@ async function takenOutsideSession({ closures, session, currency, orders, outsid
   const uncounted = [...found.values()].filter(({ registerId, row }) => !row.counted && registerId === session.register_id);
   const earlier = uncounted.length ? (await readFresh(closures, { selector: { register_id: session.register_id } })).filter(({ id }) => id !== session.id) : [];
   const named = new Set(earlier.flatMap((closure) => closureFigures(closure).takenOutsideSession.map(({ paymentId }) => paymentId)));
-  const firstOpening = Math.min(...[session.opened_at_gmt, ...earlier.map((closure) => closure.opened_at)].map((at) => Date.parse(at)).filter(Number.isFinite));
+  const rows = registerSessions.filter((row) => row.register_id === session.register_id);
+  const firstOpening = Math.min(...[session.opened_at_gmt, ...rows.map((row) => row.opened_at_gmt), ...earlier.map((closure) => closure.opened_at)].map((at) => Date.parse(at)).filter(Number.isFinite));
   const here = uncounted.filter(({ completed, row }) => !named.has(row.payment_id) && (!completed || Date.parse(row.taken_at) >= firstOpening));
   return [...[...found.values()].filter(({ row }) => row.counted), ...here].map(({ row }) => row)
     .sort((left, right) => left.taken_at.localeCompare(right.taken_at) || left.payment_id.localeCompare(right.payment_id));
