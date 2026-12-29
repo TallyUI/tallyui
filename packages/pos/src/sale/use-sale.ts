@@ -205,7 +205,7 @@ export const DISCARD_PAY_BACK_FAILED = "The pay-back couldn't be saved, so nothi
 /** Desk ruling Q8: the order and its counting legs must share the open session. */
 export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
 /** The same refusal when a payment on the sale was taken while the till knew no open session: no session has closed on it. */
-export const REOPEN_PAYMENT_NO_SESSION = "A payment on this sale was taken without a register session, so part of the sale can't be paid back here. Discard the sale and pay it all back, or ask a manager.";
+export const REOPEN_PAYMENT_NO_SESSION = "A payment on this sale was taken without a register session, so part of the sale can't be paid back here. Ask a manager.";
 /** Desk ruling Q13 (5 Dec 2026): the till's cash rounding changed after a reopened sale was paid. */
 export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
 /** #3215: a coupon_invalid or total_mismatch sale reopened with a lower total than was paid, when the difference can't be paid back. `amount` is written as money. */

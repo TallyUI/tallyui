@@ -72,8 +72,8 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
     const sale = order.sessionId && closed.get(order.sessionId);
     const origins = new Map<string, Closure>();
     for (const payment of payments) {
-      // A correction to sales follows the sale's session, also for a payment sent without a session of its own.
-      const id = payment.sessionId ?? order.sessionId;
+      // A correction to sales follows the sale's session, also for a payment sent without a session of its own. A sale completed again after its report has only `countedInClosureOf`.
+      const id = payment.sessionId ?? order.sessionId ?? order.countedInClosureOf;
       const origin = id && closed.get(id);
       if (origin && origin.id !== session.id && origin.register_id === session.register_id) origins.set(payment.id, origin);
     }

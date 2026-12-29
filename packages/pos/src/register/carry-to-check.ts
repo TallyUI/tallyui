@@ -13,7 +13,8 @@ export async function carryUncheckedCards({ orders, closures, registerId, sessio
   for (const order of await readFresh(orders, { selector: { syncStatus: 'applied', warnings: { $exists: true } } })) {
     if (order.toCheckSessionId !== undefined) continue;
     for (const payment of paymentsToCheck(order)) {
-      const own = payment.sessionId ?? order.sessionId;
+      // A sale completed again after its report has only `countedInClosureOf`.
+      const own = payment.sessionId ?? order.sessionId ?? order.countedInClosureOf;
       if (!own || own === sessionId) continue;
       const origin = await readClosure(closures, own);
       if (origin?.register_id !== registerId) continue;
