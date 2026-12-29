@@ -5,12 +5,13 @@
 export const mountedSales = new Map<string, number>();
 
 // An attempt can outlive the till, and its save can outlive the attempt's timeout. Another till must wait for both.
-const completions = new Map<string, Set<{ owner: object; promise: Promise<void> }>>();
+const completions = new Map<string, Set<{ owner: object; promise: Promise<void>; sessionId?: string; heldUntil: number }>>();
 
-export function registerCompletion(id: string, owner: object, promise: Promise<void>) {
+/** `hold`: the register session the sale belongs to, and for how long (ms) it may keep that session from being counted or closed. */
+export function registerCompletion(id: string, owner: object, promise: Promise<void>, hold?: { sessionId: string | undefined; ms: number }) {
   let running = completions.get(id);
   if (!running) completions.set(id, running = new Set());
-  const entry = { owner, promise };
+  const entry = { owner, promise, sessionId: hold?.sessionId, heldUntil: performance.now() + (hold?.ms ?? 0) }; // never a wall clock: it can be set back
   running.add(entry);
   const forget = () => {
     running.delete(entry);
@@ -21,6 +22,11 @@ export function registerCompletion(id: string, owner: object, promise: Promise<v
 
 export function runningCompletions(id: string, except?: object) {
   return Array.from(completions.get(id) ?? []).filter(entry => entry.owner !== except).map(entry => entry.promise);
+}
+
+/** Whether any till, also one that has left the screen, is still completing a sale of this session within its limit (#3490). */
+export function completionHoldsSession(sessionId: string) {
+  return Array.from(completions.values()).some(running => Array.from(running).some(entry => entry.sessionId === sessionId && performance.now() < entry.heldUntil));
 }
 
 // Sale ids the register said a stored order already finished, for this run of the app.

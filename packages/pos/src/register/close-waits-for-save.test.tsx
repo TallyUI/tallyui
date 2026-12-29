@@ -44,6 +44,7 @@ beforeEach(async () => {
   await ensureRegister(db.register_sessions, 'web');
 });
 afterEach(async () => {
+  vi.restoreAllMocks();
   release.forEach(end => end());
   release = [];
   cleanup();
@@ -193,5 +194,31 @@ describe('the register waits for a sale that is still being saved after its scre
     let closure!: Awaited<ReturnType<typeof close>>;
     await act(async () => { closure = await close(till, 1000); });
     expect(closure.till_expected.cash).toBe(1000);
+  });
+
+  it('CW7 a save that starts late holds the register for its own full limit, as its till waits that long', async () => {
+    const { save } = heldSave();
+    const till = mount(save, { saveTimeoutMs: 1500 });
+    const sessionId = await open(till);
+    const findOne = db.register_sessions.findOne.bind(db.register_sessions);
+    let slow = true;
+    vi.spyOn(db.register_sessions, 'findOne').mockImplementation(((id: string) => {
+      const query = findOne(id);
+      if (id !== sessionId || !slow) return query;
+      slow = false; // the read that stamps the order with its session
+      return { exec: async () => { await new Promise(resolve => setTimeout(resolve, 1000)); return query.exec(); } };
+    }) as never);
+    await completeAndLeave(till);
+    expect(slow).toBe(false);
+    expect(save).not.toHaveBeenCalled();
+    const next = mount(save, { saveTimeoutMs: 1500 });
+    await waitFor(() => expect(next.now().register.saleSession?.id).toBe(sessionId));
+    await settle(1700); // 1500 ms after the press are over, 1500 ms after the save began are not
+    expect(save).toHaveBeenCalledTimes(1);
+    await refuses(next);
+    await settle(1000);
+    let closure!: Awaited<ReturnType<typeof close>>;
+    await act(async () => { closure = await close(next, 2000); });
+    expect(closure.till_expected.cash).toBe(2000);
   });
 });
