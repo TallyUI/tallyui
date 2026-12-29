@@ -1153,12 +1153,12 @@ it('BR22: the same keeps an untouched balance', () => {
   restored(1700);
 });
 
-it('BR30: the same with a second pane that is there for 50 ms and sees no key keeps the typed amount', () => {
+it.each([50, 140])('BR30: the same with a second pane that is there for %i ms and sees no key keeps the typed amount', idle => {
   const { show, again } = busyPane();
   const code = SCAN + SCAN + SCAN, first = Date.now();
   type(code[0]);
   again();
-  wait(50);
+  wait(idle);
   show(false);
   [...code.slice(1, 6)].forEach((key, index) => down(key, document.body, first + 10 * (index + 1)));
   wait(10);
@@ -1244,6 +1244,24 @@ it('BR29: known gap: the first key of a scan, a pane that sees nothing for 200 m
   });
   wait(150);
   entry(10009, READ_AS_SCAN_CHECK);
+});
+
+it('BR31: four keys of a scan, a pane that sees nothing for 200 ms on a busy page, then one that opens later in the scan keep the typed amount', () => {
+  const { show, again } = busyPane();
+  const code = SCAN + SCAN + SCAN, first = Date.now();
+  const madeAt = (index: number) => first + 10 * index;
+  type(code.slice(0, 4), [10]);
+  again();
+  wait(200);
+  show(false);
+  [...code.slice(4, 24)].forEach((key, index) => down(key, document.body, madeAt(index + 4)));
+  show(true);
+  [...code.slice(24), 'Enter'].forEach((key, index) => {
+    wait(Math.max(0, madeAt(index + 24) - Date.now()));
+    down(key, undefined, madeAt(index + 24));
+  });
+  wait(150);
+  restored(1000);
 });
 
 it('unmount removes the listeners and leaves no timer for a later scan', () => {
