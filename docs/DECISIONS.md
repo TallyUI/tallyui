@@ -9163,7 +9163,7 @@ session, so no Z said where its money was.
   payment only from its own opening on, because it can't know what came before.
 - Expected, counted, over or short, takings, totals and what is sent stay as they were. The closure sheet and the till's own printed Z show the
   list. A report printed by the store's own template does not.
-- The till's order store moves to schema version 37. Its migration changes nothing in a row, but it is one-way, as version 33 was.
+- The till's order store moves to schema version 37. Its migration changes nothing in a row, but it is one-way, as version 36 was.
 
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the
 closure's amount always stands. That lets a closure hide a shortage. Float 11.00, a 10.00 cash sale, 10.00 taken out of the drawer: the
