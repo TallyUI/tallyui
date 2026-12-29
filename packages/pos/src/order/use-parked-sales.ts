@@ -27,7 +27,7 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
     const doc = await drafts.findOne(id).exec();
     if (!doc) return;
     const { data } = doc.toJSON();
-    if (mountedLiveDraft(id, data) || discardedRecord(data)) return;
+    if (mountedLiveDraft(drafts, id, data) || discardedRecord(data)) return;
     if (runningCompletions(id).length > 0) throw new Error(PARKED_SALE_SAVING);
     if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
     if (enteredPaymentOf(data)) throw new Error(PARKED_PAYMENT_ENTERED);
@@ -36,7 +36,7 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
   };
   const discardCash = async (id: string) => {
     const data = (await drafts?.findOne(id).exec())?.toJSON().data;
-    if (!data || mountedLiveDraft(id, data) || discardedRecord(data)) return null;
+    if (!drafts || !data || mountedLiveDraft(drafts, id, data) || discardedRecord(data)) return null;
     if (runningCompletions(id).length > 0) throw new Error(PARKED_SALE_SAVING);
     if (draftHoldsPaymentInMotion(data)) return null;
     return (await classifyCash(id, data, cash.current))?.question ?? null;
@@ -55,7 +55,7 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
     const doc = await drafts.findOne(id).exec();
     if (!doc) throw new Error(PARKED_SALE_GONE);
     const { data } = doc.toJSON();
-    if (mountedLiveDraft(id, data)) throw new Error(PARKED_SALE_GONE);
+    if (mountedLiveDraft(drafts, id, data)) throw new Error(PARKED_SALE_GONE);
     if (discardedRecord(data)) return;
     if (runningCompletions(id).length > 0) throw new Error(savingMessage);
     if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
@@ -64,7 +64,7 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
     let deleted = false;
     const written = await doc.incrementalModify((current: { data: string } & Record<string, unknown>) => {
       if (current._deleted) { deleted = true; return current; }
-      if (mountedLiveDraft(id, current.data)) throw new Error(PARKED_SALE_GONE);
+      if (mountedLiveDraft(drafts, id, current.data)) throw new Error(PARKED_SALE_GONE);
       if (discardedRecord(current.data)) return current;
       if (runningCompletions(id).length > 0) throw new Error(savingMessage);
       if (result && current.data !== data) throw new Error(PARKED_CASH_CHANGED);

@@ -1,13 +1,13 @@
 import { defaultPaymentMethods, type PaymentMethodDescriptor, type ServerCapabilities } from '@tallyui/core';
 import type { RxCollection } from 'rxdb';
 import { couponPricingBasis, createOrderBuilder, type StorePricedCoupon } from '../order/order-builder';
-import { discardedRecord, writeOrderDraft } from '../order/order-drafts';
+import { discardedRecord, liveRecord, writeOrderDraft } from '../order/order-drafts';
 import { lineGrossMinor } from '../order/quantity';
 import { isTakenAt } from '../order/taken-at';
 import type { Order, SaleTaxInput } from '../order/types';
 import { readSession, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
-import { mountedSales, runningCompletions } from '../sale/mounted-sales';
+import { isLeft, mountedSales, runningCompletions } from '../sale/mounted-sales';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from './command';
 import { sameCharges, sameTaxes } from './finalize';
@@ -96,7 +96,9 @@ export async function reopenRefusedOrder(orderId: string, deps: {
         shipping: (order.shipping ?? []).map(({ totalMinor, taxLines }) => ({ totalMinor, taxLines })) };
     } else if (!session || session.status !== 'open') throw new ReopenRefusedOrderError(orderId, 'session_closed');
   }
-  const existing = await deps.drafts.findOne(orderId).exec();
+  const found = await deps.drafts.findOne(orderId).exec();
+  // A live copy newSale() left only waits for its removal: it counts as no copy, and the draft written below takes its place.
+  const existing = found && liveRecord(found.data) && isLeft(deps.drafts, orderId) ? null : found;
   if (existing && discardedRecord(existing.data)) throw new ReopenRefusedOrderError(orderId, 'discarded_draft');
   const parked = existing && (afterClose || options?.withoutCoupons) ? JSON.parse(String(existing.data)) as Order : undefined;
   // Parked while the session was open, its money is in the closed closure: reopen refuses it after close (resume is not gated).

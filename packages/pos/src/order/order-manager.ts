@@ -69,7 +69,7 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
     async resumeOrder(orderId) {
       if (activeHoldsMoney()) throw new Error(ACTIVE_SALE_HAS_PAYMENT);
       const doc = await draftsCollection.findOne(orderId).exec();
-      if (!doc || mountedLiveDraft(orderId, doc.toJSON().data)) throw new Error(`Parked order ${orderId} not found`);
+      if (!doc || mountedLiveDraft(draftsCollection, orderId, doc.toJSON().data)) throw new Error(`Parked order ${orderId} not found`);
 
       const json = doc.toJSON() as any;
       if (discardedRecord(json.data)) throw new Error(PARKED_SALE_DISCARDED);
@@ -93,7 +93,7 @@ export function createOrderManager(options: OrderManagerOptions): OrderManager {
       const doc = await draftsCollection.findOne(orderId).exec();
       if (!doc) return;
       const { data } = doc.toJSON();
-      if (mountedLiveDraft(orderId, data) || discardedRecord(data)) return;
+      if (mountedLiveDraft(draftsCollection, orderId, data) || discardedRecord(data)) return;
       if (runningCompletions(orderId).length > 0) throw new Error(PARKED_SALE_SAVING);
       if (draftHoldsPaymentInMotion(data)) throw new Error(PARKED_PAYMENT_IN_MOTION);
       if (enteredPaymentOf(data)) throw new Error(PARKED_PAYMENT_ENTERED);
