@@ -4,7 +4,7 @@ import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
-import { finishedCopies, lateTaken, lateTakenKey, mountedSales } from '../sale/mounted-sales';
+import { finishedCopies, isLeft, lateTaken, lateTakenKey, mountedSales } from '../sale/mounted-sales';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { addressPersonName, saleAddresses } from './sale-addresses';
@@ -97,7 +97,11 @@ export function liveRecord(data: unknown): LiveRecord | undefined {
   } catch { return undefined; }
 }
 
-export const mountedLiveDraft = (id: string, data: unknown) => mountedSales.has(id) && !!liveRecord(data);
+/**
+ * A live copy that is not a parked sale: a till holds the sale open, or `newSale()` left it and the copy only waits for its removal.
+ * No reader may resume, delete or approve it.
+ */
+export const mountedLiveDraft = (drafts: RxCollection, id: string, data: unknown) => !!liveRecord(data) && (mountedSales.has(id) || isLeft(drafts, id));
 
 /** U3 (b): an unfinished live draft becomes an ordinary parked sale, marked unfinished, from the session that wrote it. No-op when it is not live. */
 export async function demoteLiveDraft(drafts: RxCollection, id: string, at: string, expected?: LiveRecord): Promise<boolean> {

@@ -4,7 +4,7 @@ import { createRxDatabase, addRxPlugin, type RxDatabase } from 'rxdb';
 import { RxDBDevModePlugin } from 'rxdb/plugins/dev-mode';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { mountedSales, registerCompletion } from '../sale/mounted-sales';
+import { markLeft, mountedSales, registerCompletion, unmarkLeft } from '../sale/mounted-sales';
 import { createOrderManager } from './order-manager';
 import { couponPricingBasis, createOrderBuilder } from './order-builder';
 import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, stampDiscarded, writeOrderDraft } from './order-drafts';
@@ -401,6 +401,21 @@ describe('OrderManager', () => {
       expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before.revision);
       expect(await firstValueFrom(mgr.activeOrder$)).toBe(active);
     } finally { mountedSales.delete(id); }
+  });
+
+  it('cannot delete or resume the live copy of a sale that newSale() left', async () => {
+    const mgr = createOrderManager({ currency: 'USD', taxContext, draftsCollection: db.pos_drafts });
+    const builder = createOrderBuilder({ currency: 'USD', taxContext });
+    builder.addProduct(product, traits);
+    const id = await writeOrderDraft(db.pos_drafts, builder.getSnapshot(), undefined, { live: { sessionId: 'open', at: '2026-12-17T10:00:00.000Z' } });
+    const before = (await db.pos_drafts.findOne(id).exec())!.revision, active = await firstValueFrom(mgr.activeOrder$);
+    markLeft(db.pos_drafts, id);
+    try {
+      await expect(mgr.resumeOrder(id)).rejects.toThrow(`Parked order ${id} not found`);
+      await expect(mgr.deleteParkedOrder(id)).resolves.toBeUndefined();
+      expect((await db.pos_drafts.findOne(id).exec())!.revision).toBe(before);
+      expect(await firstValueFrom(mgr.activeOrder$)).toBe(active);
+    } finally { unmarkLeft(db.pos_drafts, id); }
   });
 
   it('T11: deletes a live draft left by a crash', async () => {
