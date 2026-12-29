@@ -4,12 +4,13 @@
  * English. An unknown cost or margin shows `—`, never 0, as on the cards.
  */
 import { useState, type JSX } from 'react';
-import { ScrollView } from 'react-native';
+import { Pressable, ScrollView } from 'react-native';
 import { minorUnitDigits, useFormatMoney } from '@tallyui/core';
 import type { PosRefund, ReportOrder, ReportRefund, ReportTable } from '@tallyui/pos';
 import { csvFromCells, refundPartsOf, refundRowAmount, type GroupRow, type Margin, type SalesFigures } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
+import { usePreventedEnter } from '../lib/prevented-enter';
 import { Dialog, DialogContent, DialogDescription, DialogFooter, DialogHeader, DialogTitle } from '../ui/dialog';
 import { Table, TableBody, TableCell, TableFooter, TableHead, TableHeader, TableRow } from '../ui/table';
 import { Button } from '../ui/button';
@@ -43,6 +44,8 @@ export interface SalesCardPanelProps {
   loading?: boolean;
   /** The period's refunds are still being read: the Refunds panel waits (v2 "Still loading refunds for this range"). */
   refundsLoading?: boolean;
+  /** Makes each row of the Refunds panel open its order: receives the refund's `orderId` (the store's id, or the till's own). Without it the rows cannot be pressed. */
+  onOpenOrder?: (orderId: string) => void;
   /** The scope line under the title, e.g. "Today · Front counter"; the app words it. */
   scope?: string;
   onClose: () => void;
@@ -221,14 +224,16 @@ function panelCells(...args: Parameters<typeof panelValues>) {
 const columnWidth = (longestCellLength: number) => longestCellLength * 9 + 16;
 const tableLines = (table: ReportTable) => [table.head, ...table.rows.map((row) => row.cells), table.total];
 
-/** On screen a column is right-aligned only where the table's `align` (as Print and CSV) says right. */
-function Cells({ cells, widths, align, head }: { cells: string[]; widths: number[]; align: ReportTable['align']; head?: boolean }): JSX.Element {
+/** On screen a column is right-aligned only where the table's `align` (as Print and CSV) says right. `open` makes the first cell's text a button. */
+function Cells({ cells, widths, align, head, open }: { cells: string[]; widths: number[]; align: ReportTable['align']; head?: boolean; open?: { label: string; testID: string; onPress: () => void } }): JSX.Element {
   const Cell = head ? TableHead : TableCell;
   return (
     <>
       {cells.map((cell, i) => (
-        <Cell key={i} style={i === 0 ? { flex: 1, minWidth: 0 } : { width: widths[i] }} className="px-2 py-2">
-          <Text numberOfLines={i === 0 ? 1 : undefined} className={cn(!head && 'text-sm', align[i] === 'right' && 'text-right tabular-nums')}>{cell}</Text>
+        <Cell key={i} style={i === 0 ? { flex: 1, minWidth: 0 } : { width: widths[i] }} className={cn('px-2 py-2', open && 'justify-center')}>
+          {open && i === 0 ? <Pressable accessibilityRole="button" accessibilityLabel={open.label} testID={open.testID} onPress={open.onPress}>
+            <Text numberOfLines={1} className="text-sm text-primary">{cell}</Text>
+          </Pressable> : <Text numberOfLines={i === 0 ? 1 : undefined} className={cn(!head && 'text-sm', align[i] === 'right' && 'text-right tabular-nums')}>{cell}</Text>}
         </Cell>
       ))}
     </>
@@ -237,7 +242,8 @@ function Cells({ cells, widths, align, head }: { cells: string[]; widths: number
 
 export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
   const t = useT();
-  const { card, figures, currency, scope, onClose, onExportCsv, onPrint, printing, leftOut, onLeftOutChange } = props;
+  const { card, figures, currency, scope, onClose, onExportCsv, onPrint, printing, leftOut, onLeftOutChange, onOpenOrder } = props;
+  const enter = usePreventedEnter();
   const [printState, setPrintState] = useState<{ card: SalesPanelId | null; status: 'idle' | 'printing' | 'error' }>({ card, status: 'idle' });
   if (printState.card !== card) setPrintState({ card, status: 'idle' });
   const formatMoney = useFormatMoney();
@@ -251,11 +257,11 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
   // A bad row in the table says so itself; this counts the ones the table cannot show.
   const uncounted = card === 'refunds' && !waiting
     ? (totals.uncountedRefunds ?? 0) - (onSales ? 0 : (figures.refunds.rows ?? []).filter((row) => refundRowAmount(row) === undefined).length) : 0;
+  const refundRows = card === 'refunds' ? (onSales ? figures.refunds.embedded?.rows : figures.refunds.rows) : undefined;
   let owedMinor = 0;
   let unconfirmedMinor = 0;
   if (card === 'refunds' && !waiting && props.refunds) {
-    const rows = onSales ? figures.refunds.embedded?.rows : figures.refunds.rows;
-    for (const orderId of new Set(rows?.map((row) => row.orderId))) {
+    for (const orderId of new Set(refundRows?.map((row) => row.orderId))) {
       const parts = refundPartsOf(props.refunds, orderId);
       for (const part of parts.owed) owedMinor += part.amountMinor;
       unconfirmedMinor += parts.unconfirmedMinor;
@@ -289,7 +295,19 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
                     </TableCell>
                   </TableRow>
                 )}
-                {cells.rows.map((row, i) => <TableRow key={i} testID={`detail-panel-row-${i}`}><Cells cells={row.cells} widths={widths} align={cells.align} /></TableRow>)}
+                {cells.rows.map((row, i) => {
+                  const testID = `detail-panel-row-${i}`;
+                  const orderId = refundRows?.[i]?.orderId;
+                  if (!onOpenOrder || orderId === undefined) return <TableRow key={i} testID={testID}><Cells cells={row.cells} widths={widths} align={cells.align} /></TableRow>;
+                  const open = () => onOpenOrder(orderId);
+                  // As the customers list's row: a pointer target only (focusable={false} for Android, #2013); the button in it is the keyboard and screen-reader way in.
+                  return <Pressable key={i} role="row" testID={testID} tabIndex={-1} focusable={false} accessible={false}
+                    {...enter.rowProps} onPress={(event) => { if (enter.isPrevented(event)) return; open(); }}
+                    className="flex min-h-11 flex-row border-b border-border web:transition-colors web:hover:bg-muted/50 active:bg-accent">
+                    <Cells cells={row.cells} widths={widths} align={cells.align}
+                      open={{ label: t('orders.open_order_label', { reference: row.cells[0] }), testID: `${testID}-open`, onPress: open }} />
+                  </Pressable>;
+                })}
               </TableBody>
             </ScrollView>
             <TableFooter><TableRow testID="detail-panel-total" className="border-0"><Cells cells={cells.total} widths={widths} align={cells.align} /></TableRow></TableFooter>
