@@ -602,7 +602,7 @@ describe('cause 1: an edit while the session is away', () => {
     const { id, till } = await sessionGone(), { name, storage } = db;
     await db.close();
     // Every memory storage shares one table of collections unless it brings its own.
-    await openDatabase(name, wrappedValidateAjvStorage({ storage: { ...getRxStorageMemory(), collectionStates: new Map() } }));
+    await openDatabase(name, wrappedValidateAjvStorage({ storage: Object.assign(getRxStorageMemory(), { collectionStates: new Map() }) }));
     expect(await drafts()).toEqual([]);
     till.rerender();
     act(() => till.result.current.setNote('second store'));
