@@ -92,6 +92,7 @@ async function completeAndLeave(till: Till) {
 const close = (till: Till, cash: number) => till.now().register.actions.closeSession({ counted: { cash } });
 const refuses = (till: Till) => act(async () => {
   await expect(till.now().register.actions.startCounting()).rejects.toBeInstanceOf(RegisterSaleSavingError);
+  await expect(till.now().register.actions.startCounting()).rejects.toThrow('press Continue or retry it first');
   await expect(close(till, 2000)).rejects.toBeInstanceOf(RegisterSaleSavingError);
 });
 const cashSales = (closure: Awaited<ReturnType<typeof close>>) =>
