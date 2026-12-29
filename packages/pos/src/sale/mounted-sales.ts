@@ -34,6 +34,16 @@ export function endCompletionHold(id: string, owner: object) {
   for (const entry of completions.get(id) ?? []) if (entry.owner === owner) entry.heldUntil = 0;
 }
 
+const lastWrites = new Set<Promise<void>>();
+
+export function registerLastWrite(promise: Promise<void>) {
+  lastWrites.add(promise);
+  const forget = () => lastWrites.delete(promise);
+  void promise.then(forget, forget);
+}
+
+export const runningLastWrites = () => Array.from(lastWrites);
+
 // Sale ids the register said a stored order already finished, for this run of the app.
 export const finishedCopies = new Set<string>();
 

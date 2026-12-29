@@ -11,7 +11,7 @@ import { finalizeOrder, posOrderCollection, reopenRefusedOrder, uuidv7, type Pos
 import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { registerCompletion } from './mounted-sales';
+import { mountedSales, registerCompletion } from './mounted-sales';
 import { SALE_FINISHED_ELSEWHERE, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
@@ -305,7 +305,12 @@ describe('a completion still running when the till mounts again', () => {
     const save = vi.fn(async (sold: PosOrder) => { await db.pos_orders.insert(sold); });
     const second = mount({ onSaleCompleted: save });
     await settle();
+    // Resuming it is refused while the first till counts it, so its count is taken away for that one step.
+    const held = mountedSales.get(id)!;
+    mountedSales.delete(id);
     await act(async () => { expect(await second.result.current.resume(id)).toBeNull(); });
+    mountedSales.set(id, (mountedSales.get(id) ?? 0) + held);
+    expect(second.result.current.order.id).toBe(id);
     let running!: Promise<void>;
     act(() => { running = first.result.current.complete(); });
     await settle();

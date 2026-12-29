@@ -1,7 +1,7 @@
 import { type EarlierCash, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NOT_SET_UP, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNKNOWN_SESSION, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SALE_FINISHED, EARLIER_CASH_SETTLE_ONLY } from './earlier-cash';
 export * from './earlier-cash';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
-import type { RxCollection } from 'rxdb';
+import type { RxCollection, RxDocument } from 'rxdb';
 import type { CustomerAddress, CustomerTaxId, PaymentRounding, ProductTraits, ServerCapabilities, StockLevel, StoreSettings, woocommerceTax } from '@tallyui/core';
 import { defaultPaymentMethods, ORDER_META_KEY_MAX, ORDER_META_MAX, resolvePrice, useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { capturedMinor, countsTowardPaid, inMotionMinor, isInMotion, legCaptureMode, legStatus, takenLeg, tillCanVoidLeg } from '../tender/payment-legs';
@@ -13,7 +13,7 @@ import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
-import { demoteLiveDraft, discardedRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, mountedLiveDraft, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -41,7 +41,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { endCompletionHold, finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, registerCompletion, resumedSales, runningCompletions, seenFinished } from './mounted-sales';
+import { endCompletionHold, finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, seenFinished } from './mounted-sales';
 import { heldByStoredOrder, paymentsToGiveBack, unheldPayments } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -337,6 +337,10 @@ export const HUNG_SAVE_CHECK_MS = 5000;
  * the register can be closed once the retry succeeds (Front desk, 2026-11-23).
  */
 export const SAVE_TIMEOUT_MS = 60_000;
+// Retry a failed live write after one second, then five, then every thirty seconds.
+const AUTOSAVE_RETRY_MS = [1000, 5000, 30_000];
+// Reopened legs are already in the stored order; a draft under that id would block reopen.
+const holdsOwnMoney = (sale: Order, entered?: EnteredPayment) => !!entered || sale.payments.some(leg => leg.reopened !== true);
 
 /** Runs a builder call; an `Error` it throws becomes the refusal message to show, anything else is rethrown. */
 function refusalOf<T>(run: () => T): T | string {
@@ -376,7 +380,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * Without a payment this also needs `orders` for the check that restores the cart on start. An empty cart or one
    * with only a customer or note is never saved. The draft keeps the sale's id and is never listed as parked.
    * On by default. Pass `false` to turn it off. A failed write logs a `sale-autosave-failed` register fact once
-   * per sale and never stops the sale.
+   * per sale and never stops the sale. A failed write is tried again while the sale is open.
+   * Without a session, a sale with a payment of its own, also a cancelled or failed one, is still saved to the live
+   * copy it already has, under that copy's session and register. Nothing else is saved, and the live copy of a sale
+   * without one is removed.
    */
   autosave?: boolean;
   /** The till's pos_orders. Pass null while the collection is not ready. Undefined means the app does not supply orders.
@@ -689,8 +696,29 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const generation = useRef(0);
   const autosaves = useRef<Promise<void>>(Promise.resolve());
   const liveDraftId = useRef<string>(undefined);
+  /** Where that live copy is stored; it says nothing about any other sale. */
+  const liveHome = useRef<{ sessionId: string; registerId: string; drafts: RxCollection }>(undefined);
   const waitingCart = useRef<object>(undefined);
   const lastFailure = useRef<string>(undefined);
+  const retry = useRef<{ id: string; step: number; timer?: ReturnType<typeof setTimeout> }>(undefined);
+  function stopRetry() {
+    clearTimeout(retry.current?.timer);
+    retry.current = undefined;
+  }
+  function retryWrite(id: string) {
+    if (unmounted.current || liveDraftId.current !== id || stageNow.current.kind === 'receipt') return;
+    const plan = retry.current ??= { id, step: 0 };
+    if (plan.timer !== undefined) return;
+    plan.timer = setTimeout(() => {
+      plan.timer = undefined;
+      const { opts: now, legSessionId, queueLiveDraft } = autosaveNow.current;
+      const sale = builderNow.current.getSnapshot();
+      if (sale.id !== id || stageNow.current.kind === 'receipt' || !now.drafts || now.autosave === false) return stopRetry();
+      if (!liveDraftFor(sale)) return legSessionId() ? stopRetry() : retryWrite(id);
+      if (moving.current > 0) return retryWrite(id);
+      void queueLiveDraft(now.drafts);
+    }, AUTOSAVE_RETRY_MS[Math.min(plan.step++, AUTOSAVE_RETRY_MS.length - 1)]);
+  }
   function queueAutosave(orderId: string, sessionId: string | undefined, job: () => Promise<void>) {
     autosaves.current = autosaves.current.then(job).catch((error: unknown) => {
       if (lastFailure.current === orderId) return;
@@ -702,6 +730,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return autosaves.current;
   }
   function clearLiveDraft() {
+    stopRetry();
     waitingCart.current = undefined; // a later add needs its own write after the removal
     const id = liveDraftId.current, drafts = opts.drafts;
     liveDraftId.current = undefined;
@@ -1135,6 +1164,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       setHoldEnded(null);
       setError(null); // every error goes, SALE_HAS_PAYMENT too: it is never shown on the receipt (#1059 review)
       stageNow.current = { kind: 'receipt', order: withSentForm(completion.order, completion.posOrder), posOrder: completion.posOrder };
+      if (retry.current) clearLiveDraft();
       setStage(stageNow.current);
     }
   }
@@ -1161,12 +1191,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** The session this tender is pinned to, as complete() stamps the order (S3). */
   const legSessionId = () => (tenderSession.current?.session ?? opts.session)?.id;
 
-  const autosaveNow = useRef({ opts, legSessionId });
-  autosaveNow.current = { opts, legSessionId };
+  const autosaveNow = useRef({ opts, legSessionId, queueLiveDraft });
+  autosaveNow.current = { opts, legSessionId, queueLiveDraft };
   const lastAutosaveInputs = useRef<readonly unknown[] | null>(null);
   useEffect(() => {
+    if (retry.current && (!opts.drafts || opts.autosave === false)) stopRetry();
     // This guard stands in for a deps array, following this file's effect pattern.
-    const inputs = [order, stage, saving, switching, entered, ...(order.payments.length ? [] : [opts.drafts, opts.orders, opts.session?.id])];
+    // A sale with payments asks only whether there is a session: its return stores the sale at once, and a change to another one writes nothing.
+    const inputs = [order, stage, saving, switching, entered, ...(order.payments.length ? [!!opts.session?.id] : [opts.drafts, opts.orders, opts.session?.id])];
     if (lastAutosaveInputs.current?.every((value, index) => value === inputs[index])) return;
     lastAutosaveInputs.current = inputs;
     const drafts = opts.drafts;
@@ -1174,40 +1206,65 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     void queueLiveDraft(drafts);
   });
 
-  function queueLiveDraft(drafts: RxCollection) {
-    const snapshot = builderNow.current.getSnapshot(), sessionId = legSessionId();
-    const legless = (sale: Order) => !enteredNow.current && !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length);
-    if (sessionId && opts.orders && legless(snapshot)) {
+  function liveDraftFor(sale: Order) {
+    const { opts: now, legSessionId } = autosaveNow.current, sessionId = legSessionId(), { registerId } = now;
+    if (now.autosave === false) return;
+    const money = holdsOwnMoney(sale, enteredNow.current), home = liveHome.current;
+    // Without a session, a sale with a payment of its own, also a cancelled or failed one, is still written to the live copy it has, under that copy's session and register: the copy is never old.
+    if (!sessionId) return money && home && liveDraftId.current === sale.id && home.drafts === now.drafts ? { ...home, cart: false } : undefined;
+    if (money) return { sessionId, registerId, cart: false };
+    if (now.orders && !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length)) return { sessionId, registerId, cart: true };
+  }
+
+  function liveWrite(drafts: RxCollection, snapshot: Order, { sessionId, registerId, cart }: NonNullable<ReturnType<typeof liveDraftFor>>, over?: RxDocument) {
+    const { order, parts, enteredPayment } = draftSnapshot(builderNow.current);
+    return async () => {
+      let markFailed = false;
+      try {
+        await writeOrderDraft(drafts, cart ? draftWithCoupons(order) : order, parts, { enteredPayment, over,
+          onMarkFailure: () => { markFailed = true; },
+          restart: restartLegsOf(snapshot.payments, restart.current, canLookUp),
+          live: { sessionId, registerId, at: new Date().toISOString() },
+        });
+        if (retry.current?.id === snapshot.id) stopRetry();
+        if (markFailed) retryWrite(snapshot.id);
+      } catch (error) {
+        if (!over) retryWrite(snapshot.id);
+        throw error;
+      }
+    };
+  }
+
+  function queueLiveDraft(drafts: RxCollection, last = false): Promise<void> {
+    const snapshot = builderNow.current.getSnapshot(), live = liveDraftFor(snapshot);
+    if (!live) {
+      if (liveDraftId.current === snapshot.id) clearLiveDraft();
+      return autosaves.current;
+    }
+    const { sessionId } = live;
+    liveDraftId.current = snapshot.id;
+    liveHome.current = { ...live, drafts };
+    if (live.cart) {
       if (waitingCart.current) return autosaves.current;
       const token = {};
       waitingCart.current = token;
-      liveDraftId.current = snapshot.id;
       return queueAutosave(snapshot.id, sessionId, async () => {
         if (waitingCart.current !== token) return;
         waitingCart.current = undefined;
         if (moving.current > 0 || stageNow.current.kind === 'receipt') return;
         // A coupon re-price may have changed the generation. Save the latest cart when our turn comes.
-        const { opts: now, legSessionId } = autosaveNow.current;
-        const current = builderNow.current.getSnapshot(), sessionId = legSessionId();
-        if (!now.drafts || !now.orders || now.autosave === false || !sessionId || !legless(current)) return;
-        const { order, parts, enteredPayment } = draftSnapshot(builderNow.current);
-        await writeOrderDraft(now.drafts, draftWithCoupons(order), parts, { enteredPayment,
-          restart: restartLegsOf(current.payments, restart.current, canLookUp),
-          live: { sessionId, registerId: now.registerId, at: new Date().toISOString() },
-        });
+        const { opts: now } = autosaveNow.current;
+        const current = builderNow.current.getSnapshot(), latest = liveDraftFor(current);
+        if (last && mountedSales.has(current.id)) return;
+        if (now.drafts && latest?.cart) await liveWrite(now.drafts, current, latest)();
       });
     }
-    // Reopened legs are already in the stored order; a draft under that id would block reopen.
-    if ((!enteredNow.current && !snapshot.payments.some((leg) => leg.reopened !== true)) || !sessionId) {
-      if (liveDraftId.current === snapshot.id) clearLiveDraft();
-      return autosaves.current;
-    }
-    liveDraftId.current = snapshot.id;
     waitingCart.current = undefined;
-    const queuedGeneration = generation.current, { order, parts, enteredPayment } = draftSnapshot(builderNow.current);
+    const queuedGeneration = generation.current, write = liveWrite(drafts, snapshot, live);
     return queueAutosave(snapshot.id, sessionId, async () => {
       if (generation.current !== queuedGeneration || moving.current > 0) return;
-      await writeOrderDraft(drafts, order, parts, { enteredPayment, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp), live: { sessionId, registerId: opts.registerId, at: new Date().toISOString() } });
+      if (last && mountedSales.has(snapshot.id)) return;
+      await write();
     });
   }
 
@@ -2825,6 +2882,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (!doc) return 'That parked sale is no longer there';
         if (discardedRecord(doc.toJSON().data)) return PARKED_SALE_DISCARDED;
         const data = doc.toJSON().data;
+        if (mountedLiveDraft(draftId, data)) return 'That parked sale is no longer there';
         const note = enteredPaymentOf(data);
         const saved: Order & { restart?: RestartLegs; finishedCopy?: unknown } = JSON.parse(data);
         if (saved.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That parked sale is in another currency';
@@ -2951,11 +3009,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (latest.toJSON().data === JSON.stringify(expected)) doc = latest;
         }
         const stored = doc.toJSON();
-        // #2496: park changes made during removal if the held sale cannot stay live.
-        try { await doc.remove(); }
+        const keepLive = liveDraftFor(heldSnapshot);
+        if (mountedLiveDraft(draftId, data)) {
+          resetSale(); lookUp = undefined;
+          return 'That parked sale is no longer there';
+        }
+        // Claim the revision we read. If autosaving, the claim itself stores the live sale.
+        try {
+          if (keepLive) {
+            liveDraftId.current = draftId;
+            liveHome.current = { ...keepLive, drafts: opts.drafts };
+            await liveWrite(opts.drafts, heldSnapshot, keepLive, doc)();
+          } else await doc.remove();
+        }
         catch (error) {
           const now = builderNow.current;
           if (resets.current === heldResets) {
+            if (keepLive) liveDraftId.current = undefined;
             if (now.getSnapshot() !== heldSnapshot) {
               try { await writeHeld(opts.drafts, now); }
               catch { throw error; }
@@ -2964,6 +3034,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           }
           throw error;
         }
+        if (keepLive && resets.current !== heldResets) await doc.getLatest().remove();
         if (unmounted.current) {
           const now = builderNow.current;
           if (resets.current === heldResets && now.getSnapshot() !== heldSnapshot) await writeHeld(opts.drafts, now);
@@ -3151,15 +3222,26 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     }
   }
   const checkedSession = useRef<string>(undefined);
+  const countedSale = useRef<string>(undefined); // the id this till counts in `mountedSales`
   useEffect(() => {
     const id = order.id;
     mountedSales.set(id, (mountedSales.get(id) ?? 0) + 1);
+    countedSale.current = id;
     return () => {
+      countedSale.current = undefined;
       const count = mountedSales.get(id)! - 1;
       if (count === 0) mountedSales.delete(id);
       else mountedSales.set(id, count);
     };
   }, [order.id]);
+  useEffect(() => () => {
+    const id = retry.current?.id;
+    stopRetry();
+    const { opts: now, queueLiveDraft } = autosaveNow.current, sale = builderNow.current.getSnapshot();
+    if (id === sale.id && !mountedSales.has(id) && stageNow.current.kind !== 'receipt' && now.drafts && liveDraftFor(sale)) registerLastWrite(queueLiveDraft(now.drafts, true));
+    // An ordinary write may still be queued: the next till waits for it too, or it would read the copy from before it.
+    else registerLastWrite(autosaves.current);
+  }, []);
   useEffect(() => {
     const { drafts, orders, registerId } = opts, sessionId = opts.session?.id;
     if (!drafts || !orders || opts.autosave === false || !sessionId || checkedSession.current === sessionId ||
@@ -3167,7 +3249,29 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     checkedSession.current = sessionId;
     const record = (orderId: string, outcome: 'stored' | 'restored' | 'unfinished') =>
       recordRegisterFact({ kind: 'sale-restored', registerId, sessionId, orderId, outcome });
+    const failed = (error: unknown) => {
+      try {
+        recordRegisterFact({ kind: 'sale-autosave-failed', orderId: '', sessionId, registerId, error: error instanceof Error ? error.message : String(error) });
+      } catch { /* A failing sink must not stop the sale. */ }
+    };
     void (async () => {
+      const wait = async (running: Promise<void>[]) => {
+        let timer: ReturnType<typeof setTimeout> | undefined;
+        try {
+          await Promise.race([
+            Promise.allSettled(running),
+            new Promise<void>(resolve => { timer = setTimeout(resolve, opts.saveTimeoutMs ?? SAVE_TIMEOUT_MS); }),
+          ]);
+        } finally { clearTimeout(timer); }
+        if (unmounted.current) return false;
+        if (autosaveNow.current.opts.session?.id !== sessionId) {
+          if (checkedSession.current === sessionId) checkedSession.current = undefined;
+          return false;
+        }
+        return true;
+      };
+      const last = runningLastWrites();
+      if (last.length && !await wait(last)) return;
       const rows = await readFresh(drafts, { selector: {} });
       const liveFrom = (draftsRead: typeof rows) => draftsRead.flatMap(({ id, data }) => {
         const live = liveRecord(data);
@@ -3176,18 +3280,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let liveDrafts = liveFrom(rows);
       const running = liveDrafts.flatMap(({ id }) => runningCompletions(id));
       if (running.length) {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          await Promise.race([
-            Promise.allSettled(running),
-            new Promise<void>(resolve => { timer = setTimeout(resolve, opts.saveTimeoutMs ?? SAVE_TIMEOUT_MS); }),
-          ]);
-        } finally { clearTimeout(timer); }
-        if (unmounted.current) return;
-        if (autosaveNow.current.opts.session?.id !== sessionId) {
-          if (checkedSession.current === sessionId) checkedSession.current = undefined;
-          return;
-        }
+        if (!await wait(running)) return;
         liveDrafts = liveFrom(await readFresh(drafts, { selector: {} }));
       }
       const remaining = [], finished = [];
@@ -3218,24 +3311,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const cart = builderNow.current.getSnapshot();
       let restoredId: string | undefined;
       if (newest && stageNow.current.kind === 'cart' && !cart.lineItems.length && !cart.fees?.length && !cart.shipping?.length && !cart.payments.length &&
-        await result.resume(newest.id, { keepParkedPrices: true }) === null) {
+        // A restore that throws counts as refused, so the loop below still lists every stored sale.
+        await result.resume(newest.id, { keepParkedPrices: true }).catch(failed) === null) {
         restoredId = newest.id;
         if (builderNow.current.getSnapshot().payments.length || enteredNow.current) setRestored({ at: new Date().toISOString() });
         record(newest.id, 'restored');
       }
       for (const { id, data, live, park } of remaining) {
-        if (id === restoredId) continue;
-        await demoteLiveDraft(drafts, id, new Date().toISOString());
+        // After a failed restore this till's own count can outlast the sale until the next render; only another till's count holds it.
+        const own = countedSale.current === id && builderNow.current.getSnapshot().id !== id ? 1 : 0;
+        if (id === restoredId || (mountedSales.get(id) ?? 0) > own) continue;
+        if (!await demoteLiveDraft(drafts, id, new Date().toISOString(), live)) continue;
         record(id, 'unfinished');
         const reason = park ? 'not-restored' : live.registerId !== registerId ? 'other-register' : live.sessionId !== sessionId ? 'other-session' :
           !eligibleLegs(data) ? 'card-payment' : 'not-restored';
         setDemoted((previous) => previous.some((entry) => entry.id === id) ? previous : [...previous, { id, reason }]);
       }
-    })().catch((error: unknown) => {
-      try {
-        recordRegisterFact({ kind: 'sale-autosave-failed', orderId: '', sessionId, registerId, error: error instanceof Error ? error.message : String(error) });
-      } catch { /* A failing sink must not stop the sale. */ }
-    });
+    })().catch(failed);
   });
   return result;
 }
