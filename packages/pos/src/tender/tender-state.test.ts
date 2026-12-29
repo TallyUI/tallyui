@@ -306,9 +306,10 @@ describe('scan-read after a run of fast digits', () => {
       expect(tenderReducer(refused, { type: 'run-end', at: 1000 })).toStrictEqual({ ...ended, entryRefused: true });
     });
 
-    it('run-end without a time keeps an earlier time, or forgets the saved entry when there is none', () => {
+    it('run-end without a time keeps an earlier time, and the saved entry when there is none', () => {
       expect(tenderReducer(ended, { type: 'run-end' })).toStrictEqual(ended);
-      expect(tenderReducer(running, { type: 'run-end' })).toStrictEqual(tenderReducer(running, start));
+      expect(tenderReducer(running, { type: 'run-end' })).toStrictEqual(running);
+      expect(tenderReducer(tenderReducer(running, { type: 'run-end', at: 1000, open: true }), { type: 'run-end' })).toStrictEqual(ended);
     });
 
     it('run-start less than 150 ms from the last key keeps the saved entry and drops the time', () => {

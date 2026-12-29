@@ -1165,6 +1165,19 @@ it.each([10, 20, 100, 200])('BR23: digits typed %i ms apart stay when the pane g
   entry(1234, READ_AS_SCAN_CHECK);
 });
 
+it.each([[200, 200], [100, 200], [200, 60_000], [100, 60_000]])('BR28: digits typed %i ms apart just before a quick remount stay when that pane sees no key for %i ms and the next one opens during a scan', (gap, idle) => {
+  const { show, again } = busyPane('');
+  type('1234', [gap]);
+  again();
+  wait(idle);
+  show(false);
+  type(SCAN + SCAN.slice(0, 7), [10], document.body);
+  wait(10);
+  show(true);
+  scan(SCAN);
+  entry(1234, READ_AS_SCAN_CHECK);
+});
+
 // Known gaps, each with the amount it had before panes remembered anything between them. The message asks to check the number.
 it.each([[1, 10009], [4, 10009780]])('BR24: known gap: a scan waits 160 ms after key %i, the pane goes away for 200 ms, and its first digits stay in the amount', (keys, minor) => {
   away('1000', keys, 160);
@@ -1187,15 +1200,15 @@ it.each([1, 4])('BR26: known gap: a number key tapped after key %i of a scan lea
   entry(100094, READ_AS_SCAN_CHECK);
 });
 
-it('BR27: known gap: a pane that goes away right after a typed digit and comes back during a scan loses that digit, with the message', () => {
+it.each([[200, 123], [100, 1700]])('BR27: known gap: digits typed %i ms apart are lost, the last or all, when the pane goes away right after them and comes back during a scan', (gap, minor) => {
   const { show } = busyPane('');
-  type('1234', [200]);
+  type('1234', [gap]);
   show(false);
   type(SCAN + SCAN.slice(0, 7), [10], document.body);
   wait(10);
   show(true);
   scan(SCAN);
-  restored(123);
+  restored(minor);
 });
 
 it('unmount removes the listeners and leaves no timer for a later scan', () => {
