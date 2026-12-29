@@ -105,6 +105,8 @@ export interface PosOrderPayment {
   takenAt?: string;
   /** The session the leg was taken in (`Payment.sessionId`, S3); absent means the order's session. */
   sessionId?: string;
+  /** The register that took the leg with no session known (`Payment.noSessionRegisterId`); never sent. pos_orders v37. */
+  noSessionRegisterId?: string;
   /** 'server' for a leg the store's server captures (desk ruling A, 4 Dec 2026); absent on every other leg. pos_orders v27. */
   captureMode?: string;
   /** A server leg's payment intent from the reader collect, 1 to 255 characters; never sent (desk ruling A). pos_orders v27. */
@@ -214,6 +216,8 @@ export interface PosOrder {
   paymentOutcomes?: PosOrderPaymentOutcome[];
   /** Last change to a capture outcome or first failure. */
   captureChangedAt?: string;
+  /** The latest `takenAt` of the payments with a `noSessionRegisterId`; absent when none. Never sent. pos_orders v37. */
+  noSessionTakenAt?: string;
   localWarnings?: PosOrderLocalWarning[];
   /** Staff-only release records, never sent, printed or counted as payments. */
   releasedPayments?: PosOrderReleasedPayment[];

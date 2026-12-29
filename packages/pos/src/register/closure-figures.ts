@@ -7,6 +7,7 @@
  * is not a finite integer is dropped from its list, and so is a movement without a string id. A cashier given as a
  * bare string becomes `{ id, name: id }`; a nameless one is named by its id.
  */
+import { isTakenAt } from '../order/taken-at';
 import type { Closure } from './schemas';
 
 type LateCardRow = {
@@ -39,6 +40,7 @@ export type ClosureFigures = {
   discardedParkedSales: { draftId: string; parkedAt?: string; customer?: string; totalMinor?: number; byMethod: Record<string, number>;
     cashGivenBackMinor?: number; cashKeptMinor?: number;
     approvedBy?: string; approvedByName?: string; discardedAt?: string; reason?: string; unreadable: boolean; currency?: string }[];
+  takenOutsideSession: { paymentId: string; saleId: string; method: string; amountMinor: number; takenAt: string; counted: boolean; discarded: boolean; currency?: string }[];
   cashiers: { id: string; name: string }[];
   taxRoundingMixed: boolean;
   taxIncludesStorePaid: boolean;
@@ -153,6 +155,14 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
         approvedBy: text(entry.approved_by), approvedByName: text(entry.approved_by_name), discardedAt: text(entry.discarded_at),
         reason: text(entry.reason), currency: text(entry.currency),
       }) }];
+    }),
+    takenOutsideSession: list(b.taken_outside_session).flatMap((value) => {
+      const entry = record(value);
+      const [paymentId, saleId, method, takenAt] = [text(entry?.payment_id), text(entry?.sale_id), text(entry?.method), entry?.taken_at];
+      const amountMinor = integer(entry?.amount_minor);
+      if (!entry || !paymentId || !saleId || !method || !isTakenAt(takenAt) || amountMinor === undefined) return [];
+      return [{ paymentId, saleId, method, amountMinor, takenAt, counted: entry.counted === true, discarded: entry.discarded === true,
+        ...known({ currency: text(entry.currency) }) }];
     }),
     ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor, carried } } : {}),
     ...(late && (lines.length || unknown.length) ? { lateCardPayments: {

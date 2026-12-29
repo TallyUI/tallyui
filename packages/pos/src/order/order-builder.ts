@@ -137,6 +137,12 @@ export function regularUnitPriceMinor(resolved: ResolvedPrice): number | undefin
   return resolved.was === undefined ? resolved.current.amount : resolved.was.taxInclusive === resolved.current.taxInclusive ? resolved.was.amount : undefined;
 }
 
+/** Where a payment the till records now was taken: the session it knows, else the register's mark for none known. A payment with a session keeps it. */
+export function takenWhere(payment: Pick<Payment, 'sessionId'>, sessionId?: string, registerId?: string): Pick<Payment, 'sessionId' | 'noSessionRegisterId'> {
+  if (payment.sessionId !== undefined) return {};
+  return sessionId !== undefined ? { sessionId } : registerId !== undefined ? { noSessionRegisterId: registerId } : {};
+}
+
 export interface OrderCouponContext {
   configs: ReadonlyMap<string, woocommerceCoupons.CouponDiscountConfig>;
   couponIds: ReadonlyMap<string, string>; // lower-case code to the connector's coupon id
@@ -255,11 +261,12 @@ export interface OrderBuilder {
   setCashRoundings(entries: readonly CashRounding[]): void;
   /**
    * Moves a leg's status; `takenAt` is set on the leg only on a move to captured, and `sessionId` with it (S3: the
-   * session that captured the leg), only on a leg that has none yet.
+   * session that captured the leg), only on a leg that has none yet. Without a `sessionId`, `registerId` marks such a
+   * leg instead (`takenWhere`).
    */
-  setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string): boolean;
+  setPaymentStatus(paymentId: string, status: PaymentLegStatus, takenAt?: string, sessionId?: string, registerId?: string): boolean;
   /** Records an unlocked, captured payment as taken in place, once. */
-  takePayment(paymentId: string, stamp: { takenAt: string; sessionId?: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number }): boolean;
+  takePayment(paymentId: string, stamp: { takenAt: string; sessionId?: string; noSessionRegisterId?: string; amountMinor: number; tenderedMinor?: number; changeMinor?: number }): boolean;
   releasePayment(id: string, release: NonNullable<Payment['release']>): boolean;
   setServerPaymentAmount(paymentId: string, amountMinor: number): boolean;
   /** Records a server-capture leg's payment intent. False (nothing changes) for an unknown, locked or non-server leg, an intent that is not 1 to 255 characters, or a leg that already holds a different intent; true without a change when it holds the same one. */
@@ -666,10 +673,10 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     return exempt;
   }
 
-  function changePaymentStatus(payment: Payment, status: PaymentLegStatus, takenAt?: string, sessionId?: string, release?: Payment['release']) {
+  function changePaymentStatus(payment: Payment, status: PaymentLegStatus, takenAt?: string, sessionId?: string, registerId?: string, release?: Payment['release']) {
     const paymentId = payment.id;
     const stamp = status === 'captured' && takenAt !== undefined
-      ? { takenAt, ...(sessionId !== undefined && payment.sessionId === undefined ? { sessionId } : {}) } : {};
+      ? { takenAt, ...takenWhere(payment, sessionId, registerId) } : {};
     const { providerTaken: _taken, ...ended } = payment;
     payments = payments.map((p) => p.id === paymentId ? { ...ended, status, ...stamp, ...(release && { release }) } : p);
     if (countsTowardPaid(payment) && !countsTowardPaid({ status })) {
@@ -1041,10 +1048,10 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       return true;
     },
 
-    setPaymentStatus(paymentId, status, takenAt, sessionId) {
+    setPaymentStatus(paymentId, status, takenAt, sessionId, registerId) {
       const payment = payments.find((p) => p.id === paymentId);
       if (!payment || payment.locked || !canMoveLeg(legStatus(payment), status)) return false;
-      return changePaymentStatus(payment, status, takenAt, sessionId);
+      return changePaymentStatus(payment, status, takenAt, sessionId, registerId);
     },
 
     takePayment(paymentId, stamp) {
@@ -1058,7 +1065,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     releasePayment(id, release) {
       const payment = payments.find((p) => p.id === id);
       if (!payment || payment.locked || !isInMotion(payment) || hasUnresolvedPartial(payment)) return false;
-      return changePaymentStatus(payment, 'voided', undefined, undefined, release);
+      return changePaymentStatus(payment, 'voided', undefined, undefined, undefined, release);
     },
 
     setServerPaymentAmount(paymentId, amountMinor) {

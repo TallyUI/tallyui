@@ -8781,7 +8781,7 @@ interface OrderCreatePayload {
 - **Decision.**
   1. **A3, written down here.** A parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded (`PARKED_PAYMENT_IN_MOTION`), with or without an approval.
   2. **Plain discard refuses money.** On both paths, a draft that holds taken legs (the ones `parkedTakenLegs` counts on the Z), or whose data or payments cannot be read, refuses with `PARKED_DISCARD_NEEDS_APPROVAL`. A draft with no money discards as before. "No money" follows the count: a captured leg with no `sessionId` (from before S3) or one marked `reopened` counts on no Z, so it needs no approval.
-     **Amended 2026-12-29 (#3517, point 2):** a captured leg with no `sessionId` needs the approval too, session or not in force today. It is money taken here that no report shows: 4.00 of a sale returned, 6.00 taken while the till had no session, and the only copy of that 6.00 went with one press. The count is unchanged: `sessionTakenLegs` and `parkedTakenLegs` still leave such a leg out, so it enters no expected figure. A leg marked `reopened` still needs none, because its refused order holds it.
+     **Amended 2026-12-29 (#3517, point 2):** a captured leg with no `sessionId` needs the approval too, session or not in force today. It is money taken here that no report showed at the time (since the amendment of ADR-107 of the same day the register's next Z names one taken from then on): 4.00 of a sale returned, 6.00 taken while the till had no session, and the only copy of that 6.00 went with one press. The count is unchanged: `sessionTakenLegs` and `parkedTakenLegs` still leave such a leg out, so it enters no expected figure. A leg marked `reopened` still needs none, because its refused order holds it.
   3. **The approved discard is a tombstone, not a delete.**
      - `useParkedSales().discardWithApproval(id, { sessionId, approvedBy, approvedByName?, reason? })` stamps `discarded: { at, sessionId, approvedBy, approvedByName?, reason? }` as a top-level key of the draft's `data` JSON, as T10's `parkedBy` is.
      - An unreadable draft is wrapped as `{ discarded, raw }`, with `raw` kept byte for byte.
@@ -9154,6 +9154,26 @@ So a host claims 17 and 7 together, in one release of its store side.
 - **A sale refused after the close.** At the close it had no answer, so it is in `unsyncedCount` and not in `heldPayments`, and a closure that
   was sent does not change. If the store then refuses it, the store's figure for that closure stays short by it, also after the sale is
   reopened and finished.
+
+**Amended 2026-12-29 (Front desk): a payment taken while the till knows no open session is named, and no figure changes.** The ruling: "Name it,
+no figure changes. Mark the payment ("no session, known"), list it at the next close of the register that took it: "Cash taken outside a
+session", order, amount, method, time; cards in the same list. Parked and discarded stay out of expected as today. A completed one stays counted
+as today, and its line says so ("counted in this session"), so rows 2 and 4 are explained on the report. Apps without register sessions see no
+change." Rows 2 and 4 are sales parked with such a payment and completed in the next session. Such a payment names no session. Until its sale is completed in a session no Z shows it, and a Z that counts it did not say when it
+was taken.
+
+- The till marks the payment with the register that took it, and the mark stays through park, resume, completion and a reopen. It is not sent.
+- The next Z of that register names it once, with its sale, method, amount and time.
+- Expected, counted, over or short, takings, totals and what is sent stay as they were. The closure sheet shows the list. The closure document
+  carries it as `taken_outside_session`; a printed report shows it only when its template prints that section.
+- Details of the implementation, not of the ruling: a Z that counts the payment always names it and says so. A discarded sale's payment is
+  named too and the line says so, unless an earlier Z of that register already named it. A completed sale's uncounted payment from before the register's first opening on this till is on no Z, so
+  an app that starts using sessions does not get all its older sales on a report.
+- Limits: a sale still on the screen in another currency than the session's is listed in the session's currency. When a till moves to
+  another register for good, the payments the old register took and never named stay unnamed, unless a session of the new one counts them. A payment of an old draft
+  whose id is not a UUID gets a new id at completion, and can then be on two reports. When a sale is discarded, the question about giving cash
+  back covers only the cash of a session, and the line does not say that the other cash was handed back.
+- The till's order store moves to schema version 37. Its migration changes nothing in a row, but it is one-way, as version 36 was.
 
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the
 closure's amount always stands. That lets a closure hide a shortage. Float 11.00, a 10.00 cash sale, 10.00 taken out of the drawer: the

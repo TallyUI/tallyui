@@ -218,3 +218,85 @@ describe('useSale payment takenAt', () => {
     } finally { cleanup(); await db.remove(); }
   });
 });
+
+describe('useSale payment taken with no session known', () => {
+  type Stored = { pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection };
+  async function withDb(run: (db: Awaited<ReturnType<typeof createRxDatabase<Stored>>>) => Promise<void>) {
+    const db = await createRxDatabase<Stored>({
+      name: `nosession${uuidv7().replaceAll('-', '')}`, storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+    try {
+      await db.addCollections({ pos_orders: posOrderCollection(), order_drafts: { schema: orderDraftSchema }, register_sessions: registerSessionCreator() });
+      await run(db);
+    } finally { cleanup(); await db.remove(); }
+  }
+  const ways = ['cash', 'a card captured later', 'a filled-in payment'] as const;
+
+  it.each(ways.flatMap((way) => [[way, false], [way, true]] as const))('NS12: %s, session known: %s', async (way, known) => withDb(async (db) => {
+    const onSaleCompleted = vi.fn<(order: PosOrder) => void>();
+    const { result } = renderSale({ onSaleCompleted, ...(known ? { session: { id: 'session-a', sessions: db.register_sessions } } : {}) });
+    const check = (payment: object) => {
+      if (known) {
+        expect(payment).toMatchObject({ sessionId: 'session-a' });
+        expect(payment).not.toHaveProperty('noSessionRegisterId');
+      } else {
+        expect(payment).toMatchObject({ noSessionRegisterId: 'register-1' });
+        expect(payment).not.toHaveProperty('sessionId');
+      }
+    };
+    if (way === 'cash') act(() => { result.current.addTender({ method: 'cash', amountMinor: 1250 }); });
+    else if (way === 'a card captured later') {
+      let id: string | null = null;
+      act(() => { id = result.current.addTender({ method: 'external', amountMinor: 1250, status: 'pending' }); });
+      expect(result.current.order.payments[0]).not.toHaveProperty('noSessionRegisterId');
+      act(() => { expect(result.current.setTenderStatus(id!, 'captured')).toBe(true); });
+    } else act(() => { result.current.startTender('external'); });
+    if (way === 'a filled-in payment') expect(result.current.order.payments[0]).not.toHaveProperty('noSessionRegisterId');
+    else {
+      check(result.current.order.payments[0]);
+      expect(result.current.registerView().outsideSessionLegs).toHaveLength(known ? 0 : 1);
+      expect(result.current.registerView().takenLegs).toHaveLength(known ? 1 : 0);
+    }
+    await act(async () => { await result.current.complete(); });
+    const stored = onSaleCompleted.mock.calls[0][0];
+    expect(stored.payments).toHaveLength(1);
+    check(stored.payments[0]);
+    expect(stored.noSessionTakenAt).toBe(known ? undefined : first);
+    expect(result.current.registerView().outsideSessionLegs).toEqual([]);
+  }));
+
+  it('NS13: the mark survives park and resume, and completion in a session', async () => withDb(async (db) => {
+    const onSaleCompleted = vi.fn<(order: PosOrder) => void>();
+    const { result } = renderSale({ drafts: db.order_drafts });
+    act(() => { result.current.addTender({ method: 'cash', amountMinor: 1250 }); });
+    const id = result.current.order.id, mark = { takenAt: first, noSessionRegisterId: 'register-1' };
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    cleanup();
+    at(later);
+    await db.register_sessions.insert({ id: 'session-a', register_id: 'register-1', status: 'open', opened_at_gmt: later, counted_float_minor: 0 });
+    const next = renderSale({ onSaleCompleted, drafts: db.order_drafts, session: { id: 'session-a', sessions: db.register_sessions } }, false).result;
+    await act(async () => { expect(await next.current.resume(id)).toBeNull(); });
+    expect(next.current.order.payments).toEqual([expect.objectContaining(mark)]);
+    await act(async () => { await next.current.complete(); });
+    const stored = onSaleCompleted.mock.calls[0][0];
+    expect(stored).toMatchObject({ sessionId: 'session-a', noSessionTakenAt: first, payments: [mark] });
+    expect(stored.payments[0]).not.toHaveProperty('sessionId');
+  }));
+
+  it('NS13: the mark survives a reopened refused order', async () => withDb(async (db) => {
+    const taxContext = createTaxContext(taxProviderProps(pricing)), builder = createOrderBuilder({ currency: 'EUR', taxContext });
+    builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1250, currency: 'EUR' } });
+    const mark = { takenAt: first, noSessionRegisterId: 'register-1' };
+    builder.addPayment({ method: 'cash', amountMinor: 1250, ...mark });
+    const refused: PosOrder = { ...finalizeOrder(builder.getSnapshot()), syncStatus: 'rejected', error: { code: 'total_mismatch', message: 'x' } };
+    expect(refused).toMatchObject({ noSessionTakenAt: first, payments: [mark] });
+    await db.pos_orders.insert(refused);
+    const id = await reopenRefusedOrder(refused.id, { orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, taxContext });
+    const onSaleCompleted = vi.fn<(order: PosOrder) => void>();
+    const { result } = renderSale({ onSaleCompleted, drafts: db.order_drafts }, false);
+    await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+    expect(result.current.order.payments).toEqual([expect.objectContaining({ ...mark, reopened: true })]);
+    at(later);
+    await act(async () => { await result.current.complete(); });
+    expect(onSaleCompleted.mock.calls[0][0]).toMatchObject({ noSessionTakenAt: first, payments: [mark] });
+  }));
+});

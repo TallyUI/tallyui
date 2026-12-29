@@ -213,7 +213,7 @@ function versionThreeOrder(): OlderPosOrder {
   const db = await createRxDatabase({ name, storage: wrappedValidateAjvStorage({ storage }), multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     const byId = async (id: string) => (await orders.findOne(id).exec())?.toJSON();
     // Version 6 then records each one's default tax rounding.
     const taxRounding = DEFAULT_TAX_ROUNDING;
@@ -239,7 +239,7 @@ function versionThreeOrder(): OlderPosOrder {
   const db = await createRxDatabase({ name, storage: wrappedValidateAjvStorage({ storage }), multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const order of [pending, applied]) {
       expect((await orders.findOne(order.id).exec())?.toJSON()).toStrictEqual({ ...order, taxRounding: DEFAULT_TAX_ROUNDING });
     }
@@ -262,7 +262,7 @@ function versionThreeOrder(): OlderPosOrder {
   const db = await createRxDatabase({ name, storage: wrappedValidateAjvStorage({ storage }), multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const order of [pending, applied]) {
       const migrated = (await orders.findOne(order.id).exec())?.toJSON();
       expect(migrated).toStrictEqual(order);
@@ -287,7 +287,7 @@ function versionThreeOrder(): OlderPosOrder {
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const order of [pending, applied]) expect((await orders.findOne(order.id).exec())?.toJSON()).toStrictEqual(order);
   } finally {
     await db.close();
@@ -308,7 +308,7 @@ function versionThreeOrder(): OlderPosOrder {
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const order of [pending, applied]) expect((await orders.findOne(order.id).exec())?.toJSON()).toStrictEqual(order);
   } finally {
     await db.close();
@@ -332,7 +332,7 @@ function versionThreeOrder(): OlderPosOrder {
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const order of [pending, applied]) expect((await orders.findOne(order.id).exec())?.toJSON()).toStrictEqual(order);
   } finally {
     await db.close();
@@ -355,7 +355,7 @@ function versionThreeOrder(): OlderPosOrder {
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const order of [pending, applied]) expect((await orders.findOne(order.id).exec())?.toJSON()).toStrictEqual(order);
   } finally {
     await db.close();
@@ -389,7 +389,7 @@ const identityTo11 = Object.fromEntries(Array.from({ length: 11 }, (_, index) =>
     const db = await createRxDatabase({ name, storage, multiInstance: false, localDocuments: true });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       for (const order of sales) {
         const migrated = (await orders.findOne(order.id).exec())?.toJSON() as PosOrder;
         expect(migrated, `open ${open}`).toStrictEqual(order);
@@ -473,7 +473,7 @@ function v12Sale(kind: 'store' | 'woo' | 'taxed' | 'bare', version: 12 | 13 = 12
     const db = await createRxDatabase({ name, storage, multiInstance: false, localDocuments: true });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       for (const order of sales) {
         const migrated = (await orders.findOne(order.id).exec())!.toJSON() as PosOrder;
         expect(migrated, `open ${open}`).toStrictEqual(order);
@@ -500,7 +500,7 @@ function v12Sale(kind: 'store' | 'woo' | 'taxed' | 'bare', version: 12 | 13 = 12
     const db = await createRxDatabase({ name, storage, multiInstance: false, localDocuments: true });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       for (const order of sales) {
         const migrated = (await orders.findOne(order.id).exec())!.toJSON() as PosOrder;
         expect(migrated, `open ${open}`).toStrictEqual(order);
@@ -546,7 +546,7 @@ function v15Sales(): PosOrder[] {
     const db = await createRxDatabase({ name, storage, multiInstance: false, localDocuments: true });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       for (const order of sales) {
         const migrated = (await orders.findOne(order.id).exec())!.toJSON() as PosOrder;
         expect(migrated, `open ${open}`).toStrictEqual(order);
@@ -585,7 +585,7 @@ function v16Sales(): PosOrder[] {
     const db = await createRxDatabase({ name, storage, multiInstance: false, localDocuments: true });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       for (const order of sales) {
         const migrated = (await orders.findOne(order.id).exec())!.toJSON() as PosOrder;
         expect(migrated, `open ${open}`).toStrictEqual(order);
@@ -619,7 +619,7 @@ function v17Sales(): PosOrder[] {
     const db = await createRxDatabase({ name, storage, multiInstance: false, localDocuments: true });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       for (const order of sales) {
         const migrated = (await orders.findOne(order.id).exec())!.toJSON() as PosOrder;
         expect(migrated, `open ${open}`).toStrictEqual(order);
@@ -644,7 +644,7 @@ function v17Sales(): PosOrder[] {
     const db = await createRxDatabase({ name, storage, multiInstance: false, localDocuments: true });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       for (const order of sales) expect((await orders.findOne(order.id).exec())!.toJSON(), `open ${open}`).toStrictEqual(order);
       expect((await db.getLocal<{ closure: number }>('till'))?.toJSON().data).toStrictEqual({ closure: 7 });
       if (open === 2) {
@@ -679,7 +679,7 @@ function v21Sales(): PosOrder[] {
     try { return await step(await addPosOrderCollection(db), db); } finally { await db.close(); }
   };
   for (const run of [1, 2]) await open(async (orders, db) => {
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const order of sales) expect((await orders.findOne(order.id).exec())!.toJSON(), `open ${run}`).toStrictEqual(order);
     expect((await db.getLocal<{ closure: number }>('till'))?.toJSON().data).toStrictEqual({ closure: 7 });
   });
@@ -733,7 +733,7 @@ function storedCollections(raw: DatabaseSync) {
   // Measured: the previous app opens without an error and finds pos_orders empty (each schema version has its own table),
   // and its new sale goes into a schema-21 table beside the schema-22 one.
   expect(outcome).toStrictEqual({ rows: 0, inserted: true });
-  const both = ['collection|pos_orders-21', 'collection|pos_orders-36'];
+  const both = ['collection|pos_orders-21', 'collection|pos_orders-37'];
   expect(storedCollections(handle.raw)).toStrictEqual({ records: both, tables: both.map((id) => id.slice('collection|'.length)) });
   const reopened = await createRxDatabase({ name, storage, multiInstance: false });
   try {
@@ -742,7 +742,7 @@ function storedCollections(raw: DatabaseSync) {
     for (const order of [cash, settled, rungBack]) expect((await orders.findOne(order.id).exec())?.toJSON()).toStrictEqual(order);
   } finally { await reopened.close(); }
   // The reopen at 22 migrates the schema-21 sale in and removes the schema-21 store.
-  expect(storedCollections(handle.raw)).toStrictEqual({ records: ['collection|pos_orders-36'], tables: ['pos_orders-36'] });
+  expect(storedCollections(handle.raw)).toStrictEqual({ records: ['collection|pos_orders-37'], tables: ['pos_orders-37'] });
   handle.raw.close();
 });
 
@@ -937,11 +937,11 @@ function storedCollections(raw: DatabaseSync) {
     }
   });
 
-(getRxStorageSQLite ? it : it.skip)('R10: version 34 opens at 36 and finds the changed capture by its index', async () => {
+(getRxStorageSQLite ? it : it.skip)('R10: version 34 opens at 37 and finds the changed capture by its index', async () => {
   const handle = openNodeSQLite(), storage = wrappedValidateAjvStorage({ storage: getRxStorageSQLite!(handle.database) });
   const name = `posorder${uuidv7().replaceAll('-', '')}`;
   const older = await createRxDatabase({ name, storage, multiInstance: false });
-  const { 35: _thirtyFive, 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 35: _thirtyFive, 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const { pos_orders } = await older.addCollections({ pos_orders: { schema: versionThirtyFour(), migrationStrategies } });
   const [first, second] = v17Sales();
   await pos_orders.insert(first);
@@ -950,7 +950,7 @@ function storedCollections(raw: DatabaseSync) {
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     const changed = await orders.findOne(second.id).exec();
     expect(changed?.toJSON()).toStrictEqual(second);
     const captureChangedAt = '2026-12-25T10:00:00.000Z';
@@ -961,11 +961,11 @@ function storedCollections(raw: DatabaseSync) {
   } finally { await db.close(); handle.raw.close(); }
 });
 
-(getRxStorageSQLite ? it : it.skip)('TI-M1/TI-M3: version 35 orders open unchanged at 36; an older build then shows none and loses none (ADR-069)', async () => {
+(getRxStorageSQLite ? it : it.skip)('TI-M1/TI-M3: version 35 orders open unchanged at 37; an older build then shows none and loses none (ADR-069)', async () => {
   const handle = openNodeSQLite(), storage = wrappedValidateAjvStorage({ storage: getRxStorageSQLite!(handle.database) });
   const name = `posorder${uuidv7().replaceAll('-', '')}`;
   const open = () => createRxDatabase({ name, storage, multiInstance: false });
-  const { 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const older = async () => {
     const db = await open();
     return { db, orders: (await db.addCollections({ pos_orders: { schema: versionThirtyFive(), migrationStrategies } })).pos_orders };
@@ -977,7 +977,7 @@ function storedCollections(raw: DatabaseSync) {
     await before.db.close();
     const check = async () => {
       const db = await open(), orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       expect(await orders.count().exec()).toBe(rows.length);
       for (const [index, row] of rows.entries()) {
         const migrated = await orders.findOne(row.id).exec(true);
