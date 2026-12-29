@@ -332,7 +332,7 @@ it('PW38 reopened and completed again in the same S2 at a store that no longer d
   const again = await finishAgain(await reopen(saved.id, undeclared), undeclared);
   expect(send(again).payments.map((payment) => payment.noSession)).toEqual([true, undefined]);
   const one = await close(result);
-  expect(one).toEqual({ expected: { cash: 10400 }, takings: cashTakings(400), sales: 1000, running: 1000, list: [named(outside, saved.saleId!, inSales)] });
+  expect(one).toEqual({ expected: { cash: 10400 }, takings: cashTakings(400), sales: 1000, running: 1000, list: [named(outside, again.saleId!, inSales)] });
   expect(await countsOf()).toEqual({ sales: 1, variance: { cash: -400 } });
 });
 
