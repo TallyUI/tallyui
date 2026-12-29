@@ -627,6 +627,8 @@ it.each([['captured', 0, 1000], ['failed', -600, 400]] as const)('PW31: sold on 
   decide(again, state);
   const zs = [two, three, await close(await open(), [again])];
   expect(money(zs)).toEqual([[1000, 0], [0, 0], [0, net]]);
+  // S3 left the sale out of its count too, so the count moves with the store's answer.
+  expect(zs[2].breakdowns.late_card_payments).toMatchObject({ net_minor: net, sale_count: state === 'captured' ? 1 : 0 });
   expect(total(zs)).toBe(sum);
 });
 

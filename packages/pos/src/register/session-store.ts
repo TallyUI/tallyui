@@ -18,7 +18,7 @@ import { captureStates } from '../pos-order/capture-state';
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countedSessionOf, countedTillPayments, drawerCountedPayments, excludedSale, paymentsToCheck, saleFigures, salePayments, tillPayments } from '../pos-order/till-payments';
+import { countedTillPayments, drawerCountedPayments, excludedSale, paymentsToCheck, saleFigures, salePayments, tillPayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, outsideSessionLegs, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
@@ -705,7 +705,8 @@ export async function writeClosure({
   for (const order of orders) {
     if (order.toCheckSessionId !== session.id || replaced.has(order.id)) continue;
     for (const payment of paymentsToCheck(order)) {
-      const own = countedSessionOf(order, payment);
+      // A reminder follows the session that sold the payment, as `carryUncheckedCards` does.
+      const own = payment.sessionId ?? order.sessionId ?? order.countedInClosureOf;
       if (!own || own === session.id) continue;
       const origin = await readClosure(closures, own);
       carried.push({ order_id: order.id, payment_id: payment.id, session_id: own,

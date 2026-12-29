@@ -290,7 +290,7 @@ async function finishAgain(id: string, capabilities = woo) {
   return till.finish();
 }
 
-it.each([['PW12', woo], ['PW33 at a store that no longer declares it,', undeclared]] as const)(
+it.each([['PW12', woo], ['PW47 at a store that no longer declares it,', undeclared]] as const)(
   '%s refused, reopened after S2 closed and completed in S3: the 6.00 never enters S3 and is named once', async (_, later) => {
     await open();
     const { saved, outside } = await refusedSale({ coupon: true });
@@ -324,7 +324,8 @@ it.each([['confirms', 'captured', 0, 1000], ['refuses', 'failed', -600, 400]] as
     await answer({ warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: outside.id, paymentIntentId: 'pi' }] });
     await carryUncheckedCards({ orders: db.pos_orders, closures: db.closures, registerId, sessionId });
     const three = await close(result);
-    expect((await breakdowns(sessionId)).cards_to_check).toMatchObject({ count: 1 });
+    expect((await breakdowns(sessionId)).cards_to_check).toEqual({ count: 1, amount_minor: 600,
+      carried: [expect.objectContaining({ order_id: again.id, payment_id: outside.id, session_id: counted, closure_number: 1, amount_minor: 600 })] });
     await next(result);
     const at = new Date().toISOString();
     await answer(state === 'captured' ? { paymentOutcomes: [{ paymentId: outside.id, at, state }], captureChangedAt: at }
@@ -374,7 +375,7 @@ it('PW40 the refused sale is money S2 holds for no order on the store: the 4.00,
     .toEqual([{ clientPaymentId: saved.payments[1].id, method: 'cash', amountMinor: 400 }]);
 });
 
-it('PW12b counted in S2 because the store did not declare it, then completed in S3 at one that does: not added to S3 again', async () => {
+it('PW49 counted in S2 because the store did not declare it, then completed in S3 at one that does: not added to S3 again', async () => {
   await open();
   const { saved, outside } = await refusedSale({ capabilities: undeclared }), result = await register();
   const id = await reopen(saved.id);
@@ -444,7 +445,7 @@ async function panelSales(result: Register) {
 const breakdowns = async (id: string) => (await db.closures.findOne(id).exec()).toMutableJSON().breakdowns;
 const patchOrder = async (id: string, change: (data: PosOrder) => PosOrder) => { await (await db.pos_orders.findOne(id).exec()).incrementalModify(change); };
 
-it('PW32, and PW33 row G: sold by S2 on R1, refused, reopened and completed in S3 on R2: the two reports hold the 10.00 once', async () => {
+it('PW32 and PW48 row G: sold by S2 on R1, refused, reopened and completed in S3 on R2: the two reports hold the 10.00 once', async () => {
   await open();
   const { saved, outside } = await refusedSale(), first = await register(), id = await reopen(saved.id);
   const two = await close(first);
@@ -485,7 +486,7 @@ it('PW34 a card sent without a session and owed back on the terminal: a reminder
 
 it.each([
   ['PW35 unconfirmed before S2 closed: S2 lists it, and the next opening does not carry it', true, [1, 0]],
-  ['PW35 and PW36 unconfirmed only after the report of S2: carried, and listed by S3 alone', false, [0, 1]],
+  ['PW36 and PW46 unconfirmed only after the report of S2: carried, and listed by S3 alone', false, [0, 1]],
 ] as const)('%s', async (_, before, listed) => {
   const { id, outside } = await parkedPart('external');
   await open();
@@ -501,6 +502,8 @@ it.each([
   expect((await close(result)).sales).toBe(0);
   const cards = [(await breakdowns(s2)).cards_to_check, (await breakdowns(sessionId)).cards_to_check] as ({ count: number } | undefined)[];
   expect(cards.map((row) => row?.count ?? 0)).toEqual(listed);
+  // PW46: the report that takes the card over names the report that sold it.
+  expect(cards[1]).toEqual(before ? undefined : { count: 1, amount_minor: 600, carried: [expect.objectContaining({ order_id: saved.id, payment_id: outside.id, session_id: s2, closure_number: 1, amount_minor: 600 })] });
 });
 
 it('PW37 paid on the order\'s web page: never sent as without a session, and in the takings of S2', async () => {

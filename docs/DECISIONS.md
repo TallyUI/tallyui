@@ -9191,7 +9191,7 @@ listed by the session that sold it, so it is never on no list; it moves no figur
 | The open session that takes over a card to check | the payment |
 | The sales total, the running total, the cash rounding of completed sales, the panel's "Session sales" | the sale |
 | Payments a report left out, and the later correction when the store confirms or refuses the card | the sale |
-| Terminal refunds owed, and cards to check that no session took over | the payment's session, else the sale's |
+| Terminal refunds owed, cards to check that no session took over, and the report named beside a card that was taken over | the payment's session, else the sale's |
 | Cards the next session's opening asks for because the sales do not hold them | the sale |
 | Whether money may be handed back, and settling a payment at the store | neither: as strict as before, and it moves no figure |
 
