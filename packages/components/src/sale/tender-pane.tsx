@@ -354,7 +354,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     const keys = typedOrScanned({
       takesKey: event => digit(event.key) && !!rootFor(event),
       runKey, queueEnter: false,
-      onStart: () => latest.current.dispatch({ type: 'run-start' }),
+      onStart: at => latest.current.dispatch({ type: 'run-start', at }),
+      onEnd: at => latest.current.dispatch({ type: 'run-end', at }),
       onScan: () => keypadKeys.current?.send({ type: 'scan-read' }),
       onPendingPress: event => {
         const root = keypadKeys.current?.root.current as Node | null | undefined;

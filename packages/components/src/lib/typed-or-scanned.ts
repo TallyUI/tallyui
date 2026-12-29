@@ -5,13 +5,14 @@ import { createWedgeDetector, wedgeKeyTime, wedgeRule, WEDGE_END_OF_SCAN_MS } fr
 const SCAN_PACE = 1.5;
 
 // Listen on window so we also see the keys useBarcodeScanner stops there.
-export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPendingPress, onStart }: {
+export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPendingPress, onStart, onEnd }: {
   takesKey: (event: KeyboardEvent) => boolean;
   runKey: (key: string) => void;
   onScan: (event: KeyboardEvent) => void;
   queueEnter: boolean;
   onPendingPress?: (event: KeyboardEvent) => void;
-  onStart?: () => void;
+  onStart?: (at?: number) => void;
+  onEnd?: (at?: number) => void;
 }) {
   let held = false, scanned = false;
   // A scan can start with a digit the caller took and have only letters or signs left.
@@ -43,8 +44,9 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     window.removeEventListener('keydown', onScanKey, true);
     window.removeEventListener('pointerdown', handOver, true);
     detector.dispose();
-    // The next scan can start while nothing listens here, so its start cannot be reported then.
-    if (Date.now() - (run.at(-1) ?? startedAt) >= WEDGE_END_OF_SCAN_MS) onStart?.();
+    // The next scan can start while nothing listens here, so its start cannot be reported then. But on a busy page the
+    // clock runs on while this scan's keys wait: only the next key's own time tells, so hand on the time of the last one.
+    if (Date.now() - (run.at(-1) ?? startedAt) >= WEDGE_END_OF_SCAN_MS) onEnd?.(run.at(-1));
   };
   const onScanKey = (event: KeyboardEvent) => {
     if (!queueEnter && event.key === undefined) return;
@@ -67,6 +69,7 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     const prevented = last?.key.length === 1 && last.defaultPrevented;
     // Mounted during a scan: the scanner hook already stops the first key seen here, so the start went by unseen.
     const midScan = !queueEnter && !run.length && event.key.length === 1 && event.defaultPrevented;
+    const first = !run.length;
     last = event;
     marked = detector.handleKey(event.key, time) ? marked + 1 : 0;
     if (gap >= WEDGE_END_OF_SCAN_MS || (scanned && gap >= pace && (afterEnter || event.key === 'Enter'))) marked = 0;
@@ -83,7 +86,7 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
       // Not at a shorter gap: a scan can be slow at its start, and its first digit still belongs to it.
       typedDigit = false;
       onStart?.();
-    }
+    } else if (first) onStart?.(time);
     if (scanned) return;
     if (midScan || (marked >= n && elapsed < n * pace && (queueEnter || held || pending() || (prevented && (typedDigit || takesKey(event)))))) {
       typedAt = 0;

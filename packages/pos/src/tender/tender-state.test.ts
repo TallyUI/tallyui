@@ -290,6 +290,47 @@ describe('scan-read after a run of fast digits', () => {
     expect(tenderReducer(running, start)).not.toHaveProperty('entryBefore');
   });
 
+  describe('between an unmounted pane and the next', () => {
+    const ended = tenderReducer(running, { type: 'run-end', at: 1000 });
+    const startAt = (at: number) => tenderReducer(ended, { type: 'run-start', at });
+
+    it('run-end does nothing without a saved entry', () => {
+      expect(tenderReducer(scanned, { type: 'run-end', at: 1000 })).toBe(scanned);
+      expect(tenderReducer(scanned, { type: 'run-end' })).toBe(scanned);
+    });
+
+    it('run-end stores its time with the saved entry and changes nothing else', () => {
+      expect(ended).toStrictEqual({ ...running, entryBefore: { ...running.entryBefore, endedAt: 1000 } });
+      expect(tenderReducer(ended, { type: 'run-end', at: 2000 }).entryBefore?.endedAt).toBe(2000);
+      const refused = { ...running, entryRefused: true as const };
+      expect(tenderReducer(refused, { type: 'run-end', at: 1000 })).toStrictEqual({ ...ended, entryRefused: true });
+    });
+
+    it('run-end without a time keeps an earlier time, or forgets the saved entry when there is none', () => {
+      expect(tenderReducer(ended, { type: 'run-end' })).toStrictEqual(ended);
+      expect(tenderReducer(running, { type: 'run-end' })).toStrictEqual(tenderReducer(running, start));
+    });
+
+    it('run-start less than 150 ms from the last key keeps the saved entry and drops the time', () => {
+      for (const at of [1149, 1010, 990]) expect(startAt(at)).toStrictEqual(running);
+    });
+
+    it('run-start 150 ms or more from the last key, either way, forgets the saved entry', () => {
+      for (const at of [1150, 850]) expect(startAt(at)).toStrictEqual(tenderReducer(running, start));
+      expect(tenderReducer(ended, start)).toStrictEqual(tenderReducer(running, start));
+    });
+
+    it('run-start with a time does nothing when no pane has ended', () => {
+      expect(tenderReducer(running, { type: 'run-start', at: 5000 })).toBe(running);
+      expect(tenderReducer(scanned, { type: 'run-start', at: 5000 })).toBe(scanned);
+    });
+
+    it('scan-read gives the same state with and without them', () => {
+      expect(tenderReducer(startAt(1010), scan)).toStrictEqual(scanned);
+      expect(tenderReducer(ended, scan)).toStrictEqual(scanned);
+    });
+  });
+
   it('the first run key after run-start replaces the earlier entry and the next keeps it', () => {
     const restarted = tenderReducer(tenderReducer(running, start), on);
     expect(restarted.entryBefore).toMatchObject({ entryMinor: 9, entryDirty: true });
