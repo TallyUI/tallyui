@@ -8816,6 +8816,8 @@ interface OrderCreatePayload {
   - A sale that was resumed or removed while it was being discarded is not discarded, and the till says so, also when
     there was no question about cash. A pay-out already recorded for it
     stays: completing or cancelling the payment on the resumed sale finds it (ADR-107).
+  - When the pay-out is recorded and the discard is then refused, for whatever reason, the till says that it is recorded, that no cash
+    goes out again, and that a finished order is not refunded before a manager has checked it.
   - When one payment of several is recorded and the next one is refused, the till says that a part is recorded and asks about the rest.
   - No question for a payment that is locked, names no session or is in another currency than the register's, nor for a pre-filled payment
     nobody completed. These are discarded as before (the approval: see decision 2, amended 2026-12-29).

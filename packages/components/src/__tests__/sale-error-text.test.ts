@@ -198,7 +198,8 @@ describe('entered payment sentences (#3249)', () => {
 it.each([
   [pos.PARKED_SALE_GONE, 'pos_sale.parked_sale_gone', 'La vente en attente a été reprise ou supprimée.'],
   [pos.PARKED_CASH_PARTLY, 'pos_sale.parked_cash_partly', 'Seule une partie du remboursement en espèces a été enregistrée.'],
-] as const)('R24 translates %s through %s in French', (refusal, key, french) => {
+  [pos.PARKED_CASH_ALREADY_RECORDED, 'pos_sale.parked_cash_already_recorded', 'Le remboursement en espèces est déjà enregistré.'],
+] as const)('R24 AR8 translates %s through %s in French', (refusal, key, french) => {
   const resources = { fr: { [key]: french } };
   const { result } = renderHook(() => useT(), {
     wrapper: ({ children }) => createElement(I18nProvider, { locale: 'fr', resources, children }),
