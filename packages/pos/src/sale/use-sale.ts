@@ -41,7 +41,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { finishedCopies, isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, seenFinished, unmarkLeft } from './mounted-sales';
+import { endCompletionHold, finishedCopies, isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, seenFinished, unmarkLeft } from './mounted-sales';
 import { heldByStoredOrder, paymentsToGiveBack, unheldPayments } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -561,6 +561,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   function confirm(completion: { order: Order; posOrder: PosOrder } | null) {
     confirmed.current = completion;
+    if (completion) endCompletionHold(completion.order.id, inFlight);
     setCanContinue(!!completion);
     clearHungSaveTimer();
   }
@@ -1143,6 +1144,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     }).finally(() => { if (checking.current === completion) checking.current = null; });
   }
 
+  /** How long a completion may hold its register session: `saveTimeoutMs` can shorten it, never lengthen it (#3490). */
+  const holdMs = () => Math.min(opts.saveTimeoutMs ?? SAVE_TIMEOUT_MS, SAVE_TIMEOUT_MS);
   /** Hands a pending completion to `onSaleCompleted`; the outcome applies only if it wasn't abandoned meanwhile. */
   async function deliver(completion: { order: Order; posOrder: PosOrder }) {
     clearHungSaveTimer();
@@ -1160,7 +1163,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     let timedOut = false;
     try {
       const save = Promise.resolve(opts.onSaleCompleted?.(completion.posOrder));
-      registerCompletion(completion.order.id, inFlight, save);
+      registerCompletion(completion.order.id, inFlight, save, { sessionId: completion.posOrder.sessionId, ms: holdMs() });
       await Promise.race([
         save.then(() => {
           if (timedOut && pending.current === completion && inFlight.current === null) finish();
@@ -1211,7 +1214,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function once(attempt: () => Promise<void>): Promise<void> {
     if (!inFlight.current && stageNow.current.kind !== 'receipt') {
       let end!: () => void;
-      registerCompletion(builderNow.current.getSnapshot().id, inFlight, new Promise<void>(resolve => { end = resolve; }));
+      registerCompletion(builderNow.current.getSnapshot().id, inFlight, new Promise<void>(resolve => { end = resolve; }),
+        { sessionId: legSessionId(), ms: holdMs() });
       const mine: Promise<void> = attempt().finally(() => {
         if (inFlight.current === mine) inFlight.current = null;
         end();
