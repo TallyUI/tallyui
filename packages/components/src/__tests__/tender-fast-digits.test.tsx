@@ -1019,6 +1019,17 @@ it('BR18: a scan after a typed amount and two remounts keeps the typed amount', 
   restored(1000);
 });
 
+it('BR19: a scan after two digits at scanner pace and a quiet remount keeps those digits', () => {
+  const { again } = busyPane('');
+  type('50', [10]);
+  wait(200);
+  entry(50);
+  again();
+  wait(100);
+  scan();
+  restored(50);
+});
+
 it('BR5: a busy remount before the letters of a code keeps the typed amount', () => {
   const { again } = busyPane();
   busyScan(() => { entry(1000978); again(); }, 3, 160, '978ABCDEFGH');

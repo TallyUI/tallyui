@@ -86,7 +86,7 @@ export type TenderAction =
   | { type: 'pick-reader'; readerId: string | null }
   | { type: 'tender-started'; paymentId?: string; /** The units the recorded leg carries; frozen in place of pickedUnits when given (`{}` for a money-only leg). */ units?: Readonly<Record<string, number>> }
   | { type: 'run-start'; /** The time of a new pane's first key, which may still belong to the run before. */ at?: number }
-  | { type: 'run-end'; /** The time of the last key the pane saw; absent when it saw none. */ at?: number }
+  | { type: 'run-end'; /** The time of the last typed key the pane saw. */ at?: number }
   | { type: 'key'; key: TenderKey; run?: true }
   | { type: 'scan-read' }
   | { type: 'set-entry'; minor: number; run?: true; /** The chip of a method without change (`entryShare`). Not read in percent entry, where every accepted value counts as a chip. */ share?: boolean }
