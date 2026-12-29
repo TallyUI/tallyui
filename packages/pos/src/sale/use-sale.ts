@@ -1226,7 +1226,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   useEffect(() => {
     if (retry.current && (!opts.drafts || opts.autosave === false)) stopRetry();
     // This guard stands in for a deps array, following this file's effect pattern.
-    const inputs = [order, stage, saving, switching, entered, ...(order.payments.length ? [] : [opts.drafts, opts.orders, opts.session?.id])];
+    // A sale with payments asks only whether there is a session: its return stores the sale at once, and a change to another one writes nothing.
+    const inputs = [order, stage, saving, switching, entered, ...(order.payments.length ? [!!opts.session?.id] : [opts.drafts, opts.orders, opts.session?.id])];
     if (lastAutosaveInputs.current?.every((value, index) => value === inputs[index])) return;
     lastAutosaveInputs.current = inputs;
     const drafts = opts.drafts;
@@ -1266,8 +1267,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (liveDraftId.current !== snapshot.id) return autosaves.current;
       const { opts: now, legSessionId } = autosaveNow.current;
       // The stored copy is the only record of this money, so a missing session keeps it and the retry stores the newest sale later.
+      // Payments that are all cancelled hold no money: their old copy would show them as held again, so it goes.
       // Planned after the queued writes, because a write that succeeds ends the plan.
-      if (now.autosave !== false && !legSessionId() && holdsOwnMoney(snapshot, enteredNow.current)) void autosaves.current.then(() => retryWrite(snapshot.id));
+      const keeps = !!enteredNow.current || snapshot.payments.some(leg => leg.reopened !== true && legStatus(leg) !== 'voided');
+      if (now.autosave !== false && !legSessionId() && keeps) void autosaves.current.then(() => retryWrite(snapshot.id));
       else clearLiveDraft();
       return autosaves.current;
     }
