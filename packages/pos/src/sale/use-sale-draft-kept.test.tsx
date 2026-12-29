@@ -5,7 +5,7 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
+import { createOrderBuilder, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, useParkedSales, writeOrderDraft } from '../order';
 import { posOrderCollection, uuidv7 } from '../pos-order';
 import { finalizeOrder } from '../pos-order/finalize';
 import { reopenRefusedOrder } from '../pos-order/reopen';
@@ -1481,5 +1481,32 @@ describe('cause 2: a live draft that newSale() left behind', () => {
       expect(facts).not.toContainEqual(expect.objectContaining({ type: 'register.sale-restored' }));
       expect(leftSalesOf(db.pos_drafts)).toEqual([]);
     } finally { release(); registerFactsLogger.removeSink('left-late'); }
+  });
+});
+
+describe('#3517: a stored sale with cash taken while there was no register session', () => {
+  it('N1 asks for an approval before it is discarded at the next till', async () => {
+    const options: Options = {}, till = mount(options);
+    act(() => { till.result.current.addCustomLine({ name: 'Mug', priceMinor: 1000 }); });
+    act(() => { till.result.current.addTender({ method: 'cash', amountMinor: 400 }); });
+    await settle();
+    act(() => { expect(till.result.current.voidTender(till.result.current.order.payments[0].id)).toBe(true); });
+    options.session = undefined;
+    till.rerender();
+    act(() => { till.result.current.addTender({ method: 'cash', amountMinor: 600 }); });
+    await settle();
+    const { id } = till.result.current.order, before = await drafts();
+    expect(before).toMatchObject([{ id, payments: [{ amountMinor: 400, status: 'voided' }, { amountMinor: 600 }], balanceDueMinor: 400 }]);
+    expect(before[0].payments[1].sessionId).toBeUndefined();
+    till.unmount();
+
+    const next = mount({ session: { id: 's2', sessions: db.register_sessions } });
+    await waitFor(() => expect(next.result.current.demoted).toMatchObject([{ id, reason: 'other-session' }]));
+    const stored = await drafts();
+    const parked = renderHook(() => useParkedSales(db.pos_drafts));
+    await act(async () => { await expect(parked.result.current.discard(id)).rejects.toThrow(PARKED_DISCARD_NEEDS_APPROVAL); });
+    expect(await drafts()).toEqual(stored);
+    await act(async () => { await parked.result.current.discardWithApproval(id, { sessionId: 's2', approvedBy: 'manager' }); });
+    expect(await drafts()).toMatchObject([{ id, discarded: { sessionId: 's2', approvedBy: 'manager' } }]);
   });
 });
