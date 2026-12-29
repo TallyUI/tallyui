@@ -1,5 +1,5 @@
 // Guards the status table's cell format and the evidence repo for each app column.
-// Also keeps the rows the apps' READMEs list as not yet from claiming they work.
+// Also keeps the features no code on an app's main branch provides from claiming they work.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -13,6 +13,8 @@ const table = status.split('\n')
   .map((line) => line.split('|').slice(1, -1).map((cell) => cell.trim()));
 const header = table[0];
 const rows = table.slice(2);
+// A works link, then optionally ", " and 1 to 100 characters on what the store needs or how the demo differs.
+const worksCell = /^\[works\]\((https:\/\/github\.com\/[^)]+)\)(?:, [^|[\](){}<>]{0,99}[^|[\](){}<>.])?$/;
 
 describe('docs/status', () => {
   it('has a Feature | WooCommerce | Medusa | Vendure table with at least 20 rows', () => {
@@ -24,15 +26,15 @@ describe('docs/status', () => {
     expect(new Set(rows.map((row) => row[0])).size).toBe(rows.length);
   });
 
-  it('every app cell is "not yet" or a works link to that app\'s merged PR or a test file pinned to a commit', () => {
+  it('every app cell is "not yet" or a works link to that app\'s merged PR or a test file pinned to a commit, with an optional short qualifier', () => {
     const repos = ['wcpos/tallyui-woocommerce', 'medusapos/app', 'vendurepos/app'];
     for (const row of rows) {
       for (const [index, repo] of repos.entries()) {
         const cell = row[index + 1];
         const message = `${row[0]} | ${header[index + 1]}`;
         if (cell === 'not yet') continue;
-        expect(cell, message).toMatch(/^\[works\]\((https:\/\/github\.com\/[^)]+)\)$/);
-        const link = cell.match(/^\[works\]\((https:\/\/github\.com\/[^)]+)\)$/);
+        expect(cell, message).toMatch(worksCell);
+        const link = cell.match(worksCell);
         expect(link?.[1], message).toMatch(new RegExp(
           `^https://github\\.com/${repo}/(pull/\\d+|blob/[0-9a-f]{40}/\\S+\\.(test|spec)\\.tsx?)$`,
         ));
@@ -40,24 +42,13 @@ describe('docs/status', () => {
     }
   });
 
-  it('keeps "not yet" where an app\'s README says the feature is not there', () => {
-    // Each pair comes from that app's README "Not yet" / "Known limitations" list or from no code existing.
+  it('keeps "not yet" where no code on the app\'s main branch provides the feature', () => {
+    // No code on that app's main branch provides these (checked 2026-12-29). The app READMEs are not the source.
     const notYet = [
-      ['Split one sale across several payments', 'WooCommerce'],
-      ['Taxes', 'WooCommerce'],
-      ['Recent orders on this till', 'WooCommerce'],
-      ['Fee, shipping or custom lines', 'WooCommerce'],
-      ['Coupons and promotion codes', 'WooCommerce'],
       ['Refunds and returns', 'WooCommerce'],
       ['Native iOS, Android or desktop app', 'WooCommerce'],
-      ['Refunds and returns', 'Medusa'],
       ['Native iOS, Android or desktop app', 'Medusa'],
-      ['Coupons and promotion codes', 'Medusa'],
-      ['Fee, shipping or custom lines', 'Medusa'],
-      ['Refunds and returns', 'Vendure'],
       ['Native iOS, Android or desktop app', 'Vendure'],
-      ['Coupons and promotion codes', 'Vendure'],
-      ['Fee, shipping or custom lines', 'Vendure'],
     ] as const;
     for (const [feature, column] of notYet) {
       const row = rows.find((entry) => entry[0] === feature);

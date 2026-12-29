@@ -52,6 +52,6 @@ A test fails when the generated page is stale.
 
 ## What works today page
 
-`content/docs/status.mdx` is written by hand. Refresh it when one of the three apps (wcpos/tallyui-woocommerce, medusapos/app, vendurepos/app) merges a feature or changes its README's not-yet list: a "works" cell links the merged pull request, or a test file pinned to a commit, and a feature the app's README lists as not yet stays "not yet".
+`content/docs/status.mdx` is written by hand. Refresh it when one of the three apps (wcpos/tallyui-woocommerce, medusapos/app, vendurepos/app) merges a feature: a "works" cell links the merged pull request, or a test file pinned to a commit, and may end with a comma and a few words on what the store needs or how the demo differs. The proof is code or a test on the app's main branch, not its README's not-yet list.
 Update the "Checked on" date in the page when you do.
-`status.test.ts` fails on a cell in any other form and on a README not-yet row marked as working.
+`status.test.ts` fails on a cell in any other form and on one of its listed not-yet cells marked as working. The weekly `status-page-date.yml` workflow goes red when the date is over six weeks old.
