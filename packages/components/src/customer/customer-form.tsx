@@ -35,6 +35,8 @@ export interface CustomerFormProps extends Omit<ViewProps, 'children'> {
   statesFor?: AddressEditorProps['statesFor'];
   /** Passed through to `AddressEditor`: a new address starts in this country. */
   defaultCountry?: AddressEditorProps['defaultCountry'];
+  /** Passed through to `AddressEditor`: `false` leaves the Email input out of the billing address. Default true. */
+  billingEmail?: AddressEditorProps['billingEmail'];
   /** A Company field after Email and Phone (v2 customer-form.tsx:171-172). Default false. */
   showCompany?: boolean;
   /** #1792: an opt-in Tax ID section (v2's cti-1 row). Absent: no section. Rows commit to `onChange` when a Type is picked,
@@ -149,6 +151,7 @@ export function CustomerForm({
   countries,
   statesFor,
   defaultCountry,
+  billingEmail,
   showCompany = false,
   taxIds,
   emailError,
@@ -174,7 +177,7 @@ export function CustomerForm({
       {taxIds && <TaxIdSection id={id} {...taxIds} />}
       {addresses && onChangeAddresses ? (
         <AddressEditor value={addresses} onChange={onChangeAddresses} countries={countries} statesFor={statesFor}
-          defaultCountry={defaultCountry} testID={`${id}-addresses`} />
+          defaultCountry={defaultCountry} billingEmail={billingEmail} testID={`${id}-addresses`} />
       ) : (
         showAddress && <FormField label={t('customer_form.address')} value={values.address} onChangeText={(v) => onChangeField('address', v)} placeholder={t('customer_form.address_placeholder')} multiline />
       )}

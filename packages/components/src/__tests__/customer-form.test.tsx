@@ -95,6 +95,28 @@ describe('CustomerForm addresses, company, email error and labels', { timeout: 2
     fireEvent.click(screen.getByTestId('customer-form-addresses-billing-add'));
     expect(onChangeAddresses.mock.calls.at(-1)?.[0]).toStrictEqual({ billing: { country: 'DE' } });
   });
+
+  it("BE4 billingEmail false hides the billing Email and keeps the customer's own", () => {
+    const form = (props: Partial<CustomerFormProps>) =>
+      <CustomerForm values={values} onChangeField={() => {}} addresses={{ billing: { city: 'Leeds', email: 'a@b.co' } }} onChangeAddresses={() => {}} {...props} />;
+    const { rerender } = render(form({}));
+    fireEvent.click(screen.getByTestId('customer-form-addresses-billing-edit'));
+    expect(screen.getByTestId('customer-form-addresses-billing-email')).toHaveProperty('value', 'a@b.co');
+    expect(screen.getByDisplayValue('jane@test.com')).toBeTruthy();
+    rerender(form({ billingEmail: false }));
+    expect(screen.getByTestId('customer-form-addresses-billing-city')).toBeTruthy();
+    expect(screen.queryByTestId('customer-form-addresses-billing-email')).toBeNull();
+    expect(screen.getByDisplayValue('jane@test.com')).toBeTruthy();
+  });
+
+  it('BE5 with billingEmail false, a new billing city keeps the billing email', () => {
+    const onChangeAddresses = vi.fn();
+    render(<CustomerForm values={values} onChangeField={() => {}} addresses={{ billing: { city: 'Leeds', email: 'a@b.co' } }}
+      onChangeAddresses={onChangeAddresses} billingEmail={false} />);
+    fireEvent.click(screen.getByTestId('customer-form-addresses-billing-edit'));
+    fireEvent.change(screen.getByTestId('customer-form-addresses-billing-city'), { target: { value: 'York' } });
+    expect(onChangeAddresses.mock.calls.at(-1)?.[0]).toStrictEqual({ billing: { city: 'York', email: 'a@b.co' } });
+  });
 });
 
 describe('CustomerForm tax ids (#1792)', () => {
