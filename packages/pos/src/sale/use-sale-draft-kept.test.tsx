@@ -466,8 +466,9 @@ describe('cause 1: another till and the last write', () => {
     await waitFor(() => expect(writes).toHaveBeenCalledOnce());
     options.session = undefined;
     till.rerender();
-    await act(async () => { await new Promise(resolve => setTimeout(resolve, 1200)); });
-    expect(writes).toHaveBeenCalledTimes(2);
+    // The retry of the failed write is due only after a second: this write is the session's going away.
+    await waitFor(() => expect(writes).toHaveBeenCalledTimes(2), { timeout: 300 });
+    await settle();
     expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, note: 'latest', payments: [{ amountMinor: 400 }], balanceDueMinor: 600 }]);
     options.session = { id: sessionId, sessions: db.register_sessions };
     till.rerender();
@@ -589,13 +590,15 @@ describe('cause 1: an edit while the session is away', () => {
     const options: Options = {}, till = mount(options);
     await restored(till);
     await settle();
-    expect(await drafts()).toMatchObject([{ id, enteredPayment, payments: [] }]);
+    const before = await drafts();
+    expect(before).toMatchObject([{ id, enteredPayment, payments: [] }]);
     // Every edit is refused until the cashier answers for the payment; the session going away is itself what asks for a write.
     options.session = undefined;
     till.rerender();
     await settle();
     const away = await drafts();
     expect(away).toMatchObject([{ id, live: { sessionId, registerId }, enteredPayment, payments: [] }]);
+    expect(away[0].live.at > before[0].live.at).toBe(true);
     options.session = session();
     till.rerender();
     await waitFor(async () => {
@@ -726,12 +729,15 @@ describe('cause 1: an edit while the session is away', () => {
     // Filled in from the cart: startTender would pin the session, and it would not be missing.
     act(() => till.result.current.setTender({ method: 'external', amountMinor: 1000 }));
     await settle();
-    expect(await drafts()).toMatchObject([{ id, live: { sessionId }, payments: [], enteredPayment: { amountMinor: 1000 } }]);
+    const before = await drafts();
+    expect(before).toMatchObject([{ id, live: { sessionId }, payments: [], enteredPayment: { amountMinor: 1000 } }]);
     options.session = undefined;
     till.rerender();
     await settle();
     expect(till.result.current.order.payments).toMatchObject([{ amountMinor: 1000 }]);
-    expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, payments: [], enteredPayment: { method: 'external', amountMinor: 1000 } }]);
+    const away = await drafts();
+    expect(away).toMatchObject([{ id, live: { sessionId, registerId }, payments: [], enteredPayment: { method: 'external', amountMinor: 1000 } }]);
+    expect(away[0].live.at > before[0].live.at).toBe(true);
   });
 
   it('U18 a payment that failed at the reader is stored as failed', async () => {
@@ -758,13 +764,15 @@ describe('cause 1: an edit while the session is away', () => {
     const options: Options = {}, till = mount(options);
     await restored(till);
     await settle();
-    expect(await drafts()).toMatchObject([{ id, live: { sessionId }, payments: [{ status: 'voided' }], enteredPayment: { amountMinor: 1000 } }]);
+    const before = await drafts();
+    expect(before).toMatchObject([{ id, live: { sessionId }, payments: [{ status: 'voided' }], enteredPayment: { amountMinor: 1000 } }]);
     options.session = undefined;
     till.rerender();
     await settle();
     const [saved] = await drafts();
     expect(saved).toMatchObject({ id, live: { sessionId, registerId }, enteredPayment: { method: 'external', amountMinor: 1000 } });
     expect(saved.payments).toMatchObject([{ amountMinor: 400, status: 'voided' }]);
+    expect(saved.live.at > before[0].live.at).toBe(true);
   });
 
   it('U20 keeps an entered payment when the cancelled one beside it was stored before the session went missing', async () => {
@@ -886,6 +894,21 @@ describe('cause 1: an edit while the session is away', () => {
     expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, payments: [{ amountMinor: 400 }] }]);
     options.session = undefined;
     till.rerender();
+    act(() => till.result.current.setNote('while away'));
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, note: 'while away', payments: [{ amountMinor: 400 }] }]);
+  });
+
+  it('U30 a parked sale is still stored when the session goes missing as it is resumed', async () => {
+    const options: Options = {}, id = await stored(400), till = mount(options);
+    await settle();
+    await act(async () => {
+      expect(await till.result.current.resume(id)).toBeNull();
+      // Before the till has rendered the sale, so nothing but the resume itself has said where its copy is.
+      options.session = undefined;
+      till.rerender();
+    });
+    await settle();
     act(() => till.result.current.setNote('while away'));
     await settle();
     expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, note: 'while away', payments: [{ amountMinor: 400 }] }]);
