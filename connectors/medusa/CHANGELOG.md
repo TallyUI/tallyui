@@ -1,5 +1,14 @@
 # @tallyui/connector-medusa
 
+## 6.62.0
+
+### Patch Changes
+
+- Updated dependencies [c5b0298]
+- Updated dependencies [1e11988]
+- Updated dependencies [bfc957c]
+  - @tallyui/core@6.62.0
+
 ## 6.61.0
 
 ### Patch Changes
