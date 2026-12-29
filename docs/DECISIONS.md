@@ -9206,9 +9206,11 @@ A new read of a payment's session is placed by this rule, not by copying the rea
 - **The store.** The command says `noSession` on the payment and still names the order's session. No version of order.create carries this yet.
 - **The report adds up.** The line says "Not counted in this session; In the sales total" (`in_sales`), and takings by method plus the lines with
   `in_sales` equal the sales total. Such a line stands once over all closures in the till's database, of every register, so a sale refused,
-  reopened and completed on another register is in one sales total only. With both registers open, the first to close has it.
+  reopened and completed on another register is in one sales total only. With both registers open, the first to close has it, and
+  names the payment. The other report, whose drawer may hold that cash, is then over without naming it.
 - **A card the store confirms or refuses after the close** corrects the sales in the next report of that register, once. A card an earlier report
-  sold, and the report of the sale's last session left out, is not added again.
+  sold, and the report of the sale's last session left out, is not added again. A refused sale completed again after its report has no
+  session of its own; the report that counted it (`countedInClosureOf`) is then the one corrected.
 - **What this costs.** When a session was open but the till did not know it, the cash is really in the drawer. The sale is then completed in that
   session, and the report shows the amount as over, with the payment named beside it. The till cannot tell this from cash the opening float
   already includes. Till and store agree. If that same amount is then missing from the drawer, the report shows no difference: the payment
@@ -9221,7 +9223,8 @@ A new read of a payment's session is placed by this rule, not by copying the rea
   of main carry the same version. Any other version, also a newer one, goes back to the old figures until it is measured. A sale keeps
   the fact it completed with.
 - **Limit.** A sale the store refused because it no longer sells an item, reopened with money to hand back, cannot be finished when one of its
-  payments has no session: the till cannot say which drawer the money goes back from. The cashier is told so in plain words.
+  payments has no session: the till cannot say which drawer the money goes back from. Nor can the till discard it with the
+  money paid back while an item that can be sold is on it. The cashier is told why in plain words, and to ask a manager.
 - Medusa and Vendure count a payment that names no session in the closure that lists its order, so they need a new order.create version first.
 
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the

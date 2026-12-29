@@ -42,7 +42,7 @@ it('B3 B5 B7: translates the manager release refusals, sharing the identical res
 it('PW41: translates the pay-back refusal for a payment taken without a register session', () => {
   expect(saleErrorText(t, pos.REOPEN_PAYMENT_NO_SESSION)).toBe('T:pos_sale.reopen_payment_no_session');
   expect(catalogue['pos_sale.reopen_payment_no_session'])
-    .toBe("A payment on this sale was taken without a register session, so part of the sale can't be paid back here. Discard the sale and pay it all back, or ask a manager.");
+    .toBe("A payment on this sale was taken without a register session, so part of the sale can't be paid back here. Ask a manager.");
 });
 const exported = pos as unknown as Record<string, unknown>;
 const posSource = (path: string) => readFileSync(join(dirname(fileURLToPath(import.meta.url)), '../../../pos/src', path), 'utf8');

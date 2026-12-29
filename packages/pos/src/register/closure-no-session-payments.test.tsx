@@ -269,13 +269,13 @@ it('PW11 completed before the update, so stored without the fact: counted by bot
 });
 
 /** Row 2 as the store refused it. Only a sale with a coupon can be reopened after its session closed. */
-async function refusedSale({ coupon = false, capabilities = woo }: { coupon?: boolean; capabilities?: ServerCapabilities } = {}) {
+async function refusedSale({ coupon = false, capabilities = woo, method = 'cash' }: { coupon?: boolean; capabilities?: ServerCapabilities; method?: 'cash' | 'external' } = {}) {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext });
   const lineId = builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: coupon ? 1100 : 1000, currency: 'EUR' } });
   if (coupon) builder.setCoupons(['save'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
     priced: new Map([['save', { couponId: 'save', lines: [{ lineId, amountMinor: 100 }] }]]) });
   const takenAt = new Date().toISOString();
-  builder.addPayment({ method: 'cash', amountMinor: 600, takenAt, noSessionRegisterId: registerId });
+  builder.addPayment({ method, amountMinor: 600, takenAt, noSessionRegisterId: registerId });
   builder.addPayment({ method: 'cash', amountMinor: 400, takenAt, sessionId });
   const saved: PosOrder = { ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId, syncStatus: 'rejected',
     error: { code: coupon ? 'coupon_invalid' : 'total_mismatch', message: 'Refused' } };
@@ -306,6 +306,35 @@ it.each([['PW12', woo], ['PW33 at a store that no longer declares it,', undeclar
     // The sale is in S2's closed report, so it names no session, and S3 holds none of it.
     expect(body.sessionId).toBeUndefined();
     expect(await close(result)).toEqual({ expected: { cash: 10000 }, takings: {}, sales: 0, running: 1000, list: undefined });
+  });
+
+it.each([['confirms', 'captured', 0, 1000], ['refuses', 'failed', -600, 400]] as const)(
+  'PW44 refused, reopened after S2 closed and completed in S3, the 6.00 by a card the store %s after S3: on the list of S3, then corrected once', async (_, state, net, sum) => {
+    await open();
+    const { saved, outside } = await refusedSale({ coupon: true, method: 'external' }), result = await register();
+    const two = await close(result);
+    expect(two).toMatchObject({ sales: 1000, list: [named(outside, saved.saleId!, inSales)] });
+    const counted = sessionId;
+    await next(result);
+    const again = await finishAgain(await reopen(saved.id));
+    // The second order joins no session, and neither does its card: only `countedInClosureOf` leads to the report that sold it.
+    expect(again).toMatchObject({ countedInClosureOf: counted });
+    expect(again).not.toHaveProperty('sessionId');
+    const answer = (patch: Partial<PosOrder>) => patchOrder(again.id, (data) => ({ ...data, syncStatus: 'applied', serverRefs: { orderId: '1', totalMinor: 1000 }, ...patch }));
+    await answer({ warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: outside.id, paymentIntentId: 'pi' }] });
+    await carryUncheckedCards({ orders: db.pos_orders, closures: db.closures, registerId, sessionId });
+    const three = await close(result);
+    expect((await breakdowns(sessionId)).cards_to_check).toMatchObject({ count: 1 });
+    await next(result);
+    const at = new Date().toISOString();
+    await answer(state === 'captured' ? { paymentOutcomes: [{ paymentId: outside.id, at, state }], captureChangedAt: at }
+      : { warnings: [{ code: 'payment_capture_failed', clientPaymentId: outside.id, paymentIntentId: 'pi', holdReleased: false }], captureChangedAt: at });
+    const four = await close(result), late = (await breakdowns(sessionId)).late_card_payments as { net_minor: number } | undefined;
+    expect(late?.net_minor ?? 0).toBe(net);
+    await next(result);
+    const five = await close(result);
+    expect((await breakdowns(sessionId)).late_card_payments).toBeUndefined();
+    expect(two.sales + three.sales + four.sales + net + five.sales).toBe(sum);
   });
 
 it.each([['', woo], [' at a store that no longer declares it', undeclared]] as const)('PW12b reopened while S2 is open and completed in S3%s: S2 holds the whole 10.00, S3 nothing', async (_, later) => {
