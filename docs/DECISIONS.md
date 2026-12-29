@@ -4400,9 +4400,12 @@ interface OrderCreatePayload {
       so the money is confirmed. A refusal records nothing: there the cashier is told what to change first.
     - **Amended 2026-11-23 (Front desk, batch 11 rulings on money suspect S3):** a leg carries the session that took it (`Payment.sessionId`) and counts only on that session's Z. Q1 (a): "Money taken in a session belongs on that session's Z; a taken leg in the live cart is counted at close through liveSale", and is not counted again when the sale completes in a later session. Q2: `useRegisterSession`'s `drafts` and `liveSale` are required, not optional ("an app with no drafts passes ... null explicitly"; a major for `@tallyui/pos`). A pending or authorized leg is stamped with its session at capture, not when it is added.
     - **Amended 2026-11-23 (Front desk, #1273 ruling: A):** "close and count refuse while a completion is saving; liveSale returns { takenLegs, saving }. One condition, with its own failing test: `saving` must always end. A save that hangs must time out or fail into a state the cashier can act on (retry or set down), so a hung save can never leave a register that cannot be closed for the rest of the day; the refusal message says what to do. If today's code has no bound on the save, add it in this lap and say so in READY."
+    - **Amended 2026-12-29 (#3490 item 1):** `startCounting` and `closeSession` also refuse with `RegisterSaleSavingError` while any till of this app run is completing a sale of the current session, also a till that has left the screen. The hold ends with the save, or after 60 seconds (less when `saveTimeoutMs` is less), counted from the press on Complete and again from the start of the save, so a hung save never keeps the register open. While the till is on the screen it also ends as soon as the store check (`isStored`) finds the order stored; a till that has left no longer asks. What remains: an order that lands after the limit and after the close is not on that closure's sales total.
     - **Amended 2026-12-16 (Front desk, #1357 U3 ruling):** one sale counts once on the session figures and the Z: its stored order (by `saleId`) first, then the live sale, then its draft (by draft id). `registerView()` carries `saleId`; `countEachSaleOnce` in `register/expected.ts` applies the rule for `writeClosure` and `useRegisterSession`.
     - **Amended 2026-12-03 (#1702; Front desk rulings Q-a and Q-e, 3 Dec):** a per-item pick rides on a terminal leg. `collectTerminalLeg` takes `units` and records them on the pending leg through `addTender`, which checks them as it does for a manual leg. The leg holds them while it is pending, authorized or captured, and frees them when it fails or is voided. The tender pane sends the pick. After a decline or a cancel it puts the pick back, re-clamped to what is unpaid, so Try again never sends more than the restored pick and Choose another way shows the same picks (Q-a; v2 clears the picks at the press instead). An under- or over-charged leg stays pending and keeps its units until it is resolved. If a ruling ever lets the till accept a partial reader charge, the accepted leg drops its units and becomes an amount-only leg (Q-e), so a short charge never holds goods it did not pay for.
     - **Amended 2026-12-28 (#3396):** The page tracks a sale by id until both the completion attempt and its save end, even after the till unmounts. A new till waits up to 60 seconds before checking the live draft again and parks a sale still saving. Until the save ends, that parked sale cannot be resumed, completed, reopened or discarded. The till that started the save can still retry it while it is on screen.
+    - **Amended 2026-12-28 (#3396):** When autosave applies, the stored copy of a resumed sale becomes its live draft in one write. The till retries failed writes while the sale is open, and tries once more on unmount when a failed write is outstanding. While the session is missing, a sale with a payment of its own, whatever that payment's status, goes on being stored in the live copy it already has, under the session and register that copy carries. A sale that the till has not yet tried to store under a session waits for one, and the live copy of a sale without a payment of its own is removed. A payment taken while the session is missing carries no session, so until the sale is completed it is in no session's expected cash. When a session is in force again, the sale is stored under it. A till that starts waits up to 60 seconds for the last till's writes before it reads the stored copies. The live draft of a sale that is open in a mounted till belongs to that till: another till does not park it at startup, and resuming, discarding or deleting it answers as if there were no copy. If every write fails until the page closes, the stored copy is older than the sale and can bring back a cancelled payment as held.
+    - **Amended 2026-12-28 (#3396):** `newSale()` answers `null` when it left the sale and the refusal sentence when it did not. A sale left this way is remembered for the page until its live draft is gone: restore, resume, delete, discard, reopening a refused order and `holdsStoreOrder` treat that draft as if there were no copy, and the till tries the removal again until it succeeds. The register, its expected cash and the Z report still count it until it is gone. The mark goes by the names of the database and the collection, so it outlives a database that is closed and opened again in the page. Resuming a copy the app parked under the same id ends the mark, and so does opening the same store order again. Limits: a page reload before the removal forgets the mark, so the live draft can be restored beside an app's own copy, or beside the same store order opened again meanwhile; a copy the app stores under an id of its own is unknown to the till; an unpaid cart that has no copy of its own to keep is not marked (the cashier emptied it, its session went away, or autosave was switched off), so its old copy can come back when that removal failed, with the payments it held then.
   - **`complete()` stays gated on `balanceDueMinor === 0`.**
   - **No schema change for split tender itself:** `PosOrder.payments[]` and the payload already carry several. The
     receipt already lists each payment and the change.
@@ -4612,6 +4615,13 @@ interface OrderCreatePayload {
     advertise keeps the one-payment refusal, and the app doesn't offer `SplitTender` there.
   - **Proof:** a two-payment push against the dev store.
   - The contract is in the plugin handoff (`tallyui-order-create-v5-2026-10-06.md` §6).
+  - **Amended 2026-12-28 (#3500):** no released plugin advertises `order_payments_list`. A WCPOS 2.0 store records
+    each payment through its ledger, so the connector takes the store's version as the answer there and does not
+    read `/status` for it. A plugin before 2.0 that advertises the word keeps the negotiated rule.
+    A 2.0 store whose price decimals are fewer than its currency's rounds each payment, so `multiplePayments` is false
+    there. The transport reads `/stores` once per send and refuses a split that does not fit those decimals before the
+    push (`price_decimals`). If the recorded payments still come back below the total, the sale is refused as
+    `payments_short`, with the order and what the store recorded.
 - **Not decided here:** coupons (G6); several rates per class, compound tax, and WooCommerce's shipping tax class
   from store settings (G5). Fees and shipping use the single rate per class that `TaxContext` has today, and G5
   replaces that for every line kind alike.
@@ -4662,7 +4672,7 @@ interface OrderCreatePayload {
         default checkout prices that customer at 10.47; #1715 tracks it. Undo: put back
         `&& stores[0].prices_include_tax !== 'yes'` in the 2.0.7+ branch of the gate.
       - Anything else (a prerelease, another line, no `/site` version) gets 3.
-  - **Not on this route.** Split tender still needs `order_payments_list`. Nothing is added to the WCPOS plugin.
+  - **Not on this route.** Split tender still needs `order_payments_list` before 2.0; a 2.0 store takes it through its ledger (#3500). Nothing is added to the WCPOS plugin.
   - **Shipping lines with tax status `none`** (#1107): the connector sends the line's tax status to the store, and in
     WooCommerce mode the till leaves the line untaxed, as the store saves it. The 1.10.20 and 2.0.4 plugin code both
     clear a `none` shipping line's tax from its meta. Whether stock 2.0.4 saves that
@@ -6338,6 +6348,26 @@ interface OrderCreatePayload {
       seen by that send. A later resend sees it and stops.
     - A first request that is still running 5 minutes later can arrive after the order was freed. If the cashier has made the refund again
       by then, both can be paid: the new one was built from a read that did not have the first one yet.
+- **Amendment 12 (front desk ruling, 2026-12-29): on a Vendure store that counts what is left to refund, the store's count is used (TallyUI#3486, #3497).**
+  - **Why.** Decision 7 adds up the refunds in the order. Three things that happen in Vendure's dashboard make that sum wrong: one item
+    refunded over two payments is counted twice; an item refunded with a return to stock leaves the line and is still subtracted from it;
+    and a cancelled item leaves its part of the till's discount on the items that stay, so a customer gets too little back.
+  - **The capability.** `refundItemsLeft: { v: n }` in `/tally/v1/info`, read as `ServerCapabilities.refundItemsLeft`. Without it nothing changes.
+  - **The read.** `getVendureOrder(context, id, { refundItemsLeft: true })` asks for `tallyRefundItemsLeft` in the same request as the order, so
+    both are of the same moment. A count that is malformed, or has no row for one of the order's lines, fails the read. It is never replaced
+    by the till's own sum. An empty count (not a till order) leaves the order as on a store without the capability.
+  - **The figures.** `vendureRefundable` takes quantity, quantity left, cancelled quantity and line total from the store's row, and passes on
+    `uncertain` and `refundAsAmount` for the form to explain. Shipping and money left are worked out from the order as before.
+  - **The ruling on the discount:** "each item keeps its own part of the discount, `discountQuantity` as a number of items." The total of a
+    discounted line is `lineTotalWithTax + discount × quantity ÷ discountQuantity`, in that order and not rounded
+    (`vendureDiscountedLineTotal`); amendment 2's shares are rounded from it. Two mugs of 10.00 with 5.00 off, one cancelled: the other gives
+    back 7.50, where the till gave 5.00.
+  - **Limits.**
+    - A discount without a link to its line, on an order with several lines, is still refunded only together with everything that is left,
+      and then as a whole.
+    - A store that says a line's discount was given on no items contradicts itself. `vendureDiscountedLineTotal` throws for that
+      line. Where the store's units differ from the currency's, the refund is refused before it is sent, also when another line was chosen.
+    - A till without this change adds up the refunds itself, and a newer store refuses its amount where the two differ.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 
@@ -8751,6 +8781,7 @@ interface OrderCreatePayload {
 - **Decision.**
   1. **A3, written down here.** A parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded (`PARKED_PAYMENT_IN_MOTION`), with or without an approval.
   2. **Plain discard refuses money.** On both paths, a draft that holds taken legs (the ones `parkedTakenLegs` counts on the Z), or whose data or payments cannot be read, refuses with `PARKED_DISCARD_NEEDS_APPROVAL`. A draft with no money discards as before. "No money" follows the count: a captured leg with no `sessionId` (from before S3) or one marked `reopened` counts on no Z, so it needs no approval.
+     **Amended 2026-12-29 (#3517, point 2):** a captured leg with no `sessionId` needs the approval too, session or not in force today. It is money taken here that no report shows: 4.00 of a sale returned, 6.00 taken while the till had no session, and the only copy of that 6.00 went with one press. The count is unchanged: `sessionTakenLegs` and `parkedTakenLegs` still leave such a leg out, so it enters no expected figure. A leg marked `reopened` still needs none, because its refused order holds it.
   3. **The approved discard is a tombstone, not a delete.**
      - `useParkedSales().discardWithApproval(id, { sessionId, approvedBy, approvedByName?, reason? })` stamps `discarded: { at, sessionId, approvedBy, approvedByName?, reason? }` as a top-level key of the draft's `data` JSON, as T10's `parkedBy` is.
      - An unreadable draft is wrapped as `{ discarded, raw }`, with `raw` kept byte for byte.
@@ -8787,7 +8818,7 @@ interface OrderCreatePayload {
     stays: completing or cancelling the payment on the resumed sale finds it (ADR-107).
   - When one payment of several is recorded and the next one is refused, the till says that a part is recorded and asks about the rest.
   - No question for a payment that is locked, names no session or is in another currency than the register's, nor for a pre-filled payment
-    nobody completed. These are discarded as before.
+    nobody completed. These are discarded as before (the approval: see decision 2, amended 2026-12-29).
   - An app that does not pass its register to `useParkedSales`, or has register sessions switched off, discards as before, without a question.
 
 ## ADR-104 The refund form's confirm step follows v2's button order on the wide order layout

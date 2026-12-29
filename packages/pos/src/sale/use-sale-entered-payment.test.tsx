@@ -343,7 +343,7 @@ describe('opening a draft with an entry', () => {
     act(() => { expect(result.current.setUnitPrice(order.lineItems[0].id, 900)).toBeNull(); });
   });
 
-  it('(B9) writes the entry back if removal fails after a change to the held builder', async () => {
+  it('(B9) writes the entry back if the live patch fails after a change to the held builder', async () => {
     const builder = cart();
     coupon(builder);
     const order = builder.getSnapshot();
@@ -351,7 +351,7 @@ describe('opening a draft with an entry', () => {
     let held!: OrderBuilder;
     const { result } = renderSale({ discountCodes: { ...codes, apply(b) { held = b; coupon(b); } } });
     const doc = await db.pos_drafts.findOne(order.id).exec();
-    Object.defineProperty(doc, 'remove', { configurable: true, value: async () => { held.setNote('held'); throw new Error('disk'); } });
+    Object.defineProperty(doc, 'patch', { configurable: true, value: async () => { held.setNote('held'); throw new Error('disk'); } });
     await act(async () => { await expect(result.current.resume(order.id)).rejects.toThrow('disk'); });
     expect(await data(order.id)).toMatchObject({ note: 'held', enteredPayment: note });
   });

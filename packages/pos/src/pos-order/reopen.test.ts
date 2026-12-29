@@ -4,10 +4,11 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { createOrderBuilder, type OrderCouponContext } from '../order/order-builder';
-import { orderDraftSchema, restoreOrderDraft, stampDiscarded } from '../order/order-drafts';
+import { orderDraftSchema, restoreOrderDraft, stampDiscarded, writeOrderDraft } from '../order/order-drafts';
 import type { Order } from '../order/types';
 import { registerSessionCreator } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
+import { markLeft, unmarkLeft } from '../sale/mounted-sales';
 import type { TaxContext } from '../tax/types';
 import { toOrderCreateEnvelope } from './command';
 import { finalizeOrder } from './finalize';
@@ -690,4 +691,26 @@ it('SR2 sends the original server clientPaymentId after reopening and finalizing
   const restored = restoreOrderDraft(saved, { currency: saved.currency, taxContext });
   const order = finalizeOrder(restored.getSnapshot(), { capabilities: { orderCreate: 6 } });
   expect(toOrderCreateEnvelope(order, 'device-1').payload.payments[0].clientPaymentId).toBe(server.id);
+});
+
+it.each([
+  ['writes its draft over a live copy that newSale() left', true, true],
+  ['keeps a live copy that no till left', true, false],
+  ['keeps a parked copy, even while the sale is marked as left', false, true],
+])('%s', async (_, live, left) => {
+  const order = storedOrder();
+  await db.pos_orders.insert(order);
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext, id: order.id });
+  builder.setNote('the stored copy');
+  await writeOrderDraft(db.order_drafts, builder.getSnapshot(), undefined, live ? { live: { sessionId: 's1', at: now.toISOString() } } : undefined);
+  const before = await draft(order.id);
+  if (left) markLeft(db.order_drafts, order.id);
+  try { await reopenRefusedOrder(order.id, deps()); }
+  finally { unmarkLeft(db.order_drafts, order.id); }
+  const saved = await draft(order.id);
+  if (live && left) {
+    expect(saved).not.toHaveProperty('live');
+    expect(saved).toMatchObject({ note: 'Keep the receipt', payments: order.payments.map(({ amountMinor }) => ({ amountMinor, reopened: true })) });
+  } else expect(saved).toEqual(before);
+  expect((await db.pos_orders.findOne(order.id).exec())!.reopenedAt).toBe(now.toISOString());
 });

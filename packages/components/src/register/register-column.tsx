@@ -64,7 +64,6 @@ export function RegisterColumn({
   cartEmpty,
   children,
 }: RegisterColumnProps) {
-  const t = useT();
   const [finishing, setFinishing] = useState(false); // Lifted, so the card stays up through its own close.
   if (registerId === null) {
     return (
@@ -93,20 +92,30 @@ export function RegisterColumn({
   }
   return (
     <View testID="register-column" className="flex-1">
-      {register.overdue && cartEmpty && (
-        <View testID="register-column-overdue" className="bg-warning/10 flex-row items-center justify-between gap-2 px-3 py-2">
-          <Text className="flex-1">{t('register_column.overdue')}</Text>
-          <Button
-            testID="register-column-close-overdue"
-            variant="outline"
-            className="min-h-11"
-            onPress={() => register.actions.startCounting()}
-          >
-            <Text>{t('common.close_register')}</Text>
-          </Button>
-        </View>
-      )}
+      {register.overdue && cartEmpty && <OverdueBanner register={register} />}
       {children}
+    </View>
+  );
+}
+
+/** Offers Close register for an overdue session, and says why when the register refuses, as while a sale is still being saved (#3490). */
+function OverdueBanner({ register }: { register: ReturnType<typeof useRegisterSession> }) {
+  const t = useT();
+  const [error, setError] = useState('');
+  const close = async () => {
+    setError('');
+    try { await register.actions.startCounting(); }
+    catch (e) { setError(errorText(t, e)); }
+  };
+  return (
+    <View testID="register-column-overdue" className="bg-warning/10 flex-row items-center justify-between gap-2 px-3 py-2">
+      <View className="flex-1">
+        <Text>{t('register_column.overdue')}</Text>
+        {!!error && <Text testID="register-column-overdue-error" className="text-destructive">{error}</Text>}
+      </View>
+      <Button testID="register-column-close-overdue" variant="outline" className="min-h-11" onPress={close}>
+        <Text>{t('common.close_register')}</Text>
+      </Button>
     </View>
   );
 }

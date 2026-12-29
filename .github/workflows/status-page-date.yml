@@ -1,0 +1,27 @@
+name: Status page date
+
+# Runs on a schedule only, so an old date never blocks a pull request.
+on:
+  schedule:
+    - cron: '41 5 * * 1'
+  workflow_dispatch:
+
+permissions:
+  contents: read
+
+jobs:
+  status-page-date:
+    runs-on: ubuntu-latest
+    timeout-minutes: 5
+    steps:
+      - uses: actions/checkout@v4
+        with:
+          persist-credentials: false
+
+      - uses: actions/setup-node@v4
+        with:
+          node-version: 22
+          # Never cache the package manager's store here (docs/CONTRIBUTING.md), as in ci.yml.
+          package-manager-cache: false
+
+      - run: node scripts/check-status-date.mjs

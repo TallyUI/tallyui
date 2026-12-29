@@ -1,10 +1,10 @@
 import { distinctUntilChanged, map, type Observable } from 'rxjs';
-import type { RxCollection, RxJsonSchema } from 'rxdb';
+import type { RxCollection, RxDocument, RxJsonSchema } from 'rxdb';
 import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
-import { finishedCopies, lateTaken, lateTakenKey } from '../sale/mounted-sales';
+import { finishedCopies, isLeft, lateTaken, lateTakenKey, mountedSales } from '../sale/mounted-sales';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { addressPersonName, saleAddresses } from './sale-addresses';
@@ -97,15 +97,25 @@ export function liveRecord(data: unknown): LiveRecord | undefined {
   } catch { return undefined; }
 }
 
+/**
+ * A live copy that is not a parked sale: a till holds the sale open, or `newSale()` left it and the copy only waits for its removal.
+ * No reader may resume, delete or approve it.
+ */
+export const mountedLiveDraft = (drafts: RxCollection, id: string, data: unknown) => !!liveRecord(data) && (mountedSales.has(id) || isLeft(drafts, id));
+
 /** U3 (b): an unfinished live draft becomes an ordinary parked sale, marked unfinished, from the session that wrote it. No-op when it is not live. */
-export async function demoteLiveDraft(drafts: RxCollection, id: string, at: string): Promise<void> {
+export async function demoteLiveDraft(drafts: RxCollection, id: string, at: string, expected?: LiveRecord): Promise<boolean> {
   const doc = await drafts.findOne(id).exec();
+  let changed = false;
   await doc?.incrementalModify((current: { data: string }) => {
     const live = liveRecord(current.data);
-    if (!live) return current;
+    changed = false;
+    if (!live || (expected && (live.at !== expected.at || live.sessionId !== expected.sessionId))) return current;
+    changed = true;
     const { live: _, ...saved } = JSON.parse(current.data);
     return { ...current, data: JSON.stringify({ ...saved, unfinished: { sessionId: live.sessionId, at } }) };
   });
+  return changed;
 }
 
 function withTakenPayments(saved: Partial<Order>, matches: (leg: Payment) => boolean): Partial<Order> {
@@ -168,14 +178,14 @@ export function enteredPaymentOf(data: string): EnteredPayment | undefined {
   } catch { return undefined; }
 }
 
-/** Payments that cannot be read need discard approval. */
+/** Payments that cannot be read need discard approval, and so does any payment taken here that no refused order holds, with or without a register session (#3517). */
 export function draftNeedsDiscardApproval(data: unknown): boolean {
   try {
     const saved = savedDraft(data);
     if (saved === null || typeof saved !== 'object') return true;
     if ('enteredPayment' in saved && enteredPaymentOf(String(data))) return true;
     const { payments } = saved;
-    return payments !== undefined && (!Array.isArray(payments) || sessionTakenLegs(payments).length > 0);
+    return payments !== undefined && (!Array.isArray(payments) || tillPayments(payments).some((leg) => countsTowardPaid(leg) && !leg.reopened));
   } catch { return true; }
 }
 
@@ -276,13 +286,12 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 }
 
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment }): Promise<string> {
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment; over?: RxDocument; onMarkFailure?: () => void }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   // Another hook may have restored this sale before the late answer arrived.
   const kept = (leg: Payment) => lateTaken.has(lateTakenKey(snapshot.id, leg.id));
   const waiting = snapshot.payments.filter(leg => !kept(leg));
-  await drafts.upsert({
-    id: snapshot.id,
+  const record = {
     data: JSON.stringify({ ...withTakenPayments(saved, kept), ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
       ...(finishedCopies.has(snapshot.id) ? { finishedCopy: true } : {}),
       ...(options?.enteredPayment ? { enteredPayment: options.enteredPayment } : {}),
@@ -291,8 +300,15 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
     itemCount: snapshot.lineItems.length,
     total: snapshot.totalMinor,
     parkedAt: new Date().toISOString(),
-  });
-  for (const leg of waiting) if (kept(leg)) await markDraftTaken(drafts, snapshot.id, leg.id);
+  };
+  if (options?.over) await options.over.patch(record);
+  else await drafts.upsert({ id: snapshot.id, ...record });
+  try {
+    for (const leg of waiting) if (kept(leg)) await markDraftTaken(drafts, snapshot.id, leg.id);
+  } catch (error) {
+    if (!options?.over) throw error;
+    options.onMarkFailure?.();
+  }
   return snapshot.id;
 }
 

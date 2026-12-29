@@ -652,7 +652,7 @@ describe('useSale live restore', () => {
     await waitFor(() => expect(result.current.restored).not.toBeNull());
     act(() => {
       if (action === 'dismiss') result.current.dismissRestored();
-      else expect(result.current.newSale()).toBeUndefined();
+      else expect(result.current.newSale()).toBeNull();
     });
     expect(result.current.order.id === order.id).toBe(action === 'dismiss');
     expect(result.current.restored).toBeNull();

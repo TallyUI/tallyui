@@ -28,6 +28,7 @@ import { replacedOrderIds } from '../pos-order/reopened';
 import { drawerCountedPayments, saleFigures, zCountedPayments } from '../pos-order/till-payments';
 import type { PosRefund, PosRefundCollection } from '../refund/pos-refund';
 import { readFresh, watchFresh } from '../rxdb';
+import { completionHoldsSession } from '../sale/mounted-sales';
 import { carryUncheckedCards } from './carry-to-check';
 import { isCashReturnId } from './cash-return-id';
 import { closingByRegister, entryOf, holdClose, isRegisterClosing, notifyClosing, setEntry, subscribeClosing, waitForHolds, type ByRegister } from './closing';
@@ -55,10 +56,10 @@ export class RegisterTenderInProgressError extends Error {
   }
 }
 
-/** The live sale is still saving (or its save failed and was not retried), so the till can't count or close under it. Its message can be shown to a cashier as it is. */
+/** The live sale is still saving (or its save failed and was not retried), or a till that left the screen is still saving a sale of this session, so the till can't count or close under it. Its message can be shown to a cashier as it is. */
 export class RegisterSaleSavingError extends Error {
   constructor() {
-    super('A sale is still being saved. Wait for it to finish, or retry it if it failed, then close the register.');
+    super('A sale has not been saved yet. It may no longer be on the screen. Wait a minute, then try again. If it is still on the screen, press Continue or retry it first.');
     this.name = 'RegisterSaleSavingError';
   }
 }
@@ -664,7 +665,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   };
   const refuseDuringTender = () => {
     if (tender.current) throw new RegisterTenderInProgressError();
-    if (live().liveSale?.().saving) throw new RegisterSaleSavingError();
+    // With no session there is nothing to hold: the caller's own `current()` refuses.
+    if (live().liveSale?.().saving || (session && completionHoldsSession(session.id))) throw new RegisterSaleSavingError();
   };
   const needsUpgrade = data?.rows.some((row) => !store.isKnownSessionStatus(row.status)) ?? false;
   const nameOf = (id: string | null | undefined) => !id ? '' : id === actor.id ? actor.name : labels?.resolveCashierName?.(id) ?? '';
