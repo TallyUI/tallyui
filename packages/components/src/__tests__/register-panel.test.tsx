@@ -390,6 +390,54 @@ it('shows a thrown error by its message alone, without its class name', async ()
   expect(screen.queryByText(/FooError/)).toBeNull();
 });
 
+/** The open panel of a real session, with `startCounting` faked. */
+async function renderClosePress(startCounting: () => Promise<never>, presentation: 'dialog' | 'side' = 'dialog') {
+  const onOpenChange = vi.fn();
+  render(
+    <RegisterHarness db={db}>
+      {(register) => (
+        <RegisterPanel register={{ ...register, actions: { ...register.actions, startCounting } }}
+          currency="EUR" registerName="Front" open presentation={presentation} onOpenChange={onOpenChange} />
+      )}
+    </RegisterHarness>,
+  );
+  await waitFor(() => expect((screen.getByTestId('register-panel-close') as HTMLButtonElement).disabled).toBe(false));
+  await act(async () => {}); // RNW applies a press config in an effect (#1439).
+  return onOpenChange;
+}
+
+it.each(['dialog', 'side'] as const)('CP2 %s: a second press on Close register while the first runs does nothing (#3523)', async (presentation) => {
+  let end!: () => void;
+  const startCounting = vi.fn()
+    .mockImplementationOnce(() => new Promise<void>((resolve) => { end = resolve; }))
+    .mockImplementation(() => Promise.reject(new Error('invalid_session_transition:counting->counting')));
+  const onOpenChange = await renderClosePress(startCounting, presentation);
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('register-panel-close'));
+    fireEvent.click(screen.getByTestId('register-panel-close'));
+  });
+  expect(screen.queryByText(/invalid_session_transition/)).toBeNull();
+  expect(startCounting).toHaveBeenCalledTimes(1);
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await act(async () => { end(); });
+  expect(screen.queryByText(/invalid_session_transition/)).toBeNull();
+  expect(startCounting).toHaveBeenCalledTimes(1);
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+});
+
+it('CP4 a refused press on Close register says why, and the next press tries again (#3523)', async () => {
+  const startCounting = vi.fn()
+    .mockImplementationOnce(() => Promise.reject(new Error('Finish first')))
+    .mockImplementation(() => Promise.resolve());
+  const onOpenChange = await renderClosePress(startCounting);
+  await act(async () => { fireEvent.click(screen.getByTestId('register-panel-close')); });
+  expect(screen.getByText('Finish first')).toBeTruthy();
+  expect(onOpenChange).not.toHaveBeenCalled();
+  await act(async () => { fireEvent.click(screen.getByTestId('register-panel-close')); });
+  expect(startCounting).toHaveBeenCalledTimes(2);
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+});
+
 // ADR-082 d7: the card for a closure the store refused. `approvalNeeded` comes from command rows
 // this harness has no collection for, so it is set on the register value, with
 // `reapproveClosure` spied; the hook's own tests cover building it and requeueing the row.

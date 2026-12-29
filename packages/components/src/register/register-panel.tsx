@@ -124,6 +124,7 @@ export function RegisterPanel({
   const [movementType, setMovementType] = useState<MovementType | null>(null);
   // Reopening can start a second recording before the first settles. Count both so the first cannot clear the Escape guard.
   const recordings = useRef(0);
+  const starting = useRef(false); // Synchronous: two presses on Close register before a render start one count.
   const step = !!movementInline && movementType !== null;
   // A closed panel forgets its inline step, so reopening shows the overview (#2306 review). React's
   // "adjust state when a prop changes" pattern: set during render, guarded so it settles in one pass.
@@ -165,9 +166,12 @@ export function RegisterPanel({
     (row) => row.type !== 'void' && !row.voided_by && !movements.some((entry) => entry.voids === row.id),
   );
   const closeRegister = () =>
-    attempt(async () => {
-      await actions.startCounting();
-      onOpenChange(false);
+    starting.current ? undefined : attempt(async () => {
+      starting.current = true;
+      try {
+        await actions.startCounting();
+        onOpenChange(false);
+      } finally { starting.current = false; }
     });
   const closeButton = (
     <DialogClose asChild>

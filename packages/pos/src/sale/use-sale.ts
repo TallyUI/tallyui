@@ -429,7 +429,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   isStored?: (posOrder: PosOrder) => Promise<boolean>;
   /** Tests only: overrides HUNG_SAVE_CHECK_MS, so a test can shrink the hung-save poll's interval. */
   hungSaveCheckMs?: number;
-  /** Tests only: overrides SAVE_TIMEOUT_MS, so a test can shrink the save's time bound. */
+  /** Tests only: overrides SAVE_TIMEOUT_MS, so a test can shrink the save's time bound.
+   * A longer value does not lengthen the 60 seconds that closing the register waits for a sale whose screen was left. */
   saveTimeoutMs?: number;
   /**
    * #722: the tax context for a customer's address (`saleTaxContexts(settings)`, memoized). Each new sale is taxed for its
