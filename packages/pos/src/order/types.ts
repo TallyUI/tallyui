@@ -141,7 +141,7 @@ export interface LineItem {
   catalogueSku?: string;
   imageUrl?: string;
   unitPriceMinor: number;     // as sold, integer
-  /** The unit price was typed on the till, so resume leaves it (ADR-110). Absent on a line at the catalogue's price, on a custom line, and in a sale stored before this field. */
+  /** The unit price was typed on the till, so resume leaves it (ADR-110). Absent on a line nobody typed a price on, on a custom line, and in a sale stored before this field. */
   typedPrice?: true;
   /** The catalogue's regular unit price, in the line's own tax mode like unitPriceMinor; absent on custom lines (ADR-077 d3). */
   regularUnitPriceMinor?: number;
