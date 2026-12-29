@@ -536,6 +536,18 @@ describe('a split payment and the store price decimals (#3500)', () => {
     expect(await transport.send([sale('USD', ...parts)])).toStrictEqual(refused('1.00', amount));
     expect(paths(calls)).toEqual(['site', 'stores']);
   });
+  it('T18 the same sale sent again once the store keeps 2 decimals is applied, with every payment in full', async () => {
+    // The first /stores answer is 0 decimals; every later one is 2.
+    const { calls, recorded, transport } = at(2, { queue: { stores: [json(200, [{ price_num_decimals: 0 }])] } });
+    const envelope = sale('USD', ...thirds);
+    expect(await transport.send([envelope])).toStrictEqual(refused('1.00', '333.33'));
+    expect(paths(calls)).toEqual(['site', 'stores']);
+    expect(recorded).toEqual([]);
+    expect(await transport.send([envelope])).toStrictEqual(done(100000));
+    expect(paths(calls)).toEqual(['site', 'stores', 'stores', 'push/orders', path, path, path]);
+    expect(amounts(calls)).toEqual(['333.33', '333.34', '333.33']);
+    expect(recorded.map(({ id }) => id)).toEqual([uuid(5), uuid(6), uuid(7)]);
+  });
   it('T3 US dollars at 0 decimals: a split in whole dollars is sent', async () => {
     const { calls, transport } = at(0);
     expect(await transport.send([sale('USD', 33300, 33300, 33400)])).toStrictEqual(done(100000));

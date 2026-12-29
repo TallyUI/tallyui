@@ -441,7 +441,7 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
           const unkept = envelope.payload.payments.find(({ amountMinor }) => amountMinor % step !== 0);
           if (unkept) {
             results.push({ id: envelope.id, status: 'rejected', error: { code: 'invalid_payload', data: { storeCode: 'price_decimals' },
-              message: `This store keeps payments in steps of ${wooMajor(step, digits)}, so it cannot take one of ${wooMajor(unkept.amountMinor, digits)}. No order was made there. Reopen the sale and take one payment, or payments in whole steps.` } });
+              message: `This store keeps payments in steps of ${wooMajor(step, digits)}, so it cannot take one of ${wooMajor(unkept.amountMinor, digits)}. This send made no order. Raise the store's number of decimals for prices, then retry the sale.` } });
             continue;
           }
         }
