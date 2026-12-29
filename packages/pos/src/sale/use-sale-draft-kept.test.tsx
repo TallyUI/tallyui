@@ -495,21 +495,23 @@ describe('cause 1: another till and the last write', () => {
 describe('cause 1: an edit while the session is away', () => {
   // A sale that holds money takes no line or quantity edit, so the edit is its note.
   const session = () => ({ id: sessionId, sessions: db.register_sessions });
-  /** A live stored sale of 10.00 with these payments, taken on a separate card machine unless a leg says otherwise. */
-  async function storedLegs(...legs: { amountMinor: number; method?: 'cash'; reopened?: true }[]) {
+  const partial = { chargedMinor: 200, status: 'captured', providerRefs: { transaction: 'tx-1' } } as const;
+  /** A live stored sale of 10.00 with these payments, taken on a separate card machine unless a leg says otherwise. One with a status is not taken yet. */
+  async function storedLegs(...legs: { amountMinor: number; method?: 'cash'; reopened?: true; status?: 'pending' | 'authorized'; partial?: typeof partial }[]) {
     const b = createOrderBuilder({ currency: 'EUR', taxContext });
     b.addLine({ productId: 'shirt', variantId: 'v1', name: 'Shirt', unitPrice: { amount: 1000, currency: 'EUR' } });
-    for (const leg of legs) b.addPayment({ id: uuidv7(), method: 'external', takenAt: at, sessionId, ...leg });
+    for (const leg of legs) b.addPayment({ id: uuidv7(), method: 'external', ...(leg.status ? {} : { takenAt: at, sessionId }), ...leg });
     return writeOrderDraft(db.pos_drafts, b.getSnapshot(), undefined, { live: { sessionId, registerId, at } });
   }
-  /** Restores the stored sale, takes the session away and cancels the first payment. */
-  async function cancelledWhileAway(options: Options) {
+  /** Restores the stored sale, takes the session away, does `first` and cancels the first payment. */
+  async function cancelledWhileAway(options: Options, first?: (sale: ReturnType<typeof useSale>) => void) {
     const till = mount(options);
     await restored(till);
     await settle();
     const before = await drafts(), [leg] = till.result.current.order.payments;
     options.session = undefined;
     till.rerender();
+    if (first) act(() => first(till.result.current));
     act(() => { expect(till.result.current.voidTender(leg.id)).toBe(true); });
     expect(till.result.current.order.payments[0]).toMatchObject({ id: leg.id, status: 'voided' });
     await settle();
@@ -635,6 +637,125 @@ describe('cause 1: an edit while the session is away', () => {
     const id = await storedLegs({ amountMinor: 400 }, { amountMinor: 300 });
     const { before } = await cancelledWhileAway({});
     expect(before).toMatchObject([{ id, payments: [{ amountMinor: 400 }, { amountMinor: 300 }], balanceDueMinor: 300 }]);
+    expect(await drafts()).toEqual(before);
+  });
+
+  it('U12 a cancelled payment beside an untaken card line does not come back as held at the next till', async () => {
+    const id = await storedLegs({ amountMinor: 400 });
+    const { till, before } = await cancelledWhileAway({}, sale => sale.startTender('external'));
+    expect(before).toMatchObject([{ id, payments: [{ amountMinor: 400 }], balanceDueMinor: 600 }]);
+    const { payments } = till.result.current.order;
+    expect(payments).toMatchObject([{ status: 'voided' }, { method: 'external', amountMinor: 600 }]);
+    expect(payments[1].takenAt).toBeUndefined();
+    expect(await drafts()).toEqual([]);
+    till.unmount();
+    const next = mount();
+    await settle();
+    expect(next.result.current.order).toMatchObject({ lineItems: [], payments: [] });
+  });
+
+  it('U13 a cancelled payment beside one that failed at the reader does not come back as held at the next till', async () => {
+    const id = await storedLegs({ amountMinor: 400 });
+    const { till, before } = await cancelledWhileAway({}, sale => {
+      const reader = sale.addTender({ method: 'external', amountMinor: 600, status: 'pending' });
+      expect(sale.setTenderStatus(reader!, 'failed')).toBe(true);
+    });
+    expect(before).toMatchObject([{ id, payments: [{ amountMinor: 400 }], balanceDueMinor: 600 }]);
+    expect(till.result.current.order.payments).toMatchObject([{ status: 'voided' }, { amountMinor: 600, status: 'failed' }]);
+    expect(await drafts()).toEqual([]);
+    till.unmount();
+    const next = mount();
+    await settle();
+    expect(next.result.current.order).toMatchObject({ lineItems: [], payments: [] });
+  });
+
+  it.each([
+    ['U14', 'refunded', 'failed'],
+    ['U14b', 'voided', 'voided'],
+  ] as const)('%s a part-taken card payment resolved as %s leaves no old copy', async (_, resolution, status) => {
+    const id = await storedLegs({ amountMinor: 400, status: 'pending', partial }), options: Options = {}, till = mount(options);
+    await restored(till);
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId }, payments: [{ status: 'pending', partial }] }]);
+    options.session = undefined;
+    till.rerender();
+    act(() => { expect(till.result.current.resolvePartialTender(till.result.current.order.payments[0].id, resolution)).toBe(true); });
+    expect(till.result.current.order.payments).toMatchObject([{ status, partial: { resolution } }]);
+    await settle();
+    expect(await drafts()).toEqual([]);
+  });
+
+  it.each([
+    ['U15 a pending', { status: 'pending' }],
+    ['U15b an authorized', { status: 'authorized' }],
+    ['U16 a part-taken', { status: 'pending', partial }],
+  ] as const)('%s reader payment beside a cancelled one keeps the copy from before', async (_, reader) => {
+    const id = await storedLegs({ amountMinor: 400 }, { amountMinor: 300, ...reader });
+    const { before } = await cancelledWhileAway({});
+    expect(before).toMatchObject([{ id, payments: [{ amountMinor: 400 }, { amountMinor: 300, ...reader }] }]);
+    expect(await drafts()).toEqual(before);
+  });
+
+  it('U17 an untaken card line beside a held payment keeps the copy from before', async () => {
+    const options: Options = {}, id = await storedLegs({ amountMinor: 400 }), till = mount(options);
+    await restored(till);
+    await settle();
+    const before = await drafts();
+    expect(before).toMatchObject([{ id, live: { sessionId }, payments: [{ amountMinor: 400 }] }]);
+    options.session = undefined;
+    till.rerender();
+    act(() => till.result.current.startTender('external'));
+    expect(till.result.current.order.payments).toMatchObject([{ amountMinor: 400 }, { amountMinor: 600 }]);
+    await settle();
+    expect(await drafts()).toEqual(before);
+  });
+
+  it('U17b an untaken card line alone keeps the copy from before', async () => {
+    const options: Options = {}, id = await storedLegs(), till = mount(options);
+    await waitFor(() => expect(till.result.current.order.id).toBe(id));
+    await settle();
+    // Filled in from the cart: startTender would pin the session, and the sale would go on being stored.
+    act(() => till.result.current.setTender({ method: 'external', amountMinor: 1000 }));
+    await settle();
+    const before = await drafts();
+    expect(before).toMatchObject([{ id, live: { sessionId }, payments: [], enteredPayment: { amountMinor: 1000 } }]);
+    options.session = undefined;
+    till.rerender();
+    await settle();
+    expect(till.result.current.order.payments).toMatchObject([{ amountMinor: 1000 }]);
+    expect(await drafts()).toEqual(before);
+  });
+
+  it('U18 a payment that failed at the reader keeps the copy from before, as its answer can still come late', async () => {
+    const options: Options = {}, id = await storedLegs({ amountMinor: 400, status: 'pending' }), till = mount(options);
+    await restored(till);
+    await settle();
+    const before = await drafts();
+    expect(before).toMatchObject([{ id, live: { sessionId }, payments: [{ status: 'pending' }] }]);
+    options.session = undefined;
+    till.rerender();
+    act(() => { expect(till.result.current.setTenderStatus(till.result.current.order.payments[0].id, 'failed')).toBe(true); });
+    expect(till.result.current.order.payments).toMatchObject([{ status: 'failed' }]);
+    await settle();
+    expect(await drafts()).toEqual(before);
+  });
+
+  it('U19 keeps a sale with an entered payment beside a cancelled one', async () => {
+    const id = await storedLegs({ amountMinor: 400 }), first = mount();
+    await restored(first);
+    await settle();
+    act(() => { expect(first.result.current.voidTender(first.result.current.order.payments[0].id)).toBe(true); });
+    act(() => first.result.current.startTender('external'));
+    await settle();
+    first.unmount();
+    const options: Options = {}, till = mount(options);
+    await restored(till);
+    await settle();
+    const before = await drafts();
+    expect(before).toMatchObject([{ id, live: { sessionId }, payments: [{ status: 'voided' }], enteredPayment: { amountMinor: 1000 } }]);
+    options.session = undefined;
+    till.rerender();
+    await settle();
     expect(await drafts()).toEqual(before);
   });
 

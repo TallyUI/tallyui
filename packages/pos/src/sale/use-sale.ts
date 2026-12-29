@@ -1232,9 +1232,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (liveDraftId.current !== snapshot.id) return autosaves.current;
       const { opts: now, legSessionId } = autosaveNow.current;
       // The stored copy is the only record of this money, so a missing session keeps it and the retry stores the newest sale later.
-      // Payments that are all cancelled hold no money: their old copy would show them as held again, so it goes.
+      // Once a payment was cancelled or given back, the old copy would show it as held again: it goes unless another payment really holds money.
       // Planned after the queued writes, because a write that succeeds ends the plan.
-      const keeps = !!enteredNow.current || snapshot.payments.some(leg => leg.reopened !== true && legStatus(leg) !== 'voided');
+      const own = snapshot.payments.filter(leg => leg.reopened !== true);
+      const ended = (leg: Payment) => legStatus(leg) === 'voided' || !!leg.partial?.resolution;
+      const holds = (leg: Payment) => !ended(leg) && legStatus(leg) !== 'failed' && !preFilled(leg);
+      const keeps = !!enteredNow.current || (own.some(ended) ? own.some(holds) : own.length > 0);
       if (now.autosave !== false && !legSessionId() && keeps) void autosaves.current.then(() => retryWrite(snapshot.id));
       else clearLiveDraft();
       return autosaves.current;
