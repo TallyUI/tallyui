@@ -601,7 +601,8 @@ describe('cause 1: an edit while the session is away', () => {
   it('W7 known gap: two stores whose databases have one name on separate storages both keep a sale with money', async () => {
     const { id, till } = await sessionGone(), { name, storage } = db;
     await db.close();
-    await openDatabase(name, wrappedValidateAjvStorage({ storage: getRxStorageMemory() }));
+    // Every memory storage shares one table of collections unless it brings its own.
+    await openDatabase(name, wrappedValidateAjvStorage({ storage: { ...getRxStorageMemory(), collectionStates: new Map() } }));
     expect(await drafts()).toEqual([]);
     till.rerender();
     act(() => till.result.current.setNote('second store'));
