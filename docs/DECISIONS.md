@@ -9195,6 +9195,8 @@ listed by the session that sold it, so it is never on no list; it moves no figur
 | Cards the next session's opening asks for because the sales do not hold them | the sale |
 | Whether money may be handed back, and settling a payment at the store | neither: as strict as before, and it moves no figure |
 
+The report named beside a card is text for the cashier: no figure and no count moves by it.
+
 A new read of a payment's session is placed by this rule, not by copying the read beside it.
 
 - **The fact.** When a sale completes, the till writes `sentWithoutSession` on a payment that has the mark above and no session, and only when

@@ -2601,12 +2601,13 @@ describe('payments taken outside a session (no figure moves)', () => {
     expect((await report(next)).breakdowns.left_out).toEqual({ order_ids: [before.id], payment_ids: [cardId] });
   });
 
-  it('PW17: a card to check taken without a session is on the report without an earlier session', async () => {
+  it('PW17: a card to check taken without a session names the report that sold it, count and amount as before', async () => {
     const s1 = await open();
     await close(s1);
     const s2 = await open('register', ten), sold = order([card(), rest(s1)], { sessionId: s1, toCheckSessionId: s2, ...toCheck });
     await close(s2, { orders: [told(sold)] });
-    expect((await report(s2)).breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600 });
+    expect((await report(s2)).breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600,
+      carried: [expect.objectContaining({ payment_id: cardId, session_id: s1, closure_number: 1, amount_minor: 600 })] });
     const s3 = await open('register', eleven);
     await close(s3, { orders: [{ ...sold, toCheckSessionId: s3 }] });
     expect((await report(s3)).breakdowns.cards_to_check).toMatchObject({ carried: [{ payment_id: cardId, session_id: s1 }] });
