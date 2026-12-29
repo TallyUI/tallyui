@@ -28,7 +28,7 @@ import type { CashRounding, Payment } from '../order/types';
 import { cashReturnId, isCashReturnId } from './cash-return-id';
 import type { RegisterCommandCollection } from './register-commands';
 import { closureFigures } from './closure-figures';
-import { countEachSaleOnce, deriveExpected, heldPaymentsOf, ledgerPaymentIds, ledgerPayments, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, soldWithoutSession, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
+import { countEachSaleOnce, deriveExpected, heldPaymentsOf, inSalesElsewhere, ledgerPaymentIds, ledgerPayments, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, soldWithoutSession, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { closureRefunds, lateRefundRow, paymentMethodTotals } from './closure-payment-methods';
 import { addSaleTax, lateCardPayments, taxRateKey } from './late-card-payments';
 import { recordRegisterFact } from './facts';
@@ -835,11 +835,14 @@ export async function writeClosure({
     envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0));
   // ADR-094: a bound order's rounding counts as its leg's money does (S3): a till leg, in the session that took it.
   // A parked or live sale's entries count by the same rule, against that sale's own taken legs (#1281).
+  // ADR-107: a payment sent without a session is in one report, and so is its rounding: not here when another closure sold it.
+  const soldElsewhere = bound.some((order) => order.cashRoundings?.some((entry) => order.payments.some((leg) => leg.id === entry.paymentId && leg.sentWithoutSession)))
+    ? inSalesElsewhere(session.id, await readFresh(closures, { selector: {} })) : undefined;
   const cashRoundingMinor = sum(bound.flatMap((order) => {
     const legs = new Map(countedTillPayments(order).map((payment) => [payment.id, payment]));
     return (order.cashRoundings ?? []).filter((entry) => {
       const leg = legs.get(entry.paymentId);
-      return leg !== undefined && (leg.sessionId ?? order.sessionId) === session.id;
+      return leg !== undefined && (leg.sessionId ?? order.sessionId) === session.id && !(leg.sentWithoutSession && soldElsewhere?.has(leg.id));
     }).map((entry) => entry.minor);
   })) + sum([
     ...countedSale.drafts.map((row) => ({ legs: parkedTakenLegs(row.data), entries: parkedCashRoundings(row.data) })),

@@ -140,12 +140,17 @@ export function ledgerPaymentIds(sessionId: string, sale: ReturnType<typeof coun
   ].map((payment) => payment.id));
 }
 
+/** The ids of the payments that another session's closure, of any register, has in its sales total (`in_sales`, ADR-107). */
+export function inSalesElsewhere(sessionId: string, closures: readonly Closure[]): Set<string> {
+  return new Set(closures.flatMap((closure) => closure.id === sessionId ? [] : closureFigures(closure).takenOutsideSession.flatMap((row) => row.inSales ? [row.paymentId] : [])));
+}
+
 /**
  * The session's captured payments sent without a session (ADR-107), by id: in its sales total and in no tender, on its report and on the
  * panel, unless another report has them with `in_sales`. Pass the orders after removing replacements, and `ledgerPaymentIds` as `counted`.
  */
 export function soldWithoutSession(sessionId: string, orders: readonly PosOrder[], counted: ReadonlySet<string>, closures: readonly Closure[]): Map<string, number> {
-  const elsewhere = new Set(closures.flatMap((closure) => closure.id === sessionId ? [] : closureFigures(closure).takenOutsideSession.flatMap((row) => row.inSales ? [row.paymentId] : [])));
+  const elsewhere = inSalesElsewhere(sessionId, closures);
   const sold = new Map<string, number>();
   for (const { id, amountMinor, takenAt, noSessionRegisterId, sentWithoutSession } of orders.flatMap((order) => ledgerPayments(order))) {
     if (sentWithoutSession && noSessionRegisterId !== undefined && isTakenAt(takenAt) && !counted.has(id) && !elsewhere.has(id) && !sold.has(id)) sold.set(id, amountMinor);

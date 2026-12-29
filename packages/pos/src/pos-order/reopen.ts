@@ -180,9 +180,10 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       // A payment without its own session was taken in the order's, so the copy keeps it there whatever session finishes it.
-      // One sent without a session gets none, and the fact is not copied: completion decides again.
+      // One sent without a session gets none and keeps that fact: its order's session may already have reported it so.
       ...(countedSessionOf(order, payment) ? { sessionId: countedSessionOf(order, payment) } : {}),
       ...(payment.noSessionRegisterId !== undefined ? { noSessionRegisterId: payment.noSessionRegisterId } : {}),
+      ...(payment.sentWithoutSession ? { sentWithoutSession: true } : {}),
     }));
     // ADR-094: each entry follows its leg's new id; an entry whose stored leg is not found is dropped.
     for (const entry of order.cashRoundings ?? []) {

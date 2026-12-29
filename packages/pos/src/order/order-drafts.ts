@@ -442,6 +442,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       ...(typeof payment.sessionId === 'string' ? { sessionId: payment.sessionId } : {}),
       ...(typeof payment.noSessionRegisterId === 'string' ? { noSessionRegisterId: payment.noSessionRegisterId } : {}),
+      ...(payment.sentWithoutSession === true ? { sentWithoutSession: true } : {}),
     });
   }
 

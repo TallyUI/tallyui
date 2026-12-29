@@ -1473,7 +1473,7 @@
 	"pos_sale.finished_elsewhere_not_taken": "This payment was not taken: this sale was already finished as another order. Hand back any cash, and reverse a card charged on a separate terminal on that terminal.",
 	"pos_sale.discard_pay_back_failed": "The pay-back couldn't be saved, so nothing changed. Try again, or ask a manager.",
 	"pos_sale.reopen_session_closed": "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.",
-	"pos_sale.reopen_payment_no_session": "A payment on this sale was taken without a register session, so it can't be paid back here. Ask a manager.",
+	"pos_sale.reopen_payment_no_session": "A payment on this sale was taken without a register session, so part of the sale can't be paid back here. Discard the sale and pay it all back, or ask a manager.",
 	"pos_sale.reopen_rounding_changed": "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.",
 	"pos_sale.reopen_line_still_sold": "Only an item the store no longer sells can be removed from this sale.",
 	"pos_sale.payment_taken": "This payment was taken. Void it instead of removing it.",

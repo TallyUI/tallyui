@@ -205,7 +205,7 @@ export const DISCARD_PAY_BACK_FAILED = "The pay-back couldn't be saved, so nothi
 /** Desk ruling Q8: the order and its counting legs must share the open session. */
 export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
 /** The same refusal when a payment on the sale was taken while the till knew no open session: no session has closed on it. */
-export const REOPEN_PAYMENT_NO_SESSION = "A payment on this sale was taken without a register session, so it can't be paid back here. Ask a manager.";
+export const REOPEN_PAYMENT_NO_SESSION = "A payment on this sale was taken without a register session, so part of the sale can't be paid back here. Discard the sale and pay it all back, or ask a manager.";
 /** Desk ruling Q13 (5 Dec 2026): the till's cash rounding changed after a reopened sale was paid. */
 export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
 /** #3215: a coupon_invalid or total_mismatch sale reopened with a lower total than was paid, when the difference can't be paid back. `amount` is written as money. */
@@ -2733,7 +2733,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let posOrder: PosOrder;
       const methods = opts.paymentMethods ?? defaultPaymentMethods(), payBack = payBackPlan(snapshot, methods);
       const goneVariant = snapshot.reopenedFor === 'unknown_variant';
-      // A reopened payment without a session was taken in its refused order's, so its cash is a pay-back of that session, never ordinary change here.
+      // A reopened payment without a session is treated as its refused order's, so its cash is a pay-back of that session, never ordinary change here.
       const takenIn = goneVariant ? snapshot.payments : snapshot.payments.map((leg) => leg.reopened && leg.sessionId === undefined
         ? { ...leg, sessionId: refused?.sessionId ?? refused?.lateSessionId } : leg);
       const owed = payBackPlan({ ...snapshot, payments: takenIn }, methods), owedMinor = owed?.owedMinor ?? 0;
@@ -2742,7 +2742,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         : snapshot.payments.some((leg) => countsTowardPaid(leg) && leg.noSessionRegisterId !== undefined && leg.sessionId === undefined)
           ? REOPEN_PAYMENT_NO_SESSION : REOPEN_SESSION_CLOSED;
       const session = tenderSession.current?.session ?? opts.session;
-      // Only an unknown_variant sale needs a session: another code's payment without one counts as taken in this one, as takings do.
+      // Only an unknown_variant sale needs a session on each payment: for another code one still without a session in `takenIn` is not checked.
       if (owed && ((goneVariant && !session) || takenIn.some((leg) => countsTowardPaid(leg)
         && (goneVariant || leg.sessionId !== undefined) && leg.sessionId !== session?.id))) {
         setSaving(false); setError(sessionClosed); return;

@@ -285,7 +285,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     const trimmed = key.trim();
     if (trimmed.toLowerCase() !== 'is_vat_exempt' && !trimmed.startsWith('_')) meta_data.push({ key, value });
   }
-  // Measured, not promised by WCPOS: a record without a session counts in the open one, unless its order names a session here.
+  // Measured, not promised by WCPOS: a record that names no session adds nothing to any session's cash; this names the one its sale counts in.
   if (ledger && !options?.forPush && !closes && p.sessionId && p.payments.some((payment) => payment.noSession)) {
     meta_data.push({ key: '_wcpos_session', value: p.sessionId });
   }

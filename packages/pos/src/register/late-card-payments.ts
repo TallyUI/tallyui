@@ -4,8 +4,8 @@ import { countsAsZTransaction, excludedSale, tillPayments } from '../pos-order/t
 import type { PosOrder } from '../pos-order/types';
 import { taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
-import { closureFigures } from './closure-figures';
 import { escapeKey } from './closure-payment-methods';
+import { inSalesElsewhere } from './expected';
 import type { Closure, RegisterSession } from './schemas';
 
 type Tax = { ratePpm: number; code?: string; net_minor: number; tax_minor: number };
@@ -48,7 +48,7 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
   session: Pick<RegisterSession, 'id' | 'register_id'>, currency?: string) {
   const closed = new Map(closures.map(c => [c.id, c]));
   const amounts = new Map<string, number>(), sales = new Map<string, number>(), listed = new Set<string>();
-  const sold = new Set(closures.flatMap((closure) => closureFigures(closure).takenOutsideSession.flatMap((row) => row.inSales ? [row.paymentId] : [])));
+  const sold = inSalesElsewhere(session.id, closures);
   // Every Z in the database contributes to the recorded figures, even after a change of register.
   for (const closure of closures) {
     const late = closure.breakdowns?.late_card_payments as { lines?: Line[]; unknown?: Row[] } | undefined;
