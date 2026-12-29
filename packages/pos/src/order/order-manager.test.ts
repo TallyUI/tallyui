@@ -7,7 +7,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { markLeft, mountedSales, registerCompletion, unmarkLeft } from '../sale/mounted-sales';
 import { createOrderManager } from './order-manager';
 import { couponPricingBasis, createOrderBuilder } from './order-builder';
-import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { ProductTraits } from '@tallyui/core';
 import type { TaxContext } from '../tax/types';
 import type { DisplayTotals } from './types';
@@ -176,6 +176,17 @@ describe('OrderManager', () => {
     const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
     await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED);
     await expect(mgr.deleteParkedOrder(parked.id)).rejects.toThrow(PARKED_DISCARD_NEEDS_APPROVAL);
+  });
+
+  it('SW14: a sale that only holds a reopened payment can be discarded without a manager, and resumeOrder says so (#3517)', async () => {
+    const { at, parked } = await parkPaid(false, 0, false, 'session');
+    const doc = await db.pos_drafts.findOne(parked.id).exec();
+    const data = JSON.parse(doc.toJSON().data);
+    await doc.incrementalPatch({ data: JSON.stringify({ ...data, payments: data.payments.map((payment: object) => ({ ...payment, reopened: true })) }) });
+    const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(new Error(PARKED_SALE_SETTINGS_CHANGED_DISCARD));
+    await mgr.deleteParkedOrder(parked.id);
+    expect(await db.pos_drafts.findOne(parked.id).exec()).toBeNull();
   });
 
   it.each([['moved', false], ['do not add up', true]])('T23: resumeOrder does not name the discard while a payment is in progress, figures that %s', async (_name, coupon) => {
