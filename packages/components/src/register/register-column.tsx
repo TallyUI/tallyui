@@ -1,4 +1,4 @@
-import { useState, type ReactNode } from 'react';
+import { useRef, useState, type ReactNode } from 'react';
 import { View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
 
@@ -102,10 +102,14 @@ export function RegisterColumn({
 function OverdueBanner({ register }: { register: ReturnType<typeof useRegisterSession> }) {
   const t = useT();
   const [error, setError] = useState('');
+  const starting = useRef(false); // Synchronous: two presses before a render start one count.
   const close = async () => {
+    if (starting.current) return;
+    starting.current = true;
     setError('');
     try { await register.actions.startCounting(); }
     catch (e) { setError(errorText(t, e)); }
+    finally { starting.current = false; }
   };
   return (
     <View testID="register-column-overdue" className="bg-warning/10 flex-row items-center justify-between gap-2 px-3 py-2">
