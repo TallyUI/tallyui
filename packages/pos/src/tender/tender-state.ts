@@ -54,7 +54,7 @@ export interface TenderState {
   /** A barcode scan left the previous entry in place. The next write to the entry clears the message. */
   entryScanned?: true;
   /** The entry from before a run of fast digits, for a scan to go back to. */
-  entryBefore?: Pick<TenderState, 'entryMinor' | 'entryDirty' | 'entryShare' | 'entryRefused' | 'entryMode'> & { /** The time of the last key an unmounted pane saw. */ endedAt?: number };
+  entryBefore?: Pick<TenderState, 'entryMinor' | 'entryDirty' | 'entryShare' | 'entryRefused' | 'entryMode'> & { /** The time of the last key an unmounted pane saw. */ endedAt?: number; /** A scan may still have been running when that pane went away. */ open?: true };
   /** The payments the entry was last pre-typed for, so that a pane mounted again knows whether they changed. */
   preTypedLegs?: string;
   /** Money reads the keypad as minor units; percent reads it as a whole percent of the balance. */
@@ -85,8 +85,8 @@ export type TenderAction =
   | { type: 'pick-transport'; transport: PaymentTransport }
   | { type: 'pick-reader'; readerId: string | null }
   | { type: 'tender-started'; paymentId?: string; /** The units the recorded leg carries; frozen in place of pickedUnits when given (`{}` for a money-only leg). */ units?: Readonly<Record<string, number>> }
-  | { type: 'run-start'; /** The time of a new pane's first key, which may still belong to the run before. */ at?: number }
-  | { type: 'run-end'; /** The time of the last key the pane saw, unless a scan may still be running. */ at?: number }
+  | { type: 'run-start'; /** The time of a new pane's first key, which may still belong to the run before. */ at?: number; /** That key came in the middle of a scan. */ midScan?: boolean }
+  | { type: 'run-end'; /** The time of the last key the pane saw. */ at?: number; /** A scan may still be running. */ open?: boolean }
   | { type: 'key'; key: TenderKey; run?: true }
   | { type: 'scan-read' }
   | { type: 'set-entry'; minor: number; run?: true; /** The chip of a method without change (`entryShare`). Not read in percent entry, where every accepted value counts as a chip. */ share?: boolean }
@@ -153,14 +153,14 @@ export function initTenderState({
 export function tenderReducer(state: TenderState, action: TenderAction): TenderState {
   if (action.type === 'run-start' || action.type === 'run-end') {
     if (!state.entryBefore) return state;
-    const { entryBefore: { endedAt, ...before }, ...current } = state;
+    const { entryBefore: { endedAt, open, ...before }, ...current } = state;
     if (action.type === 'run-end') {
       const at = action.at ?? endedAt;
-      return at === undefined ? current : { ...current, entryBefore: { ...before, endedAt: at } };
+      return at === undefined ? current : { ...current, entryBefore: { ...before, endedAt: at, ...(action.open ? { open: true as const } : {}) } };
     }
     if (action.at === undefined) return current;
     if (endedAt === undefined) return state;
-    return Math.abs(action.at - endedAt) >= WEDGE_END_OF_SCAN_MS ? current : { ...current, entryBefore: before };
+    return Math.abs(action.at - endedAt) >= WEDGE_END_OF_SCAN_MS && !(open && action.midScan) ? current : { ...current, entryBefore: before };
   }
   // Every action that writes the entry starts from `unrefused`, so neither message outlives the entry.
   const { entryRefused, entryScanned: _scanned, entryBefore, ...rest } = state;

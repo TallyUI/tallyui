@@ -11,8 +11,8 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
   onScan: (event: KeyboardEvent) => void;
   queueEnter: boolean;
   onPendingPress?: (event: KeyboardEvent) => void;
-  onStart?: (at?: number) => void;
-  onEnd?: (at?: number) => void;
+  onStart?: (at?: number, midScan?: boolean) => void;
+  onEnd?: (at?: number, open?: boolean) => void;
 }) {
   let held = false, scanned = false;
   // A scan can start with a digit the caller took and have only letters or signs left.
@@ -44,10 +44,10 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     window.removeEventListener('keydown', onScanKey, true);
     window.removeEventListener('pointerdown', handOver, true);
     detector.dispose();
-    // The next scan can start while nothing listens here, so hand on the time of the last key. Not when a scan may
-    // still be running: the rest of it would look like a new scan.
+    // The next scan can start while nothing listens here, so hand on the time of the last key and whether a scan may
+    // still be running. Not soon after a run of keys: without a time the next pane keeps the amount from before them.
     const at = run.at(-1);
-    if (at !== undefined && (run.length === 1 || Date.now() - at >= WEDGE_END_OF_SCAN_MS)) onEnd?.(at);
+    if (at !== undefined && (run.length === 1 || Date.now() - at >= WEDGE_END_OF_SCAN_MS)) onEnd?.(at, run.length > 1 || Date.now() - at < WEDGE_END_OF_SCAN_MS);
   };
   const onScanKey = (event: KeyboardEvent) => {
     if (!queueEnter && event.key === undefined) return;
@@ -87,7 +87,7 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
       // Not at a shorter gap: a scan can be slow at its start, and its first digit still belongs to it.
       typedDigit = false;
       onStart?.();
-    } else if (first) onStart?.(time);
+    } else if (first) onStart?.(time, midScan);
     if (scanned) return;
     if (midScan || (marked >= n && elapsed < n * pace && (queueEnter || held || pending() || (prevented && (typedDigit || takesKey(event)))))) {
       typedAt = 0;
