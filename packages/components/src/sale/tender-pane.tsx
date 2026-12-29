@@ -21,7 +21,7 @@ import { typedOrScanned } from '../lib/typed-or-scanned';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { useIsPhone } from '../lib/use-is-phone';
 import { useShortcutBlock } from '../shell/shortcuts';
-import { READ_AS_SCAN } from './entry-limits';
+import { READ_AS_SCAN_CHECK } from './entry-limits';
 import { saleErrorText } from './sale-error-text';
 import { DiscardPayBack } from './discard-pay-back';
 import { DIGIT_ROWS, Keypad } from '../input/keypad';
@@ -262,7 +262,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   if (stage.kind !== 'tender' && terminal) setTerminal(null);
   const scannedMinor = state.entryScanned ? state.entryMinor : null;
   const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
-  const lastLegsKey = useRef<string | null>(null);
+  const lastLegsKey = useRef<string | null>(state.preTypedLegs ?? null);
   // The ledger changed (a leg taken or voided) and the entry is untouched: pre-type the next leg or plan share.
   // With no active plan (none set, or every share taken) the entry pre-types the balance and Take's hint names the cap
   // (row 500), or for untouched cash the amount line does (payMinor below); an active plan pre-types its share of dueNow (TallyUI#1329).
@@ -275,7 +275,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     // Restoring an untouched entry also changes entryDirty. Don't erase the scan message by pre-typing it again.
     if (sameLegs && scannedMinor !== null && scannedMinor === (plan
       ? planLegs(plan, rowsSinceFrom.map(({ title, amountMinor }) => ({ title, minor: amountMinor })), dueNow).thisPaymentMinor : balance)) return;
-    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: plan ? dueNow : balance });
+    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: plan ? dueNow : balance, legsKey });
   }, [order.payments, legsKey, dueNow, balance, scannedMinor, state.entryDirty, state.plan, percentHeld, entryCleared, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
   // An earlier pane's Send was recorded after it unmounted. A layout effect, so no key or Send meets the old entry.
@@ -286,8 +286,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     dispatch({ type: 'tender-started', paymentId: note.paymentId, units: note.units });
     // The pre-type above may have run for this payment already, so the next one is pre-typed here.
     const rowsSinceFrom = rowsSince(order.payments, state.plan);
-    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
-  }, [takenEntry, stage, order.id, order.payments, state.plan, dueNow, balance, dispatch]);
+    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance, legsKey });
+  }, [takenEntry, stage, order.id, order.payments, legsKey, state.plan, dueNow, balance, dispatch]);
   useEffect(() => { setRefusal(false); setUnrecorded(false); setHeld(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
   // ADR-090 gate 36c: once the store's legs cover the total, finalize refuses every till leg; name them and offer their void.
@@ -354,7 +354,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     const keys = typedOrScanned({
       takesKey: event => digit(event.key) && !!rootFor(event),
       runKey, queueEnter: false,
-      onStart: () => latest.current.dispatch({ type: 'run-start' }),
+      onStart: (at, midScan) => latest.current.dispatch({ type: 'run-start', at, midScan }),
+      onEnd: (at, open) => latest.current.dispatch({ type: 'run-end', at, open }),
       onScan: () => keypadKeys.current?.send({ type: 'scan-read' }),
       onPendingPress: event => {
         const root = keypadKeys.current?.root.current as Node | null | undefined;
@@ -818,7 +819,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         <Text testID="tender-entry-hint" className={cn('min-h-6 text-center text-sm', noChange || capped || pickRefused || cashWaits || pickLimit || settleLimit ? 'text-warning-text' : 'text-muted-foreground')}>{hint}</Text>
       </>}
       {entryRefused ? <Text role="alert" testID="tender-entry-refused" className="text-destructive">{t('tender.entry_too_large')}</Text>
-        : state.entryScanned ? <Text role="alert" testID="tender-entry-scanned" className="text-destructive">{saleErrorText(t, READ_AS_SCAN)}</Text> : null}
+        : state.entryScanned ? <Text role="alert" testID="tender-entry-scanned" className="text-destructive">{saleErrorText(t, READ_AS_SCAN_CHECK)}</Text> : null}
     </View> : null}
 
     {ledger || settling ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} approveRelease={approveRelease} partialDriver={partialDriver} drivers={drivers} legNote={legNote} /> : null}

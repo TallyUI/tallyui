@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { formatMoney, paymentMethodOf } from '@tallyui/core';
 import { useBarcodeScanner, type TenderAction } from '@tallyui/pos';
-import { READ_AS_SCAN } from '../sale/entry-limits';
+import { READ_AS_SCAN_CHECK } from '../sale/entry-limits';
 import { Tender } from '../sale/tender';
 import { useTender } from '../sale/use-tender';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
@@ -54,8 +54,10 @@ function start(scanner: 'on' | 'every' | 'off' = 'on') {
   return hook;
 }
 
-function down(key: string, target: Element = id('tender-pane')) {
+/** `madeAt`, in Date.now() time, is for a key that a busy page handles late. */
+function down(key: string, target: Element = id('tender-pane'), madeAt?: number) {
   const event = new KeyboardEvent('keydown', { key, bubbles: true, cancelable: true });
+  if (madeAt !== undefined) Object.defineProperty(event, 'timeStamp', { value: performance.now() - (Date.now() - madeAt) });
   act(() => { target.dispatchEvent(event); });
   return !event.defaultPrevented;
 }
@@ -79,8 +81,8 @@ function entry(minor: number, message?: string) {
 }
 
 function restored(minor: number) {
-  entry(minor, READ_AS_SCAN);
-  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN);
+  entry(minor, READ_AS_SCAN_CHECK);
+  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN_CHECK);
   expect(id('tender-take').textContent).toContain(money(minor));
   expect(id('tender-take').getAttribute('aria-disabled')).not.toBe('true');
 }
@@ -146,7 +148,7 @@ it('NB2: a leading letter keeps the cash handed over', () => {
   type('5000', [200]);
   wait(500);
   scan('A97802013796');
-  entry(5000, READ_AS_SCAN);
+  entry(5000, READ_AS_SCAN_CHECK);
 });
 
 it('NB3: a leading letter keeps the typed percentage', () => {
@@ -185,7 +187,7 @@ it('NB5: the first scan after a quiet remount keeps the displayed entry', () => 
   const displayed = id('tender-entry-amount').textContent;
   scan('A97802013796');
   expect(id('tender-entry-amount').textContent).toBe(displayed);
-  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN);
+  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN_CHECK);
 });
 
 it('NM1: digits after Backspace at key nine leave the correction alone', () => {
@@ -211,7 +213,7 @@ it('NM2: Backspace at key seven keeps the correction and the scan is reported', 
   wait(10);
   scan(SCAN.slice(7));
   wait(150);
-  entry(corrected, READ_AS_SCAN);
+  entry(corrected, READ_AS_SCAN_CHECK);
 });
 
 it('NM3: Enter at key eight or ten does not release the rest of the scan', () => {
@@ -238,7 +240,7 @@ it('NM4: pressing another method after key four keeps that method and the pre-sc
     fireEvent.click(tile);
     wait(10);
     scan(SCAN.slice(4));
-    entry(minor, READ_AS_SCAN);
+    entry(minor, READ_AS_SCAN_CHECK);
     expect(id('tender-method-external').getAttribute('aria-selected')).toBe('true');
     expect(tender.state.methodId).toBe('external');
     cleanup();
@@ -511,7 +513,7 @@ it('D4: a scan keeps the correction made by Backspace after the fifth digit', ()
   entry(corrected);
   wait(10);
   scan(SCAN.slice(5));
-  entry(corrected, READ_AS_SCAN);
+  entry(corrected, READ_AS_SCAN_CHECK);
 });
 
 it('D5: a scan keeps the quick amount pressed after the fourth digit', () => {
@@ -523,7 +525,7 @@ it('D5: a scan keeps the quick amount pressed after the fourth digit', () => {
   fireEvent.click(chip);
   wait(10);
   scan(SCAN.slice(4));
-  entry(2000, READ_AS_SCAN);
+  entry(2000, READ_AS_SCAN_CHECK);
 });
 
 it('D6: remounting the pane after the fourth scan digit keeps the balance', () => {
@@ -732,7 +734,7 @@ it('Q: recording cash after a scan marks the planned line paid at the same entry
     tender.dispatch({ type: 'set-plan', balanceMinor: 2000, plan: { kind: 'items', lineIds: [lineId], firstMinor: 1000, ways: 1, from: 0, before: [] } });
   });
   scan();
-  entry(1000, READ_AS_SCAN);
+  entry(1000, READ_AS_SCAN_CHECK);
   act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
   expect(tender.state.linesPaidBy[lineId]).toEqual(['cash']);
   entry(1000);
@@ -748,7 +750,7 @@ it('R: cancelling cash after a scan clears the planned line’s payment at the s
   act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
   expect(tender.state.linesPaidBy[lineId]).toEqual(['cash']);
   scan();
-  entry(1000, READ_AS_SCAN);
+  entry(1000, READ_AS_SCAN_CHECK);
   press(`tender-leg-${sale.order.payments[0].id}-void`);
   expect(tender.state.linesPaidBy[lineId]).toBeUndefined();
   entry(1000);
@@ -826,7 +828,7 @@ it('X: a payment landing during a scan leaves the remaining balance in the entry
   entry(700);
   wait(10);
   scan(SCAN.slice(3));
-  entry(700, READ_AS_SCAN);
+  entry(700, READ_AS_SCAN_CHECK);
 });
 
 it('Y: remounting after a scan marks the planned line paid for cash recorded while away', () => {
@@ -838,7 +840,7 @@ it('Y: remounting after a scan marks the planned line paid for cash recorded whi
     tender.dispatch({ type: 'set-plan', balanceMinor: 2000, plan: { kind: 'items', lineIds: [lineId], firstMinor: 1000, ways: 1, from: 0, before: [] } });
   });
   scan();
-  entry(1000, READ_AS_SCAN);
+  entry(1000, READ_AS_SCAN_CHECK);
   show(false);
   act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
   expect(tender.state.linesPaidBy[lineId]).toBeUndefined();
@@ -882,6 +884,424 @@ it('Z3: a scan after two Backspaces restores the corrected amount', () => {
   wait(100);
   scan();
   restored(10);
+});
+
+/** The pane beside a listening scanner hook; `again` mounts the pane again with no key between. */
+function busyPane(typed = '1000') {
+  render(<Scanner />);
+  const show = mountPane();
+  type(typed, [200]);
+  wait(500);
+  return { show, again: () => { show(false); show(true); } };
+}
+
+/** A scan with a key made every 10 ms. After key `count` the page is busy for `busy` ms and ends in `remount`; the keys
+ * made meanwhile are handled right after it, with the times they were made at. */
+function busyScan(remount: () => void, count: number, busy: number, code = SCAN) {
+  type(code.slice(0, count));
+  const last = Date.now();
+  wait(busy);
+  remount();
+  [...code.slice(count), 'Enter'].forEach((key, index) => {
+    const madeAt = last + 10 * (index + 1);
+    if (madeAt > Date.now()) wait(madeAt - Date.now());
+    down(key, undefined, madeAt);
+  });
+  wait(150);
+}
+
+it('BR1: a busy remount after the first scan digit keeps the typed amount', () => {
+  const { again } = busyPane();
+  busyScan(() => { entry(10009); again(); }, 1, 160);
+  restored(1000);
+});
+
+it('BR2: a busy remount after the fourth scan digit keeps the typed amount', () => {
+  const { again } = busyPane();
+  busyScan(() => { entry(10009780); again(); }, 4, 160);
+  restored(1000);
+});
+
+it('BR3: a busy remount after the fourth scan digit keeps the untouched balance untouched', () => {
+  const { again } = busyPane('');
+  busyScan(() => { entry(9780); again(); }, 4, 160);
+  restored(1700);
+  expect(tender.state.entryDirty).toBe(false);
+  setBalance(2100);
+  entry(2100);
+});
+
+it('BR3b: a quiet remount inside a scan keeps the untouched balance untouched and shows the message', () => {
+  const { again } = busyPane('');
+  // Only the first digit is typed yet; the others still wait to be told apart from a scan.
+  busyScan(() => { entry(9); again(); }, 4, 0);
+  restored(1700);
+  expect(tender.state.entryDirty).toBe(false);
+});
+
+it('BR13: the message on an untouched balance stays when the pane is mounted again, and goes when the balance changes', () => {
+  const { again } = busyPane('');
+  scan();
+  wait(150);
+  restored(1700);
+  again();
+  restored(1700);
+  setBalance(2100);
+  entry(2100);
+});
+
+it('BR4: two remounts in one busy stretch keep the typed amount', () => {
+  for (const between of [0, 160]) {
+    const { again } = busyPane();
+    busyScan(() => { entry(10009); again(); wait(between); again(); }, 1, 160);
+    restored(1000);
+    cleanup();
+  }
+});
+
+it('BR14: two remounts, the first soon after a scan key, keep the typed amount', () => {
+  for (const count of [1, 4]) for (const first of [0, 100]) {
+    const { again } = busyPane();
+    busyScan(() => { again(); wait(160); again(); }, count, first);
+    restored(1000);
+    cleanup();
+  }
+});
+
+it('BR15: three remounts in one busy stretch keep the typed amount', () => {
+  for (const count of [1, 4]) {
+    const { again } = busyPane();
+    // 140, 280 and 430 ms after the last key before them.
+    busyScan(() => { again(); wait(140); again(); wait(150); again(); }, count, 140);
+    restored(1000);
+    cleanup();
+  }
+});
+
+it('BR16: an old amount does not come back after a remount without keys', () => {
+  render(<Scanner />);
+  const show = mountPane();
+  const again = () => { show(false); show(true); };
+  type('1000', [200]);
+  wait(100);
+  again();
+  wait(500);
+  again();
+  wait(500);
+  scan();
+  wait(150);
+  restored(1000);
+});
+
+it('BR17: cash recorded while the pane is hidden pre-types the rest and drops the scan message', () => {
+  const { show } = busyPane('');
+  scan();
+  wait(150);
+  restored(1700);
+  show(false);
+  act(() => { sale.addTender({ method: 'cash', amountMinor: 500 }); });
+  show(true);
+  entry(1200);
+  expect(tender.state.entryDirty).toBe(false);
+});
+
+it('BR18: a scan after a typed amount and two remounts keeps the typed amount', () => {
+  render(<Scanner />);
+  const show = mountPane();
+  const again = () => { show(false); show(true); };
+  // Under 150 ms between the digits: one run, so the amount from before it is the balance.
+  type('1000', [120]);
+  wait(100);
+  again();
+  wait(130);
+  // 250 ms after the last digit the pane is mounted again; the scan's first key was made at 240 ms and arrives after it.
+  busyScan(() => { again(); entry(1000); }, 0, 20);
+  restored(1000);
+});
+
+it('BR19: a scan after two digits at scanner pace and a quiet remount keeps those digits', () => {
+  const { again } = busyPane('');
+  type('50', [10]);
+  wait(200);
+  entry(50);
+  again();
+  wait(100);
+  scan();
+  restored(50);
+});
+
+it('BR20: a scan well after a quick remount keeps digits that were typed unevenly just before it', () => {
+  const { again } = busyPane('');
+  type('1000', [20, 120, 120]);
+  wait(100);
+  entry(1000);
+  again();
+  wait(500);
+  scan();
+  restored(1000);
+});
+
+it('BR5: a busy remount before the letters of a code keeps the typed amount', () => {
+  const { again } = busyPane();
+  busyScan(() => { entry(1000978); again(); }, 3, 160, '978ABCDEFGH');
+  restored(1000);
+});
+
+it('BR6: a scan after a quiet remount keeps the digit typed before it', () => {
+  const { again } = busyPane('');
+  type('5');
+  wait(200);
+  again();
+  wait(300);
+  scan();
+  restored(5);
+});
+
+it('BR7: a pane shown in the middle of a later scan keeps the amount it was hidden with', () => {
+  const { show } = busyPane();
+  show(false);
+  wait(500);
+  type(SCAN.slice(0, 4), [10], document.body);
+  wait(10);
+  show(true);
+  scan(SCAN.slice(4));
+  restored(1000);
+});
+
+it('BR8: a pane hidden for 200 ms of one scan keeps the amount from before the scan', () => {
+  const { show } = busyPane();
+  const code = SCAN + SCAN;
+  type(code.slice(0, 4));
+  entry(10009);
+  wait(10);
+  show(false);
+  type(code.slice(4, 24), [10], document.body);
+  wait(10);
+  show(true);
+  scan(code.slice(24));
+  restored(1000);
+});
+
+it('BR9: digits typed after a pause and a remount are typed without a message', () => {
+  const { again } = busyPane();
+  again();
+  type('50', [200]);
+  wait(150);
+  entry(100050);
+});
+
+it('BR10: a scan after a busy remount and a tap on a number key keeps the amount after the tap', () => {
+  const { again } = busyPane('1');
+  type(SCAN.slice(0, 1));
+  wait(160);
+  again();
+  press('tender-keypad-key-4');
+  entry(194);
+  wait(50);
+  scan();
+  restored(194);
+});
+
+const sweep = (each: (count: number, busy: number) => void) => {
+  for (let count = 1; count <= 12; count++) for (const busy of [0, 100, 160, 400]) { each(count, busy); cleanup(); }
+};
+
+it('BR11: a remount after any key and any busy stretch keeps the typed amount', () => {
+  sweep((count, busy) => {
+    const { again } = busyPane();
+    busyScan(again, count, busy);
+    restored(1000);
+  });
+}, 20_000);
+
+// The new hook lets the first key after the remount through, so with fewer than eight keys left the end of the scan can be typed.
+it('BR12: when the hook is mounted again with the pane, the message shows only with the typed amount', () => {
+  let shown = 0;
+  sweep((count, busy) => {
+    let hook = render(<Scanner />);
+    const show = mountPane();
+    type('1000', [200]);
+    wait(500);
+    busyScan(() => { show(false); hook.unmount(); hook = render(<Scanner />); show(true); }, count, busy);
+    if (!screen.queryByTestId('tender-entry-scanned')) return;
+    shown++;
+    restored(1000);
+  });
+  expect(shown).toBeGreaterThan(0);
+}, 20_000);
+
+/** A long code of which the pane sees `first` keys. It goes away `busy` ms later, misses `gone` ms of the code and is back for the rest. */
+function away(typed: string, first: number, busy = 0, gone = 200) {
+  const { show } = busyPane(typed);
+  const code = SCAN + SCAN + SCAN, back = first + gone / 10;
+  type(code.slice(0, first));
+  wait(busy);
+  show(false);
+  type(code.slice(first, back), [10], document.body);
+  wait(10);
+  show(true);
+  scan(code.slice(back));
+}
+
+it('BR21: a pane that goes away right after the first key of a scan and comes back 200 ms later keeps the typed amount', () => {
+  away('1000', 1);
+  restored(1000);
+});
+
+it('BR22: the same keeps an untouched balance', () => {
+  away('', 1);
+  restored(1700);
+});
+
+it.each([50, 140])('BR30: the same with a second pane that is there for %i ms and sees no key keeps the typed amount', idle => {
+  const { show, again } = busyPane();
+  const code = SCAN + SCAN + SCAN, first = Date.now();
+  type(code[0]);
+  again();
+  wait(idle);
+  show(false);
+  [...code.slice(1, 6)].forEach((key, index) => down(key, document.body, first + 10 * (index + 1)));
+  wait(10);
+  type(code.slice(6, 21), [10], document.body);
+  wait(10);
+  show(true);
+  scan(code.slice(21));
+  wait(150);
+  restored(1000);
+});
+
+it.each([10, 20, 100, 200])('BR23: digits typed %i ms apart stay when the pane goes away 200 ms later and comes back during a scan', gap => {
+  const { show } = busyPane('');
+  type('1234', [gap]);
+  wait(200);
+  show(false);
+  type(SCAN + SCAN.slice(0, 7), [10], document.body);
+  wait(10);
+  show(true);
+  scan(SCAN);
+  entry(1234, READ_AS_SCAN_CHECK);
+});
+
+it.each([[200, 200], [100, 200], [200, 60_000], [100, 60_000]])('BR28: digits typed %i ms apart just before a quick remount stay when that pane sees no key for %i ms and the next one opens during a scan', (gap, idle) => {
+  const { show, again } = busyPane('');
+  type('1234', [gap]);
+  again();
+  wait(idle);
+  show(false);
+  type(SCAN + SCAN.slice(0, 7), [10], document.body);
+  wait(10);
+  show(true);
+  scan(SCAN);
+  entry(1234, READ_AS_SCAN_CHECK);
+});
+
+// Known gaps, each with the amount it had before panes remembered anything between them. The message asks to check the number.
+it.each([[1, 10009], [4, 10009780]])('BR24: known gap: a scan waits 160 ms after key %i, the pane goes away for 200 ms, and its first digits stay in the amount', (keys, minor) => {
+  away('1000', keys, 160);
+  entry(minor, READ_AS_SCAN_CHECK);
+});
+
+it.each([[1, 10009], [4, 10009780]])('BR25: known gap: a code that pauses for 200 ms after key %i leaves its first digits in the amount', (keys, minor) => {
+  busyPane();
+  type(SCAN.slice(0, keys));
+  wait(200);
+  scan(SCAN.slice(keys));
+  entry(minor, READ_AS_SCAN_CHECK);
+});
+
+it.each([1, 4])('BR26: known gap: a number key tapped after key %i of a scan leaves digits in the amount', keys => {
+  busyPane();
+  type(SCAN.slice(0, keys));
+  press('tender-keypad-key-4');
+  scan(SCAN.slice(keys));
+  entry(100094, READ_AS_SCAN_CHECK);
+});
+
+it.each([[200, 123], [100, 1700]])('BR27: known gap: digits typed %i ms apart are lost, the last or all, when the pane goes away right after them and comes back during a scan', (gap, minor) => {
+  const { show } = busyPane('');
+  type('1234', [gap]);
+  show(false);
+  type(SCAN + SCAN.slice(0, 7), [10], document.body);
+  wait(10);
+  show(true);
+  scan(SCAN);
+  restored(minor);
+});
+
+it('BR29: known gap: the first key of a scan, a pane that sees nothing for 200 ms on a busy page, then one that opens later in the scan: the digit stays in the amount', () => {
+  const { show, again } = busyPane();
+  const code = SCAN + SCAN + SCAN;
+  type(code[0]);
+  const madeAt = (index: number) => first + 10 * index, first = Date.now();
+  again();
+  wait(200);
+  show(false);
+  [...code.slice(1, 21)].forEach((key, index) => down(key, document.body, madeAt(index + 1)));
+  show(true);
+  [...code.slice(21), 'Enter'].forEach((key, index) => {
+    wait(Math.max(0, madeAt(index + 21) - Date.now()));
+    down(key, undefined, madeAt(index + 21));
+  });
+  wait(150);
+  entry(10009, READ_AS_SCAN_CHECK);
+});
+
+it('BR31: four keys of a scan, a pane that sees nothing for 200 ms on a busy page, then one that opens later in the scan keep the typed amount', () => {
+  const { show, again } = busyPane();
+  const code = SCAN + SCAN + SCAN, first = Date.now();
+  const madeAt = (index: number) => first + 10 * index;
+  type(code.slice(0, 4), [10]);
+  again();
+  wait(200);
+  show(false);
+  [...code.slice(4, 24)].forEach((key, index) => down(key, document.body, madeAt(index + 4)));
+  show(true);
+  [...code.slice(24), 'Enter'].forEach((key, index) => {
+    wait(Math.max(0, madeAt(index + 24) - Date.now()));
+    down(key, undefined, madeAt(index + 24));
+  });
+  wait(150);
+  restored(1000);
+});
+
+it('BR32: known gap: the hook goes away together with the pane after the first key of a scan and both come back 200 ms later: the digit stays in the amount', () => {
+  let hook = render(<Scanner />);
+  const show = mountPane(), code = SCAN + SCAN + SCAN;
+  type('1000', [200]);
+  wait(500);
+  type(code[0]);
+  show(false);
+  hook.unmount();
+  type(code.slice(1, 21), [10], document.body);
+  wait(10);
+  hook = render(<Scanner />);
+  show(true);
+  scan(code.slice(21));
+  entry(10009, READ_AS_SCAN_CHECK);
+});
+
+it('BR33: known gap: digits typed 20, 120 and 120 ms apart are lost when the pane is mounted again at once, sees no key, and is mounted again 50 ms before a scan', () => {
+  const { again } = busyPane('');
+  type('1234', [20, 120, 120]);
+  again();
+  wait(5000);
+  again();
+  wait(50);
+  scan();
+  restored(1700);
+});
+
+it('BR34: known gap: the same digits are lost when the last pane is mounted in the middle of the scan', () => {
+  const { show, again } = busyPane('');
+  type('1234', [20, 120, 120]);
+  again();
+  wait(5000);
+  show(false);
+  type(SCAN + SCAN.slice(0, 7), [10], document.body);
+  wait(10);
+  show(true);
+  scan(SCAN);
+  restored(1700);
 });
 
 it('unmount removes the listeners and leaves no timer for a later scan', () => {

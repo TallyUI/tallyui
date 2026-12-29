@@ -21,7 +21,7 @@ import {
   PARKED_PAYMENT_ENTERED, PARKED_SALE_SAVING, PARKED_SALE_SAVING_CASH, enteredNotCompleted, enteredMoreThanDue,
 } from '@tallyui/pos';
 import type { useT } from '../i18n';
-import { NUMBER_TOO_LARGE, READ_AS_SCAN } from './entry-limits';
+import { NUMBER_TOO_LARGE, READ_AS_SCAN, READ_AS_SCAN_CHECK } from './entry-limits';
 
 /** Every refusal `@tallyui/pos` exports (`use-sale.ts` and the other pos files), by its English, → its catalogue key. The catalogue English equals the constant. */
 const KEYS = new Map<string, string>([
@@ -164,6 +164,7 @@ const KEYS = new Map<string, string>([
   ['Use a whole amount.', 'pos_cart.whole_amount'],
   [NUMBER_TOO_LARGE, 'pos_cart.number_too_large'],
   [READ_AS_SCAN, 'pos_cart.read_as_scan'],
+  [READ_AS_SCAN_CHECK, 'pos_checkout.read_as_scan'],
   ['Enter a discount.', 'pos_cart.enter_discount'],
   ['Enter a discount above 0.', 'pos_cart.enter_discount_min'],
   ['A percentage can be at most 100.', 'pos_cart.percentage_max'],
