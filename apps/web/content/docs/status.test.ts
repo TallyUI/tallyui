@@ -1,5 +1,5 @@
 // Guards the status table's cell format and the evidence repo for each app column.
-// Also keeps the features no code on an app's main branch provides from claiming they work.
+// Also keeps the features an app does not offer on its main branch from claiming they work.
 import { readFileSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
@@ -42,8 +42,8 @@ describe('docs/status', () => {
     }
   });
 
-  it('keeps "not yet" where no code on the app\'s main branch provides the feature', () => {
-    // No code on that app's main branch provides these (checked 2026-12-29). The app READMEs are not the source.
+  it('keeps "not yet" where the app does not offer the feature on its main branch', () => {
+    // The app does not offer these on its main branch (checked 2026-12-29). The app READMEs are not the source.
     const notYet = [
       ['Refunds and returns', 'WooCommerce'],
       ['Native iOS, Android or desktop app', 'WooCommerce'],
