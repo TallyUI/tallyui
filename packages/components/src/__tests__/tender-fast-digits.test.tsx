@@ -931,6 +931,24 @@ it('BR3: a busy remount after the fourth scan digit keeps the untouched balance 
   entry(2100);
 });
 
+it('BR3b: a quiet remount inside a scan keeps the untouched balance untouched and shows the message', () => {
+  const { again } = busyPane('');
+  busyScan(() => { entry(9780); again(); }, 4, 0);
+  restored(1700);
+  expect(tender.state.entryDirty).toBe(false);
+});
+
+it('BR13: the message on an untouched balance stays when the pane is mounted again, and goes when the balance changes', () => {
+  const { again } = busyPane('');
+  scan();
+  wait(150);
+  restored(1700);
+  again();
+  restored(1700);
+  setBalance(2100);
+  entry(2100);
+});
+
 it('BR4: two remounts in one busy stretch keep the typed amount', () => {
   for (const between of [0, 160]) {
     const { again } = busyPane();
@@ -990,15 +1008,15 @@ it('BR9: digits typed after a pause and a remount are typed without a message', 
 });
 
 it('BR10: a scan after a busy remount and a tap on a number key keeps the amount after the tap', () => {
-  const { again } = busyPane();
+  const { again } = busyPane('1');
   type(SCAN.slice(0, 1));
   wait(160);
   again();
   press('tender-keypad-key-4');
-  entry(100094);
+  entry(194);
   wait(50);
   scan();
-  restored(100094);
+  restored(194);
 });
 
 const sweep = (each: (count: number, busy: number) => void) => {
