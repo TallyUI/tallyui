@@ -59,7 +59,7 @@ export class RegisterTenderInProgressError extends Error {
 /** The live sale is still saving (or its save failed and was not retried), or a till that left the screen is still saving a sale of this session, so the till can't count or close under it. Its message can be shown to a cashier as it is. */
 export class RegisterSaleSavingError extends Error {
   constructor() {
-    super('A sale is still being saved. Wait for it to finish, or retry it if it failed, then close the register.');
+    super('A sale has not been saved yet. It may no longer be on the screen. Wait a minute, then try again. If it is on the screen and could not be saved, retry it first.');
     this.name = 'RegisterSaleSavingError';
   }
 }
