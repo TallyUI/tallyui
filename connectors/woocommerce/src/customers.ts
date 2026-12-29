@@ -60,7 +60,31 @@ export function fromWooTaxIds(raw: unknown): CustomerTaxId[] {
   });
 }
 
-export function addUnlistedTaxIds(ids: CustomerTaxId[], meta: unknown, matches: (key: string) => boolean): CustomerTaxId[] {
+const cleanTaxNumber = (value: string) => value.replace(/\s/g, '').toUpperCase();
+
+/**
+ * Whether a customer's stored number is the listed one, as listed or as WCPOS writes it: with the country in front for an EU or
+ * UK VAT number. `eu_vat_data` keeps the number without those letters, beside its `country` (#3542).
+ */
+function isListedCustomerTaxId(listed: CustomerTaxId, id: CustomerTaxId, country: string): boolean {
+  const number = cleanTaxNumber(listed.value);
+  const prefix = ['eu_vat', 'gb_vat'].includes(listed.type) && !/^[A-Z]{2}/.test(number) ? listed.country ?? '' : '';
+  const forms = [number, cleanTaxNumber(prefix) + number];
+  const stored = cleanTaxNumber(id.value);
+  return forms.includes(stored) || forms.includes(country + stored);
+}
+
+/** The same numbers, each as often on both sides, in any order. */
+function sameCustomerTaxNumbers(a: CustomerTaxId[], b: CustomerTaxId[]): boolean {
+  const numbers = (ids: CustomerTaxId[]) => ids.map(({ value }) => cleanTaxNumber(value)).sort().join('\n');
+  return numbers(a) === numbers(b);
+}
+
+/** Adds the numbers in matching metadata that `ids` lacks. An order compares them without the country letters. */
+export function addUnlistedTaxIds(
+  ids: CustomerTaxId[], meta: unknown, matches: (key: string) => boolean,
+  isListed: typeof isListedCustomerTaxId = (listed, id) => sameOrderEditTaxIds([listed], [id]),
+): CustomerTaxId[] {
   const isRow = (value: unknown): value is Record<string, unknown> => typeof value === 'object' && value !== null && !Array.isArray(value);
   if (!Array.isArray(meta)) return ids;
   for (const entry of meta) {
@@ -69,7 +93,8 @@ export function addUnlistedTaxIds(ids: CustomerTaxId[], meta: unknown, matches: 
     const value = typeof raw === 'string' ? raw.trim() : Number.isFinite(raw) ? String(raw) : '';
     if (!value) continue;
     const id = { type: 'other', value };
-    if (!ids.some((listed) => sameOrderEditTaxIds([listed], [id]))) ids.push(id);
+    const country = isRow(entry.value) && typeof entry.value.country === 'string' ? cleanTaxNumber(entry.value.country) : '';
+    if (!ids.some((listed) => isListed(listed, id, country))) ids.push(id);
   }
   return ids;
 }
@@ -137,7 +162,7 @@ function customerForEdit(row: WooCustomerRow): Customer {
   const customer = toWooCustomer(row);
   if (Array.isArray(row.tax_ids)) {
     const listed = customer.taxIds ?? [];
-    const stored = addUnlistedTaxIds([...listed], row.meta_data, (key) => CUSTOMER_TAX_KEYS.has(key));
+    const stored = addUnlistedTaxIds([...listed], row.meta_data, (key) => CUSTOMER_TAX_KEYS.has(key), isListedCustomerTaxId);
     if (stored.length > listed.length) customer.unlistedTaxIds = stored.slice(listed.length);
   }
   return customer;
@@ -256,7 +281,7 @@ export function createWooCustomers(options?: { newId?: () => string }) {
       const current = customerForEdit(row);
       if (patch.taxIds && Array.isArray(row.tax_ids)) {
         const stored = [...(current.taxIds ?? []), ...(current.unlistedTaxIds ?? [])];
-        if (patch.seenTaxIds ? !sameOrderEditTaxIds(patch.seenTaxIds, stored) : current.unlistedTaxIds) {
+        if (patch.seenTaxIds ? !sameCustomerTaxNumbers(patch.seenTaxIds, stored) : current.unlistedTaxIds) {
           throw new CustomerTaxIdsChangedError(stored);
         }
       }

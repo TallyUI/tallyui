@@ -497,7 +497,7 @@ describe('WooCommerce customers', () => {
       await refused(row, { taxIds: [], seenTaxIds: [listed] }, [listed, hidden]);
     });
 
-    it.each([listed.value, 'de 111 111 111', '111111111', undefined])('H4: accepts matching or absent metadata %j', async (value) => {
+    it.each([listed.value, 'de 111 111 111', undefined])('H4: accepts matching or absent metadata %j', async (value) => {
       const meta_data = value === undefined ? meta : [...meta, { key: 'vat_number', value }];
       expect(await sent({ ...row, meta_data }, { taxIds: [] })).toStrictEqual({ tax_ids: [] });
     });
@@ -597,6 +597,64 @@ describe('WooCommerce customers', () => {
       expect(new CustomerTaxIdsChangedError([listed, hidden]).message)
         .toBe('The store holds other tax IDs for this customer: DE111111111, DE888888888. Nothing was saved.');
       expect(new CustomerTaxIdsChangedError([]).message).toBe('The store no longer holds tax IDs for this customer. Nothing was saved.');
+    });
+
+    const german = { type: 'eu_vat', value: 'DE123456789', country: 'DE' };
+    const bare = { type: 'other', value: '123456789' };
+    const billingVat = (value: string) => ({ key: 'billing_vat_number', value });
+    const euVatData = (country?: string) => ({ key: 'eu_vat_data', value: { vat_number: bare.value, ...(country ? { country } : {}) } });
+    const stores = (tax_ids: CustomerTaxId[], ...entries: object[]) => ({ ...row, tax_ids, meta_data: [...meta, ...entries] });
+
+    it.each<[string, string, CustomerTaxId, object[], string | undefined]>([
+      ['TN1', 'the number without its country letters', german, [billingVat('123456789')], '123456789'],
+      ['TN2', 'the same number', german, [billingVat('DE123456789')], undefined],
+      ['TN3', 'the letters WCPOS adds when it writes', { ...german, value: '123456789' }, [billingVat('DE123456789')], undefined],
+      ['TN4', 'letters on a listed number with no country', bare, [billingVat('DE123456789')], 'DE123456789'],
+      ['TN5', 'spaces and lower case', german, [billingVat(' de 123 456 789 ')], undefined],
+      ['TN6', 'eu_vat_data with the same country', german, [euVatData('DE')], undefined],
+      ['TN7', 'eu_vat_data with another country', german, [euVatData('FR')], '123456789'],
+      ['TN8', 'eu_vat_data with no country', german, [euVatData()], '123456789'],
+      ['TN9', 'a UK number without its letters', { type: 'gb_vat', value: 'GB123456789', country: 'GB' }, [billingVat('123456789')], '123456789'],
+      ['TN10', 'an Italian code without its letters', { type: 'it_cf', value: 'IT12' }, [{ key: 'billing_cf', value: '12' }], '12'],
+      ['TN11', 'one number in two keys, once', german, [billingVat('123456789'), { key: 'vat_number', value: '123456789' }], '123456789'],
+      ['TN12', 'another number', german, [billingVat('987654321')], '987654321'],
+      ['TN19', 'letters WCPOS never adds to a number that is no VAT number', { ...bare, country: 'DE' }, [billingVat('DE123456789')], 'DE123456789'],
+    ])('%s: reads %s', async (_id, _name, id, entries, unlisted) => {
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json([stores([id], ...entries)]));
+      const read = await customers.getCustomer(context, '3');
+      expect(read!.taxIds).toStrictEqual([id]);
+      if (unlisted === undefined) expect(read).not.toHaveProperty('unlistedTaxIds');
+      else expect(read!.unlistedTaxIds).toStrictEqual([{ type: 'other', value: unlisted }]);
+    });
+
+    it('TN13: refuses when the number without its letters was not seen', async () => {
+      await refused(stores([german], billingVat(bare.value)), { taxIds: [changed], seenTaxIds: [german] }, [german, bare]);
+    });
+
+    it.each([[[german, bare]], [[bare, german]]])('TN14: saves after both forms were seen %j', async (seenTaxIds) => {
+      expect(await sent(stores([german], billingVat(bare.value)), { taxIds: [changed], seenTaxIds })).toStrictEqual({ tax_ids: [changed] });
+    });
+
+    it('TN15: refuses when the listed number lost its letters', async () => {
+      const listedBare = { ...german, value: bare.value };
+      await refused(stores([listedBare]), { taxIds: [changed], seenTaxIds: [german] }, [listedBare]);
+    });
+
+    it('TN16: saves when the seen number differs by case and spaces', async () => {
+      const seenTaxIds = [{ ...german, value: 'de 123456789' }];
+      expect(await sent(stores([german]), { taxIds: [changed], seenTaxIds })).toStrictEqual({ tax_ids: [changed] });
+    });
+
+    it('TN17: refuses when one of two entries with the same number was seen', async () => {
+      const twice = [{ ...german, value: bare.value }, bare];
+      await refused(stores(twice), { taxIds: [changed], seenTaxIds: [bare] }, twice);
+    });
+
+    it('TN18: without seenTaxIds refuses the tax ids and saves the name', async () => {
+      const fresh = stores([german], billingVat(bare.value));
+      await refused(fresh, { taxIds: [changed] }, [german, bare]);
+      vi.restoreAllMocks(); // the refusal leaves its unused push answer queued
+      expect(await sent(fresh, { firstName: 'Geo' })).toStrictEqual({ first_name: 'Geo' });
     });
   });
 
