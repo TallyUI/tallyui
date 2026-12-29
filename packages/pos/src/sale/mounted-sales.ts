@@ -23,6 +23,16 @@ export function runningCompletions(id: string, except?: object) {
   return Array.from(completions.get(id) ?? []).filter(entry => entry.owner !== except).map(entry => entry.promise);
 }
 
+const lastWrites = new Set<Promise<void>>();
+
+export function registerLastWrite(promise: Promise<void>) {
+  lastWrites.add(promise);
+  const forget = () => lastWrites.delete(promise);
+  void promise.then(forget, forget);
+}
+
+export const runningLastWrites = () => Array.from(lastWrites);
+
 // Sale ids the register said a stored order already finished, for this run of the app.
 export const finishedCopies = new Set<string>();
 

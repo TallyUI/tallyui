@@ -721,17 +721,22 @@ describe('a payment the copy took itself (part 2)', () => {
     expect(await registerFigures()).toEqual({ view: { cash: 0, ...figures }, z: { cash: 0, ...figures }, sales: figures });
   });
 
-  it('P8 an ordinary sale whose draft writes failed after its cash was given back: the till cannot tell, so a restart keeps the draft and asks, one order', async () => {
+  it('P8 an ordinary sale whose draft writes and removal failed after its cash was given back: the till cannot tell, so a restart keeps the draft and asks, one order', async () => {
     const till = await ordinarySale('cash', [{ method: 'cash', amountMinor: 360 }]), { id, payments } = till.result.current.order;
     await settle();
     const failing = vi.spyOn(db.order_drafts, 'upsert').mockRejectedValue(new Error('disk busy'));
+    const stuck = vi.spyOn(db.order_drafts.storageInstance, 'bulkWrite').mockRejectedValue(new Error('disk busy'));
     act(() => { expect(till.result.current.voidTender(payments[0].id)).toBe(true); });
     act(() => { expect(till.result.current.addTender({ method: 'external', amountMinor: 360 })).toEqual(expect.any(String)); });
     await settle();
     await complete(till);
+    await settle();
     expect(till.result.current).toMatchObject({ error: null, stage: { kind: 'receipt' } });
+    expect(stuck).toHaveBeenCalled();
     till.unmount();
+    await settle();
     failing.mockRestore();
+    stuck.mockRestore();
     expect(await savedPayments(id)).toMatchObject([{ method: 'cash', amountMinor: 360, takenAt: expect.any(String) }]);
     const again = await restart();
     expect(again.result.current.order).toMatchObject({ id, payments: [{ id: payments[0].id, method: 'cash', amountMinor: 360 }] });
@@ -742,6 +747,24 @@ describe('a payment the copy took itself (part 2)', () => {
     await complete(again);
     expect(again.result.current.error).toBe(FINISHED);
     expect(await draftIds()).toEqual([]);
+    expect(await finished(id)).toMatchObject([{ payments: [{ method: 'external', amountMinor: 360 }] }]);
+  });
+
+  it('P8b the same sale when only its draft writes failed: the finished sale takes its old copy away, so a restart asks nothing', async () => {
+    const till = await ordinarySale('cash', [{ method: 'cash', amountMinor: 360 }]), { id, payments } = till.result.current.order;
+    await settle();
+    const failing = vi.spyOn(db.order_drafts, 'upsert').mockRejectedValue(new Error('disk busy'));
+    act(() => { expect(till.result.current.voidTender(payments[0].id)).toBe(true); });
+    act(() => { expect(till.result.current.addTender({ method: 'external', amountMinor: 360 })).toEqual(expect.any(String)); });
+    await settle();
+    expect(await draftIds()).toEqual([id]);
+    await complete(till);
+    await settle();
+    expect(await draftIds()).toEqual([]);
+    till.unmount();
+    failing.mockRestore();
+    const again = await restart();
+    expect(again.result.current).toMatchObject({ demoted: [], restored: null, order: { lineItems: [], payments: [] } });
     expect(await finished(id)).toMatchObject([{ payments: [{ method: 'external', amountMinor: 360 }] }]);
   });
 
