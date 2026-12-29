@@ -1519,6 +1519,7 @@
 	"pos_sale.sale_unchecked": "The till couldn't check whether this sale was already finished, so it was not completed. Try again.",
 	"pos_sale.parked_sale_gone": "This parked sale was resumed or removed while it was being discarded, so it was not discarded. If its cash was given back, cancel that payment on the resumed sale, or refund the order if the sale was finished.",
 	"pos_sale.parked_cash_partly": "Part of this sale's cash is now recorded as given back, but the rest could not be recorded, so the parked sale was not discarded. Don't hand out the rest. Answer again for it.",
+	"pos_sale.parked_cash_already_recorded": "Giving back this sale's cash is already recorded, but the sale was not discarded. Don't hand out the cash again. If the sale is still in this list in a minute, discard it again. If it was finished as an order, don't refund that cash: ask a manager to check the order first.",
 	"pos_sale.parked_cash_answer_needed": "Say first whether the cash on this parked sale was given back. It was not discarded.",
 	"pos_sale.parked_cash_changed": "The cash on this parked sale changed since the question was asked, so it was not discarded. Check it and answer again.",
 	"pos_sale.parked_cash_unknown_session": "This till doesn't know the session that took this cash, so giving it back can't be recorded, and the parked sale was not discarded. Don't hand out the cash. Keep it and say so here, or resume the sale, finish it and refund it.",

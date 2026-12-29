@@ -1,7 +1,7 @@
 import { useEffect, useRef, useState } from 'react';
 import type { RxCollection } from 'rxdb';
 import { runningCompletions } from '../sale/mounted-sales';
-import { approveCash, classifyCash, inDiscardOrder, PARKED_CASH_CHANGED, PARKED_SALE_GONE, type ParkedCashOptions, type ParkedCashQuestion } from './parked-cash';
+import { approveCash, classifyCash, inDiscardOrder, PARKED_CASH_ALREADY_RECORDED, PARKED_CASH_CHANGED, PARKED_SALE_GONE, type ParkedCashOptions, type ParkedCashQuestion } from './parked-cash';
 import { discardedRecord, mountedLiveDraft, draftHoldsPaymentInMotion, draftNeedsDiscardApproval, enteredPaymentOf, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING, PARKED_SALE_SAVING_CASH, parkedOrderSummaries$, stampDiscarded, type ParkedDiscardApproval, type ParkedOrderSummary } from './order-drafts';
 
 /** The parked sales in `drafts`, newest first, live; and a discard that removes one. */
@@ -62,20 +62,24 @@ export function useParkedSales(drafts: RxCollection | undefined, options?: { cas
     if (!draftNeedsDiscardApproval(data)) { await doc.remove(); return; }
     const result = await approveCash(id, data, options, approval.cash);
     let deleted = false;
-    const written = await doc.incrementalModify((current: { data: string } & Record<string, unknown>) => {
-      if (current._deleted) { deleted = true; return current; }
-      if (mountedLiveDraft(drafts, id, current.data)) throw new Error(PARKED_SALE_GONE);
-      if (discardedRecord(current.data)) return current;
-      if (runningCompletions(id).length > 0) throw new Error(savingMessage);
-      if (result && current.data !== data) throw new Error(PARKED_CASH_CHANGED);
-      return { ...current, data: stampDiscarded(current.data, {
-        at: new Date().toISOString(), sessionId, approvedBy,
-        ...(typeof approvedByName === 'string' && approvedByName ? { approvedByName } : {}),
-        ...(typeof reason === 'string' && reason ? { reason } : {}),
-        ...(result?.cash ? { cash: result.cash } : {}),
-      }, result?.voided) };
-    });
-    if (deleted || written.deleted) throw new Error(PARKED_SALE_GONE);
+    try {
+      const written = await doc.incrementalModify((current: { data: string } & Record<string, unknown>) => {
+        if (current._deleted) { deleted = true; return current; }
+        if (mountedLiveDraft(drafts, id, current.data)) throw new Error(PARKED_SALE_GONE);
+        if (discardedRecord(current.data)) return current;
+        if (runningCompletions(id).length > 0) throw new Error(savingMessage);
+        if (result && current.data !== data) throw new Error(PARKED_CASH_CHANGED);
+        return { ...current, data: stampDiscarded(current.data, {
+          at: new Date().toISOString(), sessionId, approvedBy,
+          ...(typeof approvedByName === 'string' && approvedByName ? { approvedByName } : {}),
+          ...(typeof reason === 'string' && reason ? { reason } : {}),
+          ...(result?.cash ? { cash: result.cash } : {}),
+        }, result?.voided) };
+      });
+      if (deleted || written.deleted) throw new Error(PARKED_SALE_GONE);
+    } catch (error) {
+      throw result?.recorded ? new Error(PARKED_CASH_ALREADY_RECORDED, { cause: error }) : error;
+    }
   };
   return { parked, discard, discardCash, discardWithApproval };
 }
