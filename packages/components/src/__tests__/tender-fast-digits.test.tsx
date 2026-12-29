@@ -1291,6 +1291,19 @@ it('BR33: known gap: digits typed 20, 120 and 120 ms apart are lost when the pan
   restored(1700);
 });
 
+it('BR34: known gap: the same digits are lost when the last pane is mounted in the middle of the scan', () => {
+  const { show, again } = busyPane('');
+  type('1234', [20, 120, 120]);
+  again();
+  wait(5000);
+  show(false);
+  type(SCAN + SCAN.slice(0, 7), [10], document.body);
+  wait(10);
+  show(true);
+  scan(SCAN);
+  restored(1700);
+});
+
 it('unmount removes the listeners and leaves no timer for a later scan', () => {
   const added = vi.spyOn(window, 'addEventListener');
   const removed = vi.spyOn(window, 'removeEventListener');
