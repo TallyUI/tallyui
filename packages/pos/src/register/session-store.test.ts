@@ -2399,7 +2399,7 @@ describe('refund tax on the Z (ADR-097)', () => {
 describe('payments taken outside a session (no figure moves)', () => {
   const cashId = 'a0000000-0000-4000-8000-000000000001', restId = 'a0000000-0000-4000-8000-000000000002';
   const cardId = 'a0000000-0000-4000-8000-000000000003', stampedId = 'a0000000-0000-4000-8000-000000000004';
-  // Taken before S1 opened, so a parked one is listed whatever the first-closure rule says.
+  // Taken before S1 opened: a parked one is listed, a completed one that no session counts is not.
   const takenAt = '2026-12-29T08:00:00.000Z', nine = '2026-12-29T09:00:00.000Z', ten = '2026-12-29T10:00:00.000Z', eleven = '2026-12-29T11:00:00.000Z';
   type Input = Partial<Parameters<typeof writeClosure>[0]>;
   const leg = (overrides: Partial<Payment> = {}) => ({ id: cashId, method: 'cash', amountMinor: 600, tenderedMinor: 600, changeMinor: 0,
