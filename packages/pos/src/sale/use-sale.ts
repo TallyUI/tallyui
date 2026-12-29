@@ -381,6 +381,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * with only a customer or note is never saved. The draft keeps the sale's id and is never listed as parked.
    * On by default. Pass `false` to turn it off. A failed write logs a `sale-autosave-failed` register fact once
    * per sale and never stops the sale. A failed write is tried again while the sale is open.
+   * Without a session, a sale that holds money is still saved to the live copy it already has, under that copy's
+   * session and register. Nothing else is saved, and the live copy of a sale without a payment is removed.
    */
   autosave?: boolean;
   /** The till's pos_orders. Pass null while the collection is not ready. Undefined means the app does not supply orders.
@@ -692,6 +694,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const generation = useRef(0);
   const autosaves = useRef<Promise<void>>(Promise.resolve());
   const liveDraftId = useRef<string>(undefined);
+  /** Where that live copy is stored; it says nothing about any other sale. */
+  const liveHome = useRef<{ sessionId: string; registerId: string; drafts: RxCollection }>(undefined);
   const waitingCart = useRef<object>(undefined);
   const lastFailure = useRef<string>(undefined);
   const retry = useRef<{ id: string; step: number; timer?: ReturnType<typeof setTimeout> }>(undefined);
@@ -708,8 +712,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const { opts: now, legSessionId, queueLiveDraft } = autosaveNow.current;
       const sale = builderNow.current.getSnapshot();
       if (sale.id !== id || stageNow.current.kind === 'receipt' || !now.drafts || now.autosave === false) return stopRetry();
-      if (!legSessionId()) return retryWrite(id);
-      if (!liveDraftFor(sale)) return stopRetry();
+      if (!liveDraftFor(sale)) return legSessionId() ? stopRetry() : retryWrite(id);
       if (moving.current > 0) return retryWrite(id);
       void queueLiveDraft(now.drafts);
     }, AUTOSAVE_RETRY_MS[Math.min(plan.step++, AUTOSAVE_RETRY_MS.length - 1)]);
@@ -1201,13 +1204,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   });
 
   function liveDraftFor(sale: Order) {
-    const { opts: now, legSessionId } = autosaveNow.current, sessionId = legSessionId();
-    if (!sessionId || now.autosave === false) return;
-    if (holdsOwnMoney(sale, enteredNow.current)) return { sessionId, cart: false };
-    if (now.orders && !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length)) return { sessionId, cart: true };
+    const { opts: now, legSessionId } = autosaveNow.current, sessionId = legSessionId(), { registerId } = now;
+    if (now.autosave === false) return;
+    const money = holdsOwnMoney(sale, enteredNow.current), home = liveHome.current;
+    // Without a session, a sale that holds money is still written to the live copy it has, under that copy's session and register: the copy is never old.
+    if (!sessionId) return money && home && liveDraftId.current === sale.id && home.drafts === now.drafts ? { ...home, cart: false } : undefined;
+    if (money) return { sessionId, registerId, cart: false };
+    if (now.orders && !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length)) return { sessionId, registerId, cart: true };
   }
 
-  function liveWrite(drafts: RxCollection, snapshot: Order, { sessionId, cart }: NonNullable<ReturnType<typeof liveDraftFor>>, over?: RxDocument) {
+  function liveWrite(drafts: RxCollection, snapshot: Order, { sessionId, registerId, cart }: NonNullable<ReturnType<typeof liveDraftFor>>, over?: RxDocument) {
     const { order, parts, enteredPayment } = draftSnapshot(builderNow.current);
     return async () => {
       let markFailed = false;
@@ -1215,7 +1221,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         await writeOrderDraft(drafts, cart ? draftWithCoupons(order) : order, parts, { enteredPayment, over,
           onMarkFailure: () => { markFailed = true; },
           restart: restartLegsOf(snapshot.payments, restart.current, canLookUp),
-          live: { sessionId, registerId: autosaveNow.current.opts.registerId, at: new Date().toISOString() },
+          live: { sessionId, registerId, at: new Date().toISOString() },
         });
         if (retry.current?.id === snapshot.id) stopRetry();
         if (markFailed) retryWrite(snapshot.id);
@@ -1229,21 +1235,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function queueLiveDraft(drafts: RxCollection, last = false): Promise<void> {
     const snapshot = builderNow.current.getSnapshot(), live = liveDraftFor(snapshot);
     if (!live) {
-      if (liveDraftId.current !== snapshot.id) return autosaves.current;
-      const { opts: now, legSessionId } = autosaveNow.current;
-      // The stored copy is the only record of this money, so a missing session keeps it and the retry stores the newest sale later.
-      // Once a payment was cancelled or given back, the old copy would show it as held again: it goes unless another payment really holds money.
-      // Planned after the queued writes, because a write that succeeds ends the plan.
-      const own = snapshot.payments.filter(leg => leg.reopened !== true);
-      const ended = (leg: Payment) => legStatus(leg) === 'voided' || !!leg.partial?.resolution;
-      const holds = (leg: Payment) => !ended(leg) && legStatus(leg) !== 'failed' && !preFilled(leg);
-      const keeps = !!enteredNow.current || (own.some(ended) ? own.some(holds) : own.length > 0);
-      if (now.autosave !== false && !legSessionId() && keeps) void autosaves.current.then(() => retryWrite(snapshot.id));
-      else clearLiveDraft();
+      if (liveDraftId.current === snapshot.id) clearLiveDraft();
       return autosaves.current;
     }
     const { sessionId } = live;
     liveDraftId.current = snapshot.id;
+    liveHome.current = { ...live, drafts };
     if (live.cart) {
       if (waitingCart.current) return autosaves.current;
       const token = {};
@@ -3018,6 +3015,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         try {
           if (keepLive) {
             liveDraftId.current = draftId;
+            liveHome.current = { ...keepLive, drafts: opts.drafts };
             await liveWrite(opts.drafts, heldSnapshot, keepLive, doc)();
           } else await doc.remove();
         }
