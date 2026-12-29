@@ -488,6 +488,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
       sku: line.catalogueSku ?? line.sku,
       imageUrl: line.imageUrl,
       unitPrice: { amount: line.unitPriceMinor, currency, taxInclusive: line.taxInclusive },
+      ...(line.typedPrice ? { typedPrice: line.typedPrice } : {}),
       ...(line.regularUnitPriceMinor !== undefined ? { regularUnitPriceMinor: line.regularUnitPriceMinor } : {}),
       quantity: line.quantity,
       ...(rederives(line) ? {} : { taxRates: line.taxLines.map(({ code, ratePpm }) => ({ code, ratePpm })) }),

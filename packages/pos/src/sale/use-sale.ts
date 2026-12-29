@@ -399,7 +399,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   variantGone?: (productId: string, variantId?: string) => boolean;
   /**
    * The current unit price (integer minor units) of a variant in the till's catalogue, or undefined when unknown.
-   * When set, `resume()` re-prices the restored lines from it unless asked to keep the parked prices.
+   * When set, `resume()` re-prices the restored lines from it unless asked to keep the parked prices. A line whose price
+   * was typed with `setUnitPrice` keeps that price (ADR-110).
    */
   currentPrice?: (variantId: string) => number | undefined;
   /**
@@ -1676,11 +1677,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         ...(virtual ? { virtual: true as const } : {}), ...(downloadable ? { downloadable: true as const } : {}),
         unitPrice: { amount: input.priceMinor, currency: madeWith.current.currency.toUpperCase() } }) }));
     },
-    /** Sets a line's unit price in minor units of its own tax mode, recomputing discounts and tax; returns a refusal or null. */
+    /** Sets a line's unit price, as typed by the cashier, in minor units of its own tax mode, recomputing discounts and tax; `resume()` keeps it (ADR-110). Returns a refusal or null. */
     setUnitPrice(lineId: string, amountMinor: number): string | null {
       const held = editRefusal(); if (held) return held;
       try {
-        builderNow.current.setUnitPrice(lineId, amountMinor);
+        builderNow.current.setUnitPrice(lineId, amountMinor, { typed: true });
         return null;
       } catch (error) {
         if (error instanceof RangeError || (error instanceof Error && error.message === `Unknown line ${lineId}`)) return error.message;
@@ -2962,7 +2963,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         // A reopened store order keeps the store's prices (ADR-090 decision 3, carryover item 22).
         if (builder && !refuse && opts.currentPrice && !note && !options?.keepParkedPrices && !carriedDraft && !keepTaxRates && !source.storeOrder) {
           for (const line of builder.getSnapshot().lineItems) {
-            if (!line.variantId) continue;
+            if (!line.variantId || line.typedPrice) continue; // a typed price stays (ADR-110)
             const price = opts.currentPrice(line.variantId);
             if (price !== undefined && Number.isInteger(price) && price >= 0 && price !== line.unitPriceMinor) {
               builder.setUnitPrice(line.id, price);
