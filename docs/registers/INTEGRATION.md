@@ -156,7 +156,9 @@ reports no session rather than throwing.
   Live figures omit its legs then, since the stored order may already count them. Wait for the save,
   or retry it if it failed, then close.
   Both also refuse while a till whose screen was left is still saving a sale of this session, for at most
-  60 seconds from the start of the save. It does not when `isStored` had found the order before the screen was left. After that the register can be closed, and an order that lands later is not on that closure.
+  60 seconds from the start of the save. The time between the press on Complete and the start of the save is not part of
+  those 60 seconds; it has its own limit of 60 seconds. After that the register can be closed, and an order that lands later is
+  not on that closure. Closing is not refused for that sale when `isStored` had already found its order before the screen was left.
   While a close is in flight, the sale's `complete`, `park`, `resume` and `switchSale` refuse with `REGISTER_CLOSING`
   (#1275): the close reads the orders, the parked drafts and the live cart separately, and a sale moving
   its legs between them would drop them from the Z or count them twice.

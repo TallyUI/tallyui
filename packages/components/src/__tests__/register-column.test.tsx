@@ -225,6 +225,53 @@ it('says in the overdue banner why the register cannot be closed yet, and closes
   expect(screen.queryByTestId('register-column-overdue-error')).toBeNull();
 });
 
+/** The overdue banner of a real open session, with `startCounting` faked. */
+async function renderOverdue(startCounting: () => Promise<never>) {
+  const session = await seedSession(db);
+  await backdateSession(db, session.id);
+  render(
+    <RegisterHarness db={db} overrides={{ expectedCloseTime: '00:00' }}>
+      {(register) => (
+        <RegisterColumn register={{ ...register, actions: { ...register.actions, startCounting } }}
+          registerId="register" registers={registers} onPick={vi.fn()} currency="EUR" cartEmpty>
+          <div data-testid="cart">Cart</div>
+        </RegisterColumn>
+      )}
+    </RegisterHarness>,
+  );
+  await waitFor(() => expect(screen.getByTestId('register-column-overdue')).toBeTruthy());
+  await act(async () => {}); // RNW applies a press config in an effect (#1439).
+}
+
+it('CP1 a second press on the overdue Close register while the first runs does nothing (#3523)', async () => {
+  let end!: () => void;
+  const startCounting = vi.fn()
+    .mockImplementationOnce(() => new Promise<void>((resolve) => { end = resolve; }))
+    .mockImplementation(() => Promise.reject(new Error('invalid_session_transition:counting->counting')));
+  await renderOverdue(startCounting);
+  await act(async () => {
+    fireEvent.click(screen.getByTestId('register-column-close-overdue'));
+    fireEvent.click(screen.getByTestId('register-column-close-overdue'));
+  });
+  expect(screen.queryByTestId('register-column-overdue-error')).toBeNull();
+  expect(startCounting).toHaveBeenCalledTimes(1);
+  await act(async () => { end(); });
+  expect(screen.queryByTestId('register-column-overdue-error')).toBeNull();
+  expect(startCounting).toHaveBeenCalledTimes(1);
+});
+
+it('CP3 a refused press on the overdue Close register says why, and the next press tries again (#3523)', async () => {
+  const startCounting = vi.fn()
+    .mockImplementationOnce(() => Promise.reject(new Error('Finish first')))
+    .mockImplementation(() => Promise.resolve());
+  await renderOverdue(startCounting);
+  await act(async () => { fireEvent.click(screen.getByTestId('register-column-close-overdue')); });
+  expect(screen.getByTestId('register-column-overdue-error').textContent).toBe('Finish first');
+  await act(async () => { fireEvent.click(screen.getByTestId('register-column-close-overdue')); });
+  expect(startCounting).toHaveBeenCalledTimes(2);
+  expect(screen.queryByTestId('register-column-overdue-error')).toBeNull();
+});
+
 it('offers Finish closing for a close that didn\'t finish, and resumes it', async () => {
   const session = await seedSession(db);
   // An interrupted close: the session is stored closed, but its closure row was never written
