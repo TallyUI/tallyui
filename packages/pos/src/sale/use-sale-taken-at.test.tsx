@@ -272,6 +272,7 @@ describe('useSale payment taken with no session known', () => {
     await act(async () => { expect(await result.current.park()).toBeNull(); });
     cleanup();
     at(later);
+    await db.register_sessions.insert({ id: 'session-a', register_id: 'register-1', status: 'open', opened_at_gmt: later, counted_float_minor: 0 });
     const next = renderSale({ onSaleCompleted, drafts: db.order_drafts, session: { id: 'session-a', sessions: db.register_sessions } }, false).result;
     await act(async () => { expect(await next.current.resume(id)).toBeNull(); });
     expect(next.current.order.payments).toEqual([expect.objectContaining(mark)]);

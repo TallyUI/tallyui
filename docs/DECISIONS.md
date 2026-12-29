@@ -9156,15 +9156,22 @@ So a host claims 17 and 7 together, in one release of its store side.
   reopened and finished.
 
 **Amended 2026-12-29 (Front desk): a payment taken while the till knows no open session is named, and no figure changes.** The ruling: "Name it,
-no figure changes. Mark the payment ("no session, known"), list it at the next close of the register that took it". Such a payment names no
-session, so no Z said where its money was.
+no figure changes. Mark the payment ("no session, known"), list it at the next close of the register that took it: "Cash taken outside a
+session", order, amount, method, time; cards in the same list. Parked and discarded stay out of expected as today. A completed one stays counted
+as today, and its line says so ("counted in this session"), so rows 2 and 4 are explained on the report. Apps without register sessions see no
+change." Such a payment names no session. Until its sale is completed in a session no Z shows it, and a Z that counts it did not say when it
+was taken.
 
 - The till marks the payment with the register that took it, and the mark stays through park, resume, completion and a reopen. It is not sent.
-- The next Z of that register names it once, with its sale, method, amount and time. A Z that counts the payment always names it and says so.
-  A discarded sale's payment stays on the list and the line says so. A register's first Z on this till names a completed sale's uncounted
-  payment only from its own opening on, because it can't know what came before.
-- Expected, counted, over or short, takings, totals and what is sent stay as they were. The closure sheet and the till's own printed Z show the
-  list. A report printed by the store's own template does not.
+- The next Z of that register names it once, with its sale, method, amount and time.
+- Expected, counted, over or short, takings, totals and what is sent stay as they were. The closure sheet shows the list. The closure document
+  carries it as `taken_outside_session`; a printed report shows it only when its template prints that section.
+- Details of the implementation, not of the ruling: a Z that counts the payment always names it and says so. A discarded sale's payment stays
+  on the list and the line says so. A completed sale's uncounted payment from before the register's first opening on this till is on no Z, so
+  an app that starts using sessions does not get all its older sales on a report.
+- Limits: a sale still on the screen in another currency than the session's is listed in the session's currency. A payment of an old draft
+  whose id is not a UUID gets a new id at completion, and can then be on two reports. When a sale is discarded, the question about giving cash
+  back covers only the cash of a session, and the line does not say that the other cash was handed back.
 - The till's order store moves to schema version 37. Its migration changes nothing in a row, but it is one-way, as version 36 was.
 
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the

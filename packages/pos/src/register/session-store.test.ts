@@ -2400,7 +2400,7 @@ describe('payments taken outside a session (no figure moves)', () => {
   const cashId = 'a0000000-0000-4000-8000-000000000001', restId = 'a0000000-0000-4000-8000-000000000002';
   const cardId = 'a0000000-0000-4000-8000-000000000003', stampedId = 'a0000000-0000-4000-8000-000000000004';
   // Taken before S1 opened, so a parked one is listed whatever the first-closure rule says.
-  const takenAt = '2026-12-29T08:00:00.000Z', nine = '2026-12-29T09:00:00.000Z', ten = '2026-12-29T10:00:00.000Z';
+  const takenAt = '2026-12-29T08:00:00.000Z', nine = '2026-12-29T09:00:00.000Z', ten = '2026-12-29T10:00:00.000Z', eleven = '2026-12-29T11:00:00.000Z';
   type Input = Partial<Parameters<typeof writeClosure>[0]>;
   const leg = (overrides: Partial<Payment> = {}) => ({ id: cashId, method: 'cash', amountMinor: 600, tenderedMinor: 600, changeMinor: 0,
     status: 'captured', takenAt, noSessionRegisterId: 'register', ...overrides }) as Payment;
@@ -2507,12 +2507,15 @@ describe('payments taken outside a session (no figure moves)', () => {
       .toEqual({ expected: { cash: 10800 }, list: [row({ amount_minor: 400, counted: true })] });
   });
 
-  it('NS16: with no earlier close, an order completed before the session opened is not listed; after one it is', async () => {
+  it('NS16: an order completed before this register first opened is on no close of it', async () => {
     const sold = order([leg({ takenAt: '2026-12-28T08:00:00.000Z' })]), during = order([leg({ id: cardId, takenAt: nine })], { saleId: 'during' });
+    const between = order([leg({ id: stampedId, takenAt: ten })], { saleId: 'between' });
     expect(await close(await open(), { outsideSessionOrders: [sold, during] }))
       .toEqual({ expected: { cash: 10000 }, list: [row({ payment_id: cardId, sale_id: 'during', taken_at: nine })] });
-    expect(await close(await open('register', ten), { outsideSessionOrders: [sold, during] }))
-      .toEqual({ expected: { cash: 10000 }, list: [row({ taken_at: '2026-12-28T08:00:00.000Z' })] });
+    expect(await close(await open('register', eleven), { outsideSessionOrders: [sold, during, between] }))
+      .toEqual({ expected: { cash: 10000 }, list: [row({ payment_id: stampedId, sale_id: 'between', taken_at: ten })] });
+    expect(await close(await open('register', eleven), { outsideSessionOrders: [sold, during, between] }))
+      .toEqual({ expected: { cash: 10000 }, list: undefined });
   });
 
   it.each<[string, Input]>([

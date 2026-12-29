@@ -183,7 +183,7 @@ it('inserts a finalised order into an AJV-validated RxDB memory collection', asy
     await expect(pos_orders.insert({ ...order, id: uuidv7(), warnings: [{ code: 'x'.repeat(65) }] })).rejects.toThrow();
     await expect(pos_orders.insert({ ...order, id: uuidv7(), syncStatus: 'invalid' })).rejects.toThrow();
     await expect(pos_orders.insert({ ...order, id: uuidv7(), extra: true })).rejects.toThrow();
-    expect(posOrderSchema.indexes).toEqual(['createdAt', 'syncStatus', ['syncStatus', 'createdAt'], 'sessionId', 'toCheckSessionId', 'captureChangedAt']);
+    expect(posOrderSchema.indexes).toEqual(['createdAt', 'syncStatus', ['syncStatus', 'createdAt'], 'sessionId', 'toCheckSessionId', 'captureChangedAt', 'noSessionTakenAt']);
     expect(posOrderSchema.properties.sessionId.maxLength).toBe(36);
   } finally {
     await db.remove();
