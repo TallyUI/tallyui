@@ -405,6 +405,12 @@ it.each(['omitted', 'off', 'disabled'])('G1 leaves the original stamp with cash 
   await unchangedDiscard(await mount(mode === 'omitted' ? null : options(off)));
 });
 
+it.each(['on', 'omitted', 'off', 'disabled'])('G4 an approved discard keeps a sale with cash taken outside a session, cash options %s (#3517)', async mode => {
+  await park([{ ...cash(), sessionId: undefined }]);
+  const off = mode === 'disabled' ? registerActions(false) : { ...actions, sessionsOff: () => true };
+  await unchangedDiscard(await mount(mode === 'omitted' ? null : options(mode === 'on' ? undefined : off)));
+});
+
 it('G2 refuses an answer without cash options', async () => {
   await park();
   const original = await data();

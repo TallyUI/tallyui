@@ -7,7 +7,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { mountedSales, registerCompletion } from '../sale/mounted-sales';
 import { createOrderManager } from './order-manager';
 import { couponPricingBasis, createOrderBuilder } from './order-builder';
-import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, stampDiscarded, writeOrderDraft } from './order-drafts';
+import { ACTIVE_SALE_HAS_PAYMENT, PARKED_DISCARD_NEEDS_APPROVAL, PARKED_PAYMENT_ENTERED, PARKED_PAYMENT_IN_MOTION, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, stampDiscarded, writeOrderDraft } from './order-drafts';
 import type { ProductTraits } from '@tallyui/core';
 import type { TaxContext } from '../tax/types';
 import type { DisplayTotals } from './types';
@@ -148,7 +148,7 @@ describe('OrderManager', () => {
     const before = (await db.pos_drafts.findOne(parked.id).exec()).toJSON();
     const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
     const active = await firstValueFrom(mgr.activeOrder$);
-    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED_DISCARD);
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(new Error(PARKED_SALE_SETTINGS_CHANGED));
     expect((await db.pos_drafts.findOne(parked.id).exec()).toJSON()).toEqual(before);
     expect(await firstValueFrom(mgr.activeOrder$)).toBe(active);
     expect(active.getSnapshot()).toMatchObject({ lineItems: [], payments: [], totalMinor: 0 });
@@ -157,18 +157,18 @@ describe('OrderManager', () => {
   it('T23: resumeOrder rejects with the same text when the figures do not add up at all (#3203)', async () => {
     const { at, parked } = await parkPaid(true);
     const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
-    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED_DISCARD);
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(new Error(PARKED_SALE_SETTINGS_CHANGED));
     expect(await db.pos_drafts.findOne(parked.id).exec()).not.toBeNull();
   });
 
-  it('SW12: resumeOrder says the refused sale can be discarded when cash was taken outside a register session', async () => {
+  it('SW12: cash taken outside a register session needs a manager too: resumeOrder says so and deleteParkedOrder refuses (#3517)', async () => {
     const { at, parked } = await parkPaid();
     const before = (await db.pos_drafts.findOne(parked.id).exec()).toJSON();
     const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
-    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED_DISCARD);
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(new Error(PARKED_SALE_SETTINGS_CHANGED));
     expect((await db.pos_drafts.findOne(parked.id).exec()).toJSON()).toEqual(before);
-    await mgr.deleteParkedOrder(parked.id);
-    expect(await db.pos_drafts.findOne(parked.id).exec()).toBeNull();
+    await expect(mgr.deleteParkedOrder(parked.id)).rejects.toThrow(PARKED_DISCARD_NEEDS_APPROVAL);
+    expect((await db.pos_drafts.findOne(parked.id).exec())?.toJSON()).toEqual(before);
   });
 
   it('SW13: resumeOrder names a manager when cash was taken in a register session and deletion needs approval', async () => {
@@ -202,7 +202,7 @@ describe('OrderManager', () => {
     expect(parked.payments).toMatchObject([{ locked: true, amountMinor: 500 }, { method: 'cash', amountMinor: 1880 }]);
     const before = (await db.pos_drafts.findOne(parked.id).exec()).toJSON();
     const mgr = createOrderManager({ currency: 'EUR', taxContext: at(true), draftsCollection: db.pos_drafts });
-    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(PARKED_SALE_SETTINGS_CHANGED_DISCARD);
+    await expect(mgr.resumeOrder(parked.id)).rejects.toThrow(new Error(PARKED_SALE_SETTINGS_CHANGED));
     expect((await db.pos_drafts.findOne(parked.id).exec()).toJSON()).toEqual(before);
   });
 
