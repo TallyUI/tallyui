@@ -708,6 +708,15 @@ it('NS19: the document names payments taken outside a session, and has no such s
   expect(plain).not.toHaveProperty('taken_outside_session');
 });
 
+it('PW31: the document says a payment sent without a session is in the sales total', () => {
+  const eur = createClosureContext({ currency: 'EUR', locale: 'en-US', store: {} });
+  const entry = { payment_id: 'p', sale_id: 'sale', method: 'cash', amount_minor: 600, taken_at: '2026-12-21T11:00:00.000Z', counted: false };
+  const taken_outside_session = [{ ...entry, in_sales: true }, { ...entry, payment_id: 'q' }];
+  expect(buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, taken_outside_session } }, eur).closure.taken_outside_session).toMatchObject([
+    { payment_id: 'p', counted: false, note: 'Not counted in this session; In the sales total' }, { payment_id: 'q', counted: false, note: 'Not counted in this session' },
+  ]);
+});
+
 it('E4: an unreadable sale without a recorded total has a note but no amount', () => {
   const eur = createClosureContext({ currency: 'EUR', store: {} });
   const discarded_parked_sales = [{ draft_id: 'raw', by_method: {}, unreadable: true }];

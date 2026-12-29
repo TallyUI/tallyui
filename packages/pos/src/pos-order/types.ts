@@ -107,6 +107,8 @@ export interface PosOrderPayment {
   sessionId?: string;
   /** The register that took the leg with no session known (`Payment.noSessionRegisterId`); never sent. pos_orders v37. */
   noSessionRegisterId?: string;
+  /** The till told the store that no session holds this payment (`countedSessionOf`). Written when the sale completes, never later. pos_orders v38. */
+  sentWithoutSession?: true;
   /** 'server' for a leg the store's server captures (desk ruling A, 4 Dec 2026); absent on every other leg. pos_orders v27. */
   captureMode?: string;
   /** A server leg's payment intent from the reader collect, 1 to 255 characters; never sent (desk ruling A). pos_orders v27. */

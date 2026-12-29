@@ -4,6 +4,7 @@ import { countsAsZTransaction, excludedSale, tillPayments } from '../pos-order/t
 import type { PosOrder } from '../pos-order/types';
 import { taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
+import { closureFigures } from './closure-figures';
 import { escapeKey } from './closure-payment-methods';
 import type { Closure, RegisterSession } from './schemas';
 
@@ -47,6 +48,7 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
   session: Pick<RegisterSession, 'id' | 'register_id'>, currency?: string) {
   const closed = new Map(closures.map(c => [c.id, c]));
   const amounts = new Map<string, number>(), sales = new Map<string, number>(), listed = new Set<string>();
+  const sold = new Set(closures.flatMap((closure) => closureFigures(closure).takenOutsideSession.flatMap((row) => row.inSales ? [row.paymentId] : [])));
   // Every Z in the database contributes to the recorded figures, even after a change of register.
   for (const closure of closures) {
     const late = closure.breakdowns?.late_card_payments as { lines?: Line[]; unknown?: Row[] } | undefined;
@@ -70,6 +72,7 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
     const sale = order.sessionId && closed.get(order.sessionId);
     const origins = new Map<string, Closure>();
     for (const payment of payments) {
+      // A correction to sales follows the sale's session, also for a payment sent without a session of its own.
       const id = payment.sessionId ?? order.sessionId;
       const origin = id && closed.get(id);
       if (origin && origin.id !== session.id && origin.register_id === session.register_id) origins.set(payment.id, origin);
@@ -104,7 +107,8 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
       else if (origin && (origin.order_ids.includes(order.id) || (order.saleId && origin.order_ids.includes(order.saleId)))) {
         const omitted = leftOut(origin);
         if (!omitted) missing = origin;
-        else recorded = omitted.payment_ids.includes(id) ? 0 : amountMinor;
+        // Sent without a session, it can be in an earlier Z's sales total although the Z of the sale's last session left it out.
+        else recorded = omitted.payment_ids.includes(id) && !sold.has(id) ? 0 : amountMinor;
       }
       const now = state.state === 'captured' ? amountMinor : 0;
       const amount_minor = recorded === undefined ? 0 : now - recorded - (amounts.get(id) ?? 0);

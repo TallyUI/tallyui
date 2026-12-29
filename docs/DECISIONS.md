@@ -9173,6 +9173,49 @@ was taken.
   another register for good, the payments the old register took and never named stay unnamed, unless a session of the new one counts them. A payment of an old draft
   whose id is not a UUID gets a new id at completion, and can then be on two reports. When a sale is discarded, the question about giving cash
   back covers only the cash of a session, and the line does not say that the other cash was handed back.
+
+**Amended 2026-12-29 (Front desk): a payment taken while the till knows no open session leaves the expected figure, at a store that can be told.**
+The store must leave it out on the same sale, or its closure shows a false difference, so the till decides once per sale and stores the decision.
+
+**The rule.** Every sales figure and every correction to sales follows the sale's session; expected cash, takings by method, held money and cards
+to check follow the payment's session. A reminder to the cashier (terminal refunds owed, cards to check) about a payment that has no session is
+listed by the session that sold it, so it is never on no list; it moves no figure.
+
+| What reads a payment's session | Follows |
+|---|---|
+| Expected cash, takings by method, held money, the payments a report counts | the payment |
+| Money of parked and discarded sales, and its cash rounding | the payment (there is no sale yet) |
+| The open session that takes over a card to check | the payment |
+| The sales total, the running total, the cash rounding of completed sales, the panel's "Session sales" | the sale |
+| Payments a report left out, and the later correction when the store confirms or refuses the card | the sale |
+| Terminal refunds owed, and cards to check that no session took over | the payment's session, else the sale's |
+| Whether money may be handed back | neither: as strict as before, and it moves no figure |
+
+A new read of a payment's session is placed by this rule, not by copying the read beside it.
+
+- **The fact.** When a sale completes, the till writes `sentWithoutSession` on a payment that has the mark above and no session, and only when
+  the store declares `paymentWithoutSession: 1`. It is never written later. A reopened sale does not copy it: completion decides again. After a
+  close the capability is not asked again, because the closure already left the payment out. Order schema 38 stores it, and does not go back.
+- **The till.** Such a payment is in no session's expected cash, takings by method or held money. Its sale stays in the sales total, the running
+  total and the cash rounding of the session that completed it.
+- **The store.** The command says `noSession` on the payment and still names the order's session. No version of order.create carries this yet.
+- **The report adds up.** The line says "Not counted in this session; In the sales total" (`in_sales`), and takings by method plus the lines with
+  `in_sales` equal the sales total. Such a line stands once over all closures in the till's database, of every register, so a sale refused,
+  reopened and completed on another register is in one sales total only. With both registers open, the first to close has it.
+- **A card the store confirms or refuses after the close** corrects the sales in the next report of that register, once. A card an earlier report
+  sold, and the report of the sale's last session left out, is not added again.
+- **What this costs.** When a session was open but the till did not know it, the cash is really in the drawer. The sale is then completed in that
+  session, and the report shows the amount as over, with the payment named beside it. The till cannot tell this from cash the opening float
+  already includes. It never hides a shortage, and till and store agree.
+- **A store that does not declare it, and a sale completed before the update,** keep the figures they had: the payment is counted, and its line
+  says "Counted in this session".
+- **WooCommerce.** A WCPOS store leaves the payment out when the payment's record names no session and the order's `_wcpos_session` does. This is
+  behaviour we measured, not a contract the plugin promises, so the connector declares it only for the exact versions measured, 2.0.12 and
+  2.1.0-beta.1, never from a version upward. Any other version, also a newer one, goes back to the old figures until it is measured. A sale keeps
+  the fact it completed with.
+- **Limit.** A sale the store refused because it no longer sells an item, reopened with money to hand back, cannot be finished when one of its
+  payments has no session: the till cannot say which drawer the money goes back from. The cashier is told so in plain words.
+- Medusa and Vendure count a payment that names no session in the closure that lists its order, so they need a new order.create version first.
 - The till's order store moves to schema version 37. Its migration changes nothing in a row, but it is one-way, as version 36 was.
 
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the

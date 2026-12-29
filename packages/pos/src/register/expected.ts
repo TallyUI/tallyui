@@ -12,13 +12,16 @@
 import { type CommandError, type RegisterHeldPayment, legMethodId } from '@tallyui/core';
 import { parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
 import { draftWithoutStoredPayments, ownDraftPayments, ownPayments, withoutStoredPayments } from '../order/own-payments';
+import { isTakenAt } from '../order/taken-at';
 import type { CashRounding, Payment } from '../order/types';
 import { sentPayments } from '../pos-order/pay-back';
 import { storeOrderLeft } from '../pos-order/store-order-left';
-import { drawerCountedPayments, paymentsToCheck, zCountedPayments } from '../pos-order/till-payments';
+import { countedSessionOf, drawerCountedPayments, paymentsToCheck, zCountedPayments } from '../pos-order/till-payments';
 import type { PosOrder, PosOrderPayment, PosOrderStoreSettlement } from '../pos-order/types';
 import type { PosRefund } from '../refund/pos-refund';
+import { closureFigures } from './closure-figures';
 import type { PageRefundRow } from './page-refunds';
+import type { Closure } from './schemas';
 
 /**
  * One sale counts once (U3 (a), Front desk 2026-12-16): its stored order first, then the live sale, then its draft.
@@ -111,14 +114,14 @@ export type LedgerRow = {
 /**
  * The ledger rows of these orders' payments. Each payment is captured, and a cash payment's amount is already net of change.
  * Earlier store money and non-cash page payments stay off the drawer ledger.
- * A payment stamped with the session that took it counts there, else in its order's (S3).
+ * A payment stamped with the session that took it counts there, else in its order's (S3), and one sent without a session in none.
  */
-export function paymentLedgerRows<P extends { id?: string; method: string; amountMinor: number; paidBackMinor?: number; storePaymentId?: string; sessionId?: string }>(
+export function paymentLedgerRows<P extends { id?: string; method: string; amountMinor: number; paidBackMinor?: number; storePaymentId?: string; sessionId?: string; sentWithoutSession?: true }>(
   orders: readonly { sessionId?: string; payments: readonly P[]; storeSettlement?: TillOrder['storeSettlement']; syncStatus?: string; error?: CommandError; warnings?: unknown }[],
 ): LedgerRow[] {
   // uvp, ruling Q6: a leg paid back to zero stays on the order but is not a ledger row.
   return orders.flatMap((order) => ledgerPayments(order).map((payment) => ({
-    session_id: payment.sessionId ?? order.sessionId, kind: payment.method === 'cash' ? 'cash' : 'other', method_id: payment.method,
+    session_id: countedSessionOf(order, payment), kind: payment.method === 'cash' ? 'cash' : 'other', method_id: payment.method,
     status: 'captured', amountMinor: payment.amountMinor,
   })));
 }
@@ -133,8 +136,21 @@ export function ledgerPaymentIds(sessionId: string, sale: ReturnType<typeof coun
   const held = ledgerPayments({ payments: [...sale.drafts.flatMap((draft) => parkedTakenLegs(draft.data)), ...sale.liveLegs] });
   return new Set([
     ...held.filter((payment) => payment.sessionId === sessionId),
-    ...orders.flatMap((order) => ledgerPayments(order).filter((payment) => (payment.sessionId ?? order.sessionId) === sessionId)),
+    ...orders.flatMap((order) => ledgerPayments(order).filter((payment) => countedSessionOf(order, payment) === sessionId)),
   ].map((payment) => payment.id));
+}
+
+/**
+ * The session's captured payments sent without a session (ADR-107), by id: in its sales total and in no tender, on its report and on the
+ * panel, unless another report has them with `in_sales`. Pass the orders after removing replacements, and `ledgerPaymentIds` as `counted`.
+ */
+export function soldWithoutSession(sessionId: string, orders: readonly PosOrder[], counted: ReadonlySet<string>, closures: readonly Closure[]): Map<string, number> {
+  const elsewhere = new Set(closures.flatMap((closure) => closure.id === sessionId ? [] : closureFigures(closure).takenOutsideSession.flatMap((row) => row.inSales ? [row.paymentId] : [])));
+  const sold = new Map<string, number>();
+  for (const { id, amountMinor, takenAt, noSessionRegisterId, sentWithoutSession } of orders.flatMap((order) => ledgerPayments(order))) {
+    if (sentWithoutSession && noSessionRegisterId !== undefined && isTakenAt(takenAt) && !counted.has(id) && !elsewhere.has(id) && !sold.has(id)) sold.set(id, amountMinor);
+  }
+  return sold;
 }
 
 /** Payments counted in this session without a store order. Pass the session's orders after removing replacements. */
@@ -148,7 +164,7 @@ export function heldPaymentsOf(sessionId: string, sale: ReturnType<typeof countE
     if (order.syncStatus !== 'rejected') continue;
     const onStore = sentPayments(order.payments).slice(0, storeOrderLeft(order)?.recorded ?? 0);
     for (const payment of ledgerPayments(order)) {
-      if ((payment.sessionId ?? order.sessionId) !== sessionId || payment.orderPayAttemptId !== undefined || onStore.includes(payment)) continue;
+      if (countedSessionOf(order, payment) !== sessionId || payment.orderPayAttemptId !== undefined || onStore.includes(payment)) continue;
       held.push({ clientPaymentId: payment.id, method: payment.method, amountMinor: payment.amountMinor });
     }
   }
@@ -176,14 +192,14 @@ export function pagePaymentRows(orders: readonly PosOrder[]): (LedgerRow & { nam
     })));
 }
 
-/** Each uncertain leg belongs to exactly one session: the one it was carried to (to-check part B), else the one that took it. */
+/** Each uncertain leg belongs to exactly one session: the one it was carried to (to-check part B), else the one that took it, else (`sentWithoutSession`) the one that sold it: a reminder, in no figure. */
 export function toCheckLedgerRows(orders: readonly (Parameters<typeof paymentLedgerRows>[0][number] & { toCheckSessionId?: string })[]): LedgerRow[] {
-  return orders.flatMap((order) => paymentsToCheck(order).map(({ sessionId, method, amountMinor }) => ({
-    session_id: order.toCheckSessionId ?? sessionId ?? order.sessionId, kind: method === 'cash' ? 'cash' : 'other', method_id: method, status: 'capture_uncertain', amountMinor,
+  return orders.flatMap((order) => paymentsToCheck(order).map((payment) => ({
+    session_id: order.toCheckSessionId ?? payment.sessionId ?? order.sessionId, kind: payment.method === 'cash' ? 'cash' : 'other', method_id: payment.method, status: 'capture_uncertain', amountMinor: payment.amountMinor,
   })));
 }
 
-/** uvp (desk ruling Q11, 5 Dec 2026): each till leg paid back as `terminal_refund_owed`, in the session that took it (else its order's). Information only: nothing prompts a payout. */
+/** uvp (desk ruling Q11, 5 Dec 2026): each till leg paid back as `terminal_refund_owed`, in the session that took it (else its order's). Information only: nothing prompts a payout, and no figure uses it, so one sent without a session is kept by the session that sold it. */
 export function terminalRefundsOwedRows(orders: readonly { sessionId?: string; payments: readonly { method: string; sessionId?: string; paidBackMinor?: number; paidBackKind?: string }[] }[]): LedgerRow[] {
   return orders.flatMap((order) => order.payments.flatMap((leg) => leg.paidBackKind === 'terminal_refund_owed' && leg.paidBackMinor !== undefined && leg.paidBackMinor > 0 ? [{
     session_id: leg.sessionId ?? order.sessionId, kind: 'other', method_id: leg.method, status: 'refund_owed', amountMinor: leg.paidBackMinor,
@@ -291,6 +307,7 @@ export interface DrawerTerms {
   /**
    * Cash sales − cash refunds + other tenders + page tenders, with late refunds left out
    * entirely: their non-cash parts are added back, so no late refund changes it (#1537).
+   * Plus the session's payments sent without a session, which are in no tender (`soldWithoutSession`, ADR-107), as on its report.
    */
   sessionSalesMinor: number;
   /** Exactly deriveExpected's result for the same input. */
@@ -310,7 +327,7 @@ export interface DrawerTerms {
  */
 export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & {
   toCheckRows?: readonly LedgerRow[]; owedRows?: readonly LedgerRow[]; pageRows?: readonly (LedgerRow & { name?: string })[];
-  pageRefundRows?: readonly PageRefundRow[];
+  pageRefundRows?: readonly PageRefundRow[]; soldWithoutSessionMinor?: number;
 }): DrawerTerms {
   const { session, movements, ledgerRowsBySession, refunds } = input;
   const term = (): DrawerTerm => ({ amountMinor: 0, count: 0 });
@@ -378,17 +395,17 @@ export function deriveDrawerTerms(input: Parameters<typeof deriveExpected>[0] & 
     voids: standingVoids,
     floatMinor: session.countedFloatMinor, cashSales, cashRefunds, lateCashRefunds, paidIn, paidOut, noSales, otherTenders,
     ...(page.size ? { pageTenders: Object.fromEntries(page) } : {}),
-    sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor + lateOtherMinor + pageMinor,
+    sessionSalesMinor: cashSales.amountMinor - cashRefunds.amountMinor + otherMinor + lateOtherMinor + pageMinor + (input.soldWithoutSessionMinor ?? 0),
     expected: deriveExpected(input),
   };
 }
 
-type TillLeg = { id?: string; method: string; methodId?: string; amountMinor: number; storePaymentId?: string; orderPayAttemptId?: string; sessionId?: string };
+type TillLeg = { id?: string; method: string; methodId?: string; amountMinor: number; storePaymentId?: string; orderPayAttemptId?: string; sessionId?: string; sentWithoutSession?: true };
 type TillOrder = { sessionId?: string; payments: readonly TillLeg[]; storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state' | 'legs'> };
 
 /**
  * Takings per payment method for one session, for the closure sheet: captured till and page payments (`zCountedPayments`) in
- * `sessionId`: a payment's own session, else its order's (S3), grouped by `takingsKey`, with the number of
+ * `sessionId` (`countedSessionOf`), grouped by `takingsKey`, with the number of
  * payments behind each. Drawer ledger rows keep `method_id: payment.method` (#256, ADR-070 decision 1).
  * Non-cash page rows keep the full key, escaped on the stored Z. The figures sum to
  * deriveDrawerTerms' cash sales plus other and page tenders before refunds. `extra` adds taken legs no order holds yet (S3: a
@@ -403,7 +420,7 @@ export function takingsByMethod(
   const takings: Record<string, DrawerTerm> = Object.create(null);
   for (const order of [...orders, { payments: extra }] as readonly TillOrder[]) {
     for (const payment of sentPayments(zCountedPayments(order))) {
-      if ((payment.sessionId ?? order.sessionId) !== sessionId) continue;
+      if (countedSessionOf(order, payment) !== sessionId) continue;
       const term = (takings[takingsKey(payment)] ??= { amountMinor: 0, count: 0 });
       term.amountMinor += payment.amountMinor;
       term.count += 1;

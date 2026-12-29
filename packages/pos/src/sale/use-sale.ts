@@ -204,6 +204,8 @@ function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string 
 export const DISCARD_PAY_BACK_FAILED = "The pay-back couldn't be saved, so nothing changed. Try again, or ask a manager.";
 /** Desk ruling Q8: the order and its counting legs must share the open session. */
 export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
+/** The same refusal when a payment on the sale was taken while the till knew no open session: no session has closed on it. */
+export const REOPEN_PAYMENT_NO_SESSION = "A payment on this sale was taken without a register session, so it can't be paid back here. Ask a manager.";
 /** Desk ruling Q13 (5 Dec 2026): the till's cash rounding changed after a reopened sale was paid. */
 export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
 /** #3215: a coupon_invalid or total_mismatch sale reopened with a lower total than was paid, when the difference can't be paid back. `amount` is written as money. */
@@ -2736,7 +2738,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         ? { ...leg, sessionId: refused?.sessionId ?? refused?.lateSessionId } : leg);
       const owed = payBackPlan({ ...snapshot, payments: takenIn }, methods), owedMinor = owed?.owedMinor ?? 0;
       const owedText = formatMoney({ amount: owedMinor, currency: snapshot.currency }) ?? `${owedMinor} ${snapshot.currency}`;
-      const sessionClosed = goneVariant ? REOPEN_SESSION_CLOSED : overpaidOtherSession(refused, owedText);
+      const sessionClosed = !goneVariant ? overpaidOtherSession(refused, owedText)
+        : snapshot.payments.some((leg) => countsTowardPaid(leg) && leg.noSessionRegisterId !== undefined && leg.sessionId === undefined)
+          ? REOPEN_PAYMENT_NO_SESSION : REOPEN_SESSION_CLOSED;
       const session = tenderSession.current?.session ?? opts.session;
       // Only an unknown_variant sale needs a session: another code's payment without one counts as taken in this one, as takings do.
       if (owed && ((goneVariant && !session) || takenIn.some((leg) => countsTowardPaid(leg)

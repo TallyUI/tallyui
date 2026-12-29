@@ -14,6 +14,16 @@ export function salePayments<P extends { storePaymentId?: string; orderPayAttemp
   return payments.filter((leg) => leg.storePaymentId === undefined || leg.orderPayAttemptId !== undefined);
 }
 
+/**
+ * The session a payment counts in for expected cash, takings, held money and cards to check (sales figures, their corrections and
+ * reminders follow the sale's session): its own, else its order's. None when the till told the store that no session holds it
+ * (`sentWithoutSession`): the store leaves it out of the order's session, so the till does too.
+ * Not for handing money back: that asks which session's drawer must be open, and the order's own still answers it.
+ */
+export function countedSessionOf(order: { sessionId?: string }, payment: { sessionId?: string; sentWithoutSession?: true }): string | undefined {
+  return payment.sentWithoutSession ? undefined : payment.sessionId ?? order.sessionId;
+}
+
 export function settledAwayOnStore(order: { storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state'> }): boolean {
   const settlement = order.storeSettlement;
   return (settlement?.kind === 'cancel' || settlement?.kind === 'reverse') && settlement.state === 'done';
@@ -100,7 +110,7 @@ export interface SaleFigures<P> {
 
 /**
  * Figures for the whole sale, excluding refunds. For one session's takings, use only payments
- * whose `payment.sessionId ?? order.sessionId` matches that session. First leave out orders in
+ * whose `payment.sessionId ?? order.sessionId` matches that session, and none with `sentWithoutSession`. First leave out orders in
  * `replacedOrderIds(orders)` because their successors hold the sales. A pending order counts
  * and its warnings are ignored until the store has applied it.
  */

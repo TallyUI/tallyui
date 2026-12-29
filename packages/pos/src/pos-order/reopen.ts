@@ -12,6 +12,7 @@ import type { TaxContext } from '../tax/types';
 import { customerRefusal } from './command';
 import { sameCharges, sameTaxes } from './finalize';
 import { reworkCashRounding } from './pay-back';
+import { countedSessionOf } from './till-payments';
 import type { PosOrder } from './types';
 import { isUuid } from './uuidv7';
 
@@ -179,7 +180,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       // A payment without its own session was taken in the order's, so the copy keeps it there whatever session finishes it.
-      ...(payment.sessionId ?? order.sessionId ? { sessionId: payment.sessionId ?? order.sessionId } : {}),
+      // One sent without a session gets none, and the fact is not copied: completion decides again.
+      ...(countedSessionOf(order, payment) ? { sessionId: countedSessionOf(order, payment) } : {}),
       ...(payment.noSessionRegisterId !== undefined ? { noSessionRegisterId: payment.noSessionRegisterId } : {}),
     }));
     // ADR-094: each entry follows its leg's new id; an entry whose stored leg is not found is dropped.

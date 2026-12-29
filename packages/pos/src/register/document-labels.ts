@@ -71,6 +71,7 @@ export const labelKeys = {
   outside_session_payment: 'reports.document.outside_session_payment',
   outside_session_counted: 'reports.document.outside_session_counted',
   outside_session_not_counted: 'reports.document.outside_session_not_counted',
+  outside_session_in_sales: 'reports.document.outside_session_in_sales',
   outside_session_discarded: 'reports.document.outside_session_discarded',
 };
 
@@ -121,5 +122,6 @@ export const ENGLISH_CLOSURE_LABELS: Record<keyof typeof labelKeys, string> = {
   outside_session_payment: 'Payment taken outside a session',
   outside_session_counted: 'Counted in this session',
   outside_session_not_counted: 'Not counted in this session',
+  outside_session_in_sales: 'In the sales total',
   outside_session_discarded: 'The sale was discarded',
 };

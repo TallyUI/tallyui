@@ -316,6 +316,31 @@ describe('the register session on WooCommerce payments', () => {
   const rejected = { kind: 'results', results: [{ id: uuid(1), status: 'rejected', error: { code: 'invalid_payload',
     message: 'WooCommerce order #115 was created but not paid: Conflict.', data: { orderId: '115', displayId: '115', storeCode: 'wcpos_command_conflict' } } }] };
 
+  // ADR-107: `noSession` is what the till sends for a payment taken while it knew no open session.
+  const taken = { ...split[0]!, noSession: true as const };
+  const mixed = { ...splitSale, payload: { ...splitSale.payload, payments: [taken, split[1]!] } };
+  const named = { key: '_wcpos_session', value: sessionId };
+  // Printed by the code before ADR-107.
+  it.each([
+    ['without a session', pair, true, String.raw`{"money":[{"path":"payments","body":{"payment":{"id":"019965af-0000-7000-8000-000000000005","method_id":"pos_cash","amount":"1.00","currency":"EUR","tendered":"2.00"}}},{"path":"payments","body":{"payment":{"id":"019965af-0000-7000-8000-000000000006","method_id":"pos_card","amount":"2.00","currency":"EUR"}}}],"payload":{"status":"pending","currency":"EUR","line_items":[{"product_id":80,"quantity":1,"subtotal":"3.00","total":"3.00"}],"meta_data":[{"key":"_woocommerce_pos_uuid","value":"019965af-0000-7000-8000-000000000003"}]}}`],
+    ['with a session', splitSale, true, String.raw`{"money":[{"path":"payments","body":{"payment":{"id":"019965af-0000-7000-8000-000000000005","method_id":"pos_cash","amount":"1.00","currency":"EUR","tendered":"2.00","session_id":"019965af-0000-7000-8000-000000000008"}}},{"path":"payments","body":{"payment":{"id":"019965af-0000-7000-8000-000000000006","method_id":"pos_card","amount":"2.00","currency":"EUR","session_id":"019965af-0000-7000-8000-000000000008"}}}],"payload":{"status":"pending","currency":"EUR","line_items":[{"product_id":80,"quantity":1,"subtotal":"3.00","total":"3.00"}],"meta_data":[{"key":"_woocommerce_pos_uuid","value":"019965af-0000-7000-8000-000000000003"}]}}`],
+    ['with such a payment, to a store without the ledger', mixed, false, String.raw`{"payload":{"status":"completed","set_paid":true,"currency":"EUR","payment_method":"pos_card","payment_method_title":"Card","line_items":[{"product_id":80,"quantity":1,"subtotal":"3.00","total":"3.00"}],"meta_data":[{"key":"_woocommerce_pos_uuid","value":"019965af-0000-7000-8000-000000000003"},{"key":"_woocommerce_pos_payments","value":"[{\"method\":\"pos_cash\",\"title\":\"Cash\",\"amount\":\"1.00\",\"tendered\":\"2.00\",\"change\":\"1.00\"},{\"method\":\"pos_card\",\"title\":\"Card\",\"amount\":\"2.00\"}]"}]}}`],
+  ])('PW26: the bodies of a sale %s are today\'s, byte for byte', (_, sale, ledger, bodies) => {
+    expect(JSON.stringify(toWooOrderPayload(sale, undefined, { ledger, paymentsList: true }))).toBe(bodies);
+  });
+  it.each([
+    ['one of two payments (rows 2 and 9)', mixed, [oldPart, card]],
+    ['both payments (row 2b)', { ...mixed, payload: { ...mixed.payload, payments: [taken, { ...split[1]!, noSession: true as const }] } }, [oldPart, { ...card, session_id: undefined }]],
+  ])('PW27: with %s taken without a session, the order names the session and those records do not', async (_, sale, records) => {
+    const { calls, transport } = store({ ledgerPayments: true });
+    expect(await transport.send([sale])).toEqual(applied);
+    expect(calls[1]!.body.payload.meta_data).toEqual([{ key: '_woocommerce_pos_uuid', value: uuid(3) }, named]);
+    expect(calls.slice(2).map((call) => JSON.stringify(call.body))).toEqual(records.map((payment, index) => JSON.stringify({ payment, revision: `r${index + 1}` })));
+  });
+  it('PW28: a resend builds the same bodies', () => {
+    const build = () => JSON.stringify(toWooOrderPayload(structuredClone(mixed), undefined, { ledger: true, paymentsList: true }));
+    expect(build()).toBe(build());
+  });
   it('W1: cash names the session', async () => {
     const { calls, transport } = store({ ledgerPayments: true });
     expect(await transport.send([cashSale])).toEqual(applied);

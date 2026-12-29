@@ -1086,3 +1086,14 @@ describe('wooPluginSupportsStockDelta', () => {
     expect(wooPluginSupportsStockDelta(version)).toBe(supported);
   });
 });
+
+describe('paymentWithoutSession (ADR-107)', () => {
+  it.each(['2.0.12', '2.1.0-beta.1'])('PW29: is given for the measured version %s', async (wcpos_version) => {
+    siteBody = { wcpos_version };
+    expect(await readWooCapabilities(context)).toMatchObject({ paymentWithoutSession: 1 });
+  });
+  it.each(['2.0.11', '2.0.13', '2.1.0-beta.2', '2.1.0', 'garbage', undefined, 212])('PW29: is not given for %s', async (wcpos_version) => {
+    siteBody = { wcpos_version };
+    expect(await readWooCapabilities(context)).not.toHaveProperty('paymentWithoutSession');
+  });
+});

@@ -39,3 +39,17 @@ it.each([
   expect(settlement.legs).toEqual(control ? [{ ...before!.legs![0], done: true }] : before!.legs);
   expect([canCancelOnStore(order), canReverseOnStore(order), canPayRestOnStore(order)]).toEqual([false, false, false]);
 });
+
+it.each([['s1', 1, { kind: 'done', status: 'cancelled' }], ['s2', 0, { kind: 'not_offered' }]] as const)(
+  'PW20: with %s open, a sale with a payment sent without a session is reversed by its own session only', async (open, calls, landed) => {
+    const id = uuidv7(), at = new Date().toISOString();
+    await orders.insert({ id, sessionId: 's1', commandId: uuidv7(), createdAt: at, updatedAt: at, currency: 'EUR', pricesIncludeTax: false,
+      lines: [{ id: 'line', productId: 'shirt', name: 'Shirt', sku: 'BLUE', quantity: 1, unitPriceMinor: 2000, discountMinor: 0, netMinor: 2000, taxLines: [] }],
+      payments: [{ ...cash, noSessionRegisterId: 'register', takenAt: at, sentWithoutSession: true }, { ...cash, id: 'rest', sessionId: 's1' }],
+      customer: null, totalMinor: 2000, subtotalMinor: 2000, discountMinor: 0, taxMinor: 0, syncStatus: 'rejected',
+      error: { code: 'invalid_payload', message: 'part paid', data: { orderId: '115', displayId: '1001', recorded: 1 } },
+      taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' } });
+    const reverse = vi.fn(async () => ({ outcome: { kind: 'done' as const, status: 'cancelled' }, voided: [cash.id] }));
+    expect(await reverseOnStore({ orders, openSessionId: () => open, reverse }, id)).toEqual(landed);
+    expect(reverse).toHaveBeenCalledTimes(calls);
+  });
