@@ -561,6 +561,17 @@ describe('cause 1: an edit while the session is away', () => {
     expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, note: 'after reopening', payments: [{ amountMinor: 400 }] }]);
   });
 
+  it('W6 keeps the copy when the session goes missing in the render that brings the opened-again database, with no edit', async () => {
+    const options: Options = {}, id = await stored(400, true), till = mount(options);
+    await restored(till);
+    await settle();
+    options.session = undefined;
+    await reopenDatabase();
+    till.rerender();
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, payments: [{ amountMinor: 400 }] }]);
+  });
+
   it('W2 the next till restores a sale whose database was opened again while the session was away, with its money', async () => {
     const { id, till } = await sessionGone();
     await reopenDatabase();
@@ -591,10 +602,10 @@ describe('cause 1: an edit while the session is away', () => {
     const options: Options = {}, id = await stored(0, true), till = mount(options);
     await waitFor(() => expect(till.result.current.order.id).toBe(id));
     await settle();
-    expect(await drafts()).toHaveLength(1);
     // Both in one render: with the session gone first, the copy would be removed before the database is opened again.
     options.session = undefined;
     await reopenDatabase();
+    expect(await drafts()).toHaveLength(1);
     till.rerender();
     act(() => till.result.current.setNote('unpaid'));
     await settle();
