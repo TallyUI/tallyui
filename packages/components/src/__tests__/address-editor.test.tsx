@@ -112,6 +112,35 @@ describe('AddressEditor', { timeout: 20_000 }, () => {
     expect(all.filter((id) => !id?.startsWith('order-1-'))).toStrictEqual([]);
     expect(screen.queryAllByTestId(/^address-editor-/)).toStrictEqual([]);
   });
+
+  it('BE1 billing has Email unless billingEmail is false', () => {
+    for (const [props, shown] of [[{}, true], [{ billingEmail: true }, true], [{ billingEmail: false }, false]] as const) {
+      mount({ billing: BILLING }, props);
+      press('address-editor-billing-edit');
+      expect(screen.getByTestId('address-editor-billing-city')).toBeTruthy();
+      expect(screen.queryByTestId('address-editor-billing-email') !== null).toBe(shown);
+      cleanup();
+    }
+  });
+
+  it('BE2 with billingEmail false, another part keeps the email already on billing', () => {
+    const onChange = mount({ billing: BILLING }, { billingEmail: false });
+    press('address-editor-billing-edit');
+    type('City', 'York');
+    expect(last(onChange)).toStrictEqual({ billing: { ...BILLING, city: 'York' } });
+    expect(last(onChange).billing.email).toBe('a@b.co');
+  });
+
+  it('BE3 billingEmail false takes only Email out of billing, and shipping has none either', () => {
+    mount({ billing: BILLING }, { billingEmail: false });
+    press('address-editor-billing-edit');
+    press('address-editor-shipping-different');
+    for (const part of ['firstName', 'lastName', 'company', 'phone', 'address1', 'address2', 'city', 'postcode', 'country', 'state']) {
+      expect(screen.getByTestId(`address-editor-billing-${part}`)).toBeTruthy();
+      expect(screen.getByTestId(`address-editor-shipping-fields-${part}`)).toBeTruthy();
+    }
+    expect(ids(/-email$/)).toStrictEqual([]);
+  });
 });
 
 const REASON = 'The till cannot tell which tax applies at this address.';

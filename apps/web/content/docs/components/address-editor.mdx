@@ -30,5 +30,6 @@ The editor has no dialog of its own: the app places it in one, with a scrolling 
 | `value` / `onChange` | `AddressEditorValue` / `(next: AddressEditorValue) => void` | required | `{ billing?, shipping? }`, and every edit as the whole next value |
 | `countries` / `statesFor` | as AddressFields | --- | Passed to the parts |
 | `defaultCountry` | `string` | --- | The store's country; a new address starts with it |
+| `billingEmail` | `boolean` | `true` | `false` leaves the Email input out of the billing address, for a store whose billing address holds no email of its own; an email already there is kept |
 | `testID` | `string` | `'address-editor'` | Prefix for every testID |
 | `disabledReason` | `string` | --- | Why the cashier cannot add or edit an address now. Blocks Add and Edit (and the open parts) with the reason as tooltip and accessibility hint; Remove stays enabled so the address can always be cleared |

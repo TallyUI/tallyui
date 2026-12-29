@@ -20,6 +20,9 @@ export interface AddressEditorProps {
   statesFor?: AddressFieldsProps['statesFor'];
   /** The store's country: a new address starts with it (v2 address-rows.tsx:115-119). */
   defaultCountry?: string;
+  /** `false` leaves the Email input out of the billing address, for a store whose billing address holds no email of its own.
+   * An email already there is kept. Default true. */
+  billingEmail?: boolean;
   /** Prefix for every testID. Default 'address-editor'. */
   testID?: string;
   /** Why the cashier cannot add or edit an address now (a host-derived refusal, e.g. ADDRESS_ZONE_UNKNOWN).
@@ -69,7 +72,7 @@ function AddressRow({ id, heading, address, open, onEdit, onRemove, disabledReas
 }
 
 /** A controlled editor for an order's billing and shipping. No dialog: the app places it in its own. */
-export function AddressEditor({ value, onChange, countries, statesFor, defaultCountry, testID = 'address-editor', disabledReason }: AddressEditorProps): JSX.Element {
+export function AddressEditor({ value, onChange, countries, statesFor, defaultCountry, billingEmail = true, testID = 'address-editor', disabledReason }: AddressEditorProps): JSX.Element {
   const t = useT();
   const hintId = useId();
   const reason = disabledReason || undefined;
@@ -89,7 +92,7 @@ export function AddressEditor({ value, onChange, countries, statesFor, defaultCo
     {billing ? <View className="gap-3">
       <AddressRow id={`${testID}-billing`} heading={t('common.billing_address')} address={billing} open={open.billing}
         onEdit={toggle('billing')} onRemove={remove('billing')} disabledReason={reason} hintId={hintId} />
-      {open.billing && <AddressFields value={billing} showEmail onChange={(next) => onChange({ ...value, billing: next })}
+      {open.billing && <AddressFields value={billing} showEmail={billingEmail} onChange={(next) => onChange({ ...value, billing: next })}
         countries={countries} statesFor={statesFor} testID={`${testID}-billing`} disabled={locked} />}
     </View> : add('billing', t('common.billing_address'))}
     {/* Not re-keyed: ShippingAddressFields reads its link once, at mount (address-fields.tsx). */}
