@@ -44,8 +44,8 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     window.removeEventListener('keydown', onScanKey, true);
     window.removeEventListener('pointerdown', handOver, true);
     detector.dispose();
-    // The next scan can start while nothing listens here, so hand on the time of a typed last key. Not that of a scan
-    // still running: the rest of it would look like a new scan.
+    // The next scan can start while nothing listens here, so hand on the time of the last key. Not when a scan may
+    // still be running: the rest of it would look like a new scan.
     const at = run.at(-1);
     if (at !== undefined && (run.length === 1 || Date.now() - at >= WEDGE_END_OF_SCAN_MS)) onEnd?.(at);
   };
