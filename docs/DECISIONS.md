@@ -8781,7 +8781,7 @@ interface OrderCreatePayload {
 - **Decision.**
   1. **A3, written down here.** A parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded (`PARKED_PAYMENT_IN_MOTION`), with or without an approval.
   2. **Plain discard refuses money.** On both paths, a draft that holds taken legs (the ones `parkedTakenLegs` counts on the Z), or whose data or payments cannot be read, refuses with `PARKED_DISCARD_NEEDS_APPROVAL`. A draft with no money discards as before. "No money" follows the count: a captured leg with no `sessionId` (from before S3) or one marked `reopened` counts on no Z, so it needs no approval.
-     **Amended 2026-12-29 (#3517, point 2):** a captured leg with no `sessionId` needs the approval too, session or not in force today. It is money taken here that no report showed at the time (since the amendment of ADR-107 of the same day the register's next Z names it): 4.00 of a sale returned, 6.00 taken while the till had no session, and the only copy of that 6.00 went with one press. The count is unchanged: `sessionTakenLegs` and `parkedTakenLegs` still leave such a leg out, so it enters no expected figure. A leg marked `reopened` still needs none, because its refused order holds it.
+     **Amended 2026-12-29 (#3517, point 2):** a captured leg with no `sessionId` needs the approval too, session or not in force today. It is money taken here that no report showed at the time (since the amendment of ADR-107 of the same day the register's next Z names one taken from then on): 4.00 of a sale returned, 6.00 taken while the till had no session, and the only copy of that 6.00 went with one press. The count is unchanged: `sessionTakenLegs` and `parkedTakenLegs` still leave such a leg out, so it enters no expected figure. A leg marked `reopened` still needs none, because its refused order holds it.
   3. **The approved discard is a tombstone, not a delete.**
      - `useParkedSales().discardWithApproval(id, { sessionId, approvedBy, approvedByName?, reason? })` stamps `discarded: { at, sessionId, approvedBy, approvedByName?, reason? }` as a top-level key of the draft's `data` JSON, as T10's `parkedBy` is.
      - An unreadable draft is wrapped as `{ discarded, raw }`, with `raw` kept byte for byte.
@@ -9170,7 +9170,7 @@ was taken.
   named too and the line says so, unless an earlier Z of that register already named it. A completed sale's uncounted payment from before the register's first opening on this till is on no Z, so
   an app that starts using sessions does not get all its older sales on a report.
 - Limits: a sale still on the screen in another currency than the session's is listed in the session's currency. When a till moves to
-  another register for good, the payments the old register took and never named stay unnamed. A payment of an old draft
+  another register for good, the payments the old register took and never named stay unnamed, unless a session of the new one counts them. A payment of an old draft
   whose id is not a UUID gets a new id at completion, and can then be on two reports. When a sale is discarded, the question about giving cash
   back covers only the cash of a session, and the line does not say that the other cash was handed back.
 - The till's order store moves to schema version 37. Its migration changes nothing in a row, but it is one-way, as version 36 was.
