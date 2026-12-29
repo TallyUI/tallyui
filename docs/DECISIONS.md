@@ -9343,3 +9343,17 @@ without the field has both of its customer's, with country and label. The two re
 - A reopened store order carries no mark, and is saved as before.
 - The schema step is one-way. After an app rollback the older app does not see orders stored at version 36. They are still there, and an
   upgrade shows them again.
+
+## ADR-110 A price typed on the till stays when the sale comes back
+
+- **Date:** 2026-12-29 · **Status:** Accepted · **Relates to:** ADR-092, #3544
+
+**Decision.** A catalogue line whose unit price a cashier typed is marked, and re-pricing on resume leaves it and does not count it in the
+message. Confirming the amount the line already has marks nothing. The mark is kept with the open or parked sale, never on the stored order.
+
+**Consequences.**
+
+- A sale parked before this version has no mark, so its typed prices still move to today's price once.
+- A price typed back to the catalogue's stays marked: it does not follow the catalogue either.
+- When a scan joins a typed line, all of that line stays at the typed price.
+- Gap: a sale the store refused loses the mark when it is reopened, so its typed prices move once it is switched away from and back (#3544).

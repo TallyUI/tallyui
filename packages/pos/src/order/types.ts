@@ -141,6 +141,8 @@ export interface LineItem {
   catalogueSku?: string;
   imageUrl?: string;
   unitPriceMinor: number;     // as sold, integer
+  /** The unit price was typed on the till, so resume leaves it (ADR-110). Absent on a line at the catalogue's price, on a custom line, and in a sale stored before this field. */
+  typedPrice?: true;
   /** The catalogue's regular unit price, in the line's own tax mode like unitPriceMinor; absent on custom lines (ADR-077 d3). */
   regularUnitPriceMinor?: number;
   quantity: number;           // integer >= 1
@@ -330,6 +332,8 @@ export interface AddLineInput {
   sku?: string;
   imageUrl?: string;
   unitPrice: Money & { taxInclusive?: boolean }; // currency must equal the order currency; taxInclusive wins over the order's pricesIncludeTax
+  /** The unit price was typed on the till (LineItem.typedPrice); ignored on a custom line, and when the line merges. */
+  typedPrice?: true;
   regularUnitPriceMinor?: number; // the catalogue's regular unit price, integer minor units in unitPrice's tax mode (ADR-077 d3)
   quantity?: number;          // default 1
   taxRates?: Array<{ code?: string; ratePpm: number }>; // default: [{ ratePpm: taxContext's rate for taxClass }]

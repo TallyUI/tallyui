@@ -233,8 +233,9 @@ export interface OrderBuilder {
    * A part quantity throws a RangeError (SPLIT_PART_QUANTITY).
    */
   splitLine(lineId: string): string[];
-  /** Sets a line's unit price (a till price edit), in minor units of the order's currency and the line's own tax mode; its discounts and tax are recomputed. */
-  setUnitPrice(lineId: string, amountMinor: number): void;
+  /** Sets a line's unit price (a till price edit), in minor units of the order's currency and the line's own tax mode; its discounts and tax are recomputed.
+   * `typed` says a cashier typed it: a line that is not custom is marked `typedPrice` when the amount differs from its present one. The mark is never removed here. */
+  setUnitPrice(lineId: string, amountMinor: number, options?: { typed?: boolean }): void;
   /**
    * Edits a line's name, SKU or regular unit price (ADR-092 6b/6c); `regularUnitPriceMinor: null` removes it. Name and SKU
    * are trimmed and may not be empty. A catalogue line's first SKU edit keeps the SKU it was added with as `catalogueSku`.
@@ -795,6 +796,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       sku: input.sku ?? '',
       imageUrl: input.imageUrl,
       unitPriceMinor: unitPrice.amount,
+      ...(input.typedPrice === true && !input.custom ? { typedPrice: true as const } : {}),
       ...(input.regularUnitPriceMinor !== undefined && !input.custom ? { regularUnitPriceMinor: input.regularUnitPriceMinor } : {}),
       quantity,
       taxLines: taxRates.map((tax) => ({ ...tax, taxMicros: '0' })),
@@ -916,12 +918,13 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       return copies.map((li) => li.id);
     },
 
-    setUnitPrice(lineId, amountMinor) {
+    setUnitPrice(lineId, amountMinor, options) {
       if (!Number.isInteger(amountMinor)) throw new RangeError('Price must be integer minor units');
       if (amountMinor < 0) throw new RangeError('Price must be >= 0');
       if (!lineItems.some((li) => li.id === lineId)) throw new Error(`Unknown line ${lineId}`);
       lineItems = lineItems.map((li) =>
-        li.id === lineId ? recalculateLine({ ...li, unitPriceMinor: amountMinor }) : li,
+        li.id === lineId ? recalculateLine({ ...li, unitPriceMinor: amountMinor,
+          ...(options?.typed && !li.custom && amountMinor !== li.unitPriceMinor ? { typedPrice: true as const } : {}) }) : li,
       );
       emit();
     },
