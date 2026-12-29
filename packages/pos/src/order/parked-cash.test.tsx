@@ -438,8 +438,8 @@ it.each(['manual card', 'locked cash', 'entered only', 'unreadable'])('G4 stamps
   await unchangedDiscard(await mount());
 });
 
-it.each(['reopened', 'unstamped'])('G4 removes a draft with only %s cash as before', async kind => {
-  await park([kind === 'reopened' ? { ...cash(), reopened: true } : { ...cash(), sessionId: undefined }]);
+it.each(['stamped', 'unstamped'])('G4 removes a draft with only reopened cash as before, %s', async kind => {
+  await park([{ ...cash(), reopened: true, ...(kind === 'unstamped' ? { sessionId: undefined } : {}) }]);
   const { ask, discard } = await mount();
   expect(await ask()).toBeNull();
   await discard();
