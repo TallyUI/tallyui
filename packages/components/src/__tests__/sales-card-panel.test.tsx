@@ -893,4 +893,73 @@ describe('refunds panel', () => {
     setup('refunds', period);
     expect(screen.getByTestId('refunds-panel-uncounted')).toBeTruthy();
   });
+
+  /** Presses each row in turn; every press must call once. */
+  const pressRows = (count: number, onOpenOrder: ReturnType<typeof vi.fn>) => Array.from({ length: count }, (_, i) => {
+    onOpenOrder.mockClear();
+    fireEvent.click(screen.getByTestId(`detail-panel-row-${i}`));
+    expect(onOpenOrder).toHaveBeenCalledTimes(1);
+    return onOpenOrder.mock.calls[0][0];
+  });
+
+  it('O1 O2 a press on a row opens that refund\'s order, on both bases', () => {
+    const onOpenOrder = vi.fn();
+    setup('refunds', figures, { orders: refundOrders, onOpenOrder });
+    expect(pressRows(3, onOpenOrder)).toEqual(['o1', 'gone', 'o2']);
+    cleanup();
+    setup('refunds', embedded, { onOpenOrder });
+    expect(pressRows(3, onOpenOrder)).toEqual(['A', 'A', 'B']);
+  });
+
+  it('O3 the button in a row opens its order once, and is the row\'s only button', () => {
+    const onOpenOrder = vi.fn();
+    setup('refunds', figures, { orders: refundOrders, onOpenOrder });
+    const row = screen.getByTestId('detail-panel-row-1');
+    expect(row.getAttribute('tabindex')).toBe('-1');
+    const button = screen.getByTestId('detail-panel-row-1-open');
+    expect(within(row).getAllByRole('button')).toEqual([button]);
+    expect(button.getAttribute('aria-label')).toBe('Open order #gone');
+    fireEvent.click(button);
+    expect(onOpenOrder).toHaveBeenCalledExactlyOnceWith('gone');
+  });
+
+  it('O4 a reversed refund and one without an amount open their own order', () => {
+    const onOpenOrder = vi.fn();
+    setup('refunds', salesFigures({ orders: refundOrders, range: day, timezone: 'UTC', refunds: [
+      refunds[0], { id: 'c', orderId: 'o2', at, amountMinor: -100, kind: 'correction' }, { id: 'nan', orderId: 'gone', at, amountMinor: NaN },
+    ] }), { orders: refundOrders, onOpenOrder });
+    expect(cells('detail-panel-row-1')[2]).toBe('Refund reversed');
+    expect(cells('detail-panel-row-2')[3]).toBe('—');
+    expect(pressRows(3, onOpenOrder)).toEqual(['o1', 'o2', 'gone']);
+  });
+
+  it('O5 O7 without the prop a row is no button; cells, CSV and print are the same either way', async () => {
+    const read = async (props: Partial<SalesCardPanelProps>) => {
+      const onPrint = vi.fn<(table: ReportTable) => void>();
+      const { onExportCsv } = setup('refunds', figures, { orders: refundOrders, onPrint, ...props });
+      fireEvent.click(screen.getByTestId('detail-panel-export'));
+      await act(async () => { fireEvent.click(screen.getByTestId('detail-panel-print')); });
+      return { rows: [0, 1, 2].map((i) => cells(`detail-panel-row-${i}`)), csv: onExportCsv.mock.calls, print: onPrint.mock.calls };
+    };
+    const without = await read({});
+    expect(screen.queryByTestId('detail-panel-row-0-open')).toBeNull();
+    const row = screen.getByTestId('detail-panel-row-0');
+    expect(row.hasAttribute('tabindex')).toBe(false);
+    expect(() => fireEvent.click(row)).not.toThrow();
+    cleanup();
+    expect(await read({ onOpenOrder: vi.fn() })).toEqual(without);
+  });
+
+  it('O6 the total row and a Payments row cannot be pressed', () => {
+    const onOpenOrder = vi.fn();
+    setup('refunds', figures, { onOpenOrder });
+    fireEvent.click(screen.getByTestId('detail-panel-total'));
+    expect(within(screen.getByTestId('detail-panel-total')).queryByRole('button')).toBeNull();
+    cleanup();
+    // A period that has a refund too, so a Payments row stands where a refund's row would.
+    setup('payments', figuresOf([order('A', 1500, { payments: [{ method: 'cash', amountMinor: 1500 }], refunds: [{ id: 'r1', amountMinor: 100 }] })]), { onOpenOrder });
+    fireEvent.click(screen.getByTestId('detail-panel-row-0'));
+    expect(screen.queryByTestId('detail-panel-row-0-open')).toBeNull();
+    expect(onOpenOrder).not.toHaveBeenCalled();
+  });
 });
