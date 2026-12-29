@@ -222,12 +222,12 @@ describe('useSale carried coupons', () => {
     let current = net;
     return { net, include: () => { current = taxContext; }, options: { taxContextFor: () => ({ taxContext: current, location: base }) } };
   }
-  async function parkAndExpectRefused(till: Awaited<ReturnType<typeof resume>>) {
+  async function parkAndExpectRefused(till: Awaited<ReturnType<typeof resume>>, message = PARKED_SALE_SETTINGS_CHANGED) {
     const { result, saved } = till;
     await act(async () => { expect(await result.current.park()).toBeNull(); });
     const { data } = (await db.pos_drafts.findOne(saved.id).exec())!.toJSON();
     expect(figures(JSON.parse(data))).toEqual(figures(saved));
-    await act(async () => { expect(await result.current.resume(saved.id)).toBe(PARKED_SALE_SETTINGS_CHANGED); });
+    await act(async () => { expect(await result.current.resume(saved.id)).toBe(message); });
     await expectRefused(till, data);
   }
 
@@ -272,7 +272,8 @@ describe('useSale carried coupons', () => {
     expect(till.result.current.order).toMatchObject({ taxExempt: true, totalMinor: 1900 });
     expect(till.result.current.order.couponPricesStale).toBeUndefined();
     store.include();
-    await parkAndExpectRefused(till);
+    // Its only payment came with the refused order, so the sale can be discarded without a manager.
+    await parkAndExpectRefused(till, PARKED_SALE_SETTINGS_CHANGED_DISCARD);
   });
 
   it('N9: a reopened exempt sale whose exemption is no longer offered is refused at resume and shows no notice', async () => {
