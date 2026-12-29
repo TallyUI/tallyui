@@ -861,25 +861,26 @@ it('a tile collapses the keypad and the next key starts fresh', async () => {
   expect(amount()).toBe('7');
 }, 20_000);
 
-/** A RegisterCount whose `closeSession` is `close` (not the hook's), recording the call order with `onPrint`. */
+/** A RegisterCount whose `closeSession` is `close` (not the hook's), recording the call order with `onPrint`. `hold` sets `disabled`. */
 async function renderPrinting(close: () => Promise<void>, onPrint?: () => Promise<void>, overrides?: { varianceThreshold: number },
-  approve?: RegisterCountProps['approve']) {
+  approve?: RegisterCountProps['approve'], extra?: Partial<RegisterCountProps>) {
   const calls: string[] = [];
   const closeSession = vi.fn(async (_input: CloseInput) => { calls.push('close'); await close(); });
   const print = onPrint && vi.fn(async () => { calls.push('print'); await onPrint(); });
   const session = await seedSession(db, 10000);
   await (await db.register_sessions.findOne(session.id).exec())?.incrementalPatch({ status: 'counting' });
-  render(
+  const ui = (disabled?: boolean) => (
     <RegisterHarness db={db} overrides={overrides}>
       {(register) => (
         <RegisterCount register={{ ...register, actions: { ...register.actions, closeSession: closeSession as unknown as Register['actions']['closeSession'] } }}
           currency="EUR"
-          approve={approve} onPrint={print} />
+          approve={approve} onPrint={print} disabled={disabled} {...extra} />
       )}
-    </RegisterHarness>,
+    </RegisterHarness>
   );
+  const { rerender } = render(ui());
   await waitFor(() => expect(screen.getByTestId('register-count')).toBeTruthy());
-  return { calls, closeSession, print };
+  return { calls, closeSession, print, hold: (disabled?: boolean) => rerender(ui(disabled)) };
 }
 
 describe('closing without a page sale', () => {
@@ -1075,6 +1076,83 @@ describe('closing without a page sale', () => {
     await waitFor(() => expect(print).toHaveBeenCalledTimes(1));
     expect(approve).not.toHaveBeenCalled();
     expect(closeSession.mock.calls[0]![0]).toStrictEqual({ counted: { cash: 10000 } });
+  });
+
+  it('D2: disabled holds the leave-out button', async () => {
+    const { hold } = await refuse();
+    expect(button().disabled).toBe(false);
+    hold(true);
+    expect(button().disabled).toBe(true);
+    hold(false);
+    expect(button().disabled).toBe(false);
+  });
+
+  it('D3: disabled set under an open leave-out dialog starts no close from its confirm', async () => {
+    const approve = vi.fn(async () => ({ approvedBy: 'mgr' }));
+    const { closeSession, hold } = await refuse(approve);
+    await ask();
+    hold(true);
+    confirm();
+    // The dialog going shows that the press landed.
+    await waitFor(() => expect(screen.queryByTestId('count-leave-out-confirm')).toBeNull());
+    expect(approve).not.toHaveBeenCalled();
+    expect(closeSession).toHaveBeenCalledTimes(1);
+    hold(false);
+    await ask();
+    confirm();
+    await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(2));
+    expect(approve).toHaveBeenCalledTimes(1);
+  });
+});
+
+// #3532: an app holds the count while it is leaving it.
+describe('disabled', () => {
+  const pressable = (id: string) => !(screen.getByTestId(id) as HTMLButtonElement).disabled;
+
+  it('D1: holds Close, back and Cancel under the same label, and starts no close', async () => {
+    const approve = vi.fn(async () => ({ approvedBy: 'mgr' }));
+    const { closeSession, hold } = await renderPrinting(async () => {}, undefined, { varianceThreshold: 500 }, approve, { onCancel: vi.fn() });
+    const ids = ['count-close', 'count-back', 'count-cancel'];
+    enter('1.00');
+    const label = closeButton().textContent;
+    expect(ids.map(pressable)).toEqual([true, true, true]);
+    hold(true);
+    expect(ids.map(pressable)).toEqual([false, false, false]);
+    expect(closeButton().textContent).toBe(label);
+    fireEvent.click(closeButton());
+    await act(async () => {});
+    expect(approve).not.toHaveBeenCalled();
+    expect(closeSession).not.toHaveBeenCalled();
+    hold();
+    fireEvent.click(closeButton());
+    await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(1));
+    expect(approve).toHaveBeenCalledTimes(1);
+  });
+
+  it('D4: keeps the typed count, which closes once it is false again', async () => {
+    const { closeSession, hold } = await renderPrinting(async () => {});
+    enter('100.00');
+    hold(true);
+    expect(amount()).toBe('100.00');
+    hold(false);
+    expect(amount()).toBe('100.00');
+    fireEvent.click(closeButton());
+    await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(1));
+    expect(closeSession).toHaveBeenCalledWith({ counted: { cash: 10000 } });
+  });
+
+  it('D5: a close already running still reads Closing…', async () => {
+    let finish: () => void = () => {};
+    const { closeSession, hold } = await renderPrinting(() => new Promise<void>((resolve) => { finish = resolve; }));
+    enter('100.00');
+    fireEvent.click(closeButton());
+    await waitFor(() => expect(closeSession).toHaveBeenCalledTimes(1));
+    expect(closeButton().textContent).toBe('Closing…');
+    hold(true);
+    expect(closeButton().textContent).toBe('Closing…');
+    await act(async () => finish());
+    await waitFor(() => expect(closeButton().textContent).toBe('Close register'));
+    expect(closeButton().disabled).toBe(true);
   });
 });
 
