@@ -216,7 +216,7 @@ it('says in the overdue banner why the register cannot be closed yet, and closes
   expect(screen.queryByTestId('register-column-overdue-error')).toBeNull();
   fireEvent.click(screen.getByTestId('register-column-close-overdue'));
   await waitFor(() => expect(screen.getByTestId('register-column-overdue-error').textContent).toBe(
-    'A sale has not been saved yet. It may no longer be on the screen. Wait a minute, then try again. If it is on the screen and could not be saved, retry it first.',
+    'A sale has not been saved yet. It may no longer be on the screen. Wait a minute, then try again. If it is still on the screen, press Continue or retry it first.',
   ));
   expect((await db.register_sessions.findOne(session.id).exec())?.status).toBe('open');
   saving = false;
