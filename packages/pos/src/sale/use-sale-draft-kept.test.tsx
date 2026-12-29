@@ -13,7 +13,7 @@ import { registerFactsLogger } from '../register/facts';
 import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales } from './mounted-sales';
+import { isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales, unmarkLeft } from './mounted-sales';
 import { SALE_CARD_IN_PROGRESS, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_PARTLY_PAID, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
@@ -46,6 +46,17 @@ async function stored(held: number, live = false, reopened = false) {
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
 const drafts = async () => (await db.pos_drafts.find().exec()).map(doc => JSON.parse(doc.toJSON().data));
 const restored = (till: ReturnType<typeof mount>) => waitFor(() => expect(till.result.current.restored).not.toBeNull());
+/** Opens database `name` on the same storage; the next render hands its new collection objects to the till. */
+async function openDatabase(name: string) {
+  db = await createRxDatabase({ name, storage: db.storage, multiInstance: false });
+  await db.addCollections({ pos_drafts: { schema: orderDraftSchema }, pos_orders: posOrderCollection(), register_sessions: registerSessionCreator() });
+}
+async function reopenDatabase() {
+  const before = db.pos_drafts;
+  await db.close();
+  await openDatabase(db.name);
+  expect(db.pos_drafts).not.toBe(before);
+}
 /** Holds the next draft write until `release()`. */
 function holdWrite() {
   const upsert = db.pos_drafts.upsert.bind(db.pos_drafts);
@@ -529,6 +540,62 @@ describe('cause 1: an edit while the session is away', () => {
     await restored(next);
     return next.result.current;
   }
+
+  /** A sale restored in session s1, which then goes missing. */
+  async function sessionGone(held: number) {
+    const options: Options = {}, id = await stored(held, true), till = mount(options);
+    if (held) await restored(till);
+    else await waitFor(() => expect(till.result.current.order.id).toBe(id));
+    await settle();
+    options.session = undefined;
+    till.rerender();
+    await settle();
+    return { id, till };
+  }
+
+  it('W1 stores the edit when the database was opened again while the session is away', async () => {
+    const { id, till } = await sessionGone(400);
+    await reopenDatabase();
+    till.rerender();
+    act(() => till.result.current.setNote('after reopening'));
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, note: 'after reopening', payments: [{ amountMinor: 400 }] }]);
+  });
+
+  it('W2 the next till restores a sale whose database was opened again while the session was away, with its money', async () => {
+    const { id, till } = await sessionGone(400);
+    await reopenDatabase();
+    till.rerender();
+    act(() => till.result.current.setNote('after reopening'));
+    await settle();
+    const next = await nextTill(till);
+    expect(next.order).toMatchObject({ id, note: 'after reopening', payments: [{ amountMinor: 400 }], balanceDueMinor: 600 });
+  });
+
+  it('W3 writes nothing to another database while the session is away', async () => {
+    const { id, till } = await sessionGone(400), first = db;
+    await openDatabase(`${db.name}x`);
+    try {
+      till.rerender();
+      act(() => till.result.current.setNote('elsewhere'));
+      await settle();
+      expect(await drafts()).toEqual([]);
+      const [kept] = (await first.pos_drafts.find().exec()).map(doc => JSON.parse(doc.toJSON().data));
+      expect(kept).toMatchObject({ id, live: { sessionId, registerId }, payments: [{ amountMinor: 400 }] });
+      expect(kept.note).not.toBe('elsewhere');
+      till.unmount();
+      await settle();
+    } finally { await first.remove(); }
+  });
+
+  it('W4 removes the copy of an unpaid sale when the database was opened again while the session is away', async () => {
+    const { till } = await sessionGone(0);
+    await reopenDatabase();
+    till.rerender();
+    act(() => till.result.current.setNote('unpaid'));
+    await settle();
+    expect(await drafts()).toEqual([]);
+  });
 
   it('U1 stores the edit under the old session, and again once the session is back', async () => {
     const options: Options = {}, id = await stored(400, true), till = mount(options);
@@ -1411,11 +1478,8 @@ describe('cause 2: a live draft that newSale() left behind', () => {
     await settle();
     till.unmount();
     await settle();
-    const { name, storage } = db, before = db.pos_drafts;
-    await db.close();
-    db = await createRxDatabase({ name, storage, multiInstance: false });
-    await db.addCollections({ pos_drafts: { schema: orderDraftSchema }, pos_orders: posOrderCollection(), register_sessions: registerSessionCreator() });
-    expect(db.pos_drafts).not.toBe(before);
+    const { name, storage } = db;
+    await reopenDatabase();
     expect(await drafts()).toMatchObject([{ id, live: { sessionId } }]);
     expect(isLeft(db.pos_drafts, id)).toBe(true);
     expect(isLeft(db.pos_orders, id)).toBe(false);
@@ -1462,6 +1526,19 @@ describe('cause 2: a live draft that newSale() left behind', () => {
     await waitFor(async () => expect(await drafts()).toEqual([]), { timeout: 4000 });
     expect(leftSalesOf(db.pos_drafts)).toEqual([]);
   }, 20_000);
+
+  it('W5 known gap: a page loaded again forgets a sale that was left, and restores it', async () => {
+    const { id, till } = await openSale();
+    refuseRemovals();
+    act(() => { expect(till.result.current.newSale()).toBeNull(); });
+    await settle();
+    till.unmount();
+    await settle();
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId } }]);
+    unmarkLeft(db.pos_drafts, id); // the list is in the page's memory
+    const next = mount();
+    await waitFor(() => expect(next.result.current.order).toMatchObject({ id, lineItems: [{ name: 'Shirt' }] }));
+  });
 
   it('V19 a sale left while the next till reads its orders is neither restored nor listed', async () => {
     const id = await stored(0, true), facts: unknown[] = [];
