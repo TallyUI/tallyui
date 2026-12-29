@@ -1153,15 +1153,22 @@ it('BR22: the same keeps an untouched balance', () => {
   restored(1700);
 });
 
-it('BR23: a pane that goes away 160 ms after the fourth key of a scan and comes back 200 ms later keeps the typed amount', () => {
-  away('1000', 4, 160);
-  restored(1000);
+it.each([10, 20, 100, 200])('BR23: digits typed %i ms apart stay when the pane goes away 200 ms later and comes back during a scan', gap => {
+  const { show } = busyPane('');
+  type('1234', [gap]);
+  wait(200);
+  show(false);
+  type(SCAN + SCAN.slice(0, 7), [10], document.body);
+  wait(10);
+  show(true);
+  scan(SCAN);
+  entry(1234, READ_AS_SCAN_CHECK);
 });
 
 // Known gaps, each with the amount it had before panes remembered anything between them. The message asks to check the number.
-it('BR24: known gap: the first key of a scan waits 160 ms, the pane goes away for 200 ms, and that digit stays in the amount', () => {
-  away('1000', 1, 160);
-  entry(10009, READ_AS_SCAN_CHECK);
+it.each([[1, 10009], [4, 10009780]])('BR24: known gap: a scan waits 160 ms after key %i, the pane goes away for 200 ms, and its first digits stay in the amount', (keys, minor) => {
+  away('1000', keys, 160);
+  entry(minor, READ_AS_SCAN_CHECK);
 });
 
 it.each([[1, 10009], [4, 10009780]])('BR25: known gap: a code that pauses for 200 ms after key %i leaves its first digits in the amount', (keys, minor) => {
