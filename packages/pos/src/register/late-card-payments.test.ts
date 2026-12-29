@@ -610,8 +610,8 @@ it('PW19 C: counted at the close and refused later, it is taken off once', async
 
 it.each([
   ['PW30 A: confirmed after S2 closed', 'A', [[400, 0], [0, 600], [0, 0]], 1000],
-  ['PW31 B: confirmed before S2 closed', 'B', [[1000, 0], [0, 0], [0, 0]], 1000],
-  ['PW31 C: counted by S2 and refused later', 'C', [[1000, 0], [0, -600], [0, 0]], 400],
+  ['PW30 B: confirmed before S2 closed', 'B', [[1000, 0], [0, 0], [0, 0]], 1000],
+  ['PW30 C: counted by S2 and refused later', 'C', [[1000, 0], [0, -600], [0, 0]], 400],
 ] as const)('%s: three reports hold the money of the sale once', async (_, row, places, sum) => {
   const zs = await reports(row);
   expect(money(zs)).toEqual(places);

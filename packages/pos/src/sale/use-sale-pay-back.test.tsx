@@ -564,7 +564,7 @@ it('U41: even a legacy leg with no session stamp blocks completion', async () =>
   await expectSessionRefusal(sale);
 });
 
-it('PW32: a payment sent without a session blocks the pay-back with its own sentence: no session of it has closed', async () => {
+it('PW41: a payment sent without a session blocks the pay-back with its own sentence: no session of it has closed', async () => {
   const config: Fixture = { legs: [cash(50), { ...external(50), sessionId: undefined, noSessionRegisterId: registerId, takenAt: '2026-12-05T07:00:00.000Z' }], gone: 'item-1' };
   const row = await refused(config);
   await (await db.pos_orders.findOne(row.id).exec(true)).incrementalPatch({ payments: row.payments.map((payment) =>

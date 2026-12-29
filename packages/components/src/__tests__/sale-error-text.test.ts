@@ -39,7 +39,7 @@ it('B3 B5 B7: translates the manager release refusals, sharing the identical res
   expect(saleErrorText(t, pos.RELEASE_NEEDS_REASON)).toBe('T:pos_sale.release_needs_reason');
   expect(saleErrorText(t, pos.PAYMENT_RELEASE_NOT_RECORDED)).toBe('T:pos_sale.restart_release_not_recorded');
 });
-it('PW32: translates the pay-back refusal for a payment taken without a register session', () => {
+it('PW41: translates the pay-back refusal for a payment taken without a register session', () => {
   expect(saleErrorText(t, pos.REOPEN_PAYMENT_NO_SESSION)).toBe('T:pos_sale.reopen_payment_no_session');
   expect(catalogue['pos_sale.reopen_payment_no_session'])
     .toBe("A payment on this sale was taken without a register session, so it can't be paid back here. Ask a manager.");

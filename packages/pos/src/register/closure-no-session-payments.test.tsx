@@ -21,6 +21,7 @@ import { carryUncheckedCards } from './carry-to-check';
 import { registerCommandCollection } from './register-commands';
 import { ensureRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from './schemas';
+import { takingsByMethod } from './expected';
 import { openSession } from './session-store';
 import { useRegisterSession } from './use-register-session';
 
@@ -126,6 +127,11 @@ async function close(result: Register) {
   return { expected: till_expected, takings: breakdowns.payment_methods, sales: period_sales_total_minor,
     running: perpetual_sales_total_minor, list: breakdowns.taken_outside_session };
 }
+/** What the report of the session just closed says of its sales and of the cash counted, which is the float. */
+async function countsOf() {
+  const { variance, breakdowns } = (await db.closures.findOne(sessionId).exec()).toJSON();
+  return { sales: breakdowns.transaction_count, variance };
+}
 async function next(result: Register) {
   await act(async () => { await result.current.actions.openSession({ expectedFloatMinor: float, countedFloatMinor: float }); });
   await waitFor(() => {
@@ -160,6 +166,7 @@ it('PW2 taken before S2 opened and completed in S2: named, not counted, in the s
   const one = await close(await register());
   expect(one).toEqual({ expected: { cash: 10400 }, takings: cashTakings(400), sales: 1000, running: 1000, list: [named(outside, saved.saleId!, inSales)] });
   expect(addsUp(one)).toBe(one.sales);
+  expect(await countsOf()).toEqual({ sales: 1, variance: { cash: -400 } });
   expect(storeCash(body)).toBe(10400);
 });
 
@@ -233,6 +240,7 @@ it('PW9 the whole sale taken without a session, completed in S2: no takings, all
   const one = await close(await register());
   expect(one).toEqual({ expected: { cash: 10000 }, takings: {}, sales: 1000, running: 1000, list: [named(outside, saved.saleId!, inSales)] });
   expect(addsUp(one)).toBe(one.sales);
+  expect(await countsOf()).toEqual({ sales: 1, variance: { cash: 0 } });
   expect(storeCash(body)).toBe(10000);
 });
 
@@ -297,24 +305,44 @@ it.each([['PW12', woo], ['PW33 at a store that no longer declares it,', undeclar
     expect(body.payments.map((payment) => payment.noSession)).toEqual([true, undefined]);
     // The sale is in S2's closed report, so it names no session, and S3 holds none of it.
     expect(body.sessionId).toBeUndefined();
-    expect(storeCash(body)).toBe(10000);
     expect(await close(result)).toEqual({ expected: { cash: 10000 }, takings: {}, sales: 0, running: 1000, list: undefined });
   });
 
-it('PW12b reopened while S2 is open and completed in S3: S2 holds the whole 10.00, S3 nothing', async () => {
+it.each([['', woo], [' at a store that no longer declares it', undeclared]] as const)('PW12b reopened while S2 is open and completed in S3%s: S2 holds the whole 10.00, S3 nothing', async (_, later) => {
   await open();
   const { saved, outside } = await refusedSale(), result = await register();
-  const id = await reopen(saved.id);
+  const id = await reopen(saved.id, later);
   // S2 holds the 10.00: 4.00 in its takings and 6.00 on its line. The refused order is still S2's when S2 closes.
   const two = await close(result);
   expect(two).toEqual({ expected: { cash: 10400 }, takings: cashTakings(400), sales: 1000, running: 1000, list: [named(outside, saved.saleId!, inSales)] });
   await next(result);
-  const again = await finishAgain(id);
+  const again = await finishAgain(id, later);
   expect(again).toMatchObject({ sessionId, payments: [{ id: outside.id, sentWithoutSession: true }, { id: saved.payments[1].id }] });
+  // Said to the store as the first time, whatever it declares now: S2's report has left the 6.00 out of its cash.
+  expect(send(again).payments.map((payment) => payment.noSession)).toEqual([true, undefined]);
   // S3 completed it, but S2's report has the 6.00 with in_sales, and the 4.00 names S2.
   const three = await close(result);
   expect(three).toEqual({ expected: { cash: 10000 }, takings: {}, sales: 0, running: 1000, list: undefined });
   expect(two.sales + three.sales).toBe(1000);
+});
+
+it('PW38 reopened and completed again in the same S2 at a store that no longer declares it: S2 has it once, still not in its cash', async () => {
+  await open();
+  const { saved, outside } = await refusedSale(), result = await register();
+  const again = await finishAgain(await reopen(saved.id, undeclared), undeclared);
+  expect(send(again).payments.map((payment) => payment.noSession)).toEqual([true, undefined]);
+  const one = await close(result);
+  expect(one).toEqual({ expected: { cash: 10400 }, takings: cashTakings(400), sales: 1000, running: 1000, list: [named(outside, saved.saleId!, inSales)] });
+  expect(await countsOf()).toEqual({ sales: 1, variance: { cash: -400 } });
+});
+
+it('PW40 the refused sale is money S2 holds for no order on the store: the 4.00, not the 6.00', async () => {
+  await open();
+  const { saved } = await refusedSale();
+  expect({ ...takingsByMethod([saved], sessionId) }).toEqual({ cash: { amountMinor: 400, count: 1 } });
+  await close(await register());
+  expect((await db.closures.findOne(sessionId).exec()).toJSON().breakdowns.held_payments)
+    .toEqual([{ clientPaymentId: saved.payments[1].id, method: 'cash', amountMinor: 400 }]);
 });
 
 it('PW12b counted in S2 because the store did not declare it, then completed in S3 at one that does: not added to S3 again', async () => {

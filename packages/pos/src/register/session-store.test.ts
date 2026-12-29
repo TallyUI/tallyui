@@ -2575,6 +2575,21 @@ describe('payments taken outside a session (no figure moves)', () => {
     expect(sales - taxed - (breakdowns.cash_rounding_minor as number)).toBe(net);
   });
 
+  it('PW43: a sale refused on the report of S2 and completed again in S3 has its cash rounding once', async () => {
+    const s2 = await open(), builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: true, getTaxRatePpm: () => 100_000 } });
+    builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 1002, currency: 'EUR' } });
+    builder.addPayment(leg(), { minor: -2 });
+    builder.addPayment(rest(s2));
+    const finalized = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 12, cashRounding: true, paymentWithoutSession: 1 } });
+    const refused: PosOrder = { ...finalized, sessionId: s2, syncStatus: 'rejected' };
+    await close(s2, { orders: [refused], outsideSessionOrders: [refused] });
+    const s3 = await open(), again: PosOrder = { ...finalized, id: 'again', sessionId: s3 };
+    await close(s3, { orders: [again], outsideSessionOrders: [again] });
+    const [two, three] = [await report(s2), await report(s3)];
+    expect([two, three].map((z) => z.period_sales_total_minor)).toEqual([1000, 0]);
+    expect([two, three].map((z) => z.breakdowns.cash_rounding_minor ?? 0)).toEqual([-2, 0]);
+  });
+
   it('PW16: an uncertain card taken without a session is left out with its sale by the session that sold it', async () => {
     const s2 = await open(), sold = order([card(), rest(s2)], { sessionId: s2, ...toCheck });
     await close(s2, { orders: [told(sold)] });
