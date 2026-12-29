@@ -174,14 +174,14 @@ export function enteredPaymentOf(data: string): EnteredPayment | undefined {
   } catch { return undefined; }
 }
 
-/** Payments that cannot be read need discard approval. */
+/** Payments that cannot be read need discard approval, and so does any payment taken here that no refused order holds, with or without a register session (#3517). */
 export function draftNeedsDiscardApproval(data: unknown): boolean {
   try {
     const saved = savedDraft(data);
     if (saved === null || typeof saved !== 'object') return true;
     if ('enteredPayment' in saved && enteredPaymentOf(String(data))) return true;
     const { payments } = saved;
-    return payments !== undefined && (!Array.isArray(payments) || sessionTakenLegs(payments).length > 0);
+    return payments !== undefined && (!Array.isArray(payments) || tillPayments(payments).some((leg) => countsTowardPaid(leg) && !leg.reopened));
   } catch { return true; }
 }
 
