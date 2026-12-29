@@ -70,6 +70,7 @@ export const seenFinished = new Set<string>();
 // Keyed by name: a database closed and opened again in the page has the same copies under new collection objects.
 const leftSales = new Map<string, Set<string>>();
 const leftKey = (drafts: RxCollection) => JSON.stringify([drafts.database.name, drafts.name]);
+export const sameDrafts = (a: RxCollection, b: RxCollection) => leftKey(a) === leftKey(b);
 
 export function markLeft(drafts: RxCollection, id: string) {
   const key = leftKey(drafts), ids = leftSales.get(key);
