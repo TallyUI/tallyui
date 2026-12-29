@@ -46,9 +46,9 @@ async function stored(held: number, live = false, reopened = false) {
 const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 60)); });
 const drafts = async () => (await db.pos_drafts.find().exec()).map(doc => JSON.parse(doc.toJSON().data));
 const restored = (till: ReturnType<typeof mount>) => waitFor(() => expect(till.result.current.restored).not.toBeNull());
-/** Opens database `name` on the same storage; the next render hands its new collection objects to the till. */
-async function openDatabase(name: string) {
-  db = await createRxDatabase({ name, storage: db.storage, multiInstance: false });
+/** Opens database `name`, on the same storage unless another is given; the next render hands its new collection objects to the till. */
+async function openDatabase(name: string, storage = db.storage) {
+  db = await createRxDatabase({ name, storage, multiInstance: false });
   await db.addCollections({ pos_drafts: { schema: orderDraftSchema }, pos_orders: posOrderCollection(), register_sessions: registerSessionCreator() });
 }
 async function reopenDatabase() {
@@ -596,6 +596,25 @@ describe('cause 1: an edit while the session is away', () => {
       till.unmount();
       await settle();
     } finally { await first.remove(); }
+  });
+
+  it('W7 known gap: two stores whose databases have one name on separate storages both keep a sale with money', async () => {
+    const { id, till } = await sessionGone(), { name, storage } = db;
+    await db.close();
+    await openDatabase(name, wrappedValidateAjvStorage({ storage: getRxStorageMemory() }));
+    expect(await drafts()).toEqual([]);
+    till.rerender();
+    act(() => till.result.current.setNote('second store'));
+    await settle();
+    // The till cannot tell the two databases apart: each store needs a database name of its own.
+    expect(await drafts()).toMatchObject([{ id, live: { sessionId, registerId }, note: 'second store', payments: [{ amountMinor: 400 }] }]);
+    till.unmount();
+    await settle();
+    await db.remove();
+    await openDatabase(name, storage);
+    const [kept] = await drafts();
+    expect(kept).toMatchObject({ id, live: { sessionId, registerId }, payments: [{ amountMinor: 400 }] });
+    expect(kept.note).not.toBe('second store');
   });
 
   it('W4 removes the copy of an unpaid sale when the database was opened again while the session is away', async () => {
