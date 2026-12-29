@@ -4,12 +4,13 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ReactNode, type RefObject } from 'react';
 import { Animated, Dimensions, Platform, Pressable, StyleSheet, Text, View } from 'react-native';
 import { formatQuantity, minorUnitDigits, QUANTITY_PLACES, useFormatMoney, useMoneyFormat } from '@tallyui/core';
-import { createWedgeDetector, wedgeKeyTime, wedgeRule, WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
+import { wedgeKeyTime, WEDGE_END_OF_SCAN_MS } from '@tallyui/pos';
 import { Popover } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
+import { typedOrScanned } from '../lib/typed-or-scanned';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { useShortcutBlock } from '../shell/shortcuts';
 import { Button } from '../ui/button';
@@ -458,10 +459,6 @@ function swallowBurst(ofBurst: (event: KeyboardEvent) => boolean = () => true) {
   endBurst = end;
 }
 
-// Scanner keys average under the threshold. Half as much again allows one late key and uneven Bluetooth scanners.
-// Eight keys in 252 ms is out of reach for fingers.
-const SCAN_PACE = 1.5;
-
 function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
   const latest = useRef(handlers);
   latest.current = handlers;
@@ -481,21 +478,9 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       // A held Enter (the one that opened the keypad) is no second press.
       return event.key !== 'Enter' || !event.repeat;
     };
-    const queued = new Set<KeyboardEvent>();
-    let timer: ReturnType<typeof setTimeout> | undefined;
     const runKey = (key: string) => key === 'Enter' ? latest.current.onEnter() : latest.current.onKey(key);
-    const handOver = () => {
-      clearTimeout(timer);
-      for (const event of queued) {
-        queued.delete(event);
-        if (event.defaultPrevented) runKey(event.key);
-      }
-    };
-    // React renders discrete event updates before the next task and timer updates after it.
-    const timerTarget = document.createElement('i');
-    timerTarget.addEventListener('change', handOver);
     const onKeyDown = (event: KeyboardEvent) => {
-      queued.delete(event);
+      keys.handled(event);
       if (!takesKey(event)) return;
       const { key } = event;
       // The focus goes back to the trigger with the key still down, and the browser would press it.
@@ -508,61 +493,25 @@ function useKeys({ panel, overlay, active, grow, ...handlers }: PanelKeys) {
       left = !content?.contains(target) && !(overlay.current as unknown as Node | null)?.contains(target);
       if (left) latest.current.onLeave();
     };
-    // Listen on window so we also see the keys useBarcodeScanner stops there.
     endBurst();
-    // Look up Date.now on each key in case a test replaced it after the keypad opened.
-    const detector = createWedgeDetector({ getSettings: () => ({ ...wedgeRule(), prefix: '', suffix: '' }), onScan: () => {}, now: () => Date.now() });
-    let marked = 0;
-    const run: number[] = [];
-    let typedAt = 0; // 0 after a key that types nothing
     const stop = () => {
-      clearTimeout(timer);
-      queued.clear();
-      timerTarget.removeEventListener('change', handOver);
       document.removeEventListener('keydown', onKeyDown);
       document.removeEventListener('focusin', onFocusIn, true);
-      window.removeEventListener('keydown', onScanKey, true);
-      window.removeEventListener('pointerdown', handOver, true);
-      detector.dispose();
+      keys.stop();
     };
-    const onScanKey = (event: KeyboardEvent) => {
-      if ([...queued].some(pending => pending.key === 'Enter')) handOver();
-      typedAt = event.key.length === 1 ? Date.now() : 0;
-      const time = wedgeKeyTime(event);
-      marked = detector.handleKey(event.key, time) ? marked + 1 : 0;
-      if (!marked) run.length = 0;
-      run.push(time);
-      const { minChars, threshold } = wedgeRule();
-      const n = minChars - 1, pace = SCAN_PACE * threshold;
-      // Only the last n gaps count, so a scan can follow typing in the same run.
-      const gaps = Math.min(marked, n);
-      const elapsed = time - run[marked - gaps];
-      if (marked >= n && elapsed < n * pace) {
-        typedAt = 0;
-        event.preventDefault();
-        event.stopPropagation();
-        stop();
-        swallowBurst();
-        latest.current.onScan();
-        return;
-      }
-      const typed = marked > 0 && elapsed >= gaps * pace;
-      if (!marked || typed) handOver();
-      if ((!marked && !event.defaultPrevented) || !takesKey(event)) return;
-      if ((event.key === 'Enter' && typed) || [...event.key].length === 1) {
-        queued.add(event);
-        clearTimeout(timer);
-        timer = setTimeout(() => timerTarget.dispatchEvent(new Event('change')), typed ? 0 : WEDGE_END_OF_SCAN_MS);
-      }
-    };
-    window.addEventListener('keydown', onScanKey, true);
-    window.addEventListener('pointerdown', handOver, true);
+    const keys = typedOrScanned({ takesKey, runKey, queueEnter: true, onScan: (event) => {
+      event.preventDefault();
+      event.stopPropagation();
+      stop();
+      swallowBurst();
+      latest.current.onScan();
+    } });
     document.addEventListener('keydown', onKeyDown);
     document.addEventListener('focusin', onFocusIn, true);
     return () => {
       stop();
       if (left || (closeOpenPopover && closeOpenPopover !== owner)) return;
-      if (Date.now() - typedAt < WEDGE_END_OF_SCAN_MS) swallowBurst((event) => detector.handleKey(event.key, wedgeKeyTime(event))); // closed by a scan's first keys, e.g. a refused digit
+      if (Date.now() - keys.typedAt < WEDGE_END_OF_SCAN_MS) swallowBurst((event) => keys.detector.handleKey(event.key, wedgeKeyTime(event))); // closed by a scan's first keys, e.g. a refused digit
       previous?.focus?.();
     };
   }, [panel, overlay, active]);
