@@ -41,7 +41,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { endCompletionHold, finishedCopies, isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, seenFinished, unmarkLeft } from './mounted-sales';
+import { endCompletionHold, finishedCopies, isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, sameDrafts, seenFinished, unmarkLeft } from './mounted-sales';
 import { heldByStoredOrder, paymentsToGiveBack, unheldPayments } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -1248,7 +1248,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (now.autosave === false) return;
     const money = holdsOwnMoney(sale, enteredNow.current), home = liveHome.current;
     // Without a session, a sale with a payment of its own, also a cancelled or failed one, is still written to the live copy it has, under that copy's session and register: the copy is never old.
-    if (!sessionId) return money && home && liveDraftId.current === sale.id && home.drafts === now.drafts ? { ...home, cart: false } : undefined;
+    if (!sessionId) return money && home && liveDraftId.current === sale.id && now.drafts && sameDrafts(home.drafts, now.drafts) ? { ...home, cart: false } : undefined;
     if (money) return { sessionId, registerId, cart: false };
     if (now.orders && !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length)) return { sessionId, registerId, cart: true };
   }

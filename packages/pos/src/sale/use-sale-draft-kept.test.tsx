@@ -542,10 +542,9 @@ describe('cause 1: an edit while the session is away', () => {
   }
 
   /** A sale restored in session s1, which then goes missing. */
-  async function sessionGone(held: number) {
-    const options: Options = {}, id = await stored(held, true), till = mount(options);
-    if (held) await restored(till);
-    else await waitFor(() => expect(till.result.current.order.id).toBe(id));
+  async function sessionGone() {
+    const options: Options = {}, id = await stored(400, true), till = mount(options);
+    await restored(till);
     await settle();
     options.session = undefined;
     till.rerender();
@@ -554,7 +553,7 @@ describe('cause 1: an edit while the session is away', () => {
   }
 
   it('W1 stores the edit when the database was opened again while the session is away', async () => {
-    const { id, till } = await sessionGone(400);
+    const { id, till } = await sessionGone();
     await reopenDatabase();
     till.rerender();
     act(() => till.result.current.setNote('after reopening'));
@@ -563,7 +562,7 @@ describe('cause 1: an edit while the session is away', () => {
   });
 
   it('W2 the next till restores a sale whose database was opened again while the session was away, with its money', async () => {
-    const { id, till } = await sessionGone(400);
+    const { id, till } = await sessionGone();
     await reopenDatabase();
     till.rerender();
     act(() => till.result.current.setNote('after reopening'));
@@ -573,7 +572,7 @@ describe('cause 1: an edit while the session is away', () => {
   });
 
   it('W3 writes nothing to another database while the session is away', async () => {
-    const { id, till } = await sessionGone(400), first = db;
+    const { id, till } = await sessionGone(), first = db;
     await openDatabase(`${db.name}x`);
     try {
       till.rerender();
@@ -589,7 +588,12 @@ describe('cause 1: an edit while the session is away', () => {
   });
 
   it('W4 removes the copy of an unpaid sale when the database was opened again while the session is away', async () => {
-    const { till } = await sessionGone(0);
+    const options: Options = {}, id = await stored(0, true), till = mount(options);
+    await waitFor(() => expect(till.result.current.order.id).toBe(id));
+    await settle();
+    expect(await drafts()).toHaveLength(1);
+    // Both in one render: with the session gone first, the copy would be removed before the database is opened again.
+    options.session = undefined;
     await reopenDatabase();
     till.rerender();
     act(() => till.result.current.setNote('unpaid'));
