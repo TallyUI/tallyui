@@ -37,6 +37,13 @@ describe('storeOrderLeft (#1101)', () => {
     expect(storeOrderLeft(refused({ orderId: '115', ...(recorded === undefined ? {} : { recorded }) }, { payments }))?.recordedMinor).toBe(recordedMinor);
   });
 
+  it.each<[string, unknown, unknown, number]>([
+    ['999 of 1000', 2, 999, 999], ['0', 2, 0, 0], ['-1', 2, -1, 1000], ['1.5', 2, 1.5, 1000], ["'999'", 2, '999', 1000], ['NaN', 2, Number.NaN, 1000],
+    ['absent', 2, undefined, 1000], ['999 with recorded absent', undefined, 999, 0], ['999 with recorded 0', 0, 999, 0],
+  ])("takes the store's own recordedMinor when it is a whole amount: %s", (_name, recorded, recordedMinor, expected) => {
+    expect(storeOrderLeft(refused({ orderId: '115', recorded, recordedMinor }))?.recordedMinor).toBe(expected);
+  });
+
   it.each<[string, Input]>([
     ["orderId ''", refused({ orderId: '' })],
     ['orderId 115 (a number)', refused({ orderId: 115 })],

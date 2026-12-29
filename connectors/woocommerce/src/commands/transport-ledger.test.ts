@@ -1,5 +1,5 @@
 import { describe, expect, it, vi } from 'vitest';
-import type { OrderCreateEnvelope } from '@tallyui/core';
+import { minorUnitDigits, type OrderCreateEnvelope } from '@tallyui/core';
 import { createWooCommandTransport, toWooOrderPayload } from '../index';
 
 const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
@@ -18,9 +18,14 @@ const json = (status: number, body: unknown, headers: Record<string, string> = {
 // (Payments_Controller.php:376-405; Test_Payments_Controller.php:85-101,865-902). `queue` overrides answers per path (an
 // `undefined` entry lets that call through). A recorded payment.id with a changed payment conflicts, else it replays: 200 with
 // the revision stored for that id, whatever revision it carries, and the revision does not advance (Ledger.php:585-595,
-// Command_Log.php:93-124). `lose` counts answers per path that the store acts on and the client never receives.
+// Command_Log.php:93-124). `lose` counts answers per path that the store acts on and the client never receives. `stores` is
+// what `/stores` answers; `kept` is the `payment.amount` a record answers, the sent one rounded half up to those decimals.
 function store({ version = '2.0.4' as unknown, ledgerPayments = undefined as boolean | undefined, total = '3.000000', number = '115',
-  queue = {} as Record<string, Array<Response | undefined>>, lose = {} as Record<string, number> } = {}) {
+  queue = {} as Record<string, Array<Response | undefined>>, lose = {} as Record<string, number>, acceptsPaymentsList = undefined as boolean | undefined,
+  currency = 'EUR', stores = [{ price_num_decimals: minorUnitDigits(currency) }] as unknown, kept = undefined as ((amount: string) => unknown) | undefined } = {}) {
+  const decimals = (stores as Array<{ price_num_decimals?: unknown }>)[0]?.price_num_decimals;
+  const places = Number.isInteger(decimals) && (decimals as number) >= 0 ? decimals as number : minorUnitDigits(currency);
+  const amountKept = kept ?? ((amount: string) => (Math.round(Number(amount) * 10 ** places + 1e-6) / 10 ** places).toFixed(places));
   let revision = 1;
   const calls: Array<{ path: string; body?: ReturnType<typeof JSON.parse> }> = [];
   const recorded: Array<{ id: string; revision: string }> = [];
@@ -28,21 +33,22 @@ function store({ version = '2.0.4' as unknown, ledgerPayments = undefined as boo
   const answer = (path: string, body: ReturnType<typeof JSON.parse>): Response => {
     const queued = queue[path]?.shift();
     if (queued) return queued;
-    if (path === 'status') return json(200, { capabilities: ['order_payments_list'] });
+    if (path === 'status') return json(200, { capabilities: ['products_id_fast_path', 'order_cashier_reassignment', 'order_sale_day_correction', 'tender_correction'] });
     if (path === 'site') return json(200, { wcpos_version: version });
+    if (path === 'stores') return json(200, stores);
     if (path === 'push/orders') return json(201, { document: { id: 115, number, total }, currentRevision: `r${revision}` });
     if (typeof body?.revision !== 'string' || !body.revision) return json(428, { code: 'wcpos_revision_required' });
     if (path.endsWith('/close') && !/^[0-9a-f]{8}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{4}-[0-9a-f]{12}$/i.test(body.command_id)) return json(400, { code: 'rest_invalid_param' });
     const replayed = path.endsWith('/payments') ? recorded.find(({ id }) => id === body.payment?.id) : undefined;
     if (replayed && payments.get(replayed.id) !== JSON.stringify(body.payment)) return json(422, { code: 'wcpos_command_conflict' });
-    if (replayed) return json(200, { payment: { id: replayed.id, status: 'captured' }, revision: replayed.revision });
+    if (replayed) return json(200, { payment: { id: replayed.id, status: 'captured', amount: amountKept(body.payment.amount) }, revision: replayed.revision });
     if (body.revision !== `r${revision}`) return json(409, { code: 'wcpos_revision_stale', data: { status: 409, currentRevision: `r${revision}` } });
     revision += 1;
     if (path.endsWith('/payments')) {
       payments.set(body.payment.id, JSON.stringify(body.payment));
       recorded.push({ id: body.payment.id, revision: `r${revision}` });
     }
-    return json(200, { payment: { id: body.payment?.id, status: 'captured' }, revision: `r${revision}` });
+    return json(200, { payment: { id: body.payment?.id, status: 'captured', amount: body.payment && amountKept(body.payment.amount) }, revision: `r${revision}` });
   };
   const fetch = vi.fn<typeof globalThis.fetch>(async (url, init) => {
     const path = String(url).slice(baseUrl.length + 1), body = init?.body ? JSON.parse(String(init.body)) : undefined;
@@ -54,7 +60,7 @@ function store({ version = '2.0.4' as unknown, ledgerPayments = undefined as boo
     }
     return response;
   });
-  const transport = createWooCommandTransport({ baseUrl, fetch, getHeaders: () => ({ 'X-WCPOS': '1' }), acceptsPaymentsList: true,
+  const transport = createWooCommandTransport({ baseUrl, fetch, getHeaders: () => ({ 'X-WCPOS': '1' }), acceptsPaymentsList,
     ...(ledgerPayments === undefined ? {} : { ledgerPayments }) });
   return { calls, fetch, transport, recorded, revision: () => `r${revision}` };
 }
@@ -95,8 +101,7 @@ describe('WCPOS 2.0 payment ledger', () => {
     const { calls, transport } = store({ ledgerPayments: true });
     expect(await transport.send([order(split)])).toEqual(applied);
     expect(calls.map(({ path, body }) => [path, body?.payment?.id, body?.payment?.method_id, body?.revision])).toEqual([
-      ['status', undefined, undefined, undefined],
-      ['push/orders', undefined, undefined, undefined], ['orders/115/payments', uuid(5), 'pos_cash', 'r1'], ['orders/115/payments', uuid(6), 'pos_card', 'r2']]);
+      ['stores', undefined, undefined, undefined], ['push/orders', undefined, undefined, undefined], ['orders/115/payments', uuid(5), 'pos_cash', 'r1'], ['orders/115/payments', uuid(6), 'pos_card', 'r2']]);
   });
   it('zero-total sale calls close with a UUIDv8 command_id derived from the envelope id and the push revision; no record', async () => {
     const { calls, transport } = store({ ledgerPayments: true, total: '0.00' });
@@ -128,7 +133,7 @@ describe('WCPOS 2.0 payment ledger', () => {
     expect(calls).toEqual([]);
     expect(await transport.send([order([...split, { clientPaymentId: uuid(7), method: 'external', amountMinor: 0 }])])).toMatchObject({
       results: [{ status: 'rejected', error: { code: 'invalid_payload' } }] });
-    expect(calls.map(({ path }) => path)).toEqual(['status']);
+    expect(calls.map(({ path }) => path)).toEqual(['stores']);
   });
   it('record 422 wcpos_command_conflict is rejected invalid_payload naming the store order; 400 wcpos_insufficient_stock is insufficient_stock', async () => {
     const { transport } = store({ ledgerPayments: true, queue: { 'orders/115/payments': [
@@ -421,6 +426,251 @@ describe('the register session on WooCommerce payments', () => {
       payload: { status: 'completed', set_paid: true, currency: 'EUR', payment_method: 'pos_cash', payment_method_title: 'Cash',
         line_items: [line], meta_data: [{ key: '_woocommerce_pos_uuid', value: uuid(3) }] },
     } }]);
+  });
+});
+
+// `/status` answers what the released plugin 2.0.11 sends: no `order_payments_list`.
+describe('several payments on one order (#3500)', () => {
+  const path = 'orders/115/payments';
+  const cashPart: Payment = { clientPaymentId: uuid(5), method: 'cash', amountMinor: 100 };
+  const cardPart: Payment = { clientPaymentId: uuid(6), method: 'external', amountMinor: 200 };
+  const sale = () => order([cashPart, cardPart]);
+  const cashRecord = { path, body: { payment: { id: uuid(5), method_id: 'pos_cash', amount: '1.00', currency: 'EUR' }, revision: 'r1' } };
+  const cardRecord = { path, body: { payment: { id: uuid(6), method_id: 'pos_card', amount: '2.00', currency: 'EUR' }, revision: 'r2' } };
+  const refused = { kind: 'results', results: [{ id: uuid(1), status: 'rejected',
+    error: { code: 'invalid_payload', message: 'WooCommerce orders take one payment.' } }] };
+  const paths = (calls: Array<{ path: string }>) => calls.map((call) => call.path);
+
+  it('S1 a 2.0.11 store by /site takes cash and card: one push, one record per payment in order, no status read', async () => {
+    const { calls, transport } = store({ version: '2.0.11' });
+    expect(await transport.send([sale()])).toEqual(applied);
+    expect(paths(calls)).toEqual(['site', 'stores', 'push/orders', path, path]);
+    expect(calls.slice(3)).toStrictEqual([cashRecord, cardRecord]);
+  });
+  it('S2 two cash payments each carry their own tendered amount', async () => {
+    const { calls, transport } = store({ version: '2.0.11' });
+    expect(await transport.send([order([{ ...cashPart, tenderedMinor: 100, changeMinor: 0 },
+      { ...cardPart, method: 'cash', tenderedMinor: 500, changeMinor: 300 }])])).toEqual(applied);
+    expect(paths(calls)).toEqual(['site', 'stores', 'push/orders', path, path]);
+    expect(calls.slice(3).map(({ body }) => body.payment)).toStrictEqual([
+      { id: uuid(5), method_id: 'pos_cash', amount: '1.00', currency: 'EUR', tendered: '1.00' },
+      { id: uuid(6), method_id: 'pos_cash', amount: '2.00', currency: 'EUR', tendered: '5.00' }]);
+  });
+  it('S3 ledgerPayments true takes cash and card with no status and no site read', async () => {
+    const { calls, transport } = store({ ledgerPayments: true });
+    expect(await transport.send([sale()])).toEqual(applied);
+    expect(paths(calls)).toEqual(['stores', 'push/orders', path, path]);
+    expect(calls.slice(2)).toStrictEqual([cashRecord, cardRecord]);
+  });
+  it.each([[403, 'rest_forbidden'], [500, 'internal_server_error']])('S4 a 2.0.11 store whose status answers %i takes cash and card', async (status, code) => {
+    const { calls, transport } = store({ version: '2.0.11', queue: { status: [json(status, { code })] } });
+    expect(await transport.send([sale()])).toEqual(applied);
+    expect(paths(calls)).toEqual(['site', 'stores', 'push/orders', path, path]);
+  });
+  it('S5 acceptsPaymentsList false refuses on a 2.0.11 store with no status read and no push', async () => {
+    const { calls, transport } = store({ version: '2.0.11', acceptsPaymentsList: false });
+    expect(await transport.send([sale()])).toEqual(refused);
+    expect(paths(calls)).toEqual(['site']);
+  });
+  it('S6 a 1.10.20 store without the list word refuses after one status read, with no push', async () => {
+    const { calls, transport } = store({ version: '1.10.20', queue: { status: [json(200, {})] } });
+    expect(await transport.send([sale()])).toEqual(refused);
+    expect(paths(calls)).toEqual(['site', 'status']);
+  });
+  it('S7 a 1.10.20 store with the list word takes one push with the list in order meta and no record', async () => {
+    const { calls, transport } = store({ version: '1.10.20', queue: { status: [json(200, { capabilities: ['order_payments_list'] })] } });
+    expect(await transport.send([sale()])).toEqual(applied);
+    expect(paths(calls)).toEqual(['site', 'status', 'push/orders']);
+    expect(calls[2].body.payload).toMatchObject({ status: 'completed', set_paid: true, payment_method: 'pos_card' });
+    expect(calls[2].body.payload.meta_data).toEqual([{ key: '_woocommerce_pos_uuid', value: uuid(3) }, { key: '_woocommerce_pos_payments',
+      value: '[{"method":"pos_cash","title":"Cash","amount":"1.00"},{"method":"pos_card","title":"Card","amount":"2.00"}]' }]);
+  });
+  it('S8 ledgerPayments false refuses even when /site would say 2.0.11: the option decides the lane', async () => {
+    const { calls, transport } = store({ version: '2.0.11', ledgerPayments: false });
+    expect(await transport.send([sale()])).toEqual(refused);
+    expect(paths(calls)).toEqual(['status']);
+  });
+  it('S9 one payment on a 2.0.11 store sends the same requests as before', async () => {
+    const { calls, transport } = store({ version: '2.0.11' });
+    expect(await transport.send([order()])).toEqual(applied);
+    expect(calls).toStrictEqual([{ path: 'site', body: undefined }, { path: 'push/orders', body: {
+      mutationId: uuid(1), operation: 'create', collection: 'orders', recordId: uuid(3), baseRevision: null,
+      payload: { status: 'pending', currency: 'EUR', line_items: [line], meta_data: [{ key: '_woocommerce_pos_uuid', value: uuid(3) }] },
+    } }, { path, body: { payment: { id: uuid(5), method_id: 'pos_cash', amount: '3.00', currency: 'EUR', tendered: '5.00' }, revision: 'r1' } }]);
+  });
+  it('S10 a lost answer to the second record: the sale sent again leaves two payments recorded, never three', async () => {
+    const { calls, fetch, recorded, transport } = store({ version: '2.0.11' });
+    const answer = fetch.getMockImplementation()!;
+    // `lose` drops the first answer on a path; here the store acts on the second record and only its answer is lost.
+    fetch.mockImplementation(async (url, init) => {
+      const response = await answer(url, init);
+      if (calls.at(-1)!.path === path && calls.filter((call) => call.path === path).length === 2) throw new TypeError('Failed to fetch');
+      return response;
+    });
+    expect(await transport.send([sale()])).toEqual({ kind: 'retry', reason: 'network' });
+    expect(await transport.send([sale()])).toEqual(applied);
+    expect(paths(calls)).toEqual(['site', 'stores', 'push/orders', path, path, 'stores', 'push/orders', path, path]);
+    expect(calls[6].body).toStrictEqual(calls[2].body);
+    expect(calls.slice(7).map(({ body }) => body.payment)).toStrictEqual([cashRecord.body.payment, cardRecord.body.payment]);
+    expect(recorded).toEqual([{ id: uuid(5), revision: 'r2' }, { id: uuid(6), revision: 'r3' }]);
+  });
+});
+
+describe('a split payment and the store price decimals (#3500)', () => {
+  const path = 'orders/115/payments';
+  const sale = (currency: string, ...amounts: number[]): OrderCreateEnvelope => {
+    const envelope = order(amounts.map((amountMinor, i) => ({ clientPaymentId: uuid(5 + i), method: i ? 'external' : 'cash', amountMinor })), amounts.reduce((sum, amount) => sum + amount, 0));
+    return { ...envelope, payload: { ...envelope.payload, currency } };
+  };
+  const at = (price_num_decimals: unknown, options: Parameters<typeof store>[0] = {}) =>
+    store({ version: '2.0.11', currency: 'USD', total: '1000.00', stores: [{ price_num_decimals }], ...options });
+  const paths = (calls: Array<{ path: string }>) => calls.map((call) => call.path);
+  const amounts = (calls: ReturnType<typeof store>['calls']) => calls.filter((call) => call.path === path).map(({ body }) => body.payment.amount);
+  const done = (totalMinor: number, displayId = '115') => ({ kind: 'results', results: [{ id: uuid(1), status: 'applied', serverRefs: { orderId: '115', displayId, totalMinor } }] });
+  const refused = (step: string, amount: string) => ({ kind: 'results', results: [{ id: uuid(1), status: 'rejected', error: { code: 'invalid_payload', data: { storeCode: 'price_decimals' },
+    message: `This store keeps payments in steps of ${step}, so it cannot take one of ${amount}. This send made no order. Raise the store's number of decimals for prices, then retry the sale.` } }] });
+  const thirds = [33333, 33334, 33333];
+
+  it.each([['T1', thirds, '333.33'], ['T2', [50050, 50050], '500.50']] as const)('%s US dollars at 0 decimals: %j is refused before the push', async (_row, parts, amount) => {
+    const { calls, transport } = at(0, { total: amount === '500.50' ? '1001.00' : '1000.00' });
+    expect(await transport.send([sale('USD', ...parts)])).toStrictEqual(refused('1.00', amount));
+    expect(paths(calls)).toEqual(['site', 'stores']);
+  });
+  it('T18 the same sale sent again once the store keeps 2 decimals is applied, with every payment in full', async () => {
+    // The first /stores answer is 0 decimals; every later one is 2.
+    const { calls, recorded, transport } = at(2, { queue: { stores: [json(200, [{ price_num_decimals: 0 }])] } });
+    const envelope = sale('USD', ...thirds);
+    expect(await transport.send([envelope])).toStrictEqual(refused('1.00', '333.33'));
+    expect(paths(calls)).toEqual(['site', 'stores']);
+    expect(recorded).toEqual([]);
+    expect(await transport.send([envelope])).toStrictEqual(done(100000));
+    expect(paths(calls)).toEqual(['site', 'stores', 'stores', 'push/orders', path, path, path]);
+    expect(amounts(calls)).toEqual(['333.33', '333.34', '333.33']);
+    expect(recorded.map(({ id }) => id)).toEqual([uuid(5), uuid(6), uuid(7)]);
+  });
+  it('T3 US dollars at 0 decimals: a split in whole dollars is sent', async () => {
+    const { calls, transport } = at(0);
+    expect(await transport.send([sale('USD', 33300, 33300, 33400)])).toStrictEqual(done(100000));
+    expect(paths(calls)).toEqual(['site', 'stores', 'push/orders', path, path, path]);
+    expect(amounts(calls)).toEqual(['333.00', '333.00', '334.00']);
+  });
+  it('T4 US dollars at 1 decimal: a split in steps of 0.10 is sent, another is refused', async () => {
+    const { calls, transport } = at(1);
+    expect(await transport.send([sale('USD', 33335, 66665)])).toStrictEqual(refused('0.10', '333.35'));
+    expect(paths(calls)).toEqual(['site', 'stores']);
+    expect(await transport.send([sale('USD', 33330, 66670)])).toStrictEqual(done(100000));
+    expect(amounts(calls)).toEqual(['333.30', '666.70']);
+  });
+  it.each([[[{ price_num_decimals: 2 }]], [[{ price_num_decimals: 3 }]], [[{}]], [[{ price_num_decimals: null }]], [[{ price_num_decimals: '0' }]],
+    [[{ price_num_decimals: 1.5 }]], [[{ price_num_decimals: -1 }]], [[]]])('T5 US dollars and /stores %j: any split is sent', async (stores) => {
+    const { calls, transport } = at(2, { stores });
+    expect(await transport.send([sale('USD', ...thirds)])).toStrictEqual(done(100000));
+    expect(amounts(calls)).toEqual(['333.33', '333.34', '333.33']);
+  });
+  it('T6 yen at 0 decimals: any split is sent', async () => {
+    const { calls, transport } = at(0, { currency: 'JPY', total: '1000' });
+    expect(await transport.send([sale('JPY', 333, 667)])).toStrictEqual(done(1000));
+    expect(amounts(calls)).toEqual(['333', '667']);
+  });
+  it('T7 Kuwaiti dinars at 2 decimals: a split in steps of 0.010 is sent, another is refused', async () => {
+    const { calls, transport } = at(2, { currency: 'KWD', total: '3.010' });
+    expect(await transport.send([sale('KWD', 1005, 2000)])).toStrictEqual(refused('0.010', '1.005'));
+    expect(paths(calls)).toEqual(['site', 'stores']);
+    expect(await transport.send([sale('KWD', 1000, 2010)])).toStrictEqual(done(3010));
+    expect(amounts(calls)).toEqual(['1.000', '2.010']);
+  });
+  it('T8 one payment of any amount is sent without a /stores read, whatever the store kept', async () => {
+    const { calls, transport } = at(0, { total: '333.33' });
+    expect(await transport.send([sale('USD', 33333)])).toStrictEqual(done(33333));
+    expect(paths(calls)).toEqual(['site', 'push/orders', path]);
+  });
+  it('T9 a 1.10.20 store with the list word takes one push with the list, without a /stores read', async () => {
+    const { calls, transport } = at(0, { version: '1.10.20', queue: { status: [json(200, { capabilities: ['order_payments_list'] })] } });
+    expect(await transport.send([sale('USD', 33333, 66667)])).toStrictEqual(done(100000));
+    expect(paths(calls)).toEqual(['site', 'status', 'push/orders']);
+    expect(calls[2].body.payload.meta_data[1]).toEqual({ key: '_woocommerce_pos_payments',
+      value: '[{"method":"pos_cash","title":"Cash","amount":"333.33"},{"method":"pos_card","title":"Card","amount":"666.67"}]' });
+  });
+  it.each([
+    ['HTTP 500', () => ({ queue: { stores: [json(500, {}, { 'Retry-After': '7' })] } }), { reason: 'store_decimals_unknown', retryAfterMs: 7000 }],
+    ['no list', () => ({ queue: { stores: [json(200, { price_num_decimals: 0 })] } }), { reason: 'store_decimals_unknown' }],
+    ['network', () => ({ lose: { stores: 1 } }), { reason: 'network' }],
+  ])('T10 /stores failed (%s): retry, with nothing written; the next send reads it again', async (_name, options, expected) => {
+    const { calls, transport } = at(2, options());
+    expect(await transport.send([sale('USD', ...thirds)])).toStrictEqual({ kind: 'retry', ...expected });
+    expect(paths(calls)).toEqual(['site', 'stores']);
+    expect(await transport.send([sale('USD', ...thirds)])).toStrictEqual(done(100000));
+  });
+  it('T10 /stores failed after an earlier sale in the same send: that sale keeps its result', async () => {
+    const { calls, transport } = at(2, { queue: { stores: [json(500, {})] } });
+    expect(await transport.send([sale('USD', 100000), sale('USD', ...thirds)])).toStrictEqual(done(100000));
+    expect(paths(calls)).toEqual(['site', 'push/orders', path, 'stores']);
+  });
+  it.each([[401, 'rest_not_logged_in'], [403, 'rest_forbidden']])('T11 /stores answers %i %s: unauthorized, with nothing written', async (status, code) => {
+    const { calls, transport } = at(2, { queue: { stores: [json(status, { code })] } });
+    expect(await transport.send([sale('USD', ...thirds)])).toStrictEqual({ kind: 'unauthorized' });
+    expect(paths(calls)).toEqual(['site', 'stores']);
+  });
+  it('T12 two split sales in one send read /stores once, and the sale after a refused one is sent', async () => {
+    const { calls, transport } = at(0);
+    expect(await transport.send([sale('USD', ...thirds), sale('USD', 40000, 60000)])).toStrictEqual({ kind: 'results', results: [
+      ...refused('1.00', '333.33').results, ...done(100000).results] });
+    expect(paths(calls)).toEqual(['site', 'stores', 'push/orders', path, path]);
+  });
+  it('T13 the store kept less than was sent: refused, naming the order and what it kept', async () => {
+    const { calls, transport } = at(2, { number: '1001', kept: () => '333' });
+    expect(await transport.send([sale('USD', ...thirds)])).toStrictEqual({ kind: 'results', results: [{ id: uuid(1), status: 'rejected', error: { code: 'invalid_payload',
+      message: 'WooCommerce order #1001 was created and its payments were recorded as 999.00 of 1000.00: the store rounded them.',
+      data: { orderId: '115', displayId: '1001', storeCode: 'payments_short', recorded: 3, recordedMinor: 99900 } } }] });
+    expect(amounts(calls)).toHaveLength(3);
+  });
+  // Intended: the store answered that it recorded the payment, it only did not say how much it kept. Refusing would tell the
+  // cashier that a paid sale is short, and the store's decimals were already checked before the order was made.
+  it.each<[string, (amount: string) => unknown]>([['absent', () => undefined], ['null', () => null], ['a number', () => 333], ['empty', () => ''], ['not a decimal', () => '333,00'],
+    ['absent on one payment only', (amount) => amount === '333.34' ? undefined : '333']])('T14 payment.amount %s: applied', async (_name, kept) => {
+    expect(await at(2, { kept }).transport.send([sale('USD', ...thirds)])).toStrictEqual(done(100000));
+  });
+  it('T15 the second record answers a lock, then a 503, then a stale revision: retry, retry, resent once', async () => {
+    const { calls, transport } = at(0, { queue: { [path]: [undefined, json(409, { code: 'wcpos_payment_locked' }), undefined, json(503, {}), undefined,
+      json(409, { code: 'wcpos_revision_stale', data: { currentRevision: 'r7' } }), json(200, { payment: { id: uuid(6), amount: '600' }, revision: 'r8' })] } });
+    const send = () => transport.send([sale('USD', 40000, 60000)]);
+    expect(await send()).toStrictEqual({ kind: 'retry', reason: 'wcpos_payment_locked' });
+    expect(await send()).toStrictEqual({ kind: 'retry', reason: 'status_503' });
+    expect(await send()).toStrictEqual(done(100000));
+    const records = calls.filter((call) => call.path === path);
+    expect(records.map(({ body }) => [body.payment.id, body.revision])).toEqual([[uuid(5), 'r1'], [uuid(6), 'r2'], [uuid(5), 'r2'], [uuid(6), 'r2'],
+      [uuid(5), 'r2'], [uuid(6), 'r2'], [uuid(6), 'r7']]);
+  });
+  it.each([[400, 0], [400, 1], [422, 0]])('T16 a %i wcpos_order_unreadable after %i records is retried', async (status, before) => {
+    const { transport } = at(0, { queue: { [path]: [...Array<undefined>(before).fill(undefined), json(status, { code: 'wcpos_order_unreadable' })] } });
+    expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual({ kind: 'retry', reason: 'wcpos_order_unreadable' });
+    expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual(done(100000));
+  });
+  it.each([[1, uuid(5)], [2, uuid(6)]])('T19 record %i was kept, only the answer was wcpos_order_unreadable: sent again, no payment is kept twice', async (nth, id) => {
+    const { calls, fetch, recorded, transport } = at(0);
+    const answer = fetch.getMockImplementation()!;
+    // The store acts on the record and then cannot read the order back for its answer.
+    let unread = 0;
+    fetch.mockImplementation(async (url, init) => {
+      const response = await answer(url, init);
+      if (unread || calls.at(-1)!.path !== path || calls.filter((call) => call.path === path).length !== nth) return response;
+      unread += 1;
+      return json(400, { code: 'wcpos_order_unreadable' });
+    });
+    expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual({ kind: 'retry', reason: 'wcpos_order_unreadable' });
+    expect(recorded.at(-1)).toMatchObject({ id });
+    expect(recorded).toHaveLength(nth);
+    expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual(done(100000));
+    expect(recorded.map((payment) => payment.id)).toEqual([uuid(5), uuid(6)]);
+    const sent = calls.filter((call) => call.path === path).map(({ body }) => body.payment);
+    expect(sent.slice(nth)).toStrictEqual([sent[0], sent.at(-1)]);
+    expect(sent[nth - 1]).toStrictEqual(sent[2 * nth - 1]);
+  });
+  it.each(['0', '400', '5000'])('T17 sent again after a lost answer and a refund (order.paid %s): applied by the payment amounts', async (paid) => {
+    const replay = (id: string, amount: string) => json(200, { payment: { id, status: 'refunded', amount }, order: { paid, balance: '1000' }, revision: 'r3' });
+    const { transport } = at(0, { lose: { [path]: 1 }, queue: { [path]: [undefined, replay(uuid(5), '400'), replay(uuid(6), '600')] } });
+    expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual({ kind: 'retry', reason: 'network' });
+    expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual(done(100000));
   });
 });
 

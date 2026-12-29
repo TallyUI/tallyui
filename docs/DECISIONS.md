@@ -4614,6 +4614,13 @@ interface OrderCreatePayload {
     advertise keeps the one-payment refusal, and the app doesn't offer `SplitTender` there.
   - **Proof:** a two-payment push against the dev store.
   - The contract is in the plugin handoff (`tallyui-order-create-v5-2026-10-06.md` §6).
+  - **Amended 2026-12-28 (#3500):** no released plugin advertises `order_payments_list`. A WCPOS 2.0 store records
+    each payment through its ledger, so the connector takes the store's version as the answer there and does not
+    read `/status` for it. A plugin before 2.0 that advertises the word keeps the negotiated rule.
+    A 2.0 store whose price decimals are fewer than its currency's rounds each payment, so `multiplePayments` is false
+    there. The transport reads `/stores` once per send and refuses a split that does not fit those decimals before the
+    push (`price_decimals`). If the recorded payments still come back below the total, the sale is refused as
+    `payments_short`, with the order and what the store recorded.
 - **Not decided here:** coupons (G6); several rates per class, compound tax, and WooCommerce's shipping tax class
   from store settings (G5). Fees and shipping use the single rate per class that `TaxContext` has today, and G5
   replaces that for every line kind alike.
@@ -4664,7 +4671,7 @@ interface OrderCreatePayload {
         default checkout prices that customer at 10.47; #1715 tracks it. Undo: put back
         `&& stores[0].prices_include_tax !== 'yes'` in the 2.0.7+ branch of the gate.
       - Anything else (a prerelease, another line, no `/site` version) gets 3.
-  - **Not on this route.** Split tender still needs `order_payments_list`. Nothing is added to the WCPOS plugin.
+  - **Not on this route.** Split tender still needs `order_payments_list` before 2.0; a 2.0 store takes it through its ledger (#3500). Nothing is added to the WCPOS plugin.
   - **Shipping lines with tax status `none`** (#1107): the connector sends the line's tax status to the store, and in
     WooCommerce mode the till leaves the line untaxed, as the store saves it. The 1.10.20 and 2.0.4 plugin code both
     clear a `none` shipping line's tax from its meta. Whether stock 2.0.4 saves that
@@ -6340,6 +6347,26 @@ interface OrderCreatePayload {
       seen by that send. A later resend sees it and stops.
     - A first request that is still running 5 minutes later can arrive after the order was freed. If the cashier has made the refund again
       by then, both can be paid: the new one was built from a read that did not have the first one yet.
+- **Amendment 12 (front desk ruling, 2026-12-29): on a Vendure store that counts what is left to refund, the store's count is used (TallyUI#3486, #3497).**
+  - **Why.** Decision 7 adds up the refunds in the order. Three things that happen in Vendure's dashboard make that sum wrong: one item
+    refunded over two payments is counted twice; an item refunded with a return to stock leaves the line and is still subtracted from it;
+    and a cancelled item leaves its part of the till's discount on the items that stay, so a customer gets too little back.
+  - **The capability.** `refundItemsLeft: { v: n }` in `/tally/v1/info`, read as `ServerCapabilities.refundItemsLeft`. Without it nothing changes.
+  - **The read.** `getVendureOrder(context, id, { refundItemsLeft: true })` asks for `tallyRefundItemsLeft` in the same request as the order, so
+    both are of the same moment. A count that is malformed, or has no row for one of the order's lines, fails the read. It is never replaced
+    by the till's own sum. An empty count (not a till order) leaves the order as on a store without the capability.
+  - **The figures.** `vendureRefundable` takes quantity, quantity left, cancelled quantity and line total from the store's row, and passes on
+    `uncertain` and `refundAsAmount` for the form to explain. Shipping and money left are worked out from the order as before.
+  - **The ruling on the discount:** "each item keeps its own part of the discount, `discountQuantity` as a number of items." The total of a
+    discounted line is `lineTotalWithTax + discount × quantity ÷ discountQuantity`, in that order and not rounded
+    (`vendureDiscountedLineTotal`); amendment 2's shares are rounded from it. Two mugs of 10.00 with 5.00 off, one cancelled: the other gives
+    back 7.50, where the till gave 5.00.
+  - **Limits.**
+    - A discount without a link to its line, on an order with several lines, is still refunded only together with everything that is left,
+      and then as a whole.
+    - A store that says a line's discount was given on no items contradicts itself. `vendureDiscountedLineTotal` throws for that
+      line. Where the store's units differ from the currency's, the refund is refused before it is sent, also when another line was chosen.
+    - A till without this change adds up the refunds itself, and a newer store refuses its amount where the two differ.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 

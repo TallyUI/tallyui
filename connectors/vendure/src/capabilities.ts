@@ -12,7 +12,7 @@ const CAPABILITIES_ACCEPTS = ['TallyPosSell', 'CreateOrder'] as const;
 const TAX_EXEMPT_REASON_ORDER_CREATE = 13;
 
 /**
- * Reads the store's contract capabilities (ADR-062), `taxRounding` (#287), `chargeTaxMode`, `cashRounding`, `taxExempt`,
+ * Reads the store's contract capabilities (ADR-062), `taxRounding` (#287), `chargeTaxMode`, `cashRounding`, `refundItemsLeft`, `taxExempt`,
  * `taxExemptCoupons` and `taxExemptReason` with the connector's own headers, ignoring tax exemption when a reason is required below order.create 13.
  * A 404 means an old plugin and gives the default; a network failure,
  * non-2xx other than 404/401/403, non-JSON 2xx or malformed `taxRounding` is unknown and gives
@@ -49,7 +49,7 @@ export async function readVendureCapabilities(
   const warn = (reason: string) => console.warn(`@tallyui/connector-vendure: ${reason}`);
   const capabilities = parseInfoCapabilities(body, warn);
   if (!capabilities) return undefined;
-  const { chargeTaxMode, cashRounding } = body as { chargeTaxMode?: unknown; cashRounding?: unknown };
+  const { chargeTaxMode, cashRounding, refundItemsLeft } = body as { chargeTaxMode?: unknown; cashRounding?: unknown; refundItemsLeft?: unknown };
   if (chargeTaxMode !== undefined) {
     if (chargeTaxMode && typeof chargeTaxMode === 'object' && !Array.isArray(chargeTaxMode) && 'v' in chargeTaxMode
       && typeof chargeTaxMode.v === 'number' && Number.isSafeInteger(chargeTaxMode.v) && chargeTaxMode.v >= 1) capabilities.chargeTaxMode = true;
@@ -59,6 +59,11 @@ export async function readVendureCapabilities(
     if (cashRounding && typeof cashRounding === 'object' && !Array.isArray(cashRounding) && 'v' in cashRounding
       && typeof cashRounding.v === 'number' && Number.isSafeInteger(cashRounding.v) && cashRounding.v >= 1) capabilities.cashRounding = true;
     else warn('ignoring a malformed cashRounding');
+  }
+  if (refundItemsLeft !== undefined) {
+    if (refundItemsLeft && typeof refundItemsLeft === 'object' && !Array.isArray(refundItemsLeft) && 'v' in refundItemsLeft
+      && typeof refundItemsLeft.v === 'number' && Number.isSafeInteger(refundItemsLeft.v) && refundItemsLeft.v >= 1) capabilities.refundItemsLeft = true;
+    else warn('ignoring a malformed refundItemsLeft');
   }
   const { taxExempt, taxExemptCoupons, taxExemptReason } = body as { taxExempt?: unknown; taxExemptCoupons?: unknown; taxExemptReason?: unknown };
   const unsupportedReason = taxExempt === true && taxExemptReason === 'required' && capabilities.orderCreate < TAX_EXEMPT_REASON_ORDER_CREATE;

@@ -10,15 +10,21 @@ const HOOKS = [{ query: '', codes: [LONG, ZEROS, SLOW] }, { query: '&scanner=1',
 async function scan(cdp: CDPSession, code: string | string[], gaps?: number[]) {
   const pending = [];
   const keys = typeof code === 'string' ? [...code, 'Enter'] : code;
+  let time = Date.now();
   for (const [index, key] of keys.entries()) {
     if (key === ' ') continue;
-    if (index) await new Promise(resolve => setTimeout(resolve, gaps ? gaps[index - 1] : keys[index - 1] === ' ' ? 40 : 4));
+    if (index) {
+      const gap = gaps ? gaps[index - 1] : keys[index - 1] === ' ' ? 40 : 4;
+      time += gap;
+      await new Promise(resolve => setTimeout(resolve, gap));
+    }
+    const timestamp = time / 1000;
     const params = key === '.' ? { key, code: 'Period', windowsVirtualKeyCode: 190 }
       : key.length === 1 ? { key, code: `Digit${key}`, windowsVirtualKeyCode: key.charCodeAt(0) }
       : { key, code: key, windowsVirtualKeyCode: key === 'ArrowUp' ? 38 : key === 'Tab' ? 9 : 13 };
     const text = key.length === 1 ? key : key === 'Enter' ? '\r' : undefined;
-    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text }));
-    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params }));
+    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyDown', ...params, text, timestamp }));
+    pending.push(cdp.send('Input.dispatchKeyEvent', { type: 'keyUp', ...params, timestamp }));
   }
   await Promise.all(pending);
 }
@@ -48,11 +54,13 @@ test.describe('a busy page', () => {
     });
   });
 
+  // 600 ms after the second digit: on a loaded machine the 150 ms timer was seen to run more than 250 ms late, and a
+  // key sent before it runs misses the case this describes. The busy wait above holds the page until the key comes.
   for (const { name, stock, keys, gaps, expected } of [
-    { name: 'B1 Enter writes the cart price', stock: false, keys: ['1', '2', 'Enter'], gaps: [10, 250], expected: '€12.00' },
-    { name: 'B2 two steps then Enter write stock', stock: true, keys: ['1', '2', 'ArrowUp', 'ArrowUp', 'Enter'], gaps: [10, 250, 250, 250], expected: '14' },
-    { name: 'B3 Tab writes stock and moves focus', stock: true, keys: ['1', '2', 'Tab'], gaps: [10, 250], expected: '12' },
-    { name: 'B4 a third digit then Enter write the cart price', stock: false, keys: ['1', '2', '3', 'Enter'], gaps: [10, 250, 30], expected: '€123.00' },
+    { name: 'B1 Enter writes the cart price', stock: false, keys: ['1', '2', 'Enter'], gaps: [10, 600], expected: '€12.00' },
+    { name: 'B2 two steps then Enter write stock', stock: true, keys: ['1', '2', 'ArrowUp', 'ArrowUp', 'Enter'], gaps: [10, 600, 250, 250], expected: '14' },
+    { name: 'B3 Tab writes stock and moves focus', stock: true, keys: ['1', '2', 'Tab'], gaps: [10, 600], expected: '12' },
+    { name: 'B4 a third digit then Enter write the cart price', stock: false, keys: ['1', '2', '3', 'Enter'], gaps: [10, 600, 30], expected: '€123.00' },
   ]) {
     test(name, async ({ page }) => {
       await page.goto(stock ? '/pos/products-edit?scanner=1' : '/pos/sale-charges?editor=popover&commit=close&scanner=1');

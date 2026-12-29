@@ -70,8 +70,9 @@ export interface ServerCapabilities {
   /** How the store rounds tax (#287). Absent: an older server, per_order + half_away_from_zero. */
   taxRounding?: TaxRounding;
   /** Whether one order may carry several payments. Absent means it may: order.create's `payments` has always been a
-   * list. A WooCommerce store says false until its plugin records the list (`order_payments_list`). The app offers
-   * split tender only when this is not false. */
+   * list. A WooCommerce store says false when it is on a plugin before 2.0 that does not advertise the list
+   * (`order_payments_list`), or when its price decimals are fewer than its currency's, so that it rounds each payment.
+   * The app offers split tender only when this is not false. */
   multiplePayments?: boolean;
   /**
    * What the store accepts for a fee's, a shipping charge's or a custom line's tax (order.create 5, ADR-075):
@@ -120,6 +121,8 @@ export interface ServerCapabilities {
   orderPay?: true;
   /** The store gives a new order its customer's own tax ids when order.create names the customer and has no `taxIds`. Absent: it does not. A connector sets it in code; it is not read from `/tally/v1/info`. */
   customerTaxIdsCopied?: true;
+  /** True only when the store counts what is left to refund on a till order's lines, from `/tally/v1/info`'s top-level `refundItemsLeft: { v: n }` (vendurepos). Absent: the till adds up the order's refunds itself. */
+  refundItemsLeft?: true;
 }
 
 /** #287, ADR-071. `custom`: the till computes as when absent; that server never emits `figures_mismatch` for subtotal or tax. */

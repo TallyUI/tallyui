@@ -17,9 +17,11 @@ import {
 import { cn } from '@tallyui/theme';
 import { QUICK_CASH_STEPS } from '../checkout/cash-tendered';
 import { useT } from '../i18n';
+import { typedOrScanned } from '../lib/typed-or-scanned';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { useIsPhone } from '../lib/use-is-phone';
 import { useShortcutBlock } from '../shell/shortcuts';
+import { READ_AS_SCAN } from './entry-limits';
 import { saleErrorText } from './sale-error-text';
 import { DiscardPayBack } from './discard-pay-back';
 import { DIGIT_ROWS, Keypad } from '../input/keypad';
@@ -258,14 +260,23 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   if (stage.kind !== 'tender' && cancelling) setCancelling(false);
   if (stage.kind !== 'tender' && saleChanged) setSaleChanged(false);
   if (stage.kind !== 'tender' && terminal) setTerminal(null);
+  const scannedMinor = state.entryScanned ? state.entryMinor : null;
+  const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
+  const lastLegsKey = useRef<string | null>(null);
   // The ledger changed (a leg taken or voided) and the entry is untouched: pre-type the next leg or plan share.
   // With no active plan (none set, or every share taken) the entry pre-types the balance and Take's hint names the cap
   // (row 500), or for untouched cash the amount line does (payMinor below); an active plan pre-types its share of dueNow (TallyUI#1329).
   useEffect(() => {
+    const sameLegs = lastLegsKey.current === legsKey;
     if (state.entryDirty || percentHeld) return;
+    lastLegsKey.current = legsKey;
     const rowsSinceFrom = rowsSince(order.payments, state.plan);
-    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
-  }, [order.payments, dueNow, balance, state.entryDirty, state.plan, percentHeld, entryCleared, dispatch]);
+    const plan = activePlan(state.plan, rowsSinceFrom.length, dueNow);
+    // Restoring an untouched entry also changes entryDirty. Don't erase the scan message by pre-typing it again.
+    if (sameLegs && scannedMinor !== null && scannedMinor === (plan
+      ? planLegs(plan, rowsSinceFrom.map(({ title, amountMinor }) => ({ title, minor: amountMinor })), dueNow).thisPaymentMinor : balance)) return;
+    dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: plan ? dueNow : balance });
+  }, [order.payments, legsKey, dueNow, balance, scannedMinor, state.entryDirty, state.plan, percentHeld, entryCleared, dispatch]);
   useLayoutEffect(() => { if (percentStale) dispatch({ type: 'set-entry-mode', mode: 'money' }); }, [percentStale, dispatch]);
   // An earlier pane's Send was recorded after it unmounted. A layout effect, so no key or Send meets the old entry.
   const takenEntry = useTakenEntry(stage, order.id);
@@ -277,7 +288,6 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     const rowsSinceFrom = rowsSince(order.payments, state.plan);
     dispatch({ type: 'tender-recorded', rowsSinceFrom, balanceMinor: activePlan(state.plan, rowsSinceFrom.length, dueNow) ? dueNow : balance });
   }, [takenEntry, stage, order.id, order.payments, state.plan, dueNow, balance, dispatch]);
-  const legsKey = order.payments.map((leg) => `${leg.id}:${legStatus(leg)}`).join(',');
   useEffect(() => { setRefusal(false); setUnrecorded(false); setHeld(false); }, [legsKey]);
   useLayoutEffect(() => { setSaleChanged(false); }, [legsKey]);
   // ADR-090 gate 36c: once the store's legs cover the total, finalize refuses every till leg; name them and offer their void.
@@ -303,10 +313,10 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
     if (!cancelLegs(order, sale.heldElsewhere).length) return sale.cancelTender();
     setCancelling(true);
   };
-  const latest = useRef({ sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null as Parameters<Sale['addTender']>[0] | null });
-  latest.current = { sale, state, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null };
+  const latest = useRef({ sale, state, dispatch, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null as Parameters<Sale['addTender']>[0] | null });
+  latest.current = { sale, state, dispatch, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null };
   // The on-screen keypad's send while it shows (set just before the main return), else null: physical keys go nowhere.
-  const keypadKeys = useRef<{ send: (key: TenderKey) => void; root: { current: unknown } } | null>(null);
+  const keypadKeys = useRef<{ sendKey: (key: TenderKey, run?: true) => void; send: (action: TenderAction) => void; root: { current: unknown } } | null>(null);
   keypadKeys.current = null;
   const paneRoot = useRef<View>(null);
   // A digit from the physical keyboard reached the keypad, and since then only characters other than Space were typed: a
@@ -328,30 +338,57 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       event.preventDefault();
       event.stopPropagation();
     };
-    const onKeyDown = (event: KeyboardEvent) => {
-      const live = keypadKeys.current;
-      if (!live) return;
-      if (event.defaultPrevented || event.isComposing || event.keyCode === 229) return;
-      if (event.ctrlKey || event.metaKey || event.altKey) return;
-      const target = event.target;
-      if (inField(target)) return;
-      const root = live.root.current as Node | null;
-      if (!root) return;
-      if (!(target instanceof Node) || !root.contains(target)) return;
+    const rootFor = (event: KeyboardEvent) => {
+      if (event.isComposing || event.keyCode === 229 || event.ctrlKey || event.metaKey || event.altKey) return;
+      const root = keypadKeys.current?.root.current as Node | null | undefined;
+      if (!root || !(event.target instanceof Node) || !root.contains(event.target) || inField(event.target)) return;
       for (const overlay of Array.from(document.querySelectorAll('[role="dialog"],[role="alertdialog"]'))) if (!overlay.contains(root)) return;
+      return root;
+    };
+    const digit = (key: string) => /^[0-9]$/.test(key);
+    const runKey = (key: string) => {
+      if (!keypadKeys.current) return;
+      keypadKeys.current.sendKey(key as TenderKey, true);
+      digitLast.current = true;
+    };
+    const keys = typedOrScanned({
+      takesKey: event => digit(event.key) && !!rootFor(event),
+      runKey, queueEnter: false,
+      onStart: () => latest.current.dispatch({ type: 'run-start' }),
+      onScan: () => keypadKeys.current?.send({ type: 'scan-read' }),
+      onPendingPress: event => {
+        const root = keypadKeys.current?.root.current as Node | null | undefined;
+        if (!root?.contains(event.target as Node) || inField(event.target)) return;
+        event.preventDefault();
+        event.stopPropagation();
+        keys.handOver();
+      },
+    });
+    const onKeyDown = (event: KeyboardEvent) => {
+      if (event.defaultPrevented) return;
+      const root = rootFor(event);
+      if (!root) return;
+      if (digit(event.key)) {
+        keys.handled(event);
+        if (keys.scanned()) return;
+        keys.handOver();
+        event.preventDefault();
+        runKey(event.key);
+        return;
+      }
       const hosted = root.parentElement?.closest('[role="dialog"],[role="alertdialog"]') != null;
       let key: TenderKey;
-      if (/^[0-9]$/.test(event.key)) key = event.key as TenderKey;
-      else if (event.key === 'Backspace') key = 'backspace';
+      if (event.key === 'Backspace') key = 'backspace';
       else if (event.key === 'Delete' || (event.key === 'Escape' && !hosted)) key = 'clear';
       else return;
       event.preventDefault();
-      live.send(key);
-      digitLast.current = key !== 'backspace' && key !== 'clear';
+      keypadKeys.current?.sendKey(key);
+      digitLast.current = false;
     };
     document.addEventListener('keydown', onKeyDownCapture, true);
     document.addEventListener('keydown', onKeyDown);
     return () => {
+      keys.stop();
       document.removeEventListener('keydown', onKeyDownCapture, true);
       document.removeEventListener('keydown', onKeyDown);
     };
@@ -699,11 +736,15 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
 
   // Backspace on untouched cash starts from the amount on the line, which can differ from the pre-typed balance.
   // So does a digit after the chip of a method without change (entryShare); untouched cash nobody set is replaced.
-  const sendKey = (key: TenderKey) => {
-    if ((key === 'backspace' || (key !== 'clear' && state.entryShare)) && untouchedCash && figures.entryMinor !== state.entryMinor) send({ type: 'set-entry', minor: figures.entryMinor });
-    send({ type: 'key', key });
+  let firstKey = true; // Several queued digits can arrive before the next render.
+  const sendKey = (key: TenderKey, run?: true) => {
+    if (firstKey && (key === 'backspace' || (key !== 'clear' && state.entryShare)) && untouchedCash && figures.entryMinor !== state.entryMinor) {
+      send({ type: 'set-entry', minor: figures.entryMinor, ...(run && { run }) });
+    }
+    firstKey = false;
+    send({ type: 'key', key, ...(run && { run }) });
   };
-  if (!alternate && physicalKeys && entering && !pickView) keypadKeys.current = { send: sendKey, root: paneRoot };
+  if (!alternate && physicalKeys && entering && !pickView) keypadKeys.current = { sendKey, send, root: paneRoot };
   const takeBlock = !alternate && entering && (method || refusal || unrecorded || (held && !ledger)) ? <>
     {refusal ? <Text accessibilityRole="alert" className="text-destructive">{t('tender.not_taken')}</Text> : null}
     {unrecorded ? <Text accessibilityRole="alert" testID="tender-terminal-unrecorded" className="text-destructive">{t('pos_checkout.terminal_unrecorded')}</Text> : null}
@@ -776,7 +817,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         {roundedFrom !== null ? <Text className="text-sm text-muted-foreground">{t('pos_checkout.rounded_from', { amount: money(roundedFrom) })}</Text> : null}
         <Text testID="tender-entry-hint" className={cn('min-h-6 text-center text-sm', noChange || capped || pickRefused || cashWaits || pickLimit || settleLimit ? 'text-warning-text' : 'text-muted-foreground')}>{hint}</Text>
       </>}
-      {entryRefused ? <Text role="alert" testID="tender-entry-refused" className="text-destructive">{t('tender.entry_too_large')}</Text> : null}
+      {entryRefused ? <Text role="alert" testID="tender-entry-refused" className="text-destructive">{t('tender.entry_too_large')}</Text>
+        : state.entryScanned ? <Text role="alert" testID="tender-entry-scanned" className="text-destructive">{saleErrorText(t, READ_AS_SCAN)}</Text> : null}
     </View> : null}
 
     {ledger || settling ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} approveRelease={approveRelease} partialDriver={partialDriver} drivers={drivers} legNote={legNote} /> : null}

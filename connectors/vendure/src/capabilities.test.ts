@@ -53,6 +53,24 @@ describe('readVendureCapabilities', () => {
     }
   });
 
+  it('T15 reads a versioned refundItemsLeft and warns once for each malformed advertisement', async () => {
+    let body: { refundItemsLeft?: unknown } = {};
+    stubFetch(() => json(body));
+    const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});
+    await expect(read()).resolves.toStrictEqual({ orderCreate: 1 });
+    for (const version of [1, 2]) {
+      body = { refundItemsLeft: { v: version } };
+      await expect(read()).resolves.toStrictEqual({ orderCreate: 1, refundItemsLeft: true });
+    }
+    expect(warn).not.toHaveBeenCalled();
+    for (const refundItemsLeft of [{ v: 0 }, { v: '1' }, { v: 1.5 }, true, [], null]) {
+      body = { refundItemsLeft };
+      await expect(read()).resolves.toStrictEqual({ orderCreate: 1 });
+      expect(warn).toHaveBeenCalledExactlyOnceWith('@tallyui/connector-vendure: ignoring a malformed refundItemsLeft');
+      warn.mockClear();
+    }
+  });
+
   it('V1 omits both exempt capabilities when neither is declared', async () => {
     stubFetch(() => json({}));
     const warn = vi.spyOn(console, 'warn').mockImplementation(() => {});

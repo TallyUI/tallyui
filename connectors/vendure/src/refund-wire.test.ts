@@ -1,6 +1,6 @@
 import { afterEach, expect, it, vi } from 'vitest';
 import { parseCommandResult, priceRefund, type CommandResult, type OrderRefundPayload } from '@tallyui/core';
-import { VendureRefundPrecisionError, vendureRefundResultToIso, vendureRefundToStore } from './index';
+import { VendureRefundPrecisionError, vendureRefundResultToIso, vendureRefundToStore, type VendureRefundItemsLeft } from './index';
 import { vendureIsoMinor } from './money-precision';
 
 const context = { connectorId: 'vendure', baseUrl: 'https://vendure.test', headers: {}, signal: new AbortController().signal };
@@ -188,6 +188,103 @@ it('S24: a placed discount extends the doubled bound by one ISO unit', async () 
   await expect(vendureRefundToStore(context, { ...payload, lines: first, totalMinor: 753 }, jpy)).resolves.toMatchObject({ totalMinor: 74999 });
   readOrder(rawOrder);
   await expect(vendureRefundToStore(context, { ...payload, lines: first, totalMinor: 754 }, jpy)).rejects.toMatchObject({ field: 'totalMinor' });
+});
+
+// US dollars on a store that keeps three decimals: its figures are ten times the till's.
+const mills = { precision: 3, currency: 'USD' };
+const counting = { ...context, capabilities: { orderCreate: 1, refundItemsLeft: true as const } };
+const count = (quantity: number, quantityLeft: number, discountQuantity: number, lineTotalWithTax: number, cancelled = 0): VendureRefundItemsLeft =>
+  ({ orderLineId: 'L1', quantity, quantityLeft, discountQuantity, lineTotalWithTax, cancelled, uncertain: false, refundAsAmount: false });
+const itemRefund = { state: 'Settled', shipping: 0, total: 5000, lines: first };
+const cashOff = { ...cash, priceWithTax: -20 };
+const item = (quantity: number) => [{ ...first[0], quantity }];
+
+function countedCase(rows: unknown, lines: { id: string; quantity: number; proratedLinePriceWithTax: number }[], surcharges: typeof discount[],
+  request: Partial<OrderRefundPayload>, options: { snapshot?: string; refunds?: (typeof itemRefund)[]; reader?: Parameters<typeof vendureRefundToStore>[0] } = {}) {
+  const value = { ...order, currencyCode: 'USD', lines, surcharges, customFields: { tallySnapshot: options.snapshot ?? null },
+    payments: (options.refunds ?? []).map(entry => ({ state: 'Settled', amount: 10000, refunds: [entry] })) };
+  const fetch = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ data: { order: value, tallyRefundItemsLeft: rows } }));
+  return { fetch, wire: vendureRefundToStore(options.reader ?? counting, { ...payload, lines: first, ...request }, mills) };
+}
+const oneLeft = [{ id: 'L1', quantity: 1, proratedLinePriceWithTax: 10000 }];
+const twoLeft = [{ id: 'L1', quantity: 2, proratedLinePriceWithTax: 20000 }];
+const half = { ...discount, priceWithTax: -5000 };
+
+it('W1: a cancelled item keeps its part of a linked discount', async () => {
+  const { fetch, wire } = countedCase([count(1, 1, 2, 10000, 1)], oneLeft, [half], { totalMinor: 750 }, { snapshot: linked });
+  await expect(wire).resolves.toMatchObject({ totalMinor: 7500 });
+  expect(fetch).toHaveBeenCalledTimes(1);
+  await expect(countedCase([count(1, 1, 2, 10000, 1)], oneLeft, [half], { totalMinor: 500 }, { snapshot: linked }).wire)
+    .rejects.toMatchObject({ field: 'totalMinor' });
+});
+it.each([
+  ['one unlinked discount', [half]],
+  ['several unlinked discounts', [{ ...half, priceWithTax: -3000 }, { ...half, id: 'S4', priceWithTax: -2000 }]],
+])('W2: a cancelled item keeps its part of %s on a single-line order', async (_name, surcharges) => {
+  await expect(countedCase([count(1, 1, 2, 10000, 1)], oneLeft, surcharges, { totalMinor: 750 }).wire).resolves.toMatchObject({ totalMinor: 7500 });
+});
+it('W3: two of three mugs carry two thirds of the discount', async () => {
+  await expect(countedCase([count(2, 2, 3, 20000, 1)], twoLeft, [{ ...discount, priceWithTax: -6000 }], { lines: item(2), totalMinor: 1600 }, { snapshot: linked }).wire)
+    .resolves.toMatchObject({ totalMinor: 16000 });
+});
+it('W4: an item refunded over two payments counts once', async () => {
+  await expect(countedCase([count(2, 1, 2, 20000)], twoLeft, [], { totalMinor: 1000 }, { refunds: [itemRefund, itemRefund] }).wire)
+    .resolves.toMatchObject({ totalMinor: 10000 });
+});
+it('W5: an item returned to stock leaves the other one refundable', async () => {
+  await expect(countedCase([count(2, 1, 2, 20000)], oneLeft, [{ ...discount, priceWithTax: -4000 }], { totalMinor: 800 }, { snapshot: linked, refunds: [itemRefund] }).wire)
+    .resolves.toMatchObject({ totalMinor: 8000 });
+});
+it('W6: the last item takes the cash rounding back', async () => {
+  await expect(countedCase([count(2, 1, 2, 20000)], twoLeft, [cashOff], { totalMinor: 998, cashRoundingMinor: -2 }, { refunds: [itemRefund, itemRefund] }).wire)
+    .resolves.toMatchObject({ totalMinor: 9980, cashRoundingMinor: -20 });
+});
+it.each([1, 0])('W7: a wholly cancelled line does not stop a refund of everything left (its discount on %i items)', async (discountQuantity) => {
+  const rows = [count(2, 2, 2, 20000), { ...count(0, 0, discountQuantity, 0, 1), orderLineId: 'L2' }];
+  const lines = [...twoLeft, { id: 'L2', quantity: 0, proratedLinePriceWithTax: 0 }];
+  await expect(countedCase(rows, lines, [half, cashOff], { lines: item(2), totalMinor: 1998, cashRoundingMinor: -2 }, { snapshot: '{"lineDiscounts":{"L2":"S1"}}' }).wire)
+    .resolves.toMatchObject({ totalMinor: 19980, cashRoundingMinor: -20 });
+});
+it.each([linked, unlinked])('W8: refuses a discount the store says was given on no items (%s)', async (snapshot) => {
+  await expect(countedCase([count(1, 1, 0, 10000)], oneLeft, [half], { totalMinor: 500 }, { snapshot }).wire).rejects.toMatchObject({ field: 'lines' });
+  await expect(countedCase([count(1, 1, 0, 10000)], oneLeft, [{ ...half, priceWithTax: 0 }], { totalMinor: 1000 }, { snapshot }).wire)
+    .resolves.toMatchObject({ totalMinor: 10000 });
+});
+it("W9: without the capability the answer is today's", async () => {
+  const { fetch, wire } = countedCase([count(1, 1, 2, 10000, 1)], oneLeft, [half], { totalMinor: 500 }, { snapshot: linked, reader: context });
+  await expect(wire).resolves.toMatchObject({ totalMinor: 5000 });
+  expect(fetch.mock.calls[0]![1]!.body).not.toContain('tallyRefundItemsLeft');
+});
+it('W10: a malformed count rejects and is not asked for again', async () => {
+  const { fetch, wire } = countedCase(null, oneLeft, [], { totalMinor: 1000 });
+  await expect(wire).rejects.toThrow('Vendure sent an unexpected refund count');
+  expect(fetch).toHaveBeenCalledTimes(1);
+});
+it("W11: refuses more than the store's own number", async () => {
+  await expect(countedCase([count(2, 1, 2, 20000)], twoLeft, [], { lines: item(2), totalMinor: 2000 }).wire)
+    .rejects.toMatchObject({ field: 'lines[0].quantity', message: 'Quantity must be a whole number from 1 to 1' });
+});
+it.each([null, undefined])('W12: a line total of %s without the count is refused, not refunded as nothing', async total => {
+  const lines = [{ id: 'L1', quantity: 1, proratedLinePriceWithTax: total as never }];
+  await expect(countedCase(null, lines, [], { totalMinor: 1000 }, { reader: context }).wire).rejects.toMatchObject({ field: 'totalMinor' });
+});
+it('W13: a discount given on no items refuses the refund of another line too', async () => {
+  const lines = [...twoLeft, { id: 'L2', quantity: 1, proratedLinePriceWithTax: 10000 }];
+  const surcharges = [half, { ...discount, id: 'S4', priceWithTax: -1000 }];
+  const plate = (discountQuantity: number) => countedCase(
+    [count(2, 2, discountQuantity, 20000), { ...count(1, 1, 1, 10000), orderLineId: 'L2' }], lines, surcharges,
+    { lines: [{ ...first[0], orderLineId: 'L2' }], totalMinor: 900 }, { snapshot: '{"lineDiscounts":{"L1":"S1","L2":"S4"}}' }).wire;
+  await expect(plate(0)).rejects.toMatchObject({ field: 'lines' });
+  await expect(plate(2)).resolves.toMatchObject({ totalMinor: 9000 });
+});
+it('W14: an unlinked discount on several lines goes back whole with everything that is left, not with one line', async () => {
+  const rows = [count(1, 1, 1, 10000), { ...count(1, 1, 2, 10000, 1), orderLineId: 'L2' }];
+  const lines = [...oneLeft, { id: 'L2', quantity: 1, proratedLinePriceWithTax: 10000 }];
+  const second = { ...first[0], orderLineId: 'L2' };
+  const refund = (chosen: typeof first, totalMinor: number) =>
+    countedCase(rows, lines, [{ ...discount, priceWithTax: -6000 }], { lines: chosen, totalMinor }).wire;
+  await expect(refund([...first, second], 1400)).resolves.toMatchObject({ totalMinor: 14000 });
+  await expect(refund([second], 700)).rejects.toMatchObject({ field: 'lines' });
 });
 
 it('R1: converts both ordered splits to the same ISO total', () => {

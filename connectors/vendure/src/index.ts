@@ -148,10 +148,10 @@ export { vendureRegisterInfoToIso, vendureStoreClosureToIso, vendureStoreRefundT
   vendureRegisterApprovalToStore, vendureRegisterReadToIso, vendureClosureReadToIso, vendureSalesReportToIso, vendurePaymentMethodToIso,
   vendureRecountCountedToStore, vendureSettlePayToStore, vendureSettleReverseToStore, type VendureMoneyUnits } from './register-reads';
 export { searchVendureCustomers, createVendureCustomer, getVendureCustomer, updateVendureCustomer, toVendureCustomer, listVendureCustomers, type VendureCustomerListOptions } from './customers';
-export { listVendureOrders, getVendureOrder, listVendureOrderDetails, type VendureOrderListOptions, type VendureOrderList, type VendureOrderSummary, type VendureOrder } from './orders';
+export { listVendureOrders, getVendureOrder, listVendureOrderDetails, type VendureOrderListOptions, type VendureOrderList, type VendureOrderSummary, type VendureOrder, type VendureRefundItemsLeft } from './orders';
 export { createVendureOrders, toVendureStoreOrder, vendureOrderToIso, VENDURE_ORDER_FILTERS, vendureOrderFilters } from './store-orders';
 export { vendureOrderEdit } from './order-edit';
-export { vendureRefundable, vendureLineRefundWithTax, type VendureRefundableLine, type VendureRefundable } from './refunds';
+export { vendureRefundable, vendureDiscountedLineTotal, vendureLineRefundWithTax, type VendureRefundableLine, type VendureRefundable } from './refunds';
 export { VendureRefundPrecisionError, vendureRefundToStore, vendureRefundResultToIso } from './refund-wire';
 export { VendureOrderPrecisionError, vendureOrderCreateToStore, vendureOrderCreateResultToIso, createVendureOrderTransport } from './order-wire';
 

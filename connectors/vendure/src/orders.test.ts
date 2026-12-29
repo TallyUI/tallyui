@@ -1,6 +1,6 @@
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorUnauthorizedError } from '@tallyui/core';
-import { getVendureOrder, listVendureOrderDetails, listVendureOrders, type VendureOrder, type VendureOrderSummary } from './index';
+import { getVendureOrder, listVendureOrderDetails, listVendureOrders, type VendureOrder, type VendureOrderSummary, type VendureRefundItemsLeft } from './index';
 
 const context = {
   connectorId: 'vendure', baseUrl: 'https://vendure.test',
@@ -309,5 +309,92 @@ describe('Vendure orders', () => {
     await expect(result).rejects.toMatchObject({ status: 403 });
     expect(spy).toHaveBeenCalledTimes(2);
     expect(JSON.parse(spy.mock.calls[1]![1]!.body as string).query).toContain('activeAdministrator');
+  });
+});
+
+describe("the store's count of what is left to refund", () => {
+  const counting = { ...context, capabilities: { orderCreate: 1, refundItemsLeft: true as const } };
+  const row: VendureRefundItemsLeft = {
+    orderLineId: 'line-1', quantityLeft: 1, uncertain: false, quantity: 2, lineTotalWithTax: 1200,
+    cancelled: 0, discountQuantity: 2, refundAsAmount: false,
+  };
+  const answer = (tallyRefundItemsLeft: unknown, order: unknown = detail) =>
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ data: { order, tallyRefundItemsLeft } }));
+  const sent = (spy: ReturnType<typeof answer>, call = 0) => JSON.parse(spy.mock.calls[call]![1]!.body as string);
+  const flat = (query: string) => query.replace(/\s+/g, ' ').trim();
+
+  it('Q1: reads the order and all eight fields of the count in one request', async () => {
+    const spy = answer([row]);
+    await expect(getVendureOrder(counting, '12', { refundItemsLeft: true })).resolves.toStrictEqual({ ...detail, refundItemsLeft: [row] });
+    expect(spy).toHaveBeenCalledTimes(1);
+    expect(sent(spy).variables).toStrictEqual({ id: '12' });
+    await getVendureOrder(context, '12');
+    const today = flat(sent(spy, 1).query);
+    expect(today.endsWith(' }')).toBe(true);
+    expect(flat(sent(spy).query)).toBe(`${today.slice(0, -2)} tallyRefundItemsLeft(orderId: $id) { orderLineId quantityLeft uncertain quantity lineTotalWithTax cancelled discountQuantity refundAsAmount } }`);
+  });
+
+  it.each([
+    ['the option without the capability', context, { refundItemsLeft: true }, {}],
+    ['the option with other capabilities', { ...context, capabilities: { orderCreate: 1 } }, { refundItemsLeft: true }, {}],
+    ['the capability without the option', counting, undefined, {}],
+    ['the capability with the option off', counting, { refundItemsLeft: false }, {}],
+    ['both without tally fields', counting, { refundItemsLeft: true, tallyFields: false }, { tallyFields: false }],
+  ] as const)("Q2: %s sends today's request and adds no field", async (_name, reader, options, todays) => {
+    const spy = answer([row]);
+    await expect(getVendureOrder(reader, '12', options)).resolves.toStrictEqual(detail);
+    await getVendureOrder(context, '12', todays);
+    expect(spy).toHaveBeenCalledTimes(2);
+    expect(spy.mock.calls[0]![1]!.body).toBe(spy.mock.calls[1]![1]!.body);
+    expect(sent(spy).query).not.toContain('tallyRefundItemsLeft');
+  });
+
+  it.each<[string, unknown]>([
+    ['null for the list', null],
+    ['no list', undefined],
+    ['an object for the list', { 0: row }],
+    ['a null row', [null]],
+    ['a text row', ['line-1']],
+    ['a numeric line id', [row, { ...row, orderLineId: 1 }]],
+    ['uncertain missing', [{ ...row, uncertain: undefined }]],
+    ['refundAsAmount as text', [{ ...row, refundAsAmount: 'false' }]],
+    ['a negative quantityLeft', [{ ...row, quantityLeft: -1 }]],
+    ['a fractional quantityLeft', [{ ...row, quantityLeft: 0.5 }]],
+    ['a text quantity', [{ ...row, quantity: '2' }]],
+    ['an unsafe quantity', [{ ...row, quantity: 2 ** 53 }]],
+    ['a null cancelled', [{ ...row, cancelled: null }]],
+    ['a negative discountQuantity', [{ ...row, discountQuantity: -1 }]],
+    ['a missing discountQuantity', [{ ...row, discountQuantity: undefined }]],
+    ['a fractional line total', [{ ...row, lineTotalWithTax: 0.5 }]],
+    ['a text line total', [{ ...row, lineTotalWithTax: '1200' }]],
+    ['quantityLeft above quantity', [{ ...row, quantityLeft: 3 }]],
+    ['a missing row', [{ ...row, orderLineId: 'line-2' }]],
+    ['a doubled row', [row, row]],
+  ])('Q3: rejects %s and does not ask again', async (_name, rows) => {
+    const spy = answer(rows);
+    await expect(getVendureOrder(counting, '12', { refundItemsLeft: true })).rejects.toThrow('Vendure sent an unexpected refund count');
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('Q4: an empty list leaves the order without the field', async () => {
+    answer([]);
+    await expect(getVendureOrder(counting, '12', { refundItemsLeft: true })).resolves.toStrictEqual(detail);
+  });
+
+  it('Q5: an unknown order is null', async () => {
+    answer([], null);
+    await expect(getVendureOrder(counting, 'missing', { refundItemsLeft: true })).resolves.toBeNull();
+  });
+
+  it('Q6: a GraphQL error rejects without a second request', async () => {
+    const spy = vi.spyOn(globalThis, 'fetch').mockImplementation(async () => Response.json({ errors: [{ message: 'Count failed', path: ['tallyRefundItemsLeft'] }], data: null }));
+    await expect(getVendureOrder(counting, '12', { refundItemsLeft: true })).rejects.toThrow('Vendure GraphQL error: Count failed');
+    expect(spy).toHaveBeenCalledTimes(1);
+  });
+
+  it('Q7: leaves a row for a line the order does not have alone', async () => {
+    const rows = [row, { ...row, orderLineId: 'gone' }];
+    answer(rows);
+    await expect(getVendureOrder(counting, '12', { refundItemsLeft: true })).resolves.toStrictEqual({ ...detail, refundItemsLeft: rows });
   });
 });

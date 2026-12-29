@@ -77,6 +77,38 @@ function setup(kind: Kind, scanner: Scanner, commit: 'apply' | 'close' = 'close'
   return { write, refused };
 }
 
+function shifted(code: string) {
+  for (const key of code) {
+    if (/[A-Z]/.test(key)) press('Shift');
+    press(key);
+    wait(10);
+  }
+  press('Enter');
+}
+
+it('NQ1: a scan with Shift before each capital closes the quantity keypad without writing', () => {
+  const { write, refused } = setup('quantity', 'hook');
+  shifted('SKU-BLUE-X42');
+  wait(300);
+  expect(write).not.toHaveBeenCalled();
+  expect(isOpen('quantity')).toBe(false);
+  expect(refused.mock.calls).toEqual([[READ_AS_SCAN]]);
+});
+
+it('NQ2: Backspace after key five still closes the quantity keypad without writing', () => {
+  const { write, refused } = setup('quantity', 'hook');
+  send('97802', [10], false);
+  wait(10);
+  press('Backspace');
+  expect(typed()).toBe('9780');
+  wait(10);
+  send('01379624', [10]);
+  wait(300);
+  expect(write).not.toHaveBeenCalled();
+  expect(isOpen('quantity')).toBe(false);
+  expect(refused.mock.calls).toEqual([[READ_AS_SCAN]]);
+});
+
 describe.each(SCANNERS)('%s', (scanner) => {
   it.each(['close', 'apply'] as const)('F1 writes the whole price on Enter, commit %s', (commit) => {
     const { write, refused } = setup('price', scanner, commit);
