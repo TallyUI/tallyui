@@ -619,7 +619,7 @@ it('shows RegisterTenderInProgressError as its own message on Close', async () =
 });
 
 it('shows RegisterSaleSavingError as its own message on Close', async () => {
-  const message = 'A sale is still being saved. Wait for it to finish, or retry it if it failed, then close the register.';
+  const message = 'A sale has not been saved yet. It may no longer be on the screen. Wait a minute, then try again. If it is on the screen and could not be saved, retry it first.';
   const refused = Object.assign(new Error(message), { name: 'RegisterSaleSavingError' });
   await renderFailing({ closeSession: async () => { throw refused; } });
   enter('100.00');

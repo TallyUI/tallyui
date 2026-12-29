@@ -8,6 +8,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { StoreSettings as PricingSettings } from '@tallyui/core';
 import { useSale } from '../sale';
+import { SAVE_TIMEOUT_MS } from '../sale/use-sale';
 import { TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { orderDraftSchema } from '../order/order-drafts';
@@ -135,6 +136,17 @@ describe('the register waits for a sale that is still being saved after its scre
     const { next } = await reopened(save, 1500);
     await refuses(next);
     await settle(1600); // the first till's own limit for this save is over
+    let closure!: Awaited<ReturnType<typeof close>>;
+    await act(async () => { closure = await close(next, 2000); });
+    expect(closure.till_expected.cash).toBe(2000);
+  });
+
+  it('CW9 a till with a limit that never ends holds the register for the normal limit', async () => {
+    const { save } = heldSave();
+    const { next } = await reopened(save, Infinity);
+    await refuses(next);
+    const now = performance.now.bind(performance);
+    vi.spyOn(performance, 'now').mockImplementation(() => now() + SAVE_TIMEOUT_MS);
     let closure!: Awaited<ReturnType<typeof close>>;
     await act(async () => { closure = await close(next, 2000); });
     expect(closure.till_expected.cash).toBe(2000);

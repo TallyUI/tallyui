@@ -198,6 +198,33 @@ it('offers Close register when overdue with an empty cart, and starts counting',
   expect(row?.status).toBe('counting');
 });
 
+it('says in the overdue banner why the register cannot be closed yet, and closes on a later press (#3490)', async () => {
+  const session = await seedSession(db);
+  await backdateSession(db, session.id);
+  let saving = true;
+  const overrides = { expectedCloseTime: '00:00', liveSale: () => ({ takenLegs: [], saving }) };
+  render(
+    <RegisterHarness db={db} overrides={overrides}>
+      {(register) => (
+        <RegisterColumn register={register} registerId="register" registers={registers} onPick={vi.fn()} currency="EUR" cartEmpty>
+          <div data-testid="cart">Cart</div>
+        </RegisterColumn>
+      )}
+    </RegisterHarness>,
+  );
+  await waitFor(() => expect(screen.getByTestId('register-column-overdue')).toBeTruthy());
+  expect(screen.queryByTestId('register-column-overdue-error')).toBeNull();
+  fireEvent.click(screen.getByTestId('register-column-close-overdue'));
+  await waitFor(() => expect(screen.getByTestId('register-column-overdue-error').textContent).toBe(
+    'A sale has not been saved yet. It may no longer be on the screen. Wait a minute, then try again. If it is on the screen and could not be saved, retry it first.',
+  ));
+  expect((await db.register_sessions.findOne(session.id).exec())?.status).toBe('open');
+  saving = false;
+  fireEvent.click(screen.getByTestId('register-column-close-overdue'));
+  await waitFor(async () => expect((await db.register_sessions.findOne(session.id).exec())?.status).toBe('counting'));
+  expect(screen.queryByTestId('register-column-overdue-error')).toBeNull();
+});
+
 it('offers Finish closing for a close that didn\'t finish, and resumes it', async () => {
   const session = await seedSession(db);
   // An interrupted close: the session is stored closed, but its closure row was never written
