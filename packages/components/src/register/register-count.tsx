@@ -108,6 +108,8 @@ export interface RegisterCountProps {
   description?: string;
   /** v2's footer Cancel: shown below Close on a phone and to its left otherwise. It only calls this (the host closes the sheet). Back to selling stays the header's back button. */
   onCancel?: () => void;
+  /** While true, Close, back, Cancel and the leave-out button cannot be pressed and no close starts, for example while the app is leaving the count. The typed counts stay. */
+  disabled?: boolean;
   /** v2's count-pane notices (records not yet on the server, carts still open), rendered after the notes-and-coins and Other tenders rows, blind or not; the host builds them, usually as `Notice`s. */
   notices?: ReactNode;
   className?: string;
@@ -136,7 +138,7 @@ async function saving(call: () => Promise<unknown>) {
  * (registers c2) — `approve` is the host's own gate, and it runs regardless of `blind`: dropping
  * the server flag would otherwise leave a blind count with no gate at all over threshold.
  */
-export function RegisterCount({ register, currency, approve, onPrint, failureText, registerName, description, onCancel, notices, className }: RegisterCountProps) {
+export function RegisterCount({ register, currency, approve, onPrint, failureText, registerName, description, onCancel, disabled = false, notices, className }: RegisterCountProps) {
   const t = useT();
   const isPhone = useIsPhone();
   const formatMoney = useFormatMoney();
@@ -268,7 +270,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
 
   const onClose = (leaveOut?: { saleId: string; amountMinor: number }[]) => {
     // The leave-out dialog can stay open while a scan changes a field behind it.
-    if (!valid || otherTendersInvalid) return;
+    if (disabled || !valid || otherTendersInvalid) return;
     setRefusal('');
     if (!leaveOut && needsApproval && !approve) {
       setError('');
@@ -309,12 +311,12 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const buttonWidth = isPhone ? 'w-full' : undefined;
   const closeButton = (
     <Button key="close" testID="count-close" size="lg" className={buttonWidth}
-      disabled={!valid || otherTendersInvalid || busy} onPress={() => onClose()}>
+      disabled={!valid || otherTendersInvalid || busy || disabled} onPress={() => onClose()}>
       <Text>{busy ? t('register_count.closing') : onPrint ? t('register_count.close_and_print') : t('common.close_register')}</Text>
     </Button>
   );
   const cancelButton = onCancel && (
-    <Button key="cancel" testID="count-cancel" variant="outline" size="lg" className={buttonWidth} disabled={busy} onPress={onCancel}>
+    <Button key="cancel" testID="count-cancel" variant="outline" size="lg" className={buttonWidth} disabled={busy || disabled} onPress={onCancel}>
       <Text>{t('common.cancel')}</Text>
     </Button>
   );
@@ -325,7 +327,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
       <ScrollView testID="count-frame" className="flex-1" contentContainerClassName="flex-grow" keyboardShouldPersistTaps="handled">
         {/* Above the tile list, as the footer is below it: on a tall host the way back stays in view while the tiles scroll (v2's dialog header). */}
         <View testID="count-header" className="min-h-11 flex-row items-center gap-3 px-4 py-3">
-          <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel={t('register_count.back_to_selling')} disabled={busy}
+          <IconButton testID="count-back" variant="ghost" size="lg" accessibilityLabel={t('register_count.back_to_selling')} disabled={busy || disabled}
             onPress={() => attempt(() => saving(actions.backToSelling))}>
             <ChevronLeftIcon size={18} />
           </IconButton>
@@ -484,7 +486,7 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
             <ConfirmDialog
               testID="count-leave-out-confirm"
               trigger={
-                <Button testID="count-leave-out" variant="outline" className="min-h-11" disabled={!valid || otherTendersInvalid || busy}>
+                <Button testID="count-leave-out" variant="outline" className="min-h-11" disabled={!valid || otherTendersInvalid || busy || disabled}>
                   <Text>{t(sales.length === 1 ? 'register_count.leave_out_single' : 'register_count.leave_out_several')}</Text>
                 </Button>
               }
