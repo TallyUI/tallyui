@@ -50,7 +50,7 @@ describe('the mark of a payment taken with no session known is never sent', () =
       if (route === 'stores') return Response.json([{ currency: 'EUR', prices_include_tax: 'no' }]);
       if (route === 'status') return Response.json({ capabilities: ['order_create_v5', 'order_payments_list'] });
       if (route === 'site') return Response.json({ wcpos_version: '2.0.12' });
-      return Response.json({ document: { id: 115, number: '115', total: '10.00' } }, { status: 201 });
+      return Response.json({ document: { id: 115, number: '115', total: '10.00' }, currentRevision: 'r1' }, { status: 201 });
     });
     const transport = createWooCommandTransport({ baseUrl, fetch, getHeaders: () => ({}), ledgerPayments: true });
     await transport.send([envelope], { local: { orders: new Map([[envelope.id, order]]) } });
