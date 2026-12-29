@@ -225,7 +225,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
   });
 
   it('STL row 10: only taken money is refused as before', async () => {
-    await refused(sale(OLD, [cash]), NEW, PARKED_SALE_SETTINGS_CHANGED_DISCARD);
+    await refused(sale(OLD, [cash]), NEW, PARKED_SALE_SETTINGS_CHANGED);
     expect(PARKED_SALE_SETTINGS_CHANGED).toMatch(/when it was parked, or a manager can discard it\.$/);
   });
 

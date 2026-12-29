@@ -8781,6 +8781,7 @@ interface OrderCreatePayload {
 - **Decision.**
   1. **A3, written down here.** A parked sale holding a payment in motion (a held or authorized card leg) cannot be discarded (`PARKED_PAYMENT_IN_MOTION`), with or without an approval.
   2. **Plain discard refuses money.** On both paths, a draft that holds taken legs (the ones `parkedTakenLegs` counts on the Z), or whose data or payments cannot be read, refuses with `PARKED_DISCARD_NEEDS_APPROVAL`. A draft with no money discards as before. "No money" follows the count: a captured leg with no `sessionId` (from before S3) or one marked `reopened` counts on no Z, so it needs no approval.
+     **Amended 2026-12-29 (#3517, point 2):** a captured leg with no `sessionId` needs the approval too, session or not in force today. It is money taken here that no report shows: 4.00 of a sale returned, 6.00 taken while the till had no session, and the only copy of that 6.00 went with one press. The count is unchanged: `sessionTakenLegs` and `parkedTakenLegs` still leave such a leg out, so it enters no expected figure. A leg marked `reopened` still needs none, because its refused order holds it.
   3. **The approved discard is a tombstone, not a delete.**
      - `useParkedSales().discardWithApproval(id, { sessionId, approvedBy, approvedByName?, reason? })` stamps `discarded: { at, sessionId, approvedBy, approvedByName?, reason? }` as a top-level key of the draft's `data` JSON, as T10's `parkedBy` is.
      - An unreadable draft is wrapped as `{ discarded, raw }`, with `raw` kept byte for byte.
@@ -8817,7 +8818,7 @@ interface OrderCreatePayload {
     stays: completing or cancelling the payment on the resumed sale finds it (ADR-107).
   - When one payment of several is recorded and the next one is refused, the till says that a part is recorded and asks about the rest.
   - No question for a payment that is locked, names no session or is in another currency than the register's, nor for a pre-filled payment
-    nobody completed. These are discarded as before.
+    nobody completed. These are discarded as before (the approval: see decision 2, amended 2026-12-29).
   - An app that does not pass its register to `useParkedSales`, or has register sessions switched off, discards as before, without a question.
 
 ## ADR-104 The refund form's confirm step follows v2's button order on the wide order layout
