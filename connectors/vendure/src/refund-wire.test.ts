@@ -266,7 +266,25 @@ it("W11: refuses more than the store's own number", async () => {
 });
 it.each([null, undefined])('W12: a line total of %s without the count is refused, not refunded as nothing', async total => {
   const lines = [{ id: 'L1', quantity: 1, proratedLinePriceWithTax: total as never }];
-  await expect(countedCase(null, lines, [], { totalMinor: 1000 }, { reader: context }).wire).rejects.toThrow();
+  await expect(countedCase(null, lines, [], { totalMinor: 1000 }, { reader: context }).wire).rejects.toMatchObject({ field: 'totalMinor' });
+});
+it('W13: a discount given on no items refuses the refund of another line too', async () => {
+  const lines = [...twoLeft, { id: 'L2', quantity: 1, proratedLinePriceWithTax: 10000 }];
+  const surcharges = [half, { ...discount, id: 'S4', priceWithTax: -1000 }];
+  const plate = (discountQuantity: number) => countedCase(
+    [count(2, 2, discountQuantity, 20000), { ...count(1, 1, 1, 10000), orderLineId: 'L2' }], lines, surcharges,
+    { lines: [{ ...first[0], orderLineId: 'L2' }], totalMinor: 900 }, { snapshot: '{"lineDiscounts":{"L1":"S1","L2":"S4"}}' }).wire;
+  await expect(plate(0)).rejects.toMatchObject({ field: 'lines' });
+  await expect(plate(2)).resolves.toMatchObject({ totalMinor: 9000 });
+});
+it('W14: an unlinked discount on several lines goes back whole with everything that is left, not with one line', async () => {
+  const rows = [count(1, 1, 1, 10000), { ...count(1, 1, 2, 10000, 1), orderLineId: 'L2' }];
+  const lines = [...oneLeft, { id: 'L2', quantity: 1, proratedLinePriceWithTax: 10000 }];
+  const second = { ...first[0], orderLineId: 'L2' };
+  const refund = (chosen: typeof first, totalMinor: number) =>
+    countedCase(rows, lines, [{ ...discount, priceWithTax: -6000 }], { lines: chosen, totalMinor }).wire;
+  await expect(refund([...first, second], 1400)).resolves.toMatchObject({ totalMinor: 14000 });
+  await expect(refund([second], 700)).rejects.toMatchObject({ field: 'lines' });
 });
 
 it('R1: converts both ordered splits to the same ISO total', () => {

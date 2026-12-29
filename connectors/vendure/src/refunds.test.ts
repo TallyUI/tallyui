@@ -305,6 +305,10 @@ describe('vendureDiscountedLineTotal', () => {
     expect(discount).toThrow('line-1');
   });
 
+  it('refuses a discount of 0 on no items too', () => {
+    expect(() => vendureDiscountedLineTotal({ ...counted, discountQuantity: 0 }, 0)).toThrow(RangeError);
+  });
+
   it("adds the whole discount without the store's count", () => {
     const { discountQuantity: _discountQuantity, ...today } = counted;
     expect(vendureDiscountedLineTotal(today, -600)).toBe(2400);

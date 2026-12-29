@@ -6355,8 +6355,8 @@ interface OrderCreatePayload {
   - **Limits.**
     - A discount without a link to its line, on an order with several lines, is still refunded only together with everything that is left,
       and then as a whole.
-    - A store that says a line's discount was given on no items contradicts itself; the refund is refused before it is sent, also when
-      another line was chosen.
+    - A store that says a line's discount was given on no items contradicts itself. `vendureDiscountedLineTotal` throws for that
+      line. Where the store's units differ from the currency's, the refund is refused before it is sent, also when another line was chosen.
     - A till without this change adds up the refunds itself, and a newer store refuses its amount where the two differ.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
