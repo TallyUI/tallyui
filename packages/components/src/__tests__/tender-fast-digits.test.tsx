@@ -1264,6 +1264,33 @@ it('BR31: four keys of a scan, a pane that sees nothing for 200 ms on a busy pag
   restored(1000);
 });
 
+it('BR32: known gap: the hook goes away together with the pane after the first key of a scan and both come back 200 ms later: the digit stays in the amount', () => {
+  let hook = render(<Scanner />);
+  const show = mountPane(), code = SCAN + SCAN + SCAN;
+  type('1000', [200]);
+  wait(500);
+  type(code[0]);
+  show(false);
+  hook.unmount();
+  type(code.slice(1, 21), [10], document.body);
+  wait(10);
+  hook = render(<Scanner />);
+  show(true);
+  scan(code.slice(21));
+  entry(10009, READ_AS_SCAN_CHECK);
+});
+
+it('BR33: known gap: digits typed 20, 120 and 120 ms apart are lost when the pane is mounted again at once, sees no key, and is mounted again 50 ms before a scan', () => {
+  const { again } = busyPane('');
+  type('1234', [20, 120, 120]);
+  again();
+  wait(5000);
+  again();
+  wait(50);
+  scan();
+  restored(1700);
+});
+
 it('unmount removes the listeners and leaves no timer for a later scan', () => {
   const added = vi.spyOn(window, 'addEventListener');
   const removed = vi.spyOn(window, 'removeEventListener');
