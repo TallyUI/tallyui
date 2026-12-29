@@ -222,3 +222,15 @@ it('R2: identifies the exact field that overflows when scaling up', () => {
   expect(convert).toThrow(VendureRegisterPrecisionError);
   expect(convert).toThrow(expect.objectContaining({ field: 'lines.0.unitPrice' }));
 });
+
+it("L1: converts the line total of the store's refund count and leaves its counts alone", () => {
+  const row = { orderLineId: 'line-1', quantityLeft: 1, uncertain: true, quantity: 2, lineTotalWithTax: 10000, cancelled: 3, discountQuantity: 5, refundAsAmount: false };
+  const order = { ...fixture, refundItemsLeft: [row, { ...row, orderLineId: 'line-2', lineTotalWithTax: 4290 }] };
+  expect(vendureOrderToIso(order, 3).refundItemsLeft).toStrictEqual([
+    { ...row, lineTotalWithTax: 1000 }, { ...row, orderLineId: 'line-2', lineTotalWithTax: 429 },
+  ]);
+  expect(order.refundItemsLeft[0].lineTotalWithTax).toBe(10000);
+  expect(vendureOrderToIso(fixture, 3)).not.toHaveProperty('refundItemsLeft');
+  const large = { ...order, currencyCode: 'KWD', refundItemsLeft: [row, { ...row, lineTotalWithTax: Number.MAX_SAFE_INTEGER }] };
+  expect(() => vendureOrderToIso(large, 0)).toThrow(expect.objectContaining({ field: 'refundItemsLeft.1.lineTotalWithTax' }));
+});

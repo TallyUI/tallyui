@@ -120,6 +120,8 @@ export interface ServerCapabilities {
   orderPay?: true;
   /** The store gives a new order its customer's own tax ids when order.create names the customer and has no `taxIds`. Absent: it does not. A connector sets it in code; it is not read from `/tally/v1/info`. */
   customerTaxIdsCopied?: true;
+  /** True only when the store counts what is left to refund on a till order's lines, from `/tally/v1/info`'s top-level `refundItemsLeft: { v: n }` (vendurepos). Absent: the till adds up the order's refunds itself. */
+  refundItemsLeft?: true;
 }
 
 /** #287, ADR-071. `custom`: the till computes as when absent; that server never emits `figures_mismatch` for subtotal or tax. */

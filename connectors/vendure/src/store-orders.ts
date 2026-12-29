@@ -143,6 +143,9 @@ export function vendureOrderToIso<T extends VendureOrderSummary | VendureOrder>(
         ...refund, ...fields(refund, `payments.${index}.refunds.${refundIndex}.`, 'total', 'items', 'shipping', 'adjustment'),
       })),
     })) }),
+    ...(detail.refundItemsLeft && { refundItemsLeft: detail.refundItemsLeft.map((row, index) => ({
+      ...row, ...fields(row, `refundItemsLeft.${index}.`, 'lineTotalWithTax'),
+    })) }),
   };
 }
 

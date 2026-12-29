@@ -1,7 +1,7 @@
 import { minorUnitDigits, type CommandResult, type OrderRefundPayload, type OrderRefundWire, type SyncContext } from '@tallyui/core';
 import { toIsoMinor, vendureIsoMinor } from './money-precision';
 import { getVendureOrder, type VendureOrder } from './orders';
-import { vendureLineRefundWithTax, vendureRefundable } from './refunds';
+import { vendureDiscountedLineTotal, vendureLineRefundWithTax, vendureRefundable, type VendureRefundableLine } from './refunds';
 
 const DISCOUNT = 'TALLY-DISCOUNT'; // vendurepos packages/vendure-plugin/src/service/constants.ts:84-86
 const ROUNDING = 'TALLY-ROUNDING'; // vendurepos packages/vendure-plugin/src/service/constants.ts:84-86
@@ -18,8 +18,15 @@ function refundExponent(precision: number, currency: string): number {
 }
 
 function lineTotalsForRefund(order: VendureOrder, refundable: ReturnType<typeof vendureRefundable>, quantities: Map<string, number>) {
-  const totals = new Map(order.lines.map(line => [line.id, line.proratedLinePriceWithTax]));
+  const totals = new Map(refundable.lines.map(line => [line.orderLineId, line.lineTotalWithTax]));
   const result = { totals, discountCount: 0 };
+  // False when the store says a discounted line's discount was given on no items.
+  const place = (line: VendureRefundableLine, discountWithTax: number) => {
+    if (discountWithTax === 0) return true;
+    if (line.discountQuantity === 0 && line.quantity > 0) return false;
+    totals.set(line.orderLineId, vendureDiscountedLineTotal(line, discountWithTax));
+    return true;
+  };
   const discounts = order.surcharges.filter(item => item.sku === DISCOUNT);
   if (!discounts.length) return result;
   let links: unknown;
@@ -30,22 +37,24 @@ function lineTotalsForRefund(order: VendureOrder, refundable: ReturnType<typeof 
     for (const [lineId, surchargeId] of entries) {
       const surcharge = discounts.find(item => String(item.id) === String(surchargeId));
       if (!surcharge) return;
-      const line = order.lines.find(item => String(item.id) === lineId);
+      const line = refundable.lines.find(item => String(item.orderLineId) === lineId);
       if (line) {
-        totals.set(line.id, line.proratedLinePriceWithTax + surcharge.priceWithTax);
-        if (quantities.has(line.id)) result.discountCount++;
+        if (!place(line, surcharge.priceWithTax)) return;
+        if (quantities.has(line.orderLineId)) result.discountCount++;
       }
     }
     return result;
   }
+  const discountWithTax = discounts.reduce((sum, item) => sum + item.priceWithTax, 0);
   let id = order.lines[0]?.id;
   if (order.lines.length !== 1) {
     const previousHadLines = order.payments?.some(payment => payment.refunds?.some(({ state, metadata, lines }) => lines?.length && (state !== 'Failed'
       || (typeof metadata === 'object' && metadata !== null && 'tallyFailedObservedAt' in metadata && typeof metadata.tallyFailedObservedAt === 'string' && metadata.tallyFailedObservedAt.length > 0))));
     if (previousHadLines || !quantities.size || !refundable.lines.every(line => line.quantity - line.refundedQuantity === (quantities.get(line.orderLineId) ?? 0))) return;
     id = [...quantities.keys()].sort((first, second) => String(first).localeCompare(String(second), undefined, { numeric: true })).at(-1)!;
-  }
-  totals.set(id, totals.get(id)! + discounts.reduce((sum, item) => sum + item.priceWithTax, 0));
+    // Everything left goes back, so the whole discount does too, whatever its line's share.
+    totals.set(id, totals.get(id)! + discountWithTax);
+  } else if (!place(refundable.lines[0], discountWithTax)) return;
   if (quantities.has(id)) result.discountCount = discounts.length;
   return result;
 }
@@ -56,7 +65,7 @@ export async function vendureRefundToStore(context: SyncContext, payload: OrderR
   const exponent = refundExponent(precision, currency);
   if (exponent === precision) return payload as unknown as OrderRefundWire;
   const factor = 10 ** Math.abs(precision - exponent);
-  const order = await getVendureOrder(context, payload.orderId);
+  const order = await getVendureOrder(context, payload.orderId, { refundItemsLeft: true });
   if (!order) throw new VendureRefundPrecisionError('orderId', `Order ${payload.orderId} was not found`);
   if (order.currencyCode !== currency) throw new VendureRefundPrecisionError('currency', `Order currency ${order.currencyCode} does not match ${currency}`);
 

@@ -47,6 +47,25 @@ export interface VendureOrderSummary {
   };
 }
 
+/** The store's own count of what is left to refund on one line of a till order (vendurepos `tallyRefundItemsLeft`). */
+export interface VendureRefundItemsLeft {
+  orderLineId: string;
+  /** How many of this line `order.refund` still accepts. */
+  quantityLeft: number;
+  /** The dashboard refunds of this line cannot be counted with certainty. */
+  uncertain: boolean;
+  /** Use in place of the order line's `quantity`. */
+  quantity: number;
+  /** For `quantity` items, before the till's discount; use in place of the order line's `proratedLinePriceWithTax`. */
+  lineTotalWithTax: number;
+  /** Cancelled in Vendure without a refund; the till cannot refund these. */
+  cancelled: number;
+  /** How many items the line's till discount was given on. */
+  discountQuantity: number;
+  /** The count can be one too few and the store cannot tell. */
+  refundAsAmount: boolean;
+}
+
 export interface VendureOrder extends VendureOrderSummary {
   active: boolean;
   billingAddress?: RawAddress;
@@ -104,6 +123,8 @@ export interface VendureOrder extends VendureOrderSummary {
     tallySnapshot: string | null;
     tallyShipping: string | null;
   };
+  /** Only from `getVendureOrder` with `refundItemsLeft`, on a store that counts it: one row for each line. */
+  refundItemsLeft?: VendureRefundItemsLeft[];
 }
 
 const ORDER_ROW_FIELDS = `
@@ -154,6 +175,13 @@ const DETAIL_QUERY = `query Order($id: ID!) {
 const TALLY_DETAIL_QUERY = `query Order($id: ID!) {
   order(id: $id) { ${TALLY_ORDER_DETAIL_FIELDS} }
 }`;
+// One request, so the order and the count are of the same moment.
+const COUNTED_DETAIL_QUERY = `query Order($id: ID!) {
+  order(id: $id) { ${TALLY_ORDER_DETAIL_FIELDS} }
+  tallyRefundItemsLeft(orderId: $id) { orderLineId quantityLeft uncertain quantity lineTotalWithTax cancelled discountQuantity refundAsAmount }
+}`;
+
+export const UNEXPECTED_REFUND_COUNT = 'Vendure sent an unexpected refund count';
 
 export async function listVendureOrders(context: SyncContext, options: VendureOrderListOptions = {}): Promise<VendureOrderList<VendureOrderSummary>> {
   return listOrders(context, options, LIST_QUERY, TALLY_LIST_QUERY, CUSTOMER_LIST_QUERY, TALLY_CUSTOMER_LIST_QUERY);
@@ -202,12 +230,34 @@ async function listOrders<T>(
   return { items: result.items, totalItems: result.totalItems };
 }
 
-export async function getVendureOrder(context: SyncContext, id: string, options?: { tallyFields?: boolean }): Promise<VendureOrder | null> {
-  const body = await gql(context, options?.tallyFields === false ? DETAIL_QUERY : TALLY_DETAIL_QUERY, { id });
+function isRefundCount(rows: unknown, lines: VendureOrder['lines']): rows is VendureRefundItemsLeft[] {
+  if (!Array.isArray(rows)) return false;
+  const count = (value: unknown) => Number.isSafeInteger(value) && (value as number) >= 0;
+  const valid = rows.every(row => typeof row === 'object' && row !== null && typeof row.orderLineId === 'string'
+    && typeof row.uncertain === 'boolean' && typeof row.refundAsAmount === 'boolean'
+    && [row.quantityLeft, row.quantity, row.cancelled, row.discountQuantity].every(count)
+    && row.quantityLeft <= row.quantity && Number.isSafeInteger(row.lineTotalWithTax));
+  if (!valid) return false;
+  const ids = new Set(rows.map(row => row.orderLineId));
+  return ids.size === rows.length && (!rows.length || lines.every(line => ids.has(line.id)));
+}
+
+/**
+ * One order in full. `refundItemsLeft: true` also asks for the store's own count of what is left to refund when the
+ * store has that capability (and `tallyFields` is not false); the order carries it unless the store counts nothing for it.
+ * A malformed count throws and is never replaced by adding up refunds: a wrong count pays a customer wrongly.
+ */
+export async function getVendureOrder(context: SyncContext, id: string, options?: { tallyFields?: boolean; refundItemsLeft?: boolean }): Promise<VendureOrder | null> {
+  const counted = options?.refundItemsLeft === true && options.tallyFields !== false && context.capabilities?.refundItemsLeft === true;
+  const body = await gql(context, counted ? COUNTED_DETAIL_QUERY : options?.tallyFields === false ? DETAIL_QUERY : TALLY_DETAIL_QUERY, { id });
   const order = body?.data?.order;
   if (order === null) return null;
   if (typeof order !== 'object' || typeof order?.id !== 'string') {
     throw new Error('Vendure sent an unexpected order response');
   }
-  return order;
+  if (!counted) return order;
+  const rows: unknown = body.data.tallyRefundItemsLeft;
+  if (!isRefundCount(rows, order.lines)) throw new Error(UNEXPECTED_REFUND_COUNT);
+  // Empty: not a till order, or not in this channel, so its refunds are added up as on a store without the count.
+  return rows.length ? { ...order, refundItemsLeft: rows } : order;
 }

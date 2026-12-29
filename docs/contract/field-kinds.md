@@ -1010,7 +1010,10 @@ refunds not `Failed`, and `q` the quantity refunded now, the share is
 `round((r + q) × T / N) − round(r × T / N)`, rounding half up
 (`Math.round`). `vendureLineRefundWithTax` computes it, and throws a
 `RangeError` for a quantity that is not an integer from 1 to the line's
-refundable quantity (`connectors/vendure/src/refunds.ts:68–76`).
+refundable quantity (`connectors/vendure/src/refunds.ts`).
+On a store that counts what is left to refund, `N`, `r` and `T` come from
+the store's row for the line, and a discounted line's `T` includes its
+part of the till's discount (ADR-080 amendment 12).
 Refunding a whole line returns exactly `T`, and partial refunds add up
 to it: three one-unit refunds of a 3-unit line totalling 1249 are 416,
 417 and 416, where `3 × proratedUnitPriceWithTax` would give 1248.
