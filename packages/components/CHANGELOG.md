@@ -1,5 +1,66 @@
 # @tallyui/components
 
+## 6.62.0
+
+### Minor Changes
+
+- dcb14a6: An app can leave the billing email out of the customer form: `billingEmail={false}` on `AddressEditor` or `CustomerForm`. Without it nothing changes, and an email already on the address is kept.
+- c4e7511: `ClosurePanel` takes the store's `timezone` and prints the times of a closure's corrections in it, as the closure list does.
+- 880301c: `EntryKeypad` and `KEYPAD_CELLS` are exported, for apps that draw their own price and stock cells.
+- 41ba9da: A sale that was already finished as another order no longer takes cash or a card payment recorded by hand. The till says the payment was not taken, to hand back any cash, and to reverse a card charged on a separate terminal on that terminal. A payment that was already taken before a restart can still be recorded and given back.
+- 628adee: `OrderCustomer` shows who an order is for: name, email, phone, note, billing address, shipping address when it is another one, and tax IDs, as WCPOS v2's order view does. Put it in `OrderDetail`'s `footerSlot`.
+- c15833f: `OrderEditForm` takes `countries` and `statesFor`, so an order's addresses can be edited with the same country and state pickers as a customer's.
+- e508761: `OrderEditForm` takes `shippingFollowsBilling`: the shipping address reads "Same as billing" while it is empty or a copy, and saving billing then writes the copy to shipping too, as WCPOS v2 does. Off by default.
+- ec4ae4b: The closing report now names payments taken while the till knew no open register session: the sale, the method, the amount, the time, and whether the payment is counted in the session being closed. The register that took a payment names it once, and a register that counts it names it too. A payment of a completed sale that was taken before the register first opened on this till is not named by that register. No figure changes. `registerView()` of a sale has a new `outsideSessionLegs`; an app that builds the live sale object itself can leave it out. An app without register sessions stores the mark on its orders too, and shows nothing new. Stored orders move to schema version 37, so a till cannot go back to an earlier release's database.
+- 6ee8bfd: A refund that waits for the store's answer can now say why none comes. When the plugin that owns the WooCommerce refund route is off or gone, reading the refund gives the reason `refund_route_missing` instead of `refunds_read`. The new `refundRouteMissing(outcome)` recognises that case, and the new `storeCannotAnswer` prop of `RefundNeedsAdminNotice` adds a line with the cause and what to do. The refund stays held as before.
+- 5b6ef32: The refund form says why an item gives back less than it cost, when the store's quote gives the reason.
+- 81d481d: An app can let a cashier press a refund in the Refunds panel to open its order (`SalesCardPanel`'s new `onOpenOrder`). Without it nothing changes.
+- 772c9da: On stores without dated refunds, the Refunds card and its panel now show what was refunded on the period's sales and say “Refunded on this period's sales, on any day”. Previously they read “None in this period”. `salesFigures` now provides the refund rows, refund count and number of refunded orders in `refunds.embedded` for these stores.
+- 65ddc23: An app can hold Close on the register count while it is leaving it: `RegisterCount`'s new `disabled`. Without it nothing changes, and what was typed stays.
+- 7c8a0a2: The register panel, the closure sheet and the opening card show dates in the store's time zone. RegisterPicker takes the zone as a prop. A register opened at midnight gets the day of its own opening time.
+
+### Patch Changes
+
+- 1744d67: When part of a sale has been paid and the remaining payment is only filled in, Back now opens the cancel-payment view instead of recording the payment and completing the sale. With `completeOnPaid`, the sale no longer completes by itself while a payment is only filled in.
+- 1758647: Counting and closing the register now wait for a sale that is still being saved after its screen was left, for at most as long as the till itself waits for the save and never longer than a minute. The order used to land after the closure and was missing from that report's sales total. The message says what to do when the sale is no longer on the screen, and the overdue banner in `RegisterColumn` now shows it when "Close register" is refused.
+- 3e4c2f6: A number typed fast into an open cart, refund or products keypad is written, also when two of its keys come close together. Since 6.59.0 it could be taken for a barcode scan and dropped without a message. A scan into an open keypad still changes nothing, and the till now says so.
+- 69661d0: A sale could be stored twice if the till was opened again while its save was still running. The till now waits for that save. A parked sale that is still being saved can no longer be resumed or discarded, and the refusal says what to do if its cash was already given back.
+- d2191cf: `OrderEditForm` with `shippingFollowsBilling` gives shipping the new customer's billing address also when the customer change is sent again after a conflict, and a billing save that failed no longer keeps the link once the old text is back, unless the answer to that save was lost.
+- a5b930c: The column receipt prints the unit price under an item sold more than once, fits 58 mm paper, and never breaks a long amount in two.
+- 2a0370d: The refund form says to refund the order in the store when the store's unrounded figures cannot be used, and names a returned item when that is the reason.
+- 9043f14: On stores without dated refunds, the printed sales summary now says "Refunded on these sales" with the number of refunds (new optional label `refundedOnSales`), and the print and CSV of the Refunds panel say that the refunds are those on this period's sales, on any day.
+- 752a43f: A barcode scan during which a busy page mounts the tender pane again in most cases leaves the amount as it was before the scan, as long as `useBarcodeScanner` stays mounted; the tender pane page in the docs names when digits can stay in it. On an untouched balance the message about the scan also stays when the pane is mounted again. The tender pane's message about a scan now asks the cashier to check the number, under the new text key `pos_checkout.read_as_scan`. For an app with its own tender reducer or `init`: `TenderState` has a new optional field `preTypedLegs`, `tender-recorded` carries an optional `legsKey`, there is a new action `run-end` with an optional time `at` and `open`, and `run-start` takes an optional `at` and `midScan`. A reducer that forgets the earlier amount on every `run-start` loses it when the pane is mounted again during a scan. A `run-end` without a time means that a pane saw no key for 150 ms: keep the time of the last key, drop `open`, and with no such time change nothing. An `init` that drops `preTypedLegs` loses the message when the pane is mounted again.
+- f321c48: The tender pane keeps every digit of an amount typed quickly while `useBarcodeScanner` is listening. When it reads a scan, it puts back the entry from before the scan and tells the cashier, also for codes with capital letters. The number keypad now reads those codes as scans too.
+- Updated dependencies [1758647]
+- Updated dependencies [1744d67]
+- Updated dependencies [6289a82]
+- Updated dependencies [41ba9da]
+- Updated dependencies [b6fa9b5]
+- Updated dependencies [f4f8c21]
+- Updated dependencies [69661d0]
+- Updated dependencies [38b2193]
+- Updated dependencies [9cfd15e]
+- Updated dependencies [ec4ae4b]
+- Updated dependencies [6ee8bfd]
+- Updated dependencies [5b6ef32]
+- Updated dependencies [c5b0298]
+- Updated dependencies [772c9da]
+- Updated dependencies [9043f14]
+- Updated dependencies [7c8a0a2]
+- Updated dependencies [f895f70]
+- Updated dependencies [c3eb634]
+- Updated dependencies [b18f334]
+- Updated dependencies [6540968]
+- Updated dependencies [752a43f]
+- Updated dependencies [1e11988]
+- Updated dependencies [f321c48]
+- Updated dependencies [bfc957c]
+- Updated dependencies [e4289f3]
+  - @tallyui/pos@6.62.0
+  - @tallyui/core@6.62.0
+  - @tallyui/primitives@6.62.0
+  - @tallyui/theme@6.62.0
+
 ## 6.61.0
 
 ### Minor Changes

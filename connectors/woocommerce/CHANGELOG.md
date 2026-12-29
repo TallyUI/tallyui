@@ -1,5 +1,22 @@
 # @tallyui/connector-woocommerce
 
+## 6.62.0
+
+### Minor Changes
+
+- 6ee8bfd: A refund that waits for the store's answer can now say why none comes. When the plugin that owns the WooCommerce refund route is off or gone, reading the refund gives the reason `refund_route_missing` instead of `refunds_read`. The new `refundRouteMissing(outcome)` recognises that case, and the new `storeCannotAnswer` prop of `RefundNeedsAdminNotice` adds a line with the cause and what to do. The refund stays held as before.
+- fa7fde1: An order read from WooCommerce now carries its billing and shipping address, so the order list can show the billing address. A reprinted receipt of an order with no billing name shows the shipping name before the email.
+- e4289f3: The WooCommerce connector can say what a refund would be when an item or the order has less money left than the items cost, and builds a refund for exactly that amount. The amounts per item now always add up to the refund's amount, which WooCommerce 11.3 and later asks for.
+
+### Patch Changes
+
+- 1e11988: A sale paid with several payments is accepted by a WCPOS 2.0 store. The connector refused it after the money was taken, and `multiplePayments` was false there; it is now true, so an app that hides split payment by it will show it. A store whose price decimals are fewer than its currency's (US dollars at 0, for example) rounds each payment, so `multiplePayments` stays false there and a split it cannot keep is refused before an order is made.
+- ec8c394: An amount from WooCommerce that ends on half a cent is rounded up exactly, from the store's own text. This is how WooCommerce itself shows such an amount: `wc_price` rounds it half up to the store's number of decimals. Before, some of them (5.015, 1.035) were rounded down, so an item without tax could read as having 0.01 of tax and could not be refunded. An item's net can therefore read 0.01 higher than before and its tax 0.01 lower; its total, with tax, is the same as before.
+- Updated dependencies [c5b0298]
+- Updated dependencies [1e11988]
+- Updated dependencies [bfc957c]
+  - @tallyui/core@6.62.0
+
 ## 6.61.0
 
 ### Minor Changes

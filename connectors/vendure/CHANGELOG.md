@@ -1,5 +1,19 @@
 # @tallyui/connector-vendure
 
+## 6.62.0
+
+### Minor Changes
+
+- e7b484e: An order read from Vendure now carries its billing and shipping address, so the order list can show the billing address. A receipt reprinted from an order names the person of the billing address, then of the shipping address, before the customer's account name, as the till's own receipt does.
+- bfc957c: On a Vendure store that counts what is left to refund, the till uses the store's own count. An item refunded in the dashboard over two payments, or returned to stock there, no longer blocks the others, and after a cancelled item each item keeps its own part of the discount. Apps pass `refundItemsLeft: true` to `getVendureOrder` and price a discounted line with `vendureDiscountedLineTotal`.
+
+### Patch Changes
+
+- Updated dependencies [c5b0298]
+- Updated dependencies [1e11988]
+- Updated dependencies [bfc957c]
+  - @tallyui/core@6.62.0
+
 ## 6.61.0
 
 ### Patch Changes

@@ -1,5 +1,16 @@
 # @tallyui/core
 
+## 6.62.0
+
+### Minor Changes
+
+- bfc957c: On a Vendure store that counts what is left to refund, the till uses the store's own count. An item refunded in the dashboard over two payments, or returned to stock there, no longer blocks the others, and after a cancelled item each item keeps its own part of the discount. Apps pass `refundItemsLeft: true` to `getVendureOrder` and price a discounted line with `vendureDiscountedLineTotal`.
+
+### Patch Changes
+
+- c5b0298: An order with an item the customer handed back in the same sale can now be refunded, never for more than what is left on the order. The handed-back item itself has nothing to refund. Before, the refund form crashed on such an order.
+- 1e11988: A sale paid with several payments is accepted by a WCPOS 2.0 store. The connector refused it after the money was taken, and `multiplePayments` was false there; it is now true, so an app that hides split payment by it will show it. A store whose price decimals are fewer than its currency's (US dollars at 0, for example) rounds each payment, so `multiplePayments` stays false there and a split it cannot keep is refused before an order is made.
+
 ## 6.61.0
 
 ### Minor Changes
