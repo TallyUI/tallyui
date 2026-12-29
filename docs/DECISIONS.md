@@ -6338,6 +6338,26 @@ interface OrderCreatePayload {
       seen by that send. A later resend sees it and stops.
     - A first request that is still running 5 minutes later can arrive after the order was freed. If the cashier has made the refund again
       by then, both can be paid: the new one was built from a read that did not have the first one yet.
+- **Amendment 12 (front desk ruling, 2026-12-29): on a Vendure store that counts what is left to refund, the store's count is used (TallyUI#3486, #3497).**
+  - **Why.** Decision 7 adds up the refunds in the order. Three things that happen in Vendure's dashboard make that sum wrong: one item
+    refunded over two payments is counted twice; an item refunded with a return to stock leaves the line and is still subtracted from it;
+    and a cancelled item leaves its part of the till's discount on the items that stay, so a customer gets too little back.
+  - **The capability.** `refundItemsLeft: { v: n }` in `/tally/v1/info`, read as `ServerCapabilities.refundItemsLeft`. Without it nothing changes.
+  - **The read.** `getVendureOrder(context, id, { refundItemsLeft: true })` asks for `tallyRefundItemsLeft` in the same request as the order, so
+    both are of the same moment. A count that is malformed, or has no row for one of the order's lines, fails the read. It is never replaced
+    by the till's own sum. An empty count (not a till order) leaves the order as on a store without the capability.
+  - **The figures.** `vendureRefundable` takes quantity, quantity left, cancelled quantity and line total from the store's row, and passes on
+    `uncertain` and `refundAsAmount` for the form to explain. Shipping and money left are worked out from the order as before.
+  - **The ruling on the discount:** "each item keeps its own part of the discount, `discountQuantity` as a number of items." The total of a
+    discounted line is `lineTotalWithTax + discount × quantity ÷ discountQuantity`, in that order and not rounded
+    (`vendureDiscountedLineTotal`); amendment 2's shares are rounded from it. Two mugs of 10.00 with 5.00 off, one cancelled: the other gives
+    back 7.50, where the till gave 5.00.
+  - **Limits.**
+    - A discount without a link to its line, on an order with several lines, is still refunded only together with everything that is left,
+      and then as a whole.
+    - A store that says a line's discount was given on no items contradicts itself; the refund is refused before it is sent, also when
+      another line was chosen.
+    - A till without this change adds up the refunds itself, and a newer store refuses its amount where the two differ.
 
 ## ADR-081 Order history in core: optional `listOrders`/`getOrders`, and reprint from a stored order (G7)
 

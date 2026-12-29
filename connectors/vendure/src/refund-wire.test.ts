@@ -264,6 +264,10 @@ it("W11: refuses more than the store's own number", async () => {
   await expect(countedCase([count(2, 1, 2, 20000)], twoLeft, [], { lines: item(2), totalMinor: 2000 }).wire)
     .rejects.toMatchObject({ field: 'lines[0].quantity', message: 'Quantity must be a whole number from 1 to 1' });
 });
+it.each([null, undefined])('W12: a line total of %s without the count is refused, not refunded as nothing', async total => {
+  const lines = [{ id: 'L1', quantity: 1, proratedLinePriceWithTax: total as never }];
+  await expect(countedCase(null, lines, [], { totalMinor: 1000 }, { reader: context }).wire).rejects.toThrow();
+});
 
 it('R1: converts both ordered splits to the same ISO total', () => {
   const result = vendureRefundResultToIso(applied, jpy);
