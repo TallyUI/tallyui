@@ -1,7 +1,7 @@
 // Offline defaults use the same label keys as the shipped server closure template. Port
 // provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c` `document-labels.ts`, unchanged
 // except the `late_card_*` labels (#1810), `cash_rounding`, `late_refund`, `refund_tax_unassigned`, `cards_to_check` (#1741), `terminal_refunds_owed` (uvp),
-// `discarded_parked_sale`/`discarded_unreadable` (U6), `discarded_cash_given_back` and `discarded_cash_kept` (#3273) — no money, no imports.
+// `discarded_parked_sale`/`discarded_unreadable` (U6), `discarded_cash_given_back` and `discarded_cash_kept` (#3273), `outside_session_*` — no money, no imports.
 export const labelKeys = {
   x_report: 'register.x_report',
   closure: 'reports.document.closure',
@@ -45,7 +45,7 @@ export const labelKeys = {
   void: 'register.void',
   copy: 'reports.document.copy',
   // TallyUI's own keys (`late_card_*` #1810, ADR-094, #1537, ADR-097, `cards_to_check` #1741, `terminal_refunds_owed` uvp,
-  // `discarded_parked_sale`/`discarded_unreadable` U6, `discarded_cash_given_back` and `discarded_cash_kept` #3273). The WCPOS server template has none.
+  // `discarded_parked_sale`/`discarded_unreadable` U6, `discarded_cash_given_back` and `discarded_cash_kept` #3273, `outside_session_*`). The WCPOS server template has none.
   cash_rounding: 'reports.document.cash_rounding',
   late_refund: 'reports.document.late_refund',
   late_refund_paid_before: 'reports.document.late_refund_paid_before',
@@ -67,6 +67,11 @@ export const labelKeys = {
   discarded_unreadable: 'reports.document.discarded_unreadable',
   discarded_cash_given_back: 'reports.document.discarded_cash_given_back',
   discarded_cash_kept: 'reports.document.discarded_cash_kept',
+  outside_session_cash: 'reports.document.outside_session_cash',
+  outside_session_payment: 'reports.document.outside_session_payment',
+  outside_session_counted: 'reports.document.outside_session_counted',
+  outside_session_not_counted: 'reports.document.outside_session_not_counted',
+  outside_session_discarded: 'reports.document.outside_session_discarded',
 };
 
 // The English wording for offline documents, keyed like `ClosureContext.i18n`.
@@ -112,4 +117,9 @@ export const ENGLISH_CLOSURE_LABELS: Record<keyof typeof labelKeys, string> = {
   discarded_unreadable: 'Recorded at park, payments unreadable',
   discarded_cash_given_back: 'Cash given back',
   discarded_cash_kept: 'Cash kept in the drawer',
+  outside_session_cash: 'Cash taken outside a session',
+  outside_session_payment: 'Payment taken outside a session',
+  outside_session_counted: 'Counted in this session',
+  outside_session_not_counted: 'Not counted in this session',
+  outside_session_discarded: 'The sale was discarded',
 };

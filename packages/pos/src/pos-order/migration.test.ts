@@ -12,7 +12,7 @@ import { mintUuid } from '../register/register-document';
 import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import { finalizeOrder } from './finalize';
 import { addPosOrderCollection, POS_ORDER_MIGRATION_CLOSE_WAIT_MS, PosOrderOpenClosedError } from './open';
-import { addPosOrderCollectionTests, olderCollection, versionThirty, versionThirtyOne, versionThirtyThree, versionThirtyFour, versionThirtyFive, type OlderPosOrder, type Origin } from './open.test-helper';
+import { addPosOrderCollectionTests, olderCollection, versionThirty, versionThirtyOne, versionThirtyThree, versionThirtyFour, versionThirtyFive, versionThirtySix, type OlderPosOrder, type Origin } from './open.test-helper';
 import { posOrderCollection, posOrderSchema } from './schema';
 import type { PosOrder } from './types';
 import { uuidv7 } from './uuidv7';
@@ -69,16 +69,16 @@ it('T12 migrates a version-22 order with a fee and shipping to version 29 byte f
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     const migrated = await orders.findOne(order.id).exec();
     expect(migrated?.toJSON()).toStrictEqual(order);
     expect(migrated?.toJSON(true)._meta).toEqual(original._meta);
   } finally { await db.remove(); }
 });
 
-it('C14: a version 33 order opens unchanged at version 36', async () => {
+it('C14: a version 33 order opens unchanged at version 37', async () => {
   const storage = wrappedValidateAjvStorage({ storage: getRxStorageMemory() });
-  const { 34: _thirtyFour, 35: _thirtyFive, 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 34: _thirtyFour, 35: _thirtyFive, 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const name = 'posmigrate' + uuidv7().replaceAll('-', '');
   const before = await open(name, storage, { schema: versionThirtyThree(), migrationStrategies });
   const row: PosOrder = { ...pendingOrder(3), taxRounding: DEFAULT_TAX_ROUNDING, sentVersion: 17 };
@@ -87,16 +87,16 @@ it('C14: a version 33 order opens unchanged at version 36', async () => {
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     const migrated = await orders.findOne(row.id).exec();
     expect(migrated?.toJSON()).toStrictEqual(row);
     expect(migrated?.toJSON(true)._meta).toStrictEqual(original._meta);
   } finally { await db.remove(); }
 });
 
-it('R9: a version 34 order with warnings and released payments opens unchanged at version 36', async () => {
+it('R9: a version 34 order with warnings and released payments opens unchanged at version 37', async () => {
   const storage = wrappedValidateAjvStorage({ storage: getRxStorageMemory() });
-  const { 35: _thirtyFive, 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 35: _thirtyFive, 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const name = 'posmigrate' + uuidv7().replaceAll('-', '');
   const before = await open(name, storage, { schema: versionThirtyFour(), migrationStrategies });
   const row: PosOrder = { ...pendingOrder(3), taxRounding: DEFAULT_TAX_ROUNDING, sentVersion: 17,
@@ -106,16 +106,16 @@ it('R9: a version 34 order with warnings and released payments opens unchanged a
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     const migrated = await orders.findOne(row.id).exec();
     expect(migrated?.toJSON()).toStrictEqual(row);
     expect(migrated?.toJSON(true)._meta).toStrictEqual(original._meta);
   } finally { await db.remove(); }
 });
 
-it('TI-M1: version 35 orders of every sync status open unchanged at version 36', async () => {
+it('TI-M1: version 35 orders of every sync status open unchanged at version 37', async () => {
   const storage = wrappedValidateAjvStorage({ storage: getRxStorageMemory() });
-  const { 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const name = 'posmigrate' + uuidv7().replaceAll('-', '');
   const before = await open(name, storage, { schema: versionThirtyFive(), migrationStrategies });
   const statuses = ['pending', 'applied', 'rejected'] as const;
@@ -129,7 +129,33 @@ it('TI-M1: version 35 orders of every sync status open unchanged at version 36',
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
+    expect(await orders.count().exec()).toBe(rows.length);
+    for (const row of rows) {
+      const migrated = await orders.findOne(row.id).exec();
+      expect(migrated?.toJSON()).toStrictEqual(row);
+      expect(migrated?.toJSON(true)._meta).toStrictEqual(metas.get(row.id));
+    }
+  } finally { await db.remove(); }
+});
+
+it('NS17: version 36 orders of every sync status open unchanged at version 37', async () => {
+  const storage = wrappedValidateAjvStorage({ storage: getRxStorageMemory() });
+  const { 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const name = 'posmigrate' + uuidv7().replaceAll('-', '');
+  const before = await open(name, storage, { schema: versionThirtySix(), migrationStrategies });
+  const statuses = ['pending', 'applied', 'rejected'] as const;
+  expect(posOrderSchema.properties.syncStatus.enum).toStrictEqual(statuses);
+  const rows = statuses.map((syncStatus): PosOrder => ({ ...pendingOrder(3), taxRounding: DEFAULT_TAX_ROUNDING, sentVersion: 17, syncStatus,
+    customer: { id: 'c1', name: 'Customer', taxIds: [{ type: 'eu_vat', value: 'DE1', country: 'DE', label: 'VAT' }] } }));
+  const { pos_orders } = await before.added;
+  const metas = new Map<string, unknown>();
+  for (const row of rows) metas.set(row.id, (await pos_orders.insert(row)).toJSON(true)._meta);
+  await before.db.close();
+  const db = await createRxDatabase({ name, storage, multiInstance: false });
+  try {
+    const orders = await addPosOrderCollection(db);
+    expect(orders.schema.version).toBe(37);
     expect(await orders.count().exec()).toBe(rows.length);
     for (const row of rows) {
       const migrated = await orders.findOne(row.id).exec();
@@ -141,7 +167,7 @@ it('TI-M1: version 35 orders of every sync status open unchanged at version 36',
 
 it('F2 migrates a version 32 order unchanged', async () => {
   const storage = wrappedValidateAjvStorage({ storage: getRxStorageMemory() });
-  const { 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const schema = versionThirtyThree();
   schema.properties.sentVersion.maximum = schema.properties.downgradedFrom.maximum = 16;
   const name = 'posmigrate' + uuidv7().replaceAll('-', '');
@@ -152,14 +178,14 @@ it('F2 migrates a version 32 order unchanged', async () => {
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     expect((await orders.findOne(row.id).exec())?.toJSON()).toStrictEqual(row);
   } finally { await db.remove(); }
 });
 
 it('M1: pending and applied v31 rows migrate unchanged, including their metadata', async () => {
   const storage = wrappedValidateAjvStorage({ storage: getRxStorageMemory() });
-  const { 32: _thirtyTwo, 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 32: _thirtyTwo, 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const name = `posmigrate${uuidv7().replaceAll('-', '')}`;
   const before = await open(name, storage, { schema: versionThirtyOne(), migrationStrategies });
   const pending: PosOrder = { ...pendingOrder(3), taxRounding: DEFAULT_TAX_ROUNDING, cashierCheckId: 'chk_1', sentVersion: 15 };
@@ -171,7 +197,7 @@ it('M1: pending and applied v31 rows migrate unchanged, including their metadata
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     expect(await orders.count().exec()).toBe(2);
     for (const [index, row] of rows.entries()) {
       const migrated = await orders.findOne(row.id).exec();
@@ -181,7 +207,7 @@ it('M1: pending and applied v31 rows migrate unchanged, including their metadata
   } finally { await db.remove(); }
 });
 
-it('M2: schema 36 round-trips both fractional quantities and version 16 markers', async () => {
+it('M2: schema 37 round-trips both fractional quantities and version 16 markers', async () => {
   const { db, added } = await open(`posmigrate${uuidv7().replaceAll('-', '')}`, wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), posOrderCollection());
   try {
     const { pos_orders } = await added, base = pendingOrder(3);
@@ -193,7 +219,7 @@ it('M2: schema 36 round-trips both fractional quantities and version 16 markers'
 });
 
 it('M3: schema 31 refuses a fractional quantity', async () => {
-  const { 32: _thirtyTwo, 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 32: _thirtyTwo, 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const { db, added } = await open(`posmigrate${uuidv7().replaceAll('-', '')}`, wrappedValidateAjvStorage({ storage: getRxStorageMemory() }),
     { schema: versionThirtyOne(), migrationStrategies });
   try {
@@ -205,7 +231,7 @@ it('M3: schema 31 refuses a fractional quantity', async () => {
 
 it('M31-a: pending and applied v30 rows migrate unchanged, including their metadata', async () => {
   const storage = wrappedValidateAjvStorage({ storage: getRxStorageMemory() });
-  const { 31: _thirtyOne, 32: _thirtyTwo, 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 31: _thirtyOne, 32: _thirtyTwo, 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const name = `posmigrate${uuidv7().replaceAll('-', '')}`, before = await open(name, storage, { schema: versionThirty(), migrationStrategies });
   const pending: PosOrder = { ...pendingOrder(3), taxRounding: DEFAULT_TAX_ROUNDING };
   const rows = [pending, { ...pending, id: uuidv7(), commandId: uuidv7(), syncStatus: 'applied' as const, serverRefs: { orderId: 'store', totalMinor: pending.totalMinor } }];
@@ -215,7 +241,7 @@ it('M31-a: pending and applied v30 rows migrate unchanged, including their metad
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const [index, row] of rows.entries()) {
       const migrated = await orders.findOne(row.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(row);
@@ -330,7 +356,7 @@ describe('from version 6', () => {
     const after = await open(name, storage, posOrderCollection());
     try {
       const { pos_orders } = await after.added;
-      expect(pos_orders.schema.version).toBe(36);
+      expect(pos_orders.schema.version).toBe(37);
       expect((await pos_orders.findOne(order.id).exec())?.toJSON()).toStrictEqual(original);
     } finally {
       await after.db.remove();
@@ -350,7 +376,7 @@ it('keeps a pending version-7 order byte for byte through the identity migration
   const after = await open(name, storage, posOrderCollection());
   try {
     const { pos_orders } = await after.added;
-    expect(pos_orders.schema.version).toBe(36);
+    expect(pos_orders.schema.version).toBe(37);
     expect((await pos_orders.findOne(order.id).exec())?.toJSON()).toStrictEqual(original);
   } finally { await after.db.remove(); }
 });
@@ -375,7 +401,7 @@ it('keeps pending and applied version-8 orders with fees, shipping, a custom lin
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const pos_orders = await addPosOrderCollection(db);
-    expect(pos_orders.schema.version).toBe(36);
+    expect(pos_orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await pos_orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -412,7 +438,7 @@ it('keeps pending and applied version-9 orders with coupons, line attributes and
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const pos_orders = await addPosOrderCollection(db);
-    expect(pos_orders.schema.version).toBe(36);
+    expect(pos_orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await pos_orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -445,7 +471,7 @@ it('keeps pending and applied version-10 orders with a note byte for byte throug
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const pos_orders = await addPosOrderCollection(db);
-    expect(pos_orders.schema.version).toBe(36);
+    expect(pos_orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await pos_orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -479,7 +505,7 @@ it('keeps pending and applied version-11 orders with a note and a customer byte 
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const pos_orders = await addPosOrderCollection(db);
-    expect(pos_orders.schema.version).toBe(36);
+    expect(pos_orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await pos_orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -538,7 +564,7 @@ it('keeps pending and applied version-12 orders with store-priced coupons, a not
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -570,7 +596,7 @@ it('keeps pending and applied version-13 orders byte for byte through the identi
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -922,7 +948,7 @@ describe('from version 18', () => {
     const db = await createRxDatabase({ name, storage, multiInstance: false });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       for (const [index, original] of [pending, applied].entries()) {
         const migrated = await orders.findOne(original.id).exec();
         expect(migrated?.toJSON()).toStrictEqual(original);
@@ -955,7 +981,7 @@ describe('from version 19', () => {
     const db = await createRxDatabase({ name, storage, multiInstance: false });
     try {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(36);
+      expect(orders.schema.version).toBe(37);
       for (const [index, original] of [pending, applied].entries()) {
         const migrated = await orders.findOne(original.id).exec();
         expect(migrated?.toJSON()).toStrictEqual(original);
@@ -984,7 +1010,7 @@ it("M1 keeps pending and applied version-17 orders byte for byte through the ide
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = await orders.findOne(original.id).exec();
       expect(migrated?.toJSON()).toStrictEqual(original);
@@ -1014,7 +1040,7 @@ it('M25a–c preserves v24 exempt and non-exempt orders, then stores a v25 reaso
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -1047,7 +1073,7 @@ it("M26a–c preserves v25 pending and applied orders with custom lines, then st
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -1078,7 +1104,7 @@ it('M27a–c preserves v26 pending and applied sales and validates stored server
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -1108,7 +1134,7 @@ it('M28 preserves v27 pending and applied sales and validates toCheckSessionId',
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -1135,7 +1161,7 @@ it('M29 preserves v28 pending and applied sales and validates pay-back fields', 
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db);
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     for (const [index, original] of [pending, applied].entries()) {
       const migrated = (await orders.findOne(original.id).exec())!;
       expect(migrated.toJSON()).toStrictEqual(original);
@@ -1152,7 +1178,7 @@ it('M1: a version-29 row migrates to version 30 unchanged', async () => {
   const storage = wrappedValidateAjvStorage({ storage: getRxStorageMemory() });
   const schema = { ...versionThirty(), version: 29 };
   delete (schema.properties.payments.items as { properties: Record<string, unknown> }).properties.holdCancelledMinor;
-  const { 30: _thirty, 31: _thirtyOne, 32: _thirtyTwo, 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+  const { 30: _thirty, 31: _thirtyOne, 32: _thirtyTwo, 33: _thirtyThree, 34: _thirtyFour, 35: _thirtyFive, 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
   const name = `posmigrate${uuidv7().replaceAll('-', '')}`, before = await open(name, storage, { schema, migrationStrategies });
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
   builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 100, currency: 'EUR' } });
@@ -1163,7 +1189,7 @@ it('M1: a version-29 row migrates to version 30 unchanged', async () => {
   const db = await createRxDatabase({ name, storage, multiInstance: false });
   try {
     const orders = await addPosOrderCollection(db), migrated = await orders.findOne(row.id).exec();
-    expect(orders.schema.version).toBe(36);
+    expect(orders.schema.version).toBe(37);
     expect(migrated?.toJSON()).toStrictEqual(row);
     expect(migrated?.toJSON(true)._meta).toEqual(original._meta);
   } finally { await db.remove(); }

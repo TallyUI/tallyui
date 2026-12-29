@@ -2395,3 +2395,161 @@ describe('refund tax on the Z (ADR-097)', () => {
     expect(rates['100000:XST']).toMatchObject({ net_minor: -1000, tax_minor: -100 });
   });
 });
+
+describe('payments taken outside a session (no figure moves)', () => {
+  const cashId = 'a0000000-0000-4000-8000-000000000001', restId = 'a0000000-0000-4000-8000-000000000002';
+  const cardId = 'a0000000-0000-4000-8000-000000000003', stampedId = 'a0000000-0000-4000-8000-000000000004';
+  // Taken before S1 opened: a parked one is listed, a completed one that no session counts is not.
+  const takenAt = '2026-12-29T08:00:00.000Z', nine = '2026-12-29T09:00:00.000Z', ten = '2026-12-29T10:00:00.000Z', eleven = '2026-12-29T11:00:00.000Z';
+  type Input = Partial<Parameters<typeof writeClosure>[0]>;
+  const leg = (overrides: Partial<Payment> = {}) => ({ id: cashId, method: 'cash', amountMinor: 600, tenderedMinor: 600, changeMinor: 0,
+    status: 'captured', takenAt, noSessionRegisterId: 'register', ...overrides }) as Payment;
+  const card = (overrides: Partial<Payment> = {}) => leg({ id: cardId, method: 'external', tenderedMinor: undefined, changeMinor: undefined, ...overrides });
+  /** The other part of the sale, taken in a session. */
+  const rest = (sessionId: string, amountMinor = 400) => leg({ id: restId, amountMinor, tenderedMinor: amountMinor, takenAt: ten, sessionId, noSessionRegisterId: undefined });
+  const draft = (payments: Payment[], extra = {}) => ({ id: 'sale', data: JSON.stringify({ payments, cashRoundings: [], currency: 'EUR', ...extra }) });
+  function order(payments: Payment[], overrides: Partial<PosOrder> = {}): PosOrder {
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: true, getTaxRatePpm: () => 0 } });
+    const amount = payments.reduce((sum, payment) => sum + payment.amountMinor, 0);
+    builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount, currency: 'EUR' } });
+    return { ...finalizeOrder({ ...builder.getSnapshot(), payments, paidMinor: amount, balanceDueMinor: 0 }), saleId: 'sale', ...overrides };
+  }
+  async function open(registerId = 'register', openedAt = nine) {
+    await ensureRegister(db.register_sessions, 'web');
+    return (await openSession(db.register_sessions, { ...input, registerId, openedAt })).id;
+  }
+  async function close(id: string, extra: Input = {}) {
+    const session = await closeSession(db.register_sessions, id, { counted: { cash: 10000 } });
+    const { till_expected, breakdowns } = await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey: 'store', session,
+      counted: 10000, otherTenders: {}, movements: [], orders: [], currency: 'EUR', softwareVersion: '1.0.0', ...extra });
+    return { expected: till_expected, list: breakdowns.taken_outside_session };
+  }
+  const row = (overrides = {}) => ({ payment_id: cashId, sale_id: 'sale', method: 'cash', amount_minor: 600, taken_at: takenAt, counted: false, ...overrides });
+
+  it('NS1: a parked payment is on the next close, not counted', async () => {
+    expect(await close(await open(), { drafts: [draft([leg()])] })).toEqual({ expected: { cash: 10000 }, list: [row()] });
+  });
+
+  it('NS2: completed in S2, it is on the close of S2, counted', async () => {
+    expect(await close(await open())).toEqual({ expected: { cash: 10000 }, list: undefined });
+    const s2 = await open('register', ten), sold = order([leg(), rest(s2)], { sessionId: s2 });
+    expect(await close(s2, { orders: [sold], outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 11000 }, list: [row({ counted: true })] });
+  });
+
+  it('NS3: still parked when S2 closes, it is on that close, not counted', async () => {
+    await close(await open());
+    expect(await close(await open('register', ten), { drafts: [draft([leg()])] })).toEqual({ expected: { cash: 10000 }, list: [row()] });
+  });
+
+  it('NS4: listed at the close of S1 and completed in S2, it is listed again because S2 counts it', async () => {
+    expect((await close(await open(), { drafts: [draft([leg()])] })).list).toEqual([row()]);
+    const s2 = await open('register', ten), sold = order([leg(), rest(s2)], { sessionId: s2 });
+    expect(await close(s2, { orders: [sold], outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 11000 }, list: [row({ counted: true })] });
+  });
+
+  it('NS5: a discarded sale keeps its payment on the list and says so', async () => {
+    await close(await open());
+    const s2 = await open('register', ten);
+    const data = stampDiscarded(draft([leg()]).data, { at: ten, approvedBy: 'mgr', sessionId: s2 });
+    expect(await close(s2, { drafts: [{ id: 'sale', data }] })).toEqual({ expected: { cash: 10000 }, list: [row({ discarded: true })] });
+  });
+
+  it('NS6: taken on R1, it is on the close of R1 and not on that of R2', async () => {
+    const drafts = [draft([leg()])], r1 = await open('register'), r2 = await open('second');
+    expect(await close(r2, { drafts })).toEqual({ expected: { cash: 10000 }, list: undefined });
+    expect(await close(r1, { drafts })).toEqual({ expected: { cash: 10000 }, list: [row()] });
+  });
+
+  it('NS7: still parked after a close that listed it, it is not listed again', async () => {
+    const drafts = [draft([leg()])];
+    expect((await close(await open(), { drafts })).list).toEqual([row()]);
+    expect(await close(await open('register', ten), { drafts })).toEqual({ expected: { cash: 10000 }, list: undefined });
+  });
+
+  it('NS8: a card payment is in the same list, parked and completed', async () => {
+    const listed = row({ payment_id: cardId, method: 'external' });
+    expect(await close(await open(), { drafts: [draft([card()])] })).toEqual({ expected: { cash: 10000 }, list: [listed] });
+    const s2 = await open('register', ten), sold = order([card(), rest(s2)], { sessionId: s2 });
+    expect(await close(s2, { orders: [sold], outsideSessionOrders: [sold] }))
+      .toEqual({ expected: { cash: 10400, external: 600 }, list: [{ ...listed, counted: true }] });
+  });
+
+  it('NS9: a sale taken and completed with no session is on the next close, not counted', async () => {
+    await close(await open());
+    const sold = order([leg({ amountMinor: 1000, tenderedMinor: 1000, takenAt: nine })]);
+    expect(await close(await open('register', ten), { outsideSessionOrders: [sold] }))
+      .toEqual({ expected: { cash: 10000 }, list: [row({ amount_minor: 1000, taken_at: nine })] });
+  });
+
+  it('NS10: only marked payments are listed, by time', async () => {
+    const s1 = await open();
+    const payments = [leg({ takenAt: '2026-12-29T08:30:00.000Z' }), card({ amountMinor: 300 }), rest(s1, 100)];
+    expect(await close(s1, { drafts: [draft(payments)] })).toEqual({ expected: { cash: 10100 }, list: [
+      row({ payment_id: cardId, method: 'external', amount_minor: 300 }), row({ taken_at: '2026-12-29T08:30:00.000Z' })] });
+  });
+
+  it('NS11: taken on R1 and completed on R2, R2 lists it as counted and the next close of R1 as not counted', async () => {
+    await close(await open('register'));
+    const r2 = await open('second'), sold = order([leg({ takenAt: nine }), rest(r2)], { sessionId: r2 });
+    expect(await close(r2, { orders: [sold], outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 11000 }, list: [row({ counted: true, taken_at: nine })] });
+    expect(await close(await open('register', ten), { outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 10000 }, list: [row({ taken_at: nine })] });
+  });
+
+  it('NS15: lists what is left after money was paid back, and nothing once all of it was, or for a cancelled payment', async () => {
+    const paidBack = (sold: PosOrder, amountMinor: number, paidBackMinor: number): PosOrder => ({ ...sold, payments: sold.payments.map((payment) =>
+      payment.id === cashId ? { ...payment, amountMinor, paidBackMinor, paidBackKind: 'cash_returned' } : payment) });
+    await close(await open());
+    const drafts = (['voided', 'failed', 'pending'] as const).map((status) => ({ ...draft([card({ id: status, status })]), id: status }));
+    expect(await close(await open('register', ten), { outsideSessionOrders: [paidBack(order([leg({ takenAt: nine })]), 0, 600)], drafts }))
+      .toEqual({ expected: { cash: 10000 }, list: undefined });
+    const s3 = await open('register', ten), partly = paidBack(order([leg(), rest(s3)], { sessionId: s3 }), 400, 200);
+    expect(await close(s3, { orders: [partly], outsideSessionOrders: [partly] }))
+      .toEqual({ expected: { cash: 10800 }, list: [row({ amount_minor: 400, counted: true })] });
+  });
+
+  it('NS16: an order completed before this register first opened is on no close of it', async () => {
+    const sold = order([leg({ takenAt: '2026-12-28T08:00:00.000Z' })]), during = order([leg({ id: cardId, takenAt: nine })], { saleId: 'during' });
+    const between = order([leg({ id: stampedId, takenAt: ten })], { saleId: 'between' });
+    expect(await close(await open(), { outsideSessionOrders: [sold, during] }))
+      .toEqual({ expected: { cash: 10000 }, list: [row({ payment_id: cardId, sale_id: 'during', taken_at: nine })] });
+    expect(await close(await open('register', eleven), { outsideSessionOrders: [sold, during, between] }))
+      .toEqual({ expected: { cash: 10000 }, list: [row({ payment_id: stampedId, sale_id: 'between', taken_at: ten })] });
+    expect(await close(await open('register', eleven), { outsideSessionOrders: [sold, during, between] }))
+      .toEqual({ expected: { cash: 10000 }, list: undefined });
+  });
+
+  it.each([
+    ['taken over', 'superseded', 'register', ten, true], ['abandoned', 'abandoned', 'register', ten, true],
+    ['the day before', 'superseded', 'register', '2026-12-28T10:00:00.000Z', false], ['another register', 'superseded', 'second', ten, false],
+  ])('NS17: a payment completed after a session that ended without a report is named once: %s', async (_, status, endedRegister, paidAt, listed) => {
+    const ended = await db.register_sessions.findOne(await open(endedRegister)).exec(true);
+    await ended.incrementalPatch({ status: status as 'superseded' | 'abandoned' });
+    const outsideSessionOrders = [order([leg({ takenAt: paidAt })])];
+    const closeNext = async () => {
+      const id = await open('register', eleven);
+      return close(id, { outsideSessionOrders, registerSessions: await db.register_sessions.find().exec() });
+    };
+    expect(await closeNext()).toEqual({ expected: { cash: 10000 }, list: listed ? [row({ taken_at: paidAt })] : undefined });
+    expect(await closeNext()).toEqual({ expected: { cash: 10000 }, list: undefined });
+  });
+
+  it.each<[string, Input]>([
+    ['its draft', { drafts: [draft([leg()])] }], ['the live sale', { liveSaleId: 'sale', liveOutsideLegs: [leg()] }],
+    ['a reopened copy', { drafts: [{ ...draft([leg({ id: cardId, reopened: true })]), id: 'refused' }] }],
+  ])('one payment gives one row: the stored order wins over %s', async (_, copies) => {
+    await close(await open());
+    const s2 = await open('register', ten), sold = order([leg(), rest(s2)], { sessionId: s2 });
+    expect(await close(s2, { orders: [sold], outsideSessionOrders: [sold], ...copies }))
+      .toEqual({ expected: { cash: 11000 }, list: [row({ counted: true })] });
+  });
+
+  it('a live payment is listed on its sale; its saved copy answers when the app gives no live list', async () => {
+    const drafts = [draft([leg({ id: stampedId })])];
+    expect((await close(await open(), { drafts, liveSaleId: 'sale', liveOutsideLegs: [leg()] })).list).toEqual([row()]);
+    expect((await close(await open('register', ten), { drafts, liveSaleId: 'sale' })).list).toEqual([row({ payment_id: stampedId })]);
+  });
+
+  it('names the currency only when it is not the closing report\'s', async () => {
+    expect(await close(await open(), { drafts: [draft([leg()], { currency: 'usd' })] })).toEqual({ expected: { cash: 10000 }, list: [row({ currency: 'USD' })] });
+  });
+});

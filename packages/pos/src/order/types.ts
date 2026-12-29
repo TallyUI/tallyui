@@ -265,6 +265,8 @@ export interface Payment {
   takenAt?: string;
   /** The register session the leg was taken in (money suspect S3): its cash counts there, not in the order's session. */
   sessionId?: string;
+  /** The register the till was on when it took the leg with no session known. Only names the leg on a closure (ADR-107); it counts nothing. */
+  noSessionRegisterId?: string;
 }
 
 export function hasUnresolvedPartial(payment: Pick<Payment, 'partial'>): boolean {

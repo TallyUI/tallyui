@@ -418,6 +418,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(payment.reference !== undefined ? { reference: payment.reference } : {}),
     ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
     ...(payment.sessionId !== undefined ? { sessionId: payment.sessionId } : {}),
+    ...(payment.noSessionRegisterId !== undefined ? { noSessionRegisterId: payment.noSessionRegisterId } : {}),
     ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 && !payment.paymentIntentId.includes('\u0000') ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
   }));
   for (const cut of cuts) {
@@ -502,6 +503,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   const mark = order.storeOrder ? undefined : order.customer?.taxIdSource;
   const taxIdSource = options.capabilities?.customerTaxIdsCopied === true || (mark === 'sale' && !taxIds?.length) ? mark : undefined;
   const now = (options.now ?? new Date()).toISOString();
+  const noSessionTakenAt = payments.flatMap(({ noSessionRegisterId, takenAt }) => noSessionRegisterId !== undefined && takenAt !== undefined ? [takenAt] : []).sort().at(-1);
   const posOrder = freezeSentForm({
     id, saleId: order.id, createdAt: afterClose?.createdAt ?? now, updatedAt: now, commandId: newId(), syncStatus: 'pending',
     currency: order.currency, pricesIncludeTax: order.pricesIncludeTax, lines, payments,
@@ -543,6 +545,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(options.cashierCheckId ? { cashierCheckId: options.cashierCheckId } : {}),
     ...(localWarnings?.length ? { localWarnings } : {}),
     ...(options.releasedPayments?.length ? { releasedPayments: [...options.releasedPayments] } : {}),
+    ...(noSessionTakenAt !== undefined ? { noSessionTakenAt } : {}),
   });
   if (posOrder.taxExempt && options.capabilities?.taxExemptReason === 'required' && !sendsTaxExemptReason(posOrder, options.capabilities.orderCreate)) {
     throw new Error('finalize: this sale cannot send the tax-exempt reason this store requires');

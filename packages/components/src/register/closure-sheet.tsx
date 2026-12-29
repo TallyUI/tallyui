@@ -78,7 +78,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const [error, setError] = useState('');
   if (!closure) return null;
   const drawerMethods = new Set([...Object.keys(closure.counted), ...Object.keys(closure.expected)]);
-  const { cardsToCheck, terminalRefundsOwed, heldCashNotInSales, discardedParkedSales, cashiers, transactionCount, movements,
+  const { cardsToCheck, terminalRefundsOwed, heldCashNotInSales, discardedParkedSales, takenOutsideSession, cashiers, transactionCount, movements,
     itemsSold, discountMinor, discountCount, paymentMethods, heldOutSales, lateCardPayments: late } = closureFigures(closure);
   const methods = [...drawerMethods];
   for (const { id, salesMinor, refundsMinor } of paymentMethods) {
@@ -305,6 +305,22 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                 </View>
               );
             })}
+            {/* Information only: a counted one is already in the tenders above, any other is in no figure. */}
+            {takenOutsideSession.map((entry) => (
+              <View key={entry.paymentId} testID={`closure-outside-session-${entry.paymentId}`} className="gap-1">
+                <View className="flex-row justify-between">
+                  <Text>{t(entry.method === 'cash' ? 'closure_sheet.outside_session_cash' : 'closure_sheet.outside_session_payment', { id: entry.saleId })}</Text>
+                  <Text testID={`closure-outside-session-${entry.paymentId}-amount`}>{formatMoney({ amount: entry.amountMinor, currency: entry.currency ?? currency })}</Text>
+                </View>
+                <Text className="text-muted-foreground text-xs">
+                  {`${tenderText(entry.method, t)} · ${new Date(entry.takenAt).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short', ...zoneOption(register.timezone) })}`}
+                </Text>
+                <Text testID={`closure-outside-session-${entry.paymentId}-note`} className="text-muted-foreground text-xs">
+                  {[t(entry.counted ? 'closure_sheet.outside_session_counted' : 'closure_sheet.outside_session_not_counted'),
+                    ...(entry.discarded ? [t('closure_sheet.outside_session_discarded')] : [])].join('; ')}
+                </Text>
+              </View>
+            ))}
             {presentation === 'side' && (cashiers.length > 0 || transactionCount !== undefined || noSaleCount > 0 || itemsSold !== undefined || discountMinor !== undefined) && (
               <>
                 <Text testID="closure-session" className="text-muted-foreground text-xs font-semibold uppercase">

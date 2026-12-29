@@ -238,7 +238,7 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       Object.fromEntries(fields.map((key) => [`${key}_display`, context.formatMoney(String(values[key] ?? ''))])),
     ) as T & Record<`${K}_display`, string>;
   const breakdowns = (row.breakdowns ?? {}) as Values;
-  const { cardsToCheck, lateCardPayments: late, terminalRefundsOwed, heldCashNotInSales, heldOutSales, varianceNote, cashiers, discardedParkedSales } = closureFigures({ breakdowns });
+  const { cardsToCheck, lateCardPayments: late, terminalRefundsOwed, heldCashNotInSales, heldOutSales, varianceNote, cashiers, discardedParkedSales, takenOutsideSession } = closureFigures({ breakdowns });
   const dec = (minor: number) => minorToDecimal(minor, context.exponent);
   const cardRow = (card: NonNullable<typeof late>['lines'][number]) => money({
     order_id: card.orderId, payment_id: card.paymentId, state: card.state,
@@ -274,14 +274,17 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
   const expected = (row.expected ?? {}) as Record<string, string>;
   const variances = (row.variance ?? {}) as Record<string, string>;
   const own = <V>(map: Record<string, V>, key: string): V | undefined => (Object.hasOwn(map, key) ? map[key] : undefined);
-  const tenders = [...new Set([...Object.keys(counted), ...Object.keys(expected)])].map((name) => {
-    const variance = own(variances, name) ?? '';
+  const methodLabel = (name: string) => {
     const method = Object.values(methods).find((m) => m.method === name) ?? own(methods, name);
     const label = own(context.tenderLabels ?? {}, name);
+    return typeof label === 'string' && label ? label : method?.name || name.charAt(0).toUpperCase() + name.slice(1);
+  };
+  const tenders = [...new Set([...Object.keys(counted), ...Object.keys(expected)])].map((name) => {
+    const variance = own(variances, name) ?? '';
     return money(
       {
         name,
-        label: typeof label === 'string' && label ? label : method?.name || name.charAt(0).toUpperCase() + name.slice(1),
+        label: methodLabel(name),
         expected: own(expected, name) ?? '', counted: own(counted, name) ?? '', variance,
         has_variance: Number(variance || 0) !== 0,
         variance_label:
@@ -383,6 +386,16 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
             approved_by: approvedBy ?? '', approved_by_name: approvedByName ?? approvedBy ?? '', discarded_at: formatClosureDate(discardedAt, context),
             unreadable, note: notes.join('; '), ...cash, currency: currency ?? context.currency,
             amount, amount_display: amount === null ? '' : currency === undefined ? context.formatMoney(amount) : `${amount} ${currency}` };
+        }),
+      } : {}),
+      ...(takenOutsideSession.length ? {
+        has_taken_outside_session: true,
+        taken_outside_session: takenOutsideSession.map(({ paymentId, saleId, method, amountMinor, takenAt, counted, discarded, currency }) => {
+          const { i18n } = context, amount = minorToDecimal(amountMinor, currency === undefined ? context.exponent : minorUnitDigits(currency));
+          return { payment_id: paymentId, sale_id: saleId, name: `${method === 'cash' ? i18n.outside_session_cash : i18n.outside_session_payment} ${saleId}`,
+            method, method_name: methodLabel(method), taken_at: formatClosureDate(takenAt, context), counted, discarded,
+            note: [counted ? i18n.outside_session_counted : i18n.outside_session_not_counted, ...(discarded ? [i18n.outside_session_discarded] : [])].join('; '),
+            currency: currency ?? context.currency, amount, amount_display: currency === undefined ? context.formatMoney(amount) : `${amount} ${currency}` };
         }),
       } : {}),
       opened_at_gmt: row.opened_at,

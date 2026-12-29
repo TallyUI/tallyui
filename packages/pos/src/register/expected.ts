@@ -123,8 +123,18 @@ export function paymentLedgerRows<P extends { id?: string; method: string; amoun
   })));
 }
 
-function ledgerPayments<P extends TillLeg>(order: Parameters<typeof paymentLedgerRows<P>>[0][number]) {
+/** The payments behind an order's ledger rows, each with what still counts of it. */
+export function ledgerPayments<P extends TillLeg>(order: Parameters<typeof paymentLedgerRows<P>>[0][number]) {
   return sentPayments(drawerCountedPayments(order));
+}
+
+/** The ids of the payments behind this session's ledger rows: its orders', its parked sales' and the live sale's. Pass the orders after removing replacements. */
+export function ledgerPaymentIds(sessionId: string, sale: ReturnType<typeof countEachSaleOnce>, orders: readonly PosOrder[]): Set<string> {
+  const held = ledgerPayments({ payments: [...sale.drafts.flatMap((draft) => parkedTakenLegs(draft.data)), ...sale.liveLegs] });
+  return new Set([
+    ...held.filter((payment) => payment.sessionId === sessionId),
+    ...orders.flatMap((order) => ledgerPayments(order).filter((payment) => (payment.sessionId ?? order.sessionId) === sessionId)),
+  ].map((payment) => payment.id));
 }
 
 /** Payments counted in this session without a store order. Pass the session's orders after removing replacements. */

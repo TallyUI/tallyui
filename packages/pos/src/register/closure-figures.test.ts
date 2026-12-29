@@ -10,7 +10,7 @@ const withBreakdowns = (overrides: Record<string, unknown>) => ({ breakdowns: { 
 
 it('reads a closure writeClosure wrote', () => {
   expect(closureFigures(withBreakdowns({ items_sold: 6, discount_minor: 150, discount_count: 1 }))).toEqual({
-    discardedParkedSales: [], heldOutSales: [],
+    discardedParkedSales: [], takenOutsideSession: [], heldOutSales: [],
     openingFloat: { expectedMinor: 10000, countedMinor: 10000, varianceMinor: 0 },
     paymentMethods: [
       { id: 'cash', salesMinor: 13000, refundsMinor: 5000 },
@@ -31,14 +31,14 @@ it('reads a closure writeClosure wrote', () => {
 // none of its money is read, its counts and cashiers are.
 it('reads a closure adopted from the store', () => {
   expect(closureFigures(closureFixture.closure)).toEqual({
-    discardedParkedSales: [], heldOutSales: [],
+    discardedParkedSales: [], takenOutsideSession: [], heldOutSales: [],
     openingFloat: {}, paymentMethods: [], taxRates: [], movements: [],
     transactionCount: 12, refundCount: 2,
     cashiers: [{ id: '1', name: 'Alex' }],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });
   expect(closureFigures({ breakdowns: {} })).toEqual({
-    discardedParkedSales: [], heldOutSales: [],
+    discardedParkedSales: [], takenOutsideSession: [], heldOutSales: [],
     openingFloat: {}, paymentMethods: [], taxRates: [], movements: [], cashiers: [],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });
@@ -87,6 +87,17 @@ it('F1: reads discarded sale details, dropping missing ids and non-integer metho
       approvedByName: 'Sam', discardedAt: '10:00', reason: 'Cancelled', unreadable: true, currency: 'USD' },
   ]);
   expect(closureFigures({ breakdowns: {} }).discardedParkedSales).toEqual([]);
+});
+
+it('NS19: reads payments taken outside a session, dropping a row without its payment, sale, method, whole amount or time', () => {
+  const entry = { payment_id: 'p', sale_id: 'sale', method: 'cash', amount_minor: 600, taken_at: '2026-12-21T11:00:00.000Z', counted: true };
+  const read = { paymentId: 'p', saleId: 'sale', method: 'cash', amountMinor: 600, takenAt: entry.taken_at, counted: true, discarded: false };
+  const taken_outside_session = [entry, null, {}, { ...entry, payment_id: '' }, { ...entry, sale_id: undefined }, { ...entry, method: null },
+    { ...entry, amount_minor: 600.5 }, { ...entry, amount_minor: '600' }, { ...entry, taken_at: 'soon' },
+    { ...entry, payment_id: 'q', method: 'external', counted: 'yes', discarded: true, currency: 'JPY' }];
+  expect(closureFigures(withBreakdowns({ taken_outside_session })).takenOutsideSession).toStrictEqual([
+    read, { ...read, paymentId: 'q', method: 'external', counted: false, discarded: true, currency: 'JPY' }]);
+  expect(closureFigures(withBreakdowns({ taken_outside_session: entry })).takenOutsideSession).toStrictEqual([]);
 });
 
 it.each([{}, { amount_minor: null }, { amount_minor: 1.5 }, { amount_minor: 0 }, { amount_minor: -1 }])(

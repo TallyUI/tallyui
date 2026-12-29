@@ -251,8 +251,17 @@ function draftExtras(data: unknown): Pick<ParkedOrderSummary, 'paidMinor' | 'bal
  * them, not reopened (its refused order's, counted there) and not `counted` (an after-close sale's, in a closure already).
  * One rule for a parked draft (`parkedTakenLegs`) and the live sale (`useSale`'s `takenLegs`).
  */
-export function sessionTakenLegs(payments: readonly Payment[], counted: (leg: Payment) => boolean = () => false): Payment[] {
-  return tillPayments(payments).filter((leg) => countsTowardPaid(leg) && !leg.reopened && !counted(leg) && typeof leg.sessionId === 'string');
+export function sessionTakenLegs(payments: readonly Payment[], counted?: (leg: Payment) => boolean): Payment[] {
+  return heldTillLegs(payments, counted).filter((leg) => typeof leg.sessionId === 'string');
+}
+
+/** The till legs taken with no session known, by the same rule: a closure names them (`taken_outside_session`) and counts none. */
+export function outsideSessionLegs(payments: readonly Payment[], counted?: (leg: Payment) => boolean): Payment[] {
+  return heldTillLegs(payments, counted).filter((leg) => typeof leg.noSessionRegisterId === 'string');
+}
+
+function heldTillLegs(payments: readonly Payment[], counted: (leg: Payment) => boolean = () => false): Payment[] {
+  return tillPayments(payments).filter((leg) => countsTowardPaid(leg) && !leg.reopened && !counted(leg));
 }
 
 /** The parked order's non-empty currency, or undefined for missing or unreadable data. */
@@ -264,10 +273,10 @@ export function parkedCurrency(data: unknown): string | undefined {
 }
 
 /** S3: a parked draft's taken legs (`sessionTakenLegs`), so their session counts their cash while the sale is parked. Unreadable data has none. */
-export function parkedTakenLegs(data: unknown): Payment[] {
+export function parkedTakenLegs(data: unknown, legsOf = sessionTakenLegs): Payment[] {
   try {
     const payments = savedDraft(data).payments;
-    return Array.isArray(payments) ? sessionTakenLegs(payments) : [];
+    return Array.isArray(payments) ? legsOf(payments) : [];
   } catch {
     return [];
   }
@@ -432,6 +441,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
       ...(payment.units !== undefined ? { units: payment.units } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       ...(typeof payment.sessionId === 'string' ? { sessionId: payment.sessionId } : {}),
+      ...(typeof payment.noSessionRegisterId === 'string' ? { noSessionRegisterId: payment.noSessionRegisterId } : {}),
     });
   }
 

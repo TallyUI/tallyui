@@ -135,3 +135,11 @@ it('R8: outcomes and captureChangedAt affect neither the create envelope nor sam
   expect(toOrderCreateEnvelope(changed, 'till')).toStrictEqual(toOrderCreateEnvelope(order, 'till'));
   expect(sameSale(order, changed)).toBe(true);
 });
+
+it('NS18: the mark of a payment taken with no session known affects neither the create envelope nor sameSale', () => {
+  const order = applied(), changed = { ...order, noSessionTakenAt: at,
+    payments: order.payments.map((payment) => ({ ...payment, noSessionRegisterId: 'register-1' })) };
+  expect(changed.payments).toHaveLength(1);
+  expect(toOrderCreateEnvelope(changed, 'till')).toStrictEqual(toOrderCreateEnvelope(order, 'till'));
+  expect(sameSale(order, changed)).toBe(true);
+});

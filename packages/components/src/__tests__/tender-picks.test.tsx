@@ -169,7 +169,7 @@ it('W7: a full cash pick keeps the rounded due and records the tendered amount',
   await act(async () => { await sale.complete(); });
   // The stored leg settles at the rounded due, and the +5 is a cash rounding (R1 in tender-cash-roundings.test.tsx).
   expect(sale.stage.kind === 'receipt' && sale.stage.posOrder.payments).toEqual([
-    { id: expect.any(String), method: 'cash', amountMinor: 3130, takenAt: expect.any(String), tenderedMinor: 3130, changeMinor: 0 }]);
+    { id: expect.any(String), method: 'cash', amountMinor: 3130, takenAt: expect.any(String), noSessionRegisterId: 'register-1', tenderedMinor: 3130, changeMinor: 0 }]);
   expect(sale.stage.kind === 'receipt' && sale.stage.posOrder.cashRoundings).toEqual([{ paymentId: expect.any(String), minor: 5 }]);
 });
 
@@ -354,6 +354,6 @@ it('W19: a full cash pick with rounding up refuses an entry below the rounded du
   await act(async () => { await sale.complete(); });
   // The stored leg settles at the rounded due, and the +5 is a cash rounding (R1 in tender-cash-roundings.test.tsx).
   expect(sale.stage.kind === 'receipt' && sale.stage.posOrder.payments).toEqual([
-    { id: expect.any(String), method: 'cash', amountMinor: 3130, takenAt: expect.any(String), tenderedMinor: 3130, changeMinor: 0 }]);
+    { id: expect.any(String), method: 'cash', amountMinor: 3130, takenAt: expect.any(String), noSessionRegisterId: 'register-1', tenderedMinor: 3130, changeMinor: 0 }]);
   expect(sale.stage.kind === 'receipt' && sale.stage.posOrder.cashRoundings).toEqual([{ paymentId: expect.any(String), minor: 5 }]);
 });

@@ -331,6 +331,28 @@ it('DS7: a readable discarded sale with no money on this Z shows its name and ap
   expect(screen.queryByTestId('closure-discarded-earlier-note')).toBeNull();
 });
 
+it('NS19: names payments taken outside a session, counted, not counted and discarded, and drops a bad row', async () => {
+  const closure = await closeWithCount(10000);
+  const entry = { payment_id: 'p', sale_id: 'sale-1', method: 'cash', amount_minor: 600, taken_at: '2026-12-21T11:00:00.000Z', counted: true };
+  await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, taken_outside_session: [entry,
+    { ...entry, payment_id: 'q', method: 'external', amount_minor: 400, counted: false },
+    { ...entry, payment_id: 'r', counted: false, discarded: true }, { ...entry, payment_id: 'bad', amount_minor: '600' }] } });
+  await renderClosure({ blind: false });
+  const text = (id: string) => screen.getByTestId(`closure-outside-session-${id}`).textContent;
+  expect(text('p')).toContain('Cash taken outside a session sale-1');
+  expect(text('p')).toContain('21, 2026');
+  expect(text('p-amount')).toBe('€6.00');
+  expect(text('p-note')).toBe('Counted in this session');
+  expect(text('q')).toContain('Payment taken outside a session sale-1');
+  expect(text('q-amount')).toBe('€4.00');
+  expect(text('q-note')).toBe('Not counted in this session');
+  expect(text('r-note')).toBe('Not counted in this session; The sale was discarded');
+  expect(screen.queryByTestId('closure-outside-session-bad')).toBeNull();
+  cleanup();
+  await renderClosure({ blind: true });
+  expect(screen.queryByTestId('closure-outside-session-p')).toBeNull();
+});
+
 it('renders no print button without onPrint, and calls onPrint, showing a busy state, when given one', async () => {
   await closeWithCount(10000);
   await renderClosure();
