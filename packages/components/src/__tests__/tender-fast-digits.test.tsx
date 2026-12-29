@@ -1153,6 +1153,23 @@ it('BR22: the same keeps an untouched balance', () => {
   restored(1700);
 });
 
+it('BR30: the same with a second pane that is there for 50 ms and sees no key keeps the typed amount', () => {
+  const { show, again } = busyPane();
+  const code = SCAN + SCAN + SCAN, first = Date.now();
+  type(code[0]);
+  again();
+  wait(50);
+  show(false);
+  [...code.slice(1, 6)].forEach((key, index) => down(key, document.body, first + 10 * (index + 1)));
+  wait(10);
+  type(code.slice(6, 21), [10], document.body);
+  wait(10);
+  show(true);
+  scan(code.slice(21));
+  wait(150);
+  restored(1000);
+});
+
 it.each([10, 20, 100, 200])('BR23: digits typed %i ms apart stay when the pane goes away 200 ms later and comes back during a scan', gap => {
   const { show } = busyPane('');
   type('1234', [gap]);
