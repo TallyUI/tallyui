@@ -108,6 +108,12 @@ export function wooMultiplePaymentsGate(capabilities: readonly unknown[]): boole
   return capabilities.includes('order_payments_list');
 }
 
+/** The step, in minor units, of the payments a WCPOS 2.0 store keeps: `decimals` is its `price_num_decimals`, `digits` the sale's.
+ * Fewer decimals than digits give a step above 1; anything else, a value that is not a whole number included, gives 1. */
+export function wooPaymentStep(decimals: unknown, digits: number): number {
+  return Number.isInteger(decimals) && (decimals as number) >= 0 && (decimals as number) < digits ? 10 ** (digits - (decimals as number)) : 1;
+}
+
 export async function wooStoreSettings(context: SyncContext): Promise<StoreSettings> {
   try {
     const init = { method: 'GET', headers: context.headers, signal: context.signal };
@@ -286,7 +292,10 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
     return {
       orderCreate,
       taxRounding: { granularity: 'woocommerce', roundAtSubtotal: stores[0].tax_round_at_subtotal === 'yes' },
-      multiplePayments,
+      // A 2.0 store records each payment through its ledger, so its version is the answer there (#3500); an unreadable one is not.
+      // With fewer price decimals than its currency's it rounds each payment, so it does not take several.
+      multiplePayments: wooLedgerVersion(wcposVersion) === true
+        ? wooPaymentStep(stores[0].price_num_decimals, minorUnitDigits(String(stores[0].currency))) === 1 : multiplePayments,
       coupons,
       ...(wooTaxExemptGate({ flagged, fork, pricesIncludeTax: stores[0].prices_include_tax === 'yes', wcposVersion }) ? { taxExempt: true } : {}),
       // WCPOS v5 takes a fee's, shipping line's and custom line's tax_status and tax_class (orders #146, #161); it has no /tally/v1/info.

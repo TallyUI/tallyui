@@ -23,7 +23,7 @@ function store({ version = '2.0.7', ledgerPayments = undefined as boolean | unde
     calls.push({ path, body });
     const queued = queue[path]?.shift();
     if (queued) return queued;
-    if (path === 'status') return json(200, { capabilities: ['order_payments_list'] });
+    if (path === 'status') return json(200, { capabilities: ['products_id_fast_path', 'order_cashier_reassignment', 'order_sale_day_correction', 'tender_correction'] });
     if (path === 'site') return json(200, { wcpos_version: version });
     if (path === 'push/orders') return json(201, { document: { id: 115, number: '115', total }, currentRevision: `r${revision}` });
     if (typeof body?.revision !== 'string' || !body.revision) return json(428, { code: 'wcpos_revision_required' });
