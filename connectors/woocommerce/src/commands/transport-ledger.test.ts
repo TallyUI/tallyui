@@ -624,6 +624,8 @@ describe('a split payment and the store price decimals (#3500)', () => {
       data: { orderId: '115', displayId: '1001', storeCode: 'payments_short', recorded: 3, recordedMinor: 99900 } } }] });
     expect(amounts(calls)).toHaveLength(3);
   });
+  // Intended: the store answered that it recorded the payment, it only did not say how much it kept. Refusing would tell the
+  // cashier that a paid sale is short, and the store's decimals were already checked before the order was made.
   it.each<[string, (amount: string) => unknown]>([['absent', () => undefined], ['null', () => null], ['a number', () => 333], ['empty', () => ''], ['not a decimal', () => '333,00'],
     ['absent on one payment only', (amount) => amount === '333.34' ? undefined : '333']])('T14 payment.amount %s: applied', async (_name, kept) => {
     expect(await at(2, { kept }).transport.send([sale('USD', ...thirds)])).toStrictEqual(done(100000));
@@ -643,6 +645,26 @@ describe('a split payment and the store price decimals (#3500)', () => {
     const { transport } = at(0, { queue: { [path]: [...Array<undefined>(before).fill(undefined), json(status, { code: 'wcpos_order_unreadable' })] } });
     expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual({ kind: 'retry', reason: 'wcpos_order_unreadable' });
     expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual(done(100000));
+  });
+  it.each([[1, uuid(5)], [2, uuid(6)]])('T19 record %i was kept, only the answer was wcpos_order_unreadable: sent again, no payment is kept twice', async (nth, id) => {
+    const { calls, fetch, recorded, transport } = at(0);
+    const answer = fetch.getMockImplementation()!;
+    // The store acts on the record and then cannot read the order back for its answer.
+    let unread = 0;
+    fetch.mockImplementation(async (url, init) => {
+      const response = await answer(url, init);
+      if (unread || calls.at(-1)!.path !== path || calls.filter((call) => call.path === path).length !== nth) return response;
+      unread += 1;
+      return json(400, { code: 'wcpos_order_unreadable' });
+    });
+    expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual({ kind: 'retry', reason: 'wcpos_order_unreadable' });
+    expect(recorded.at(-1)).toMatchObject({ id });
+    expect(recorded).toHaveLength(nth);
+    expect(await transport.send([sale('USD', 40000, 60000)])).toStrictEqual(done(100000));
+    expect(recorded.map((payment) => payment.id)).toEqual([uuid(5), uuid(6)]);
+    const sent = calls.filter((call) => call.path === path).map(({ body }) => body.payment);
+    expect(sent.slice(nth)).toStrictEqual([sent[0], sent.at(-1)]);
+    expect(sent[nth - 1]).toStrictEqual(sent[2 * nth - 1]);
   });
   it.each(['0', '400', '5000'])('T17 sent again after a lost answer and a refund (order.paid %s): applied by the payment amounts', async (paid) => {
     const replay = (id: string, amount: string) => json(200, { payment: { id, status: 'refunded', amount }, order: { paid, balance: '1000' }, revision: 'r3' });
