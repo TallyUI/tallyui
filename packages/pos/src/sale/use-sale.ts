@@ -41,7 +41,7 @@ import { readFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, registerCompletion, resumedSales, runningCompletions, seenFinished } from './mounted-sales';
+import { endCompletionHold, finishedCopies, lateTaken, lateTakenKey, mountedSales, paymentMadeFrom, registerCompletion, resumedSales, runningCompletions, seenFinished } from './mounted-sales';
 import { heldByStoredOrder, paymentsToGiveBack, unheldPayments } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -554,6 +554,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   function confirm(completion: { order: Order; posOrder: PosOrder } | null) {
     confirmed.current = completion;
+    if (completion) endCompletionHold(completion.order.id, inFlight);
     setCanContinue(!!completion);
     clearHungSaveTimer();
   }

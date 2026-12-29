@@ -29,6 +29,11 @@ export function completionHoldsSession(sessionId: string) {
   return Array.from(completions.values()).some(running => Array.from(running).some(entry => entry.sessionId === sessionId && performance.now() < entry.heldUntil));
 }
 
+/** Ends the hold `owner`'s completions of this sale have on their session: the order is stored, so a close gains nothing by waiting. They go on running. */
+export function endCompletionHold(id: string, owner: object) {
+  for (const entry of completions.get(id) ?? []) if (entry.owner === owner) entry.heldUntil = 0;
+}
+
 // Sale ids the register said a stored order already finished, for this run of the app.
 export const finishedCopies = new Set<string>();
 
