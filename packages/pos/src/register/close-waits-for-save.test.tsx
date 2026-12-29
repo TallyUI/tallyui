@@ -201,14 +201,15 @@ describe('the register waits for a sale that is still being saved after its scre
     const { save } = heldSave();
     const till = mount(save, { saveTimeoutMs: 1500 });
     const sessionId = await open(till);
-    const findOne = db.register_sessions.findOne.bind(db.register_sessions);
+    const storage = db.register_sessions.storageInstance, read = storage.findDocumentsById.bind(storage);
     let slow = true;
-    vi.spyOn(db.register_sessions, 'findOne').mockImplementation(((id: string) => {
-      const query = findOne(id);
-      if (id !== sessionId || !slow) return query;
-      slow = false; // the read that stamps the order with its session
-      return { exec: async () => { await new Promise(resolve => setTimeout(resolve, 1000)); return query.exec(); } };
-    }) as never);
+    vi.spyOn(storage, 'findDocumentsById').mockImplementation(async (ids, deleted) => {
+      if (slow && ids.includes(sessionId)) {
+        slow = false; // the read that stamps the order with its session
+        await new Promise(resolve => setTimeout(resolve, 1000));
+      }
+      return read(ids, deleted);
+    });
     await completeAndLeave(till);
     expect(slow).toBe(false);
     expect(save).not.toHaveBeenCalled();
