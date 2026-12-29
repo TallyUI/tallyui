@@ -16,7 +16,7 @@ import { taxProviderProps } from '../store-settings';
 import { TaxProvider } from '../tax';
 import { createOrderBuilder } from './order-builder';
 import { discardedRecord, orderDraftSchema, writeOrderDraft, type ParkedCashAnswer } from './order-drafts';
-import { PARKED_SALE_GONE } from './parked-cash';
+import { PARKED_CASH_ALREADY_RECORDED, PARKED_SALE_GONE } from './parked-cash';
 import type { Payment } from './types';
 import { useParkedSales } from './use-parked-sales';
 
@@ -281,7 +281,7 @@ it('D2 a draft deleted during the write refuses an approved discard without a ca
   expect(await draft()).toBeNull();
 });
 
-it.each(['R9', 'R10', 'R11'])('%s a resume that removes the draft first wins', async row => {
+it.each(['R9', 'R10', 'R11'])('%s AR2 a resume that removes the draft first wins', async row => {
   const leg = row === 'R10' ? await parkEarlier(400) : cash();
   if (row !== 'R10') await park([leg]);
   const discard = await mountDiscard(row !== 'R11');
@@ -294,7 +294,7 @@ it.each(['R9', 'R10', 'R11'])('%s a resume that removes the draft first wins', a
     expect(await movements()).toMatchObject(paid);
     expect(await sale.current.resume(id)).toBeNull();
     write.release();
-    await expect(pending).rejects.toThrow(PARKED_SALE_GONE);
+    await expect(pending).rejects.toThrow(expect.objectContaining({ message: row === 'R10' ? PARKED_CASH_ALREADY_RECORDED : PARKED_SALE_GONE }));
   });
   expect(sale.current.order.id).toBe(id);
   expect(sale.current.order.payments).toMatchObject([{ id: leg.id, amountMinor: 400, status: 'captured' }]);

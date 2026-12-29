@@ -10,6 +10,7 @@ import type { Order, Payment } from './types';
 
 export const PARKED_SALE_GONE = "This parked sale was resumed or removed while it was being discarded, so it was not discarded. If its cash was given back, cancel that payment on the resumed sale, or refund the order if the sale was finished.";
 export const PARKED_CASH_PARTLY = "Part of this sale's cash is now recorded as given back, but the rest could not be recorded, so the parked sale was not discarded. Don't hand out the rest. Answer again for it.";
+export const PARKED_CASH_ALREADY_RECORDED = "Giving back this sale's cash is already recorded, but the sale was not discarded. Don't hand out the cash again. If the sale is still in this list in a minute, discard it again. If it was finished as an order, don't refund that cash: ask a manager to check the order first.";
 export const PARKED_CASH_ANSWER_NEEDED = "Say first whether the cash on this parked sale was given back. It was not discarded.";
 export const PARKED_CASH_CHANGED = "The cash on this parked sale changed since the question was asked, so it was not discarded. Check it and answer again.";
 export const PARKED_CASH_UNKNOWN_SESSION = "This till doesn't know the session that took this cash, so giving it back can't be recorded, and the parked sale was not discarded. Don't hand out the cash. Keep it and say so here, or resume the sale, finish it and refund it.";
@@ -57,15 +58,15 @@ export async function approveCash(id: string, data: string, options?: ParkedCash
     if (cash !== undefined && !options) throw new TypeError('Discard cash needs cash options');
     if (cash !== undefined) throw new Error(PARKED_CASH_CHANGED);
     if (!classified) return;
-    return { voided: classified.returned, cash: classified.returned.size ? { givenBackMinor: classified.alreadyGivenBackMinor, keptMinor: 0 } : undefined };
+    return { recorded: classified.alreadyGivenBackMinor > 0, voided: classified.returned, cash: classified.returned.size ? { givenBackMinor: classified.alreadyGivenBackMinor, keptMinor: 0 } : undefined };
   }
   if (cash === undefined) throw new Error(PARKED_CASH_ANSWER_NEEDED);
   const { answer } = cash;
   if (answer !== 'given_back' && answer !== 'kept') throw new TypeError('Invalid discard cash answer');
   const { question: { amountMinor, alreadyGivenBackMinor }, returned, due } = classified;
   if (cash.amountMinor !== amountMinor) throw new Error(PARKED_CASH_CHANGED);
+  let recorded = false;
   if (answer === 'given_back') {
-    let recorded = false;
     for (const { leg, amountMinor } of due) {
       returned.add(leg.id);
       if (amountMinor <= 0) continue;
@@ -85,7 +86,7 @@ export async function approveCash(id: string, data: string, options?: ParkedCash
     }
   }
   const keptMinor = answer === 'kept' ? amountMinor : 0;
-  return { voided: returned, cash: { givenBackMinor: alreadyGivenBackMinor + amountMinor - keptMinor, keptMinor } };
+  return { recorded: recorded || alreadyGivenBackMinor > 0, voided: returned, cash: { givenBackMinor: alreadyGivenBackMinor + amountMinor - keptMinor, keptMinor } };
 }
 
 const discards = new Map<string, Promise<void>>();

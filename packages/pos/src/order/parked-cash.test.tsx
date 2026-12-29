@@ -12,9 +12,9 @@ import { useRegisterSession } from '../register/use-register-session';
 import { EARLIER_CASH_NO_SESSION, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNPROVEN } from '../sale/earlier-cash';
 import { cashToReturnMinor } from '../tender/cash-to-return';
 import { createOrderBuilder } from './order-builder';
-import { discardedRecord, orderDraftSchema, PARKED_PAYMENT_IN_MOTION, PARKED_SALE_SAVING_CASH, stampDiscarded, writeOrderDraft, type ParkedCashAnswer } from './order-drafts';
+import { discardedRecord, orderDraftSchema, PARKED_PAYMENT_IN_MOTION, stampDiscarded, writeOrderDraft, type ParkedCashAnswer } from './order-drafts';
 import {
-  PARKED_CASH_ANSWER_NEEDED, PARKED_CASH_CHANGED, PARKED_CASH_CLOSING, PARKED_CASH_NOT_RECORDED, PARKED_CASH_PARTLY,
+  PARKED_CASH_ALREADY_RECORDED, PARKED_CASH_ANSWER_NEEDED, PARKED_CASH_CHANGED, PARKED_CASH_CLOSING, PARKED_CASH_NOT_RECORDED, PARKED_CASH_PARTLY,
   PARKED_CASH_UNKNOWN_SESSION, PARKED_SALE_GONE, type ParkedCashOptions,
 } from './parked-cash';
 import { registerCompletion } from '../sale/mounted-sales';
@@ -156,7 +156,7 @@ async function failedStamp() {
   const original = await data();
   const doc = await draft(), modify = doc.incrementalModify.bind(doc);
   vi.spyOn(doc, 'incrementalModify').mockImplementation(modify).mockRejectedValueOnce(new Error('stamp failed'));
-  await act(async () => { await expect(hook.approve(given)).rejects.toThrow('stamp failed'); });
+  await act(async () => { await expect(hook.approve(given)).rejects.toThrow(expect.objectContaining({ message: PARKED_CASH_ALREADY_RECORDED })); });
   expect(await data()).toBe(original);
   expect(await movements()).toHaveLength(1);
   return hook;
@@ -495,7 +495,7 @@ it.each([
   expect(await movements()).toEqual([]);
 });
 
-it('H3 refuses to stamp changed data after a return', async () => {
+it('H3 AR3 refuses to stamp changed data after a return', async () => {
   const order = await earlier();
   const extra = second();
   const hook = await mount(options({ ...actions, returnEarlierCash: async input => {
@@ -503,7 +503,7 @@ it('H3 refuses to stamp changed data after a return', async () => {
     await writeOrderDraft(db.pos_drafts, { ...order, payments: [...order.payments, extra] });
     return outcome;
   } }));
-  await act(async () => { await expect(hook.approve(given)).rejects.toThrow(PARKED_CASH_CHANGED); });
+  await act(async () => { await expect(hook.approve(given)).rejects.toThrow(expect.objectContaining({ message: PARKED_CASH_ALREADY_RECORDED })); });
   expect(discardedRecord(await data())).toBeUndefined();
   expect(JSON.parse(await data()).payments).toMatchObject([{ status: 'captured' }, extra]);
   expect(await movements()).toHaveLength(1);
@@ -525,14 +525,14 @@ it.each([
   expect(await movements()).toEqual([]);
 });
 
-it('H5 never restores a draft removed during the return', async () => {
+it('H5 AR2 never restores a draft removed during the return', async () => {
   await earlier();
   const hook = await mount(options({ ...actions, returnEarlierCash: async input => {
     const outcome = await actions.returnEarlierCash(input);
     await (await draft()).remove();
     return outcome;
   } }));
-  await act(async () => { await expect(hook.approve(given)).rejects.toThrow(PARKED_SALE_GONE); });
+  await act(async () => { await expect(hook.approve(given)).rejects.toThrow(expect.objectContaining({ message: PARKED_CASH_ALREADY_RECORDED })); });
   expect(await draft()).toBeNull();
   expect(await movements()).toHaveLength(1);
 });
@@ -560,7 +560,7 @@ it('R14 preserves another caller’s discard written after the cash check', asyn
   expect(await movements()).toEqual([]);
 });
 
-it('D11 a save that starts after the pay-back is recorded refuses the discard, and a later one records it only once', async () => {
+it('D11 AR1 a save that starts after the pay-back is recorded refuses the discard, and a later one records it only once', async () => {
   const { payments: [leg] } = await earlier();
   let fail!: () => void;
   const saving = new Promise<void>((_, reject) => { fail = () => reject(new Error('save failed')); });
@@ -571,7 +571,7 @@ it('D11 a save that starts after the pay-back is recorded refuses the discard, a
   });
   const { approve, rerender } = await mount(options({ ...actions, returnEarlierCash }));
   const before = await data();
-  await act(async () => { await expect(approve(given)).rejects.toThrow(expect.objectContaining({ message: PARKED_SALE_SAVING_CASH })); });
+  await act(async () => { await expect(approve(given)).rejects.toThrow(expect.objectContaining({ message: PARKED_CASH_ALREADY_RECORDED })); });
   expect(await movements()).toMatchObject([{ id: cashReturnId(leg.id, 0), type: 'paid_out', amountMinor: 400 }]);
   expect(await data()).toBe(before);
   fail();
@@ -580,4 +580,55 @@ it('D11 a save that starts after the pay-back is recorded refuses the discard, a
   await act(() => approve());
   expect(await movements()).toHaveLength(1);
   await checkStamp(400, 0, 'voided');
+});
+
+it('AR4 a write that fails after a recorded pay-out says it is recorded and keeps the error as cause', async () => {
+  await earlier();
+  const { approve } = await mount();
+  const disk = new Error('disk');
+  vi.spyOn(await draft(), 'incrementalModify').mockRejectedValueOnce(disk);
+  const refusal = await act(() => approve(given).then(() => undefined, (error: Error) => error));
+  expect(refusal?.message).toBe(PARKED_CASH_ALREADY_RECORDED);
+  expect(refusal?.cause).toBe(disk);
+  expect(await movements()).toHaveLength(1);
+});
+
+// Removes the draft once the discard has read it, so the write finds it deleted.
+const removedWhileChecking = () => options({ ...actions, earlierCashReturned: async paymentId => {
+  await (await draft())?.incrementalRemove();
+  return actions.earlierCashReturned(paymentId);
+} });
+
+it('AR5 a pay-out recorded by an earlier press is named when the next discard is refused', async () => {
+  await earlier();
+  let fail!: () => void;
+  const saving = new Promise<void>((_, reject) => { fail = () => reject(new Error('save failed')); });
+  const { approve, rerender } = await mount(options({ ...actions, returnEarlierCash: async input => {
+    const outcome = await actions.returnEarlierCash(input);
+    registerCompletion(id, {}, saving);
+    return outcome;
+  } }));
+  await act(async () => { await expect(approve(given)).rejects.toThrow(expect.objectContaining({ message: PARKED_CASH_ALREADY_RECORDED })); });
+  fail();
+  await Promise.allSettled([saving]);
+  rerender(removedWhileChecking());
+  await act(async () => { await expect(approve()).rejects.toThrow(expect.objectContaining({ message: PARKED_CASH_ALREADY_RECORDED })); });
+  expect(await draft()).toBeNull();
+  expect(await movements()).toHaveLength(1);
+});
+
+it('AR7 kept cash with nothing given back before keeps the general refusal', async () => {
+  await earlier();
+  const { approve } = await mount(removedWhileChecking());
+  await act(async () => { await expect(approve(kept)).rejects.toThrow(expect.objectContaining({ message: PARKED_SALE_GONE })); });
+  expect(await movements()).toEqual([]);
+});
+
+it('AR9 a pay-out recorded earlier is named when the rest is kept and the discard is refused', async () => {
+  const first = cash();
+  await earlier([first, second()], 700);
+  await alreadyReturned(first);
+  const { approve } = await mount(removedWhileChecking());
+  await act(async () => { await expect(approve({ ...kept, amountMinor: 300 })).rejects.toThrow(expect.objectContaining({ message: PARKED_CASH_ALREADY_RECORDED })); });
+  expect(await movements()).toMatchObject([{ id: cashReturnId(first.id, 0), amountMinor: 400 }]);
 });
