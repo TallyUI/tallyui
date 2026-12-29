@@ -1211,6 +1211,24 @@ it.each([[200, 123], [100, 1700]])('BR27: known gap: digits typed %i ms apart ar
   restored(minor);
 });
 
+it('BR29: known gap: the first key of a scan, a pane that sees nothing for 200 ms on a busy page, then one that opens later in the scan: the digit stays in the amount', () => {
+  const { show, again } = busyPane();
+  const code = SCAN + SCAN + SCAN;
+  type(code[0]);
+  const madeAt = (index: number) => first + 10 * index, first = Date.now();
+  again();
+  wait(200);
+  show(false);
+  [...code.slice(1, 21)].forEach((key, index) => down(key, document.body, madeAt(index + 1)));
+  show(true);
+  [...code.slice(21), 'Enter'].forEach((key, index) => {
+    wait(Math.max(0, madeAt(index + 21) - Date.now()));
+    down(key, undefined, madeAt(index + 21));
+  });
+  wait(150);
+  entry(10009, READ_AS_SCAN_CHECK);
+});
+
 it('unmount removes the listeners and leaves no timer for a later scan', () => {
   const added = vi.spyOn(window, 'addEventListener');
   const removed = vi.spyOn(window, 'removeEventListener');

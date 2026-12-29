@@ -156,7 +156,8 @@ export function tenderReducer(state: TenderState, action: TenderAction): TenderS
     const { entryBefore: { endedAt, open, ...before }, ...current } = state;
     if (action.type === 'run-end') {
       const at = action.at ?? endedAt;
-      return at === undefined ? current : { ...current, entryBefore: { ...before, endedAt: at, ...(action.open ? { open: true as const } : {}) } };
+      // No known time: on a busy page the keys of a scan can still be waiting, so keep the saved entry.
+      return at === undefined ? state : { ...current, entryBefore: { ...before, endedAt: at, ...(action.open ? { open: true as const } : {}) } };
     }
     if (action.at === undefined) return current;
     if (endedAt === undefined) return state;

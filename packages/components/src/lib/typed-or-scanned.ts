@@ -47,7 +47,11 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     // The next scan can start while nothing listens here, so hand on the time of the last key and whether a scan may
     // still be running. Not soon after a run of keys: without a time the next pane keeps the amount from before them.
     const at = run.at(-1);
-    if (at !== undefined && (run.length === 1 || Date.now() - at >= WEDGE_END_OF_SCAN_MS)) onEnd?.(at, Date.now() - at < WEDGE_END_OF_SCAN_MS);
+    if (at === undefined) {
+      // No key for this long: drop the mark that a scan may still be running. The time of the last key stays, as a busy
+      // page can still hold keys back.
+      if (Date.now() - startedAt >= WEDGE_END_OF_SCAN_MS) onEnd?.();
+    } else if (run.length === 1 || Date.now() - at >= WEDGE_END_OF_SCAN_MS) onEnd?.(at, Date.now() - at < WEDGE_END_OF_SCAN_MS);
   };
   const onScanKey = (event: KeyboardEvent) => {
     if (!queueEnter && event.key === undefined) return;
