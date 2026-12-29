@@ -528,7 +528,7 @@ describe('a split payment and the store price decimals (#3500)', () => {
   const amounts = (calls: ReturnType<typeof store>['calls']) => calls.filter((call) => call.path === path).map(({ body }) => body.payment.amount);
   const done = (totalMinor: number, displayId = '115') => ({ kind: 'results', results: [{ id: uuid(1), status: 'applied', serverRefs: { orderId: '115', displayId, totalMinor } }] });
   const refused = (step: string, amount: string) => ({ kind: 'results', results: [{ id: uuid(1), status: 'rejected', error: { code: 'invalid_payload', data: { storeCode: 'price_decimals' },
-    message: `This store keeps payments in steps of ${step}, so it cannot take one of ${amount}. No order was made there. Reopen the sale and take one payment, or payments in whole steps.` } }] });
+    message: `This store keeps payments in steps of ${step}, so it cannot take one of ${amount}. This send made no order. Raise the store's number of decimals for prices, then retry the sale.` } }] });
   const thirds = [33333, 33334, 33333];
 
   it.each([['T1', thirds, '333.33'], ['T2', [50050, 50050], '500.50']] as const)('%s US dollars at 0 decimals: %j is refused before the push', async (_row, parts, amount) => {
