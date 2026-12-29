@@ -689,6 +689,25 @@ it('E3: without discarded sales the closure has no discarded sale section', () =
   expect(closure).not.toHaveProperty('discarded_parked_sales');
 });
 
+it('NS19: the document names payments taken outside a session, and has no such section without one', () => {
+  const eur = createClosureContext({ currency: 'EUR', locale: 'en-US', store: {} });
+  const entry = { payment_id: 'p', sale_id: 'sale', method: 'cash', amount_minor: 600, taken_at: '2026-12-21T11:00:00.000Z', counted: true };
+  const taken_outside_session = [entry, { ...entry, payment_id: 'q', method: 'external', counted: false },
+    { ...entry, payment_id: 'r', counted: false, discarded: true, currency: 'JPY', amount_minor: 1500 }, { ...entry, payment_id: '' }];
+  const plain = buildClosureDocument(row, eur).closure;
+  const closure = buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, taken_outside_session } }, eur).closure;
+  expect(closure.taken_outside_session).toMatchObject([
+    { payment_id: 'p', sale_id: 'sale', name: 'Cash taken outside a session sale', method: 'cash', counted: true, discarded: false,
+      note: 'Counted in this session', currency: 'EUR', amount: '6.00', amount_display: '€6.00' },
+    { payment_id: 'q', name: 'Payment taken outside a session sale', method: 'external', counted: false, note: 'Not counted in this session' },
+    { payment_id: 'r', discarded: true, note: 'Not counted in this session; The sale was discarded', currency: 'JPY', amount: '1500', amount_display: '1500 JPY' },
+  ]);
+  expect(closure).toStrictEqual({ ...plain, has_taken_outside_session: true, taken_outside_session: closure.taken_outside_session,
+    breakdowns: { ...plain.breakdowns, taken_outside_session } });
+  expect(plain).not.toHaveProperty('has_taken_outside_session');
+  expect(plain).not.toHaveProperty('taken_outside_session');
+});
+
 it('E4: an unreadable sale without a recorded total has a note but no amount', () => {
   const eur = createClosureContext({ currency: 'EUR', store: {} });
   const discarded_parked_sales = [{ draft_id: 'raw', by_method: {}, unreadable: true }];

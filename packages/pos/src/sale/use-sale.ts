@@ -10,10 +10,10 @@ import { createOrderBuilder, writeOrderDraft, restoreOrderDraft, type ChargeInpu
 import type { SaleAddresses, SaleAddressSource, SaleTaxInput } from '../order';
 import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
-import { DisplayFiguresError, isLiveLeg } from '../order/order-builder';
+import { DisplayFiguresError, isLiveLeg, takenWhere } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
-import { demoteLiveDraft, discardedRecord, mountedLiveDraft, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, mountedLiveDraft, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, outsideSessionLegs, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, type RestartLegs } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -787,10 +787,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const { id, method, amountMinor } = fills[0];
     const due = order.totalMinor - (order.paidMinor - amountMinor);
     if (due <= 0 || !(method === 'external' && amountMinor === due || method === 'cash' && amountMinor >= due)) return;
-    const takenAt = new Date().toISOString(), sessionId = legSessionId();
+    const takenAt = new Date().toISOString(), where = takenWhere({}, legSessionId(), opts.registerId);
     return () => {
       if (builderNow.current !== builder || !builder.getSnapshot().payments.some(p => p.id === id && preFilled(p))) return;
-      builder.takePayment(id, { takenAt, amountMinor: due, ...(sessionId !== undefined ? { sessionId } : {}),
+      builder.takePayment(id, { takenAt, amountMinor: due, ...where,
         ...(method === 'cash' ? { tenderedMinor: amountMinor, changeMinor: amountMinor - due } : {}) });
     };
   }
@@ -1042,9 +1042,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     // addTender stamps a leg that enters captured; setTender's pre-filled leg waits for complete(), a pending one for capture.
     // Stamped here, never in addPayment, which the restore paths call too.
     // S3: a leg entering captured is also stamped with its tender's session; a pending or authorized one gets its session
-    // at capture (setTenderStatus), which may be in a later session. No session, no stamp.
-    const captured = stamp && legStatus({ status: tender.status }) === 'captured', sessionId = captured ? legSessionId() : undefined;
-    const takenAt = { ...(captured ? { takenAt: new Date().toISOString() } : {}), ...(sessionId !== undefined ? { sessionId } : {}) };
+    // at capture (setTenderStatus), which may be in a later session. No session: the register's mark (`takenWhere`).
+    const captured = stamp && legStatus({ status: tender.status }) === 'captured';
+    const takenAt = captured ? { takenAt: new Date().toISOString(), ...takenWhere({}, legSessionId(), opts.registerId) } : {};
     const kept = dropped ? { method: tender.method, amountMinor: tender.amountMinor, ...takenAt,
       ...(tender.id !== undefined ? { id: tender.id } : {}),
       ...(tender.captureMode !== undefined ? { captureMode: tender.captureMode } : {}),
@@ -2259,7 +2259,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (!tillAmountOf.current.has(legId)) tillAmountOf.current.set(legId, leg.amountMinor);
         }
         if (unknown) {
-          try { builderNow.current.setPaymentStatus(legId, 'captured', new Date().toISOString(), legSessionId()); } catch (error) { result.noteTenderTaken(legId); throw error; }
+          try { builderNow.current.setPaymentStatus(legId, 'captured', new Date().toISOString(), legSessionId(), opts.registerId); } catch (error) { result.noteTenderTaken(legId); throw error; }
           clearStaleError();
         } else restart.current = { ...restart.current, recheck: restart.current.recheck.filter(id => id !== legId) };
         bumpRestart(count => count + 1);
@@ -2293,7 +2293,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (payment && hasUnresolvedPartial(payment)) { setError(PARTIAL_UNRESOLVED); return false; }
       // S3: a capture stamps the capturing tender's session on a leg that has none yet.
       const changed = status === 'captured'
-        ? builderNow.current.setPaymentStatus(paymentId, status, new Date().toISOString(), legSessionId())
+        ? builderNow.current.setPaymentStatus(paymentId, status, new Date().toISOString(), legSessionId(), opts.registerId)
         : builderNow.current.setPaymentStatus(paymentId, status);
       // With no live leg left, the sale can change again: SALE_HAS_PAYMENT goes, any other error stays.
       if (changed && status === 'failed' && !liveLeg()) setError((current) => current === SALE_HAS_PAYMENT ? null : current);
@@ -2715,7 +2715,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const completedAt = new Date().toISOString(), sessionId = legSessionId();
       const current = { ...snapshot, payments: counted.payments
         .map((payment) => payment.takenAt === undefined && !payment.locked && !payment.reopened && !resumedTakenIds.current.includes(payment.id)
-          ? { ...payment, takenAt: completedAt, ...(sessionId !== undefined && payment.sessionId === undefined ? { sessionId } : {}) } : payment) };
+          ? { ...payment, takenAt: completedAt, ...takenWhere(payment, sessionId, opts.registerId) } : payment) };
       const releasedPayments = snapshot.payments.flatMap(({ id, amountMinor, paymentIntentId, methodId, release }) => {
         if (!release) return [];
         const { at, status, reason, approvedBy, approvedByName } = release;
@@ -2824,18 +2824,20 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * S3: the live sale's legs its session counts now and no stored order counts yet, for `useRegisterSession`'s
      * `liveSale`: captured till legs stamped with a session, not reopened and not counted by an after-close sale's closure
      * (`sessionTakenLegs`, the rule a parked draft's legs follow). `[]` on the receipt.
+     * `outsideSessionLegs` are its legs taken with no session known, for the closing report's list only; no figure reads them.
      * `cashRoundings` are the sale's cash rounding entries on those legs, copied, counted on the Z with them (#1281).
      * `saving` is true while a completion is in flight or pending, including after a failed save, and while a
      * `park()` or `resume()` is in flight.
      * On the receipt there is no `saleId`, so the live draft counts until the finished sale's stored order appears.
      */
-    registerView(): { takenLegs: Payment[]; saving: boolean; cashRoundings: CashRounding[]; saleId?: string } {
+    registerView(): { takenLegs: Payment[]; outsideSessionLegs: Payment[]; saving: boolean; cashRoundings: CashRounding[]; saleId?: string } {
       const snapshot = builderNow.current.getSnapshot();
       const takenLegs = stageNow.current.kind === 'receipt' ? [] : sessionTakenLegs(snapshot.payments, countedLeg);
       const taken = new Set(takenLegs.map((leg) => leg.id));
       return {
         ...(stageNow.current.kind === 'receipt' ? {} : { saleId: snapshot.id }),
         takenLegs,
+        outsideSessionLegs: stageNow.current.kind === 'receipt' ? [] : outsideSessionLegs(snapshot.payments, countedLeg),
         saving: inFlight.current !== null || pending.current !== null || moving.current > 0,
         cashRoundings: (snapshot.cashRoundings ?? []).filter((entry) => taken.has(entry.paymentId)).map((entry) => ({ ...entry })),
       };

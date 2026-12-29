@@ -101,7 +101,7 @@ it('R1: a cash leg that settles at the rounded-up due stores the due and records
   expect(text(`tender-rounding-${leg.id}`)).toContain(money(5));
   const posOrder = await complete();
   expect(posOrder.payments).toEqual([
-    { id: expect.any(String), method: 'cash', amountMinor: 3130, takenAt: expect.any(String), tenderedMinor: 3130, changeMinor: 0 }]);
+    { id: expect.any(String), method: 'cash', amountMinor: 3130, takenAt: expect.any(String), noSessionRegisterId: 'register-1', tenderedMinor: 3130, changeMinor: 0 }]);
   expect(posOrder.cashRoundings).toEqual([{ paymentId: posOrder.payments[0].id, minor: 5 }]);
   expect(posOrder.totalMinor).toBe(3130);
 });

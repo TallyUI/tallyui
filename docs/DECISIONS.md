@@ -9153,6 +9153,18 @@ So a host claims 17 and 7 together, in one release of its store side.
   was sent does not change. If the store then refuses it, the store's figure for that closure stays short by it, also after the sale is
   reopened and finished.
 
+**Amended 2026-12-29 (Front desk): a payment taken while the till knows no open session is named, and no figure changes.** The ruling: "Name it,
+no figure changes. Mark the payment ("no session, known"), list it at the next close of the register that took it". Such a payment names no
+session, so no Z said where its money was.
+
+- The till marks the payment with the register that took it, and the mark stays through park, resume, completion and a reopen. It is not sent.
+- The next Z of that register names it once, with its sale, method, amount and time. A Z that counts the payment always names it and says so.
+  A discarded sale's payment stays on the list and the line says so. A register's first Z on this till names a completed sale's uncounted
+  payment only from its own opening on, because it can't know what came before.
+- Expected, counted, over or short, takings, totals and what is sent stay as they were. The closure sheet and the till's own printed Z show the
+  list. A report printed by the store's own template does not.
+- The till's order store moves to schema version 37. Its migration changes nothing in a row, but it is one-way, as version 33 was.
+
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the
 closure's amount always stands. That lets a closure hide a shortage. Float 11.00, a 10.00 cash sale, 10.00 taken out of the drawer: the
 closure names that payment as `external` 0.01 and counts 11.00, the variance is 0, and nobody is asked. With the new rule the store expects

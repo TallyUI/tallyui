@@ -567,3 +567,21 @@ it('F13 a sale refused after the close leaves the store short even after it is f
   expect(figures.get(one.sessionId)).toEqual({ cash: 1100 });
   expect(figures.get(two.sessionId)).toEqual(two.tillExpected);
 });
+
+it('NS14: the close names a stored payment and the live one that were taken with no session known, and counts neither', async () => {
+  const { result: live } = renderHook(() => useSale(settings, { registerId, cashierRef: 'cashier', capabilities }),
+    { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(settings)}>{children}</TaxProvider> });
+  const takenAt = new Date().toISOString();
+  await order([{ ...cash, takenAt, noSessionRegisterId: registerId }], { sessionId: undefined, syncStatus: 'pending', noSessionTakenAt: takenAt });
+  act(() => { expect(live.current.addCustomLine({ name: 'Item', priceMinor: 1000 })).toHaveProperty('id'); });
+  act(() => { expect(live.current.addTender({ method: 'cash', amountMinor: 300 })).toEqual(expect.any(String)); });
+  const [leg] = live.current.order.payments;
+  const payload = await close(await register({ liveSale: () => live.current.registerView() }), { counted: { cash: 1100 } });
+  expect(payload).toMatchObject({ tillExpected: { cash: 1100 }, heldPayments: [], orderIds: [] });
+  const { taken_outside_session } = (await db.closures.findOne(payload.sessionId).exec()).toJSON().breakdowns;
+  expect(taken_outside_session).toHaveLength(2);
+  expect(taken_outside_session).toEqual(expect.arrayContaining([
+    { payment_id: 'p', sale_id: 'sale', method: 'cash', amount_minor: 600, taken_at: takenAt, counted: false },
+    { payment_id: leg.id, sale_id: live.current.order.id, method: 'cash', amount_minor: 300, taken_at: leg.takenAt, counted: false },
+  ]));
+});

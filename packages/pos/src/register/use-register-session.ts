@@ -140,8 +140,9 @@ export interface UseRegisterSessionOptions {
    * saleRef.current = sale
    * ```
    * `saleId` (the live sale's id) lets the figures count a sale once when its draft or stored order is also present.
+   * `outsideSessionLegs` (its payments taken with no session known) are only named on the closing report; they are in no figure.
    */
-  liveSale: (() => { takenLegs: readonly Payment[]; saving: boolean; cashRoundings?: readonly CashRounding[]; saleId?: string }) | null;
+  liveSale: (() => { takenLegs: readonly Payment[]; outsideSessionLegs?: readonly Payment[]; saving: boolean; cashRoundings?: readonly CashRounding[]; saleId?: string }) | null;
   /** The register document's host, for the closure number and perpetual totals (`writeClosure`); `null` while it opens. */
   register: RegisterHost | null;
   /** The app's neutral store key (see `bindRegister`). */
@@ -626,7 +627,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   // One read of the live sale: its taken legs and their rounding entries (#1281), both empty while it saves.
   const liveTaken = () => {
     const sale = live().liveSale?.();
-    return { liveSaleId: sale?.saving ? undefined : sale?.saleId, liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [] };
+    return { liveSaleId: sale?.saving ? undefined : sale?.saleId, liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [],
+      liveOutsideLegs: sale?.saving ? [] : sale?.outsideSessionLegs };
   };
   // As `writeClosure` derives the Z's expected figures, from the same rows, past the query cache.
   const freshExpected = async (row: RegisterSession) => {
@@ -951,6 +953,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           movements: await readFresh(movements, { selector: { session_id: closed.id } }),
           orders: await readFresh(orders, { selector: { $or: [{ sessionId: closed.id }, { toCheckSessionId: closed.id }] } }),
           decidedOrders: await readFresh(orders, { selector: { captureChangedAt: { $gt: '' } }, index: 'captureChangedAt' }),
+          outsideSessionOrders: await readFresh(orders, { selector: { noSessionTakenAt: { $gt: '' } }, index: 'noSessionTakenAt' }),
           drafts: await parkedFresh(), ...liveTaken(),
           refunds: refundRows,
           refundedOrders: refundRows?.length ? await readFresh(orders, { selector: refundedOrderSelector(refundRows) }) : [],
