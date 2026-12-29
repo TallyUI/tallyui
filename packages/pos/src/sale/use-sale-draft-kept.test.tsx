@@ -5,14 +5,13 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import { createOrderBuilder, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, writeOrderDraft } from '../order';
+import { createOrderBuilder, orderDraftSchema, PARKED_DISCARD_NEEDS_APPROVAL, useParkedSales, writeOrderDraft } from '../order';
 import { posOrderCollection, uuidv7 } from '../pos-order';
 import { registerFactsLogger } from '../register/facts';
 import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { lateTaken, lateTakenKey, mountedSales } from './mounted-sales';
-import { useParkedSales } from './use-parked-sales';
 import { useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
