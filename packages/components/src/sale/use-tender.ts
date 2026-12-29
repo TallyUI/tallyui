@@ -31,7 +31,11 @@ export function pickFigure(order: Sale['order'], picked: Readonly<Record<string,
 export function useTender(sale: Sale, methods?: PaymentMethodDescriptor[]): { state: TenderState; dispatch: (action: TenderAction) => void; picker: TenderPicker | undefined } {
   const { order, stage } = sale;
   const [state, dispatch] = useReducer((state: TenderState, action: TenderAction | { type: 'init'; state: TenderState }) =>
-    action.type === 'init' ? action.state : tenderReducer(state, action), undefined, () => stage.kind === 'tender'
+    action.type !== 'init' ? tenderReducer(state, action)
+    // A pane mounted in the commit that opens the stage has pre-typed before this init, so the payments it did that for are
+    // kept ('' when the sale has none). Leaving the stage resets to `initialTenderState` itself.
+    : action.state === initialTenderState || state.preTypedLegs === undefined ? action.state
+    : { ...action.state, preTypedLegs: state.preTypedLegs }, undefined, () => stage.kind === 'tender'
     ? initTenderState({ methodId: openingMethodId(stage.method, methods), balanceMinor: order.balanceDueMinor, payments: order.payments }) : initialTenderState);
   const previousStage = useRef(stage.kind);
   useEffect(() => {

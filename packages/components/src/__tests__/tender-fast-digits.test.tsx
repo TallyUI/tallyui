@@ -933,7 +933,8 @@ it('BR3: a busy remount after the fourth scan digit keeps the untouched balance 
 
 it('BR3b: a quiet remount inside a scan keeps the untouched balance untouched and shows the message', () => {
   const { again } = busyPane('');
-  busyScan(() => { entry(9780); again(); }, 4, 0);
+  // Only the first digit is typed yet; the others still wait to be told apart from a scan.
+  busyScan(() => { entry(9); again(); }, 4, 0);
   restored(1700);
   expect(tender.state.entryDirty).toBe(false);
 });
