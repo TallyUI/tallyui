@@ -320,6 +320,15 @@ describe('scan-read after a run of fast digits', () => {
       expect(tenderReducer(ended, start)).toStrictEqual(tenderReducer(running, start));
     });
 
+    it('a run-start in the middle of a scan keeps the saved entry, however late, only when the pane left with a scan possibly running', () => {
+      const open = tenderReducer(running, { type: 'run-end', at: 1000, open: true });
+      expect(tenderReducer(open, { type: 'run-start', at: 9000, midScan: true })).toStrictEqual(running);
+      expect(tenderReducer(open, { type: 'run-start', at: 9000 })).toStrictEqual(tenderReducer(running, start));
+      expect(tenderReducer(ended, { type: 'run-start', at: 9000, midScan: true })).toStrictEqual(tenderReducer(running, start));
+      const later = tenderReducer(open, { type: 'run-end', at: 2000 });
+      expect(tenderReducer(later, { type: 'run-start', at: 9000, midScan: true })).toStrictEqual(tenderReducer(running, start));
+    });
+
     it('run-start with a time does nothing when no pane has ended', () => {
       expect(tenderReducer(running, { type: 'run-start', at: 5000 })).toBe(running);
       expect(tenderReducer(scanned, { type: 'run-start', at: 5000 })).toBe(scanned);

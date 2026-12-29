@@ -1130,6 +1130,67 @@ it('BR12: when the hook is mounted again with the pane, the message shows only w
   expect(shown).toBeGreaterThan(0);
 }, 20_000);
 
+/** A long code of which the pane sees `first` keys. It goes away `busy` ms later, misses `gone` ms of the code and is back for the rest. */
+function away(typed: string, first: number, busy = 0, gone = 200) {
+  const { show } = busyPane(typed);
+  const code = SCAN + SCAN + SCAN, back = first + gone / 10;
+  type(code.slice(0, first));
+  wait(busy);
+  show(false);
+  type(code.slice(first, back), [10], document.body);
+  wait(10);
+  show(true);
+  scan(code.slice(back));
+}
+
+it('BR21: a pane that goes away right after the first key of a scan and comes back 200 ms later keeps the typed amount', () => {
+  away('1000', 1);
+  restored(1000);
+});
+
+it('BR22: the same keeps an untouched balance', () => {
+  away('', 1);
+  restored(1700);
+});
+
+it('BR23: a pane that goes away 160 ms after the fourth key of a scan and comes back 200 ms later keeps the typed amount', () => {
+  away('1000', 4, 160);
+  restored(1000);
+});
+
+// Known gaps, each with the amount it had before panes remembered anything between them. The message asks to check the number.
+it('BR24: known gap: the first key of a scan waits 160 ms, the pane goes away for 200 ms, and that digit stays in the amount', () => {
+  away('1000', 1, 160);
+  entry(10009, READ_AS_SCAN_CHECK);
+});
+
+it.each([[1, 10009], [4, 10009780]])('BR25: known gap: a code that pauses for 200 ms after key %i leaves its first digits in the amount', (keys, minor) => {
+  busyPane();
+  type(SCAN.slice(0, keys));
+  wait(200);
+  scan(SCAN.slice(keys));
+  entry(minor, READ_AS_SCAN_CHECK);
+});
+
+it.each([1, 4])('BR26: known gap: a number key tapped after key %i of a scan leaves digits in the amount', keys => {
+  busyPane();
+  type(SCAN.slice(0, keys));
+  press('tender-keypad-key-4');
+  scan(SCAN.slice(keys));
+  entry(100094, READ_AS_SCAN_CHECK);
+});
+
+it('BR27: known gap: a pane that goes away right after a typed digit and comes back during a scan loses that digit, with the message', () => {
+  const { show } = busyPane('');
+  type('1234', [200]);
+  show(false);
+  type(SCAN + SCAN.slice(0, 7), [10], document.body);
+  wait(10);
+  show(true);
+  scan(SCAN);
+  restored(123);
+});
+
 it('unmount removes the listeners and leaves no timer for a later scan', () => {
   const added = vi.spyOn(window, 'addEventListener');
   const removed = vi.spyOn(window, 'removeEventListener');
