@@ -311,6 +311,13 @@ describe('scan-read after a run of fast digits', () => {
       expect(tenderReducer(running, { type: 'run-end' })).toStrictEqual(tenderReducer(running, start));
     });
 
+    it('run-end without a time saves when the pane opened, but only when no time is saved yet', () => {
+      expect(tenderReducer(running, { type: 'run-end', opened: 1000 })).toStrictEqual(ended);
+      expect(tenderReducer(ended, { type: 'run-end', opened: 2000 })).toStrictEqual(ended);
+      expect(tenderReducer(running, { type: 'run-end', at: 1000, opened: 500 })).toStrictEqual(ended);
+      expect(tenderReducer(scanned, { type: 'run-end', opened: 1000 })).toBe(scanned);
+    });
+
     it('run-start less than 150 ms from the last key keeps the saved entry and drops the time', () => {
       for (const at of [1149, 1010, 990]) expect(startAt(at)).toStrictEqual(running);
     });

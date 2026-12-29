@@ -12,7 +12,7 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
   queueEnter: boolean;
   onPendingPress?: (event: KeyboardEvent) => void;
   onStart?: (at?: number) => void;
-  onEnd?: (at?: number) => void;
+  onEnd?: (at?: number, opened?: number) => void;
 }) {
   let held = false, scanned = false;
   // A scan can start with a digit the caller took and have only letters or signs left.
@@ -46,7 +46,9 @@ export function typedOrScanned({ takesKey, runKey, onScan, queueEnter, onPending
     detector.dispose();
     // The next scan can start while nothing listens here, so its start cannot be reported then. But on a busy page the
     // clock runs on while this scan's keys wait: only the next key's own time tells, so hand on the time of the last one.
-    if (Date.now() - (run.at(-1) ?? startedAt) >= WEDGE_END_OF_SCAN_MS) onEnd?.(run.at(-1));
+    // Without a key, always hand on the time we opened: the one before us may have closed too soon after its key to report.
+    if (!run.length) onEnd?.(undefined, startedAt);
+    else if (Date.now() - run[run.length - 1] >= WEDGE_END_OF_SCAN_MS) onEnd?.(run.at(-1));
   };
   const onScanKey = (event: KeyboardEvent) => {
     if (!queueEnter && event.key === undefined) return;

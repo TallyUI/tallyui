@@ -3,7 +3,7 @@ import { act, cleanup, fireEvent, render, screen } from '@testing-library/react'
 import { afterEach, beforeEach, expect, it, vi } from 'vitest';
 import { formatMoney, paymentMethodOf } from '@tallyui/core';
 import { useBarcodeScanner, type TenderAction } from '@tallyui/pos';
-import { READ_AS_SCAN } from '../sale/entry-limits';
+import { READ_AS_SCAN_CHECK } from '../sale/entry-limits';
 import { Tender } from '../sale/tender';
 import { useTender } from '../sale/use-tender';
 import { blue, pricing, SaleHarness, sale, traits } from './sale-harness';
@@ -81,8 +81,8 @@ function entry(minor: number, message?: string) {
 }
 
 function restored(minor: number) {
-  entry(minor, READ_AS_SCAN);
-  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN);
+  entry(minor, READ_AS_SCAN_CHECK);
+  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN_CHECK);
   expect(id('tender-take').textContent).toContain(money(minor));
   expect(id('tender-take').getAttribute('aria-disabled')).not.toBe('true');
 }
@@ -148,7 +148,7 @@ it('NB2: a leading letter keeps the cash handed over', () => {
   type('5000', [200]);
   wait(500);
   scan('A97802013796');
-  entry(5000, READ_AS_SCAN);
+  entry(5000, READ_AS_SCAN_CHECK);
 });
 
 it('NB3: a leading letter keeps the typed percentage', () => {
@@ -187,7 +187,7 @@ it('NB5: the first scan after a quiet remount keeps the displayed entry', () => 
   const displayed = id('tender-entry-amount').textContent;
   scan('A97802013796');
   expect(id('tender-entry-amount').textContent).toBe(displayed);
-  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN);
+  expect(id('tender-entry-scanned').textContent).toBe(READ_AS_SCAN_CHECK);
 });
 
 it('NM1: digits after Backspace at key nine leave the correction alone', () => {
@@ -213,7 +213,7 @@ it('NM2: Backspace at key seven keeps the correction and the scan is reported', 
   wait(10);
   scan(SCAN.slice(7));
   wait(150);
-  entry(corrected, READ_AS_SCAN);
+  entry(corrected, READ_AS_SCAN_CHECK);
 });
 
 it('NM3: Enter at key eight or ten does not release the rest of the scan', () => {
@@ -240,7 +240,7 @@ it('NM4: pressing another method after key four keeps that method and the pre-sc
     fireEvent.click(tile);
     wait(10);
     scan(SCAN.slice(4));
-    entry(minor, READ_AS_SCAN);
+    entry(minor, READ_AS_SCAN_CHECK);
     expect(id('tender-method-external').getAttribute('aria-selected')).toBe('true');
     expect(tender.state.methodId).toBe('external');
     cleanup();
@@ -513,7 +513,7 @@ it('D4: a scan keeps the correction made by Backspace after the fifth digit', ()
   entry(corrected);
   wait(10);
   scan(SCAN.slice(5));
-  entry(corrected, READ_AS_SCAN);
+  entry(corrected, READ_AS_SCAN_CHECK);
 });
 
 it('D5: a scan keeps the quick amount pressed after the fourth digit', () => {
@@ -525,7 +525,7 @@ it('D5: a scan keeps the quick amount pressed after the fourth digit', () => {
   fireEvent.click(chip);
   wait(10);
   scan(SCAN.slice(4));
-  entry(2000, READ_AS_SCAN);
+  entry(2000, READ_AS_SCAN_CHECK);
 });
 
 it('D6: remounting the pane after the fourth scan digit keeps the balance', () => {
@@ -734,7 +734,7 @@ it('Q: recording cash after a scan marks the planned line paid at the same entry
     tender.dispatch({ type: 'set-plan', balanceMinor: 2000, plan: { kind: 'items', lineIds: [lineId], firstMinor: 1000, ways: 1, from: 0, before: [] } });
   });
   scan();
-  entry(1000, READ_AS_SCAN);
+  entry(1000, READ_AS_SCAN_CHECK);
   act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
   expect(tender.state.linesPaidBy[lineId]).toEqual(['cash']);
   entry(1000);
@@ -750,7 +750,7 @@ it('R: cancelling cash after a scan clears the planned line’s payment at the s
   act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
   expect(tender.state.linesPaidBy[lineId]).toEqual(['cash']);
   scan();
-  entry(1000, READ_AS_SCAN);
+  entry(1000, READ_AS_SCAN_CHECK);
   press(`tender-leg-${sale.order.payments[0].id}-void`);
   expect(tender.state.linesPaidBy[lineId]).toBeUndefined();
   entry(1000);
@@ -828,7 +828,7 @@ it('X: a payment landing during a scan leaves the remaining balance in the entry
   entry(700);
   wait(10);
   scan(SCAN.slice(3));
-  entry(700, READ_AS_SCAN);
+  entry(700, READ_AS_SCAN_CHECK);
 });
 
 it('Y: remounting after a scan marks the planned line paid for cash recorded while away', () => {
@@ -840,7 +840,7 @@ it('Y: remounting after a scan marks the planned line paid for cash recorded whi
     tender.dispatch({ type: 'set-plan', balanceMinor: 2000, plan: { kind: 'items', lineIds: [lineId], firstMinor: 1000, ways: 1, from: 0, before: [] } });
   });
   scan();
-  entry(1000, READ_AS_SCAN);
+  entry(1000, READ_AS_SCAN_CHECK);
   show(false);
   act(() => { sale.addTender({ method: 'cash', amountMinor: 1000 }); });
   expect(tender.state.linesPaidBy[lineId]).toBeUndefined();
@@ -956,6 +956,40 @@ it('BR4: two remounts in one busy stretch keep the typed amount', () => {
     restored(1000);
     cleanup();
   }
+});
+
+it('BR14: two remounts, the first soon after a scan key, keep the typed amount', () => {
+  for (const count of [1, 4]) for (const first of [0, 100]) {
+    const { again } = busyPane();
+    busyScan(() => { again(); wait(160); again(); }, count, first);
+    restored(1000);
+    cleanup();
+  }
+});
+
+it('BR15: three remounts in one busy stretch keep the typed amount', () => {
+  for (const count of [1, 4]) {
+    const { again } = busyPane();
+    // 140, 280 and 430 ms after the last key before them.
+    busyScan(() => { again(); wait(140); again(); wait(150); again(); }, count, 140);
+    restored(1000);
+    cleanup();
+  }
+});
+
+it('BR16: an old amount does not come back after a remount without keys', () => {
+  render(<Scanner />);
+  const show = mountPane();
+  const again = () => { show(false); show(true); };
+  type('1000', [200]);
+  wait(100);
+  again();
+  wait(500);
+  again();
+  wait(500);
+  scan();
+  wait(150);
+  restored(1000);
 });
 
 it('BR5: a busy remount before the letters of a code keeps the typed amount', () => {

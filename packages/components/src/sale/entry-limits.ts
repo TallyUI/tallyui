@@ -7,6 +7,8 @@ export const MAX_QUANTITY = 999_999;
 export const MAX_COUNT = 9_999_999;
 export const NUMBER_TOO_LARGE = 'That number is too large. Nothing was changed.';
 export const READ_AS_SCAN = 'This was read as a barcode scan, so the typed number was not used. If you typed it, enter it again.';
+// The tender pane cannot always tell which digits came from the scan, so this does not say the number was not used.
+export const READ_AS_SCAN_CHECK = 'This was read as a barcode scan. Check the number shown, and enter it again if it is wrong.';
 
 /** `parsePrice`'s answer for `text`, or the refusal when it is over the limit: the largest tender, or ten times the stored
  * price for a currency with two decimals and large amounts. */

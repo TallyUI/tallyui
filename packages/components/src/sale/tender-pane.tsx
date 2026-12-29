@@ -21,7 +21,7 @@ import { typedOrScanned } from '../lib/typed-or-scanned';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
 import { useIsPhone } from '../lib/use-is-phone';
 import { useShortcutBlock } from '../shell/shortcuts';
-import { READ_AS_SCAN } from './entry-limits';
+import { READ_AS_SCAN_CHECK } from './entry-limits';
 import { saleErrorText } from './sale-error-text';
 import { DiscardPayBack } from './discard-pay-back';
 import { DIGIT_ROWS, Keypad } from '../input/keypad';
@@ -355,7 +355,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       takesKey: event => digit(event.key) && !!rootFor(event),
       runKey, queueEnter: false,
       onStart: at => latest.current.dispatch({ type: 'run-start', at }),
-      onEnd: at => latest.current.dispatch({ type: 'run-end', at }),
+      onEnd: (at, opened) => latest.current.dispatch({ type: 'run-end', at, opened }),
       onScan: () => keypadKeys.current?.send({ type: 'scan-read' }),
       onPendingPress: event => {
         const root = keypadKeys.current?.root.current as Node | null | undefined;
@@ -819,7 +819,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         <Text testID="tender-entry-hint" className={cn('min-h-6 text-center text-sm', noChange || capped || pickRefused || cashWaits || pickLimit || settleLimit ? 'text-warning-text' : 'text-muted-foreground')}>{hint}</Text>
       </>}
       {entryRefused ? <Text role="alert" testID="tender-entry-refused" className="text-destructive">{t('tender.entry_too_large')}</Text>
-        : state.entryScanned ? <Text role="alert" testID="tender-entry-scanned" className="text-destructive">{saleErrorText(t, READ_AS_SCAN)}</Text> : null}
+        : state.entryScanned ? <Text role="alert" testID="tender-entry-scanned" className="text-destructive">{saleErrorText(t, READ_AS_SCAN_CHECK)}</Text> : null}
     </View> : null}
 
     {ledger || settling ? <TenderLedger sale={sale} methods={methods} confirmVoid={confirmVoid} beforeVoid={beforeVoid} afterVoid={afterVoid} approveRelease={approveRelease} partialDriver={partialDriver} drivers={drivers} legNote={legNote} /> : null}
