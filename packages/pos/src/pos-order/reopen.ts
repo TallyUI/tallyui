@@ -171,6 +171,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       ...(shipping.taxStatus !== undefined ? { taxStatus: shipping.taxStatus } : {}),
       ...(shipping.methodId !== undefined ? { methodId: shipping.methodId } : {}),
     });
+    const refusedSession = order.sessionId ?? order.lateSessionId;
     const legIds = new Map<string, string>();
     for (const payment of order.payments) legIds.set(payment.id, builder.addPayment({
       // Keep payment UUIDs and any id a closure counted. A server leg also keeps its id, mode and intent: the store captures the intent held under that id (desk ruling A).
@@ -184,6 +185,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       ...(countedSessionOf(order, payment) ? { sessionId: countedSessionOf(order, payment) } : {}),
       ...(payment.noSessionRegisterId !== undefined ? { noSessionRegisterId: payment.noSessionRegisterId } : {}),
       ...(payment.sentWithoutSession ? { sentWithoutSession: true } : {}),
+      // The first order's session stays with it: a sale refused again has a later order's, which did not sell the payment.
+      ...(payment.sentWithoutSession && (payment.soldInSessionId ?? refusedSession) !== undefined ? { soldInSessionId: payment.soldInSessionId ?? refusedSession } : {}),
     }));
     // ADR-094: each entry follows its leg's new id; an entry whose stored leg is not found is dropped.
     for (const entry of order.cashRoundings ?? []) {

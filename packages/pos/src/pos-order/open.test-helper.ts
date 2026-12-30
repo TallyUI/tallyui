@@ -20,7 +20,9 @@ import { uuidv7 } from './uuidv7';
 
 export function versionThirtySeven(): RxJsonSchema<PosOrder> {
   const schema = structuredClone(posOrderSchema);
-  delete (schema.properties.payments.items as { properties: Record<string, unknown> }).properties.sentWithoutSession;
+  const { properties } = schema.properties.payments.items as { properties: Record<string, unknown> };
+  delete properties.sentWithoutSession;
+  delete properties.soldInSessionId;
   return { ...schema, version: 37 };
 }
 

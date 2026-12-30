@@ -2735,9 +2735,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let posOrder: PosOrder;
       const methods = opts.paymentMethods ?? defaultPaymentMethods(), payBack = payBackPlan(snapshot, methods);
       const goneVariant = snapshot.reopenedFor === 'unknown_variant';
-      // A reopened payment without a session is treated as its refused order's, so its cash is a pay-back of that session, never ordinary change here.
+      // A reopened payment without a session is treated as the first order's that held it, else its refused order's, so its cash is a pay-back of that session, never ordinary change here.
       const takenIn = goneVariant ? snapshot.payments : snapshot.payments.map((leg) => leg.reopened && leg.sessionId === undefined
-        ? { ...leg, sessionId: refused?.sessionId ?? refused?.lateSessionId } : leg);
+        ? { ...leg, sessionId: leg.soldInSessionId ?? refused?.sessionId ?? refused?.lateSessionId } : leg);
       const owed = payBackPlan({ ...snapshot, payments: takenIn }, methods), owedMinor = owed?.owedMinor ?? 0;
       const owedText = formatMoney({ amount: owedMinor, currency: snapshot.currency }) ?? `${owedMinor} ${snapshot.currency}`;
       const sessionClosed = !goneVariant ? overpaidOtherSession(refused, owedText)

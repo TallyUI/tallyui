@@ -709,7 +709,7 @@ export async function writeClosure({
   for (const order of takenOver) {
     for (const payment of paymentsToCheck(order)) {
       // A reminder names the report that sold the payment, as `carryUncheckedCards` does.
-      const own = soldOn(payment, soldBy) ?? payment.sessionId ?? order.sessionId ?? order.countedInClosureOf;
+      const own = soldOn(payment, soldBy) ?? payment.sessionId ?? order.sessionId;
       if (!own || own === session.id) continue;
       const origin = await readClosure(closures, own);
       carried.push({ order_id: order.id, payment_id: payment.id, session_id: own,

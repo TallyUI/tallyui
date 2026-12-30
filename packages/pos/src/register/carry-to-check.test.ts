@@ -40,7 +40,8 @@ it('P1 the next opening takes a payment its own Z counted, without changing upda
   expect(await stored()).toMatchObject({ toCheckSessionId: 'T', updatedAt: at });
 });
 it('PW45 takes a card without a session whose sale another report counted: no session is on the payment or the order', async () => {
-  await close();
+  await close('O', 'register', { ...omitted, taken_outside_session: [
+    { payment_id: 'p', sale_id: 'first', method: 'external', amount_minor: 600, taken_at: at, counted: false, in_sales: true }] });
   await card({ sessionId: undefined, countedInClosureOf: 'O', payments: [{ id: 'p', method: 'external', amountMinor: 600, sentWithoutSession: true }] });
   await carry();
   expect((await stored()).toCheckSessionId).toBe('T');

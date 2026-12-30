@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import type { OrderCreateEnvelope, ServerCapabilities } from '@tallyui/core';
+import { formatMoney, type OrderCreateEnvelope, type ServerCapabilities } from '@tallyui/core';
 import { afterEach, assert, beforeEach, expect, it } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
@@ -14,7 +14,7 @@ import { finalizeOrder } from '../pos-order/finalize';
 import { reopenRefusedOrder } from '../pos-order/reopen';
 import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
-import { useSale } from '../sale/use-sale';
+import { overpaidSessionClosed, useSale } from '../sale/use-sale';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { carryUncheckedCards } from './carry-to-check';
@@ -317,7 +317,7 @@ it.each([['confirms', 'captured', 0, 1000], ['refuses', 'failed', -600, 400]] as
     const counted = sessionId;
     await next(result);
     const again = await finishAgain(await reopen(saved.id));
-    // The second order joins no session, and neither does its card: only `countedInClosureOf` leads to the report that sold it.
+    // The second order joins no session, and neither does its card: only the line in the report of S2 says who sold it.
     expect(again).toMatchObject({ countedInClosureOf: counted });
     expect(again).not.toHaveProperty('sessionId');
     const answer = (patch: Partial<PosOrder>) => patchOrder(again.id, (data) => ({ ...data, syncStatus: 'applied', serverRefs: { orderId: '1', totalMinor: 1000 }, ...patch }));
@@ -409,24 +409,25 @@ it('PW40 the refused sale is money S2 holds for no order on the store: the 4.00,
     .toEqual([{ clientPaymentId: saved.payments[1].id, method: 'cash', amountMinor: 400 }]);
 });
 
-it('PW58 at a store that does not declare it, refused, reopened after S2 closed and completed in S3, its card refused after S3: taken off S2 once', async () => {
+// Row G. A guard: the card names S2 itself, on main as well.
+it('PW58 at a store that does not declare it, refused, reopened after S2 closed and completed in S3, its card refused after S3: taken off S2 once, as on main', async () => {
   await open();
   const { saved, outside } = await refusedSale({ coupon: true, capabilities: undeclared, method: 'external' }), result = await register(undeclared), s2 = sessionId;
   expect((await close(result)).sales).toBe(1000);
   await next(result);
   const again = await finishAgain(await reopen(saved.id, undeclared), undeclared);
   expect(again).toMatchObject({ countedInClosureOf: s2 });
-  // No `sentWithoutSession`, so no report names the card as sold without a session: only `countedInClosureOf` leads to S2.
+  // The store was never told that no session holds the card, so reopening counts it in the session of its order.
+  expect(again.payments[0]).toMatchObject({ id: outside.id, sessionId: s2 });
   expect(again.payments[0]).not.toHaveProperty('sentWithoutSession');
-  expect(again.payments[0]).not.toHaveProperty('sessionId');
-  const answer = (warning: NonNullable<PosOrder['warnings']>[number]) => patchOrder(again.id, (data) => ({ ...data, syncStatus: 'applied', serverRefs: { orderId: '1', totalMinor: 1000 },
-    warnings: [warning] }));
+  const answer = (warning: NonNullable<PosOrder['warnings']>[number], patch: Partial<PosOrder> = {}) => patchOrder(again.id, (data) => ({ ...data, syncStatus: 'applied',
+    serverRefs: { orderId: '1', totalMinor: 1000 }, warnings: [warning], ...patch }));
   await answer({ code: 'payment_capture_uncertain', clientPaymentId: outside.id, paymentIntentId: 'pi' });
   await carryUncheckedCards({ orders: db.pos_orders, closures: db.closures, registerId, sessionId });
   expect((await close(result)).sales).toBe(0);
   expect((await breakdowns(sessionId)).cards_to_check).toMatchObject({ count: 1, amount_minor: 600, carried: [{ payment_id: outside.id, session_id: s2, closure_number: 1 }] });
   await next(result);
-  await answer({ code: 'payment_capture_failed', clientPaymentId: outside.id, paymentIntentId: 'pi', holdReleased: false });
+  await answer({ code: 'payment_capture_failed', clientPaymentId: outside.id, paymentIntentId: 'pi', holdReleased: false }, { captureChangedAt: new Date().toISOString() });
   await close(result);
   expect((await breakdowns(sessionId)).late_card_payments).toMatchObject({ net_minor: -600, lines: [{ session_id: s2, payment_id: outside.id, amount_minor: -600 }] });
   await next(result);
@@ -582,4 +583,106 @@ it('PW37 paid on the order\'s web page: never sent as without a session, and in 
   expect(payments[0]).not.toHaveProperty('sentWithoutSession');
   expect(await close(await register())).toEqual({ expected: { cash: 10000 },
     takings: { 'external:stripe': { sales_minor: 1000, refunds_minor: 0, name: 'Card (Stripe)' } }, sales: 1000, running: 1000, list: undefined });
+});
+
+const eight = { productId: 'item', unitPriceMinor: 800, netMinor: 800 };
+/** 10.00 without a session, completed in S2, refused and reopened while S2 is open. S2 stays open. */
+async function refusedOnce(method: 'cash' | 'external' = 'cash') {
+  const { id, outside } = await parkedPart(method, declared, 1000);
+  await open();
+  const first = await finishAgain(id);
+  await refuse(first, 'total_mismatch', { productId: 'item' });
+  return { outside, s2: sessionId, id: await reopen(first.id) };
+}
+/** Completed again in the open session, refused there, reopened and made 8.00. */
+async function refusedTwice(id: string) {
+  const again = await finishAgain(id);
+  expect(again).toMatchObject({ sessionId, totalMinor: 1000 });
+  await refuse(again, 'total_mismatch', eight);
+  return reopen(again.id);
+}
+/** Completing at 8.00 in the open session is refused: nothing is stored, and the sale stays with its 10.00. */
+async function expectRefused(id: string, outside: Payment) {
+  const till = sale(sessionId);
+  await till.resume(id);
+  expect(till.result.current.order.totalMinor).toBe(800);
+  const stored = await db.pos_orders.count().exec();
+  await act(async () => { await till.result.current.complete(); });
+  expect(till.result.current.error).toBe(overpaidSessionClosed(formatMoney({ amount: 200, currency: 'EUR' })!));
+  expect(till.result.current.stage.kind).not.toBe('receipt');
+  expect(await db.pos_orders.count().exec()).toBe(stored);
+  expect(till.result.current.order.payments).toEqual([expect.objectContaining({ id: outside.id, amountMinor: 1000 })]);
+}
+
+it.each([['PW62 row A, in cash', 'cash'], ['PW63 row B, by card', 'external']] as const)(
+  '%s: refused in S2 and again in S3, made 8.00 in S3: S3 pays nothing back, since the report of S2 sold the 10.00', async (_, method) => {
+    const { outside, s2, id } = await refusedOnce(method), result = await register();
+    expect(await close(result)).toMatchObject({ sales: 1000, list: [named(outside, expect.any(String), inSales)] });
+    await next(result);
+    expect(sessionId).not.toBe(s2);
+    await expectRefused(await refusedTwice(id), outside);
+  });
+
+it('PW64 row C, both refusals and the 8.00 in S2: completed, and S2 sells 8.00', async () => {
+  const { id } = await refusedOnce(), saved = await finishAgain(await refusedTwice(id));
+  expect(saved).toMatchObject({ sessionId, totalMinor: 800 });
+  expect((await close(await register())).sales).toBe(800);
+});
+
+it('PW65 row D, the second refusal in T on R2 while S2 is open on R1: T pays nothing back', async () => {
+  const { outside, s2, id } = await refusedOnce();
+  registerId = 'second';
+  await open();
+  await expectRefused(await refusedTwice(id), outside);
+  expect((await db.sessions.findOne(s2).exec()).toJSON().status).toBe('open');
+});
+
+it.each([
+  ['PW66 row E, R1 opens after the report of T: T lists the card, R1 does not', false, [1, 0]],
+  ['PW67 row F, R1 opens before the report of T: R1 lists the card, T does not', true, [0, 1]],
+] as const)('%s', async (_, before, listed) => {
+  await open();
+  const { saved, outside } = await refusedSale({ method: 'external' }), id = await reopen(saved.id);
+  expect((await close(await register())).sales).toBe(1000);
+  cleanup();
+  registerId = 'second';
+  await open();
+  const again = await finishAgain(id), t = sessionId;
+  expect(again).toMatchObject({ sessionId: t, payments: [{ id: outside.id, sentWithoutSession: true }, {}] });
+  await patchOrder(again.id, (data) => ({ ...data, syncStatus: 'applied', serverRefs: { orderId: '1', totalMinor: 1000 },
+    warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: outside.id, paymentIntentId: 'pi' }] }));
+  const at = async (on: string, session?: string) => {
+    cleanup();
+    registerId = on;
+    if (session === undefined) await open(); else sessionId = session;
+    return sessionId;
+  };
+  let r1: string | undefined;
+  if (before) {
+    r1 = await at('register');
+    await carryUncheckedCards({ orders: db.pos_orders, closures: db.closures, registerId, sessionId });
+    await at('second', t);
+  }
+  await close(await register());
+  r1 = await at('register', r1);
+  await close(await register());
+  const cards = [(await breakdowns(t)).cards_to_check, (await breakdowns(r1)).cards_to_check] as ({ count: number } | undefined)[];
+  expect(cards.map((row) => row?.count ?? 0)).toEqual(listed);
+});
+
+it('PW71 the session that first sold it stays with the payment: saved, restored, stored and reopened again in S3', async () => {
+  const { s2, id } = await refusedOnce(), result = await register();
+  await close(result);
+  await next(result);
+  const till = sale(sessionId);
+  await till.resume(id);
+  expect(till.result.current.order.payments[0]).toMatchObject({ soldInSessionId: s2 });
+  await till.park();
+  const again = await finishAgain(id);
+  expect(again).toMatchObject({ sessionId, payments: [{ sentWithoutSession: true, soldInSessionId: s2 }] });
+  expect(sessionId).not.toBe(s2);
+  await refuse(again, 'total_mismatch', { productId: 'item' });
+  const last = sale(sessionId);
+  await last.resume(await reopen(again.id));
+  expect(last.result.current.order.payments[0]).toMatchObject({ soldInSessionId: s2 });
 });

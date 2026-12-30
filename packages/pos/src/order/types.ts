@@ -271,6 +271,8 @@ export interface Payment {
   noSessionRegisterId?: string;
   /** Set only by reopening a refused order whose payment had it: completing the sale again keeps it whatever the store then declares (ADR-107). */
   sentWithoutSession?: true;
+  /** The session of the order that first held a payment sent without a session, kept through later refusals: only that session may pay it back. Never sent to a store. */
+  soldInSessionId?: string;
 }
 
 export function hasUnresolvedPartial(payment: Pick<Payment, 'partial'>): boolean {
