@@ -1109,6 +1109,27 @@ interface OrderCreatePayload {
         validation" to value refusals. A resend gets the same answer while
         the bytes, or for `createdAt` the clock, disagree; the till's Retry
         mints a new id.
+        - **Amended 2026-12-30 (#3593): Retry of a sale refused for its
+          time.** When the refusal names the sale's time and nothing else,
+          Retry sends the sale with the time of the Retry, in the envelope
+          and the payload, for `order.create` and `order.update`. A second
+          refusal for the time takes the time of the next Retry. A refusal
+          for anything else keeps the time last sent.
+          - The till's own `createdAt` never changes. Receipts, the till's
+            reports, the register close and the order of the list keep the
+            first time.
+          - The time sent is stored on the sale as `sendAt` (orders schema
+            39, one-way), so a resend carries the same bytes.
+          - From `order.create` 12 the first time goes to the store as the
+            order meta entry "Till clock at sale". It comes last: an entry
+            of that name the app gave wins, and a full list of 50 leaves it
+            out. A sale sent below version 12 carries the new time without
+            the entry.
+          - The accepted effect: the store's reports show the sale on the
+            day of the Retry, not on the day it was taken.
+          - Limit: a sale reopened after its session's close takes the first
+            time with it. The store may refuse it for its time once more,
+            and a Retry then sends it.
         - A byte-only check of a per-sale fact that has its own code
           (`invalid_quantity`, `underpaid`) may instead run after the claim
           and be stored under that code (below). The two answers are
