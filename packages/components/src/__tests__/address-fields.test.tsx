@@ -111,6 +111,17 @@ describe('AddressFields', { timeout: 20_000 }, () => {
     expect(last(again)).toStrictEqual({ country: 'XX', state: 'VIC', city: 'M' });
   });
 
+  it('F10 picking the same country again keeps a state its list does not have', () => {
+    const address = { country: 'AU', state: 'Old state', city: 'M' };
+    const onChange = mount(address, { countries: COUNTRIES, statesFor });
+    press('address-fields-country');
+    press('address-fields-country-AU');
+    for (const [next] of onChange.mock.calls) expect(next).toStrictEqual(address);
+    press('address-fields-country');
+    press('address-fields-country-NZ');
+    expect(last(onChange)).toStrictEqual({ country: 'NZ', city: 'M' });
+  });
+
   it("F8 State is a picker over the country's list", () => {
     const onChange = mount({ country: 'AU' }, { statesFor });
     expect(screen.queryByRole('textbox', { name: 'State' })).toBeNull();
