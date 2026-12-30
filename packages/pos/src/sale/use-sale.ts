@@ -1234,7 +1234,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       setHoldEnded(null);
       setError(null); // every error goes, SALE_HAS_PAYMENT too: it is never shown on the receipt (#1059 review)
       stageNow.current = { kind: 'receipt', order: withSentForm(completion.order, completion.posOrder), posOrder: completion.posOrder };
-      if (retry.current || liveHome.current?.open) clearLiveDraft(); // an open parked copy would be on the parked list once this till is gone
+      if (retry.current || liveHome.current?.open) { // an open parked copy would be on the parked list once this till is gone
+        if (liveDraftId.current && opts.drafts) markLeft(opts.drafts, liveDraftId.current); // as in resetSale: the removal can fail
+        clearLiveDraft();
+      }
       setStage(stageNow.current);
     }
   }
