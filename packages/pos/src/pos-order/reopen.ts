@@ -12,6 +12,7 @@ import type { TaxContext } from '../tax/types';
 import { customerRefusal } from './command';
 import { sameCharges, sameTaxes } from './finalize';
 import { reworkCashRounding } from './pay-back';
+import { countedSessionOf } from './till-payments';
 import type { PosOrder } from './types';
 import { isUuid } from './uuidv7';
 
@@ -170,6 +171,8 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       ...(shipping.taxStatus !== undefined ? { taxStatus: shipping.taxStatus } : {}),
       ...(shipping.methodId !== undefined ? { methodId: shipping.methodId } : {}),
     });
+    const refusedSession = order.sessionId ?? order.lateSessionId;
+    const soldIn = (ids: readonly string[] = []) => refusedSession === undefined || ids.includes(refusedSession) ? [...ids] : [...ids, refusedSession];
     const legIds = new Map<string, string>();
     for (const payment of order.payments) legIds.set(payment.id, builder.addPayment({
       // Keep payment UUIDs and any id a closure counted. A server leg also keeps its id, mode and intent: the store captures the intent held under that id (desk ruling A).
@@ -179,8 +182,12 @@ export async function reopenRefusedOrder(orderId: string, deps: {
       ...(payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
       ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
       // A payment without its own session was taken in the order's, so the copy keeps it there whatever session finishes it.
-      ...(payment.sessionId ?? order.sessionId ? { sessionId: payment.sessionId ?? order.sessionId } : {}),
+      // One sent without a session gets none and keeps that fact: its order's session may already have reported it so.
+      ...(countedSessionOf(order, payment) ? { sessionId: countedSessionOf(order, payment) } : {}),
       ...(payment.noSessionRegisterId !== undefined ? { noSessionRegisterId: payment.noSessionRegisterId } : {}),
+      ...(payment.sentWithoutSession ? { sentWithoutSession: true } : {}),
+      // It keeps every session that completed the sale: any of them may have sold the payment, so all must be the open one to pay it back.
+      ...(payment.sentWithoutSession && soldIn(payment.soldInSessionIds).length ? { soldInSessionIds: soldIn(payment.soldInSessionIds) } : {}),
     }));
     // ADR-094: each entry follows its leg's new id; an entry whose stored leg is not found is dropped.
     for (const entry of order.cashRoundings ?? []) {

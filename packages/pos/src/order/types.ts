@@ -269,6 +269,10 @@ export interface Payment {
   sessionId?: string;
   /** The register the till was on when it took the leg with no session known. Only names the leg on a closure (ADR-107); it counts nothing. */
   noSessionRegisterId?: string;
+  /** Set only by reopening a refused order whose payment had it: completing the sale again keeps it whatever the store then declares (ADR-107). */
+  sentWithoutSession?: true;
+  /** Every session the sale was completed in while it held this payment, sent without a session: in order, each once. Its money goes back only when all of them are the open session. Never sent to a store. */
+  soldInSessionIds?: readonly string[];
 }
 
 export function hasUnresolvedPartial(payment: Pick<Payment, 'partial'>): boolean {

@@ -14,6 +14,27 @@ export function salePayments<P extends { storePaymentId?: string; orderPayAttemp
   return payments.filter((leg) => leg.storePaymentId === undefined || leg.orderPayAttemptId !== undefined);
 }
 
+/**
+ * The session a payment counts in for expected cash, takings and held money (sales figures follow the sale's session; ADR-107 has
+ * the table for the rest): its own, else its order's. None when the till told the store that no session holds it
+ * (`sentWithoutSession`): the store leaves it out of the order's session, so the till does too.
+ * Not for handing money back: that asks which session's drawer must be open (`payBackSessionOf`).
+ */
+export function countedSessionOf(order: { sessionId?: string }, payment: { sessionId?: string; sentWithoutSession?: true }): string | undefined {
+  return payment.sentWithoutSession ? undefined : payment.sessionId ?? order.sessionId;
+}
+
+/**
+ * The session that must be open to hand a payment's money back: its own, else its order's. One sent without a session may have been
+ * sold by any session its sale was completed in (`soldInSessionIds` and the order's), so all of them must be the open one: the answer
+ * is the first that is not.
+ */
+export function payBackSessionOf(payment: { sessionId?: string; soldInSessionIds?: readonly string[] }, order: { sessionId?: string; lateSessionId?: string },
+  openSessionId: string | undefined): string | undefined {
+  if (payment.sessionId !== undefined || !payment.soldInSessionIds?.length) return payment.sessionId ?? order.sessionId;
+  return [...payment.soldInSessionIds, order.sessionId ?? order.lateSessionId].find((id) => id !== undefined && id !== openSessionId) ?? openSessionId;
+}
+
 export function settledAwayOnStore(order: { storeSettlement?: Pick<PosOrderStoreSettlement, 'kind' | 'state'> }): boolean {
   const settlement = order.storeSettlement;
   return (settlement?.kind === 'cancel' || settlement?.kind === 'reverse') && settlement.state === 'done';
@@ -100,7 +121,7 @@ export interface SaleFigures<P> {
 
 /**
  * Figures for the whole sale, excluding refunds. For one session's takings, use only payments
- * whose `payment.sessionId ?? order.sessionId` matches that session. First leave out orders in
+ * whose `payment.sessionId ?? order.sessionId` matches that session, and none with `sentWithoutSession`. First leave out orders in
  * `replacedOrderIds(orders)` because their successors hold the sales. A pending order counts
  * and its warnings are ignored until the store has applied it.
  */

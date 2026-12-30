@@ -115,6 +115,8 @@ export interface ServerCapabilities {
   customLineFacts?: { virtual?: true; downloadable?: true };
   /** ADR-091 d6: 1 when this server accepts a fractional line quantity and the store wants fractions. Absent: quantities stay whole numbers. Only WooCommerce sets it (the store's `decimal_qty` on stock WCPOS 2.0.7+); Medusa and Vendure never do. */
   decimalQuantity?: 1;
+  /** 1 when this server can be told that a payment belongs to no register session although its order names one (order.create's `noSession`), and then leaves it out of that session's expected figures while its sales total and running total keep it. Absent: the till counts such a payment in the session that completes the sale, as the server does. No connector sets it yet: WCPOS 2.0.12 drops the payment from its sales total too (ADR-107). */
+  paymentWithoutSession?: 1;
   /** Amendment 2 R9: `'store'` when the store's `/tally/v1` wire carries money in the store's own units, from `/info`'s top-level `moneyUnits`. Absent: the wire is in ISO minor units, as before. Each connector says what it does with it. */
   moneyUnits?: 'store';
   /** True when the store serves an order-pay page that takes one order's whole payment through a web gateway (WOO-ORDER-PAY). Absent: it serves none. */

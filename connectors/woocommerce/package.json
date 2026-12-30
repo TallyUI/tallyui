@@ -28,7 +28,8 @@
   },
   "scripts": {
     "build": "tsup",
-    "typecheck": "tsc --noEmit"
+    "typecheck": "tsc --noEmit",
+    "measure:payment-without-session": "node scripts/woo-payment-without-session.mjs"
   },
   "peerDependencies": {
     "@tallyui/core": "workspace:^"

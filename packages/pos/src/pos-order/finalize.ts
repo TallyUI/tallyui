@@ -419,6 +419,11 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(isTakenAt(payment.takenAt) ? { takenAt: payment.takenAt } : {}),
     ...(payment.sessionId !== undefined ? { sessionId: payment.sessionId } : {}),
     ...(payment.noSessionRegisterId !== undefined ? { noSessionRegisterId: payment.noSessionRegisterId } : {}),
+    // Decided once, for a store that can be told. A reopened payment that has the fact keeps it and the capability is not asked
+    // again: a closure may have left it out already, and the store must hear the same.
+    ...(payment.noSessionRegisterId !== undefined && payment.sessionId === undefined && isTakenAt(payment.takenAt)
+      && (options.capabilities?.paymentWithoutSession === 1 || payment.sentWithoutSession)
+      ? { sentWithoutSession: true as const, ...(payment.soldInSessionIds?.length ? { soldInSessionIds: [...payment.soldInSessionIds] } : {}) } : {}),
     ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 && !payment.paymentIntentId.includes('\u0000') ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
   }));
   for (const cut of cuts) {
