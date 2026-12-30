@@ -37,6 +37,13 @@ const WOO_LEDGER_ORDER_CREATE_VERSION = 14;
 // quantity, declared only with the store's decimal_qty on: WCPOS 2.0.7 retypes a wc/v3 line quantity to a number then
 // (includes/Services/Decimal_Quantities.php:47-48,66-67 at v2.0.7). ADR-091.
 const WOO_DECIMAL_ORDER_CREATE_VERSION = 16;
+/**
+ * The WCPOS versions where a payment without a session leaves the session's expected cash and stays in the report's sales total
+ * and the register's running total. None so far: WCPOS 2.0.12 adds up all three from the same payments. Measured, not promised
+ * by the plugin, so the whole version must match: no floor. Add a version only when `scripts/woo-payment-without-session.mjs`
+ * exits 0 on it, with the row it prints in `scripts/payment-without-session.measured.json`.
+ */
+export const WOO_PAYMENT_WITHOUT_SESSION_VERSIONS: readonly unknown[] = [];
 const WOO_TAX_EXEMPT_20_FLOOR: readonly [number, number, number] = [2, 0, 5];
 // Stock 2.0.4 to 2.0.6 stop at 6: v7's note and v8's tax address were proven only from 2.0.7 (20 Nov stock 2.0.4 proof; desk ruling).
 const WOO_ORDER_LINES_20_CAP = 6;
@@ -313,6 +320,7 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       ...(orderCreate === WOO_DECIMAL_ORDER_CREATE_VERSION ? { decimalQuantity: 1 as const } : {}),
       // WCPOS 2.0.7+ serves the order-pay page for whole payments through a web gateway.
       ...(wooPluginSupportsOrderPay(wcposVersion) ? { orderPay: true as const } : {}),
+      ...(WOO_PAYMENT_WITHOUT_SESSION_VERSIONS.includes(wcposVersion) ? { paymentWithoutSession: 1 as const } : {}),
       // WCPOS copies the customer's ids to a new order whose request has no `tax_ids` (Tax_Id_Writer::snapshot_from_user_to_order,
       // read in 1.9.0 to 2.0.11), so it is not tied to a version or to /status.
       customerTaxIdsCopied: true,

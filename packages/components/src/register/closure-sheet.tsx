@@ -305,7 +305,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                 </View>
               );
             })}
-            {/* Information only: a counted one is already in the tenders above, any other is in no figure. */}
+            {/* A counted one is already in the tenders above; one in the sales total is in no tender; any other is in no figure. */}
             {takenOutsideSession.map((entry) => (
               <View key={entry.paymentId} testID={`closure-outside-session-${entry.paymentId}`} className="gap-1">
                 <View className="flex-row justify-between">
@@ -317,6 +317,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                 </Text>
                 <Text testID={`closure-outside-session-${entry.paymentId}-note`} className="text-muted-foreground text-xs">
                   {[t(entry.counted ? 'closure_sheet.outside_session_counted' : 'closure_sheet.outside_session_not_counted'),
+                    ...(entry.inSales ? [t('closure_sheet.outside_session_in_sales')] : []),
                     ...(entry.discarded ? [t('closure_sheet.outside_session_discarded')] : [])].join('; ')}
                 </Text>
               </View>

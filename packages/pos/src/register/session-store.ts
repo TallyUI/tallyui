@@ -28,7 +28,7 @@ import type { CashRounding, Payment } from '../order/types';
 import { cashReturnId, isCashReturnId } from './cash-return-id';
 import type { RegisterCommandCollection } from './register-commands';
 import { closureFigures } from './closure-figures';
-import { countEachSaleOnce, deriveExpected, heldPaymentsOf, ledgerPaymentIds, ledgerPayments, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
+import { countEachSaleOnce, deriveExpected, heldPaymentsOf, inSalesElsewhere, ledgerPaymentIds, ledgerPayments, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, soldByClosure, soldOn, soldWithoutSession, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { closureRefunds, lateRefundRow, paymentMethodTotals } from './closure-payment-methods';
 import { addSaleTax, lateCardPayments, taxRateKey } from './late-card-payments';
 import { recordRegisterFact } from './facts';
@@ -701,11 +701,15 @@ export async function writeClosure({
   const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
   const toCheck = toCheckLedgerRows(orders.filter((order) => !replaced.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
     .filter((row) => row.session_id === session.id);
+  let allClosures: readonly Closure[] | undefined;
+  const readAll = async () => (allClosures ??= await readFresh(closures, { selector: {} }));
+  const takenOver = orders.filter((order) => order.toCheckSessionId === session.id && !replaced.has(order.id));
+  const soldBy = soldByClosure(takenOver.some((order) => paymentsToCheck(order).some((payment) => payment.sentWithoutSession)) ? await readAll() : []);
   const carried = [];
-  for (const order of orders) {
-    if (order.toCheckSessionId !== session.id || replaced.has(order.id)) continue;
+  for (const order of takenOver) {
     for (const payment of paymentsToCheck(order)) {
-      const own = payment.sessionId ?? order.sessionId;
+      // A reminder names the report that sold the payment, as `carryUncheckedCards` does.
+      const own = soldOn(payment, soldBy) ?? payment.sessionId ?? order.sessionId;
       if (!own || own === session.id) continue;
       const origin = await readClosure(closures, own);
       carried.push({ order_id: order.id, payment_id: payment.id, session_id: own,
@@ -786,6 +790,7 @@ export async function writeClosure({
     const states = captureStates(order);
     for (const payment of tillPayments(order.payments)) {
       const state = states.get(payment.id)?.state;
+      // What a sales total left out follows the sale's session, as its later correction does.
       if ((payment.sessionId ?? order.sessionId) === session.id && (state === 'uncertain' || state === 'failed')) {
         left_out.payment_ids.push(payment.id);
       }
@@ -834,11 +839,14 @@ export async function writeClosure({
     envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0));
   // ADR-094: a bound order's rounding counts as its leg's money does (S3): a till leg, in the session that took it.
   // A parked or live sale's entries count by the same rule, against that sale's own taken legs (#1281).
+  // ADR-107: a payment sent without a session is in one report, and so is its rounding: not here when another closure sold it.
+  const soldElsewhere = bound.some((order) => order.cashRoundings?.some((entry) => order.payments.some((leg) => leg.id === entry.paymentId && leg.sentWithoutSession)))
+    ? inSalesElsewhere(session.id, await readAll()) : undefined;
   const cashRoundingMinor = sum(bound.flatMap((order) => {
     const legs = new Map(countedTillPayments(order).map((payment) => [payment.id, payment]));
     return (order.cashRoundings ?? []).filter((entry) => {
       const leg = legs.get(entry.paymentId);
-      return leg !== undefined && (leg.sessionId ?? order.sessionId) === session.id;
+      return leg !== undefined && (leg.sessionId ?? order.sessionId) === session.id && !(leg.sentWithoutSession && soldElsewhere?.has(leg.id));
     }).map((entry) => entry.minor);
   })) + sum([
     ...countedSale.drafts.map((row) => ({ legs: parkedTakenLegs(row.data), entries: parkedCashRoundings(row.data) })),
@@ -893,7 +901,9 @@ export async function writeClosure({
     variance: Object.fromEntries(
       Object.entries(counts).map(([method, value]) => [method, countVariance(value, Object.hasOwn(till_expected, method) ? till_expected[method] : 0)]),
     ),
-    period_sales_total_minor: sum([...rows, ...pageRows].map((row) => row.amountMinor)),
+    // A payment sent without a session is in no tender row, but its sale is this session's (ADR-107).
+    period_sales_total_minor: sum([...rows, ...pageRows].map((row) => row.amountMinor))
+      + sum(taken_outside_session.map((row) => (row.in_sales ? row.amount_minor : 0))),
     period_refunds_total_minor: pageRefundMinor + sum(countedRefunds.flatMap((refund) => refundAmounts(refund).map(([, amount]) => amount))),
     perpetual_sales_total_minor: 0,
     perpetual_refunds_total_minor: 0,
@@ -917,7 +927,7 @@ export async function writeClosure({
       ...(other_currency_parked.length ? { other_currency_parked } : {}),
       // U6 (desk ruling 16 Dec): each discarded parked sale this Z holds money of, and each this session discarded, named; information only, its legs are already in the tenders.
       ...(discarded_parked_sales.length ? { discarded_parked_sales } : {}),
-      // Payments taken while the till knew no open session, named; information only, no figure reads them.
+      // Payments taken while the till knew no open session, named; the ones with `in_sales` are in the sales total and in no tender.
       ...(taken_outside_session.length ? { taken_outside_session } : {}),
       tax_rates: Object.fromEntries(
         [...taxRates.values()].sort((a, b) => a.ratePpm - b.ratePpm || ((a.code ?? '') < (b.code ?? '') ? -1 : (a.code ?? '') > (b.code ?? '') ? 1 : 0)).map(({ ratePpm, code, net_minor, tax_minor }) => [ // Numeric keys sorted automatically; identity keys need an explicit sort.
@@ -1001,25 +1011,30 @@ export async function writeClosure({
  * answers for it, then its draft, then the live sale. One this Z counts is always named; any other only by the register
  * that took it, and once: not when an earlier Z of that register named it. A completed sale's uncounted payment taken
  * before the register's first opening this till knows (its earlier Zs', this session's, or that of a session row that
- * ended with no Z: taken over or abandoned) is on no Z.
+ * ended with no Z: taken over or abandoned) is on no Z. A payment sent without a session, of a sale this session
+ * completed, is always named, with `in_sales`, unless an earlier Z of any register has it with `in_sales`: the sales
+ * total takes its amount from here, so it holds the sale once (`soldWithoutSession`).
  */
 async function takenOutsideSession({ closures, session, registerSessions, currency, orders, outsideSessionOrders, drafts, liveSaleId, liveOutsideLegs, bound, counted }: {
   closures: ClosureCollection; session: RegisterSession; registerSessions: readonly RegisterSession[]; currency?: string; orders: readonly PosOrder[]; outsideSessionOrders: readonly PosOrder[];
   drafts: readonly { id?: string; data?: unknown }[]; liveSaleId?: string; liveOutsideLegs?: readonly Payment[];
   bound: readonly PosOrder[]; counted: ReadonlySet<string>;
 }) {
+  const sells = soldWithoutSession(session.id, bound, counted, []);
+  const inSales = soldWithoutSession(session.id, bound, counted, sells.size ? await readFresh(closures, { selector: {} }) : []);
   const known = [...new Map([...outsideSessionOrders, ...orders].map((order) => [order.id, order])).values()];
   const replaced = replacedOrderIds(known);
   const stored = known.flatMap((order) => order.payments.map((payment) => ({ ...payment, saleId: order.saleId })));
   const storedIds = new Set(stored.map((payment) => payment.id));
   const found = new Map<string, { registerId: string; completed: boolean; row: {
-    payment_id: string; sale_id: string; method: string; amount_minor: number; taken_at: string; counted: boolean; discarded?: true; currency?: string } }>();
+    payment_id: string; sale_id: string; method: string; amount_minor: number; taken_at: string; counted: boolean; in_sales?: true; discarded?: true; currency?: string } }>();
   const add = (payments: readonly Pick<Payment, 'id' | 'method' | 'amountMinor' | 'takenAt' | 'noSessionRegisterId'>[], sale_id: string, saleCurrency: string | undefined, kind: { completed?: true; discarded?: true }) => {
     const other = currency && saleCurrency?.toUpperCase();
     for (const { id, method, amountMinor, takenAt, noSessionRegisterId } of payments) {
       if (noSessionRegisterId === undefined || !isTakenAt(takenAt) || found.has(id)) continue;
       found.set(id, { registerId: noSessionRegisterId, completed: !!kind.completed, row: {
         payment_id: id, sale_id, method, amount_minor: amountMinor, taken_at: takenAt, counted: counted.has(id),
+        ...(sells.has(id) ? { in_sales: true } : {}),
         ...(kind.discarded ? { discarded: true } : {}), ...(other && other !== currency?.toUpperCase() ? { currency: other } : {}),
       } });
     }
@@ -1035,12 +1050,14 @@ async function takenOutsideSession({ closures, session, registerSessions, curren
     add(notStored(parkedTakenLegs(data, outsideSessionLegs), id), id, parkedCurrency(data), discardedRecord(data) ? { discarded: true } : {});
   }
   if (liveSaleId) add(notStored(liveOutsideLegs ?? [], liveSaleId), liveSaleId, undefined, {});
-  const uncounted = [...found.values()].filter(({ registerId, row }) => !row.counted && registerId === session.register_id);
+  const uncounted = [...found.values()].filter(({ registerId, row }) => !row.counted && (row.in_sales || registerId === session.register_id));
   const earlier = uncounted.length ? (await readFresh(closures, { selector: { register_id: session.register_id } })).filter(({ id }) => id !== session.id) : [];
-  const named = new Set(earlier.flatMap((closure) => closureFigures(closure).takenOutsideSession.map(({ paymentId }) => paymentId)));
+  const listed = earlier.flatMap((closure) => closureFigures(closure).takenOutsideSession);
+  const named = new Set(listed.map(({ paymentId }) => paymentId));
   const rows = registerSessions.filter((row) => row.register_id === session.register_id);
   const firstOpening = Math.min(...[session.opened_at_gmt, ...rows.map((row) => row.opened_at_gmt), ...earlier.map((closure) => closure.opened_at)].map((at) => Date.parse(at)).filter(Number.isFinite));
-  const here = uncounted.filter(({ completed, row }) => !named.has(row.payment_id) && (!completed || Date.parse(row.taken_at) >= firstOpening));
+  const here = uncounted.filter(({ completed, row }) => (row.in_sales ? inSales.has(row.payment_id)
+    : !named.has(row.payment_id) && (!completed || Date.parse(row.taken_at) >= firstOpening)));
   return [...[...found.values()].filter(({ row }) => row.counted), ...here].map(({ row }) => row)
     .sort((left, right) => left.taken_at.localeCompare(right.taken_at) || left.payment_id.localeCompare(right.payment_id));
 }

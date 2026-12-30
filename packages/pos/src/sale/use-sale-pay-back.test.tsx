@@ -22,7 +22,7 @@ import { closeSession, writeClosure, type ClosureCollection, type RegisterSessio
 import { createTaxContext, TaxProvider } from '../tax';
 import { goneLineWayOut } from './gone-line';
 import { CUSTOMER_RETAX_REFUSED, REOPEN_COUPON_LINES, REOPEN_LAST_LINE, REOPEN_LEG_NOT_REFUNDABLE, REOPEN_SERVER_LEG,
-  REOPEN_SESSION_CLOSED, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_UNAVAILABLE_CANCEL, REOPEN_LINE_STILL_SOLD, SALE_HAS_PAYMENT, SALE_SAVING, useSale } from './use-sale';
+  REOPEN_SESSION_CLOSED, REOPEN_PAYMENT_NO_SESSION, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_UNAVAILABLE_CANCEL, REOPEN_LINE_STILL_SOLD, SALE_HAS_PAYMENT, SALE_SAVING, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
 let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
@@ -529,10 +529,10 @@ it('A9: a reopened sale autosaves only a leg taken here, and clears it when that
   await waitFor(async () => expect(liveRecord((await draft())?.toJSON().data)).toBeUndefined());
 });
 
-async function expectSessionRefusal(sale: Sale) {
+async function expectSessionRefusal(sale: Sale, message = REOPEN_SESSION_CLOSED) {
   const before = sale.current.order;
   await act(async () => { await sale.current.complete(); });
-  expect(sale.current.error).toBe(REOPEN_SESSION_CLOSED);
+  expect(sale.current.error).toBe(message);
   expect(sale.current.stage.kind).toBe('cart');
   expect(sale.current.saving).toBe(false);
   expect(withoutUpdatedAt(sale.current.order)).toStrictEqual(withoutUpdatedAt(before));
@@ -562,6 +562,17 @@ it('U41: even a legacy leg with no session stamp blocks completion', async () =>
   expect(sale.current.order.payments.map((leg) => leg.sessionId)).toEqual([sessionId, undefined]);
   remove(sale);
   await expectSessionRefusal(sale);
+});
+
+it('PW41: a payment sent without a session blocks the pay-back with its own sentence: no session of it has closed', async () => {
+  const config: Fixture = { legs: [cash(50), { ...external(50), sessionId: undefined, noSessionRegisterId: registerId, takenAt: '2026-12-05T07:00:00.000Z' }], gone: 'item-1' };
+  const row = await refused(config);
+  await (await db.pos_orders.findOne(row.id).exec(true)).incrementalPatch({ payments: row.payments.map((payment) =>
+    payment.noSessionRegisterId === undefined ? payment : { ...payment, sentWithoutSession: true as const }) });
+  const sale = (await resume(await reopenRefusedOrder(row.id, deps(config)), config)).result;
+  expect(sale.current.order.payments.map((leg) => leg.sessionId)).toEqual([sessionId, undefined]);
+  remove(sale);
+  await expectSessionRefusal(sale, REOPEN_PAYMENT_NO_SESSION);
 });
 
 it('U43: an actually closed session at stamp time refuses without recording a late sale', async () => {

@@ -1,0 +1,3 @@
+[
+  { "version": "2.0.12", "measured": "2026-12-30", "till": { "expectedCash": "107.00", "sales": "12.00", "runningRise": "12.00" }, "store": { "expectedCash": "107.00", "sales": "7.00", "runningRise": "7.00" } }
+]

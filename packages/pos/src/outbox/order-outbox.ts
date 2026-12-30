@@ -7,7 +7,7 @@ import { toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionEr
 import { adminRejected } from '../pos-order/admin-rejected';
 import { freezeSentForm } from '../pos-order/finalize';
 import { attentionHandled } from '../pos-order/needs-attention';
-import { captureWarnedPayments, paymentsToCheck } from '../pos-order/till-payments';
+import { captureWarnedPayments, countedSessionOf, paymentsToCheck } from '../pos-order/till-payments';
 import { countFresh, readFresh } from '../rxdb';
 import { createBackendNotFound, type BackendNotFound } from './backend-not-found';
 import { DEFAULT_INITIAL_BACKOFF_MS, DEFAULT_MAX_BACKOFF_MS, retryDelay } from './retry-delay';
@@ -685,8 +685,9 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
               ...(result.warnings ? { warnings: result.warnings } : {}), updatedAt });
           if ([...captureWarnedPayments(data).failed].some(id => !before.has(id))) data.captureChangedAt = updatedAt;
           if (typeof open === 'string' && open && data.toCheckSessionId === undefined && paymentsToCheck(data).some((leg) => {
-            const session = leg.sessionId ?? data.sessionId;
-            return typeof session === 'string' && session !== open;
+            const session = countedSessionOf(data, leg);
+            // One sent without a session is on no session's list, so the open one takes it.
+            return !!leg.sentWithoutSession || (typeof session === 'string' && session !== open);
           })) data.toCheckSessionId = open;
           return data;
         });

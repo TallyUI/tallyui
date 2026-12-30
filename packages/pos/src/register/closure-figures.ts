@@ -40,7 +40,7 @@ export type ClosureFigures = {
   discardedParkedSales: { draftId: string; parkedAt?: string; customer?: string; totalMinor?: number; byMethod: Record<string, number>;
     cashGivenBackMinor?: number; cashKeptMinor?: number;
     approvedBy?: string; approvedByName?: string; discardedAt?: string; reason?: string; unreadable: boolean; currency?: string }[];
-  takenOutsideSession: { paymentId: string; saleId: string; method: string; amountMinor: number; takenAt: string; counted: boolean; discarded: boolean; currency?: string }[];
+  takenOutsideSession: { paymentId: string; saleId: string; method: string; amountMinor: number; takenAt: string; counted: boolean; inSales?: true; discarded: boolean; currency?: string }[];
   cashiers: { id: string; name: string }[];
   taxRoundingMixed: boolean;
   taxIncludesStorePaid: boolean;
@@ -64,7 +64,7 @@ const known = <T extends Values>(values: T) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as Partial<T>;
 
 export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFigures {
-  const b = closure.breakdowns;
+  const b: Values = closure.breakdowns ?? {}; // A stored row can lack them (#3292 item 10).
   const discountMinor = integer(b.discount_minor);
   const discountCount = integer(b.discount_count);
   const float = record(b.opening_float) ?? {};
@@ -162,7 +162,7 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
       const amountMinor = integer(entry?.amount_minor);
       if (!entry || !paymentId || !saleId || !method || !isTakenAt(takenAt) || amountMinor === undefined) return [];
       return [{ paymentId, saleId, method, amountMinor, takenAt, counted: entry.counted === true, discarded: entry.discarded === true,
-        ...known({ currency: text(entry.currency) }) }];
+        ...(entry.in_sales === true ? { inSales: true as const } : {}), ...known({ currency: text(entry.currency) }) }];
     }),
     ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor, carried } } : {}),
     ...(late && (lines.length || unknown.length) ? { lateCardPayments: {

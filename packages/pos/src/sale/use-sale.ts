@@ -23,7 +23,7 @@ import { PAYMENT_STATE_UNKNOWN, PaymentStateUnknownError } from '../payment-driv
 import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult } from '../payment-driver/resolve-partial-leg';
 import type { PaymentDriver } from '../payment-driver/types';
 import { driverForMethod, type PaymentDriverRegistry } from '../payment-driver/registry';
-import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
+import { finalizeOrder, payBackSessionOf, uuidv7, type PosOrder } from '../pos-order';
 import { REOPENABLE_CODES } from '../pos-order/reopen';
 import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, changeOverCash, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
@@ -204,6 +204,8 @@ function giveBackSentence(sale: Order, successors: readonly PosOrder[]): string 
 export const DISCARD_PAY_BACK_FAILED = "The pay-back couldn't be saved, so nothing changed. Try again, or ask a manager.";
 /** Desk ruling Q8: the order and its counting legs must share the open session. */
 export const REOPEN_SESSION_CLOSED = "The register session this sale was paid in has closed, so it can't be paid back here. Ask a manager.";
+/** The same refusal when a payment on the sale was taken while the till knew no open session: no session has closed on it. */
+export const REOPEN_PAYMENT_NO_SESSION = "A payment on this sale was taken without a register session, so part of the sale can't be paid back here. Ask a manager.";
 /** Desk ruling Q13 (5 Dec 2026): the till's cash rounding changed after a reopened sale was paid. */
 export const REOPEN_ROUNDING_CHANGED = "The cash rounding on this till has changed since this sale was paid, so it can't be finished here. Ask a manager.";
 /** #3215: a coupon_invalid or total_mismatch sale reopened with a lower total than was paid, when the difference can't be paid back. `amount` is written as money. */
@@ -2480,7 +2482,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           const stored = data.payments.find((payment) => payment.id === legId);
           if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
             || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_CANCEL_NOT_SAVED;
-          if (!sessionAllows(stored.sessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
+          const openId = await openSessionId();
+          if (!sessionAllows(payBackSessionOf(stored, data, openId), openId)) return REOPEN_SESSION_CLOSED;
           return stored;
         };
         const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
@@ -2545,7 +2548,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           const stored = data.payments.find((payment) => payment.id === legId);
           if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
             || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_RELEASE_NOT_SAVED;
-          if (!sessionAllows(stored.sessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
+          const openId = await openSessionId();
+          if (!sessionAllows(payBackSessionOf(stored, data, openId), openId)) return REOPEN_SESSION_CLOSED;
           return stored;
         };
         const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
@@ -2733,14 +2737,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let posOrder: PosOrder;
       const methods = opts.paymentMethods ?? defaultPaymentMethods(), payBack = payBackPlan(snapshot, methods);
       const goneVariant = snapshot.reopenedFor === 'unknown_variant';
-      // A reopened payment without a session was taken in its refused order's, so its cash is a pay-back of that session, never ordinary change here.
+      const session = tenderSession.current?.session ?? opts.session;
+      // A reopened payment without a session gets one here: the session that must be open to pay it back, else the refused order's. Its cash is then paid back by that session, and is never ordinary change.
       const takenIn = goneVariant ? snapshot.payments : snapshot.payments.map((leg) => leg.reopened && leg.sessionId === undefined
-        ? { ...leg, sessionId: refused?.sessionId ?? refused?.lateSessionId } : leg);
+        ? { ...leg, sessionId: payBackSessionOf(leg, refused ?? {}, session?.id) ?? refused?.lateSessionId } : leg);
       const owed = payBackPlan({ ...snapshot, payments: takenIn }, methods), owedMinor = owed?.owedMinor ?? 0;
       const owedText = formatMoney({ amount: owedMinor, currency: snapshot.currency }) ?? `${owedMinor} ${snapshot.currency}`;
-      const sessionClosed = goneVariant ? REOPEN_SESSION_CLOSED : overpaidOtherSession(refused, owedText);
-      const session = tenderSession.current?.session ?? opts.session;
-      // Only an unknown_variant sale needs a session: another code's payment without one counts as taken in this one, as takings do.
+      const sessionClosed = !goneVariant ? overpaidOtherSession(refused, owedText)
+        : snapshot.payments.some((leg) => countsTowardPaid(leg) && leg.noSessionRegisterId !== undefined && leg.sessionId === undefined)
+          ? REOPEN_PAYMENT_NO_SESSION : REOPEN_SESSION_CLOSED;
+      // Only an unknown_variant sale needs a session on each payment: for another code one still without a session in `takenIn` is not checked.
       if (owed && ((goneVariant && !session) || takenIn.some((leg) => countsTowardPaid(leg)
         && (goneVariant || leg.sessionId !== undefined) && leg.sessionId !== session?.id))) {
         setSaving(false); setError(sessionClosed); return;
@@ -3178,8 +3184,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const sessionClosed = (data?: { sessionId?: string; lateSessionId?: string }) => goneVariant ? REOPEN_SESSION_CLOSED
           : overpaidOtherSession(data, formatMoney({ amount: owedMinor, currency }) ?? `${owedMinor} ${currency}`);
         const openId = await openSessionId();
-        const barred = (data: { sessionId?: string; lateSessionId?: string; payments: readonly { sessionId?: string }[] }) =>
-          data.payments.some((leg) => !sessionAllows(leg.sessionId ?? data.sessionId ?? (goneVariant ? undefined : data.lateSessionId), openId));
+        const barred = (data: { sessionId?: string; lateSessionId?: string; payments: readonly { sessionId?: string; soldInSessionIds?: readonly string[] }[] }) =>
+          data.payments.some((leg) => !sessionAllows(payBackSessionOf(leg, data, openId) ?? (goneVariant ? undefined : data.lateSessionId), openId));
         if (openId === undefined) {
           const refused = (await orders.findOne(id).exec())?.toJSON();
           if (goneVariant || (refused && barred(refused))) return sessionClosed(refused);

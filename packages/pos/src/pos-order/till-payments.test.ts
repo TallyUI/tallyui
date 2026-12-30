@@ -1,7 +1,7 @@
 import type { RxDocument } from 'rxdb';
 import { expect, it } from 'vitest';
 import { paymentLedgerRows, toCheckLedgerRows } from '../register/expected';
-import { countedTillPayments, countsAsZTransaction, paymentsToCheck, saleFigures, tillPayments } from './till-payments';
+import { countedTillPayments, countsAsZTransaction, payBackSessionOf, paymentsToCheck, saleFigures, tillPayments } from './till-payments';
 import type { PosOrder, PosOrderPayment } from './types';
 
 it("keeps the till's payments and drops the store's locked legs", () => {
@@ -10,6 +10,24 @@ it("keeps the till's payments and drops the store's locked legs", () => {
   const locked: PosOrderPayment = { id: 's', method: 'external', amountMinor: 700, storePaymentId: '901' };
   expect(tillPayments([cash, locked, card])).toEqual([cash, card]);
   expect(tillPayments([locked])).toEqual([]);
+});
+
+it.each<[string, Parameters<typeof payBackSessionOf>[0], Parameters<typeof payBackSessionOf>[1], string | undefined, string | undefined]>([
+  ['row 1, S2 asked in S2', { soldInSessionIds: ['s2'] }, { sessionId: 's2' }, 's2', 's2'],
+  ['row 2, S2 twice asked in S2', { soldInSessionIds: ['s2', 's2'] }, { sessionId: 's2' }, 's2', 's2'],
+  ['row 3, S2 then S3 asked in S3', { soldInSessionIds: ['s2'] }, { sessionId: 's3' }, 's3', 's2'],
+  ['row 4, S2 then T asked in T', { soldInSessionIds: ['s2'] }, { sessionId: 't' }, 't', 's2'],
+  ['rows 5 and 6, S2 then T asked in S2', { soldInSessionIds: ['s2'] }, { sessionId: 't' }, 's2', 't'],
+  ['row 7, S2, T and S2 asked in S2', { soldInSessionIds: ['s2', 't'] }, { sessionId: 's2' }, 's2', 't'],
+  ['row 8, late after S2 then S3 asked in S3', { soldInSessionIds: ['s2'] }, { sessionId: 's3' }, 's3', 's2'],
+  ['row 8, S2 then late after T asked in S2', { soldInSessionIds: ['s2'] }, { lateSessionId: 't' }, 's2', 't'],
+  ['row 9, a session of its own', { sessionId: 's1', soldInSessionIds: ['s2'] }, { sessionId: 't' }, 's1', 's1'],
+  ['row 10, no list', {}, { sessionId: 's2' }, 's3', 's2'],
+  ['row 10, an empty list', { soldInSessionIds: [] }, { sessionId: 's2' }, 's3', 's2'],
+  ['row 10, no list on a late sale', {}, { lateSessionId: 's2' }, 's2', undefined],
+  ['no session open', { soldInSessionIds: ['s2'] }, { sessionId: 's2' }, undefined, 's2'],
+])('PW91: %s', (_, payment, order, open, expected) => {
+  expect(payBackSessionOf(payment, order, open)).toBe(expected);
 });
 
 const first: PosOrderPayment = { id: 'a', method: 'external', amountMinor: 400 };
