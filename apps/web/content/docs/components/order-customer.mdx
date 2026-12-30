@@ -26,6 +26,7 @@ If you already use that slot, wrap `OrderCustomer` and your existing content in 
 - A nonblank customer note appears in its own box.
 - Billing and shipping addresses need a name, company, street, city, postcode or country. Shipping appears only when the street, city, state, postcode or country differs from billing, ignoring case and surrounding spaces.
 - Tax IDs with values appear in order, even without addresses. Each uses its own label, the scheme name or Other.
+- They are the tax IDs the store keeps on the order, not the ones the customer has now. The WooCommerce and Medusa connectors read them.
 
 ## Props
 
