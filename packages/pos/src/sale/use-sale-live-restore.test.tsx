@@ -1326,5 +1326,61 @@ describe('useSale live restore', () => {
       } finally { rows.unsubscribe(); }
       expect(JSON.parse(await data(order.id)).payments).toMatchObject([{ id: 'leg-0', amountMinor: 1000 }]);
     });
+
+    /** Every removal of a draft fails until the returned function is called. */
+    function failRemovals() {
+      const findOne = db.pos_drafts.findOne.bind(db.pos_drafts), removal = vi.fn();
+      const spy = vi.spyOn(db.pos_drafts, 'findOne').mockImplementation(((id: string) => {
+        const query = findOne(id), exec = query.exec.bind(query);
+        query.exec = (async () => {
+          const doc = await exec();
+          if (doc) vi.spyOn(doc, 'remove').mockImplementation(async () => { removal(); throw new Error('disk full'); });
+          return doc;
+        }) as typeof query.exec;
+        return query;
+      }) as typeof findOne);
+      return { removal, end: () => spy.mockRestore() };
+    }
+
+    it('RN55 a finished sale whose copy could not be removed stays off the parked list after New sale and after the till left', async () => {
+      const id = '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a8e';
+      const order = await parked([{ ...cash, id }]);
+      const till = renderSale({ ...off, orders: undefined, onSaleCompleted: async stored => { await db.pos_orders.insert(stored); } });
+      const second = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      const { removal, end } = failRemovals();
+      try {
+        await act(async () => { await till.result.current.complete(); });
+        await waitFor(() => expect(removal).toHaveBeenCalled());
+        act(() => { till.result.current.newSale(); });
+        expect(await listed()).toEqual([]);
+        await act(async () => { till.unmount(); });
+      } finally { end(); }
+      expect(await data(order.id)).toBeDefined();
+      expect(await listed()).toEqual([]);
+      expect(await resume(second, order.id)).toBe('That parked sale is no longer there');
+    });
+
+    it('RN56 the same with a register session, after a change that could not be saved: the next till does not restore the finished sale', async () => {
+      const id = '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a8f';
+      const order = await seed('s1', 'register-1', early, [{ ...cash, id }]);
+      const props: Options = { orders: undefined, onSaleCompleted: async stored => { await db.pos_orders.insert(stored); } };
+      const till = renderSale(props);
+      await waitFor(() => expect(till.result.current.order.id).toBe(order.id));
+      const writes = vi.spyOn(db.pos_drafts, 'upsert').mockRejectedValueOnce(new Error('disk full'));
+      act(() => { till.result.current.setNote('not saved'); });
+      await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+      const { removal, end } = failRemovals();
+      try {
+        await act(async () => { await till.result.current.complete(); });
+        expect(till.result.current.stage.kind).toBe('receipt');
+        await waitFor(() => expect(removal).toHaveBeenCalled());
+        act(() => { till.result.current.newSale(); });
+        await act(async () => { till.unmount(); });
+      } finally { end(); }
+      const next = renderSale(props);
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+      expect(next.result.current.order.payments).toEqual([]);
+    });
   });
 });
