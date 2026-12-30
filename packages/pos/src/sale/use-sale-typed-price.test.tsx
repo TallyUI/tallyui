@@ -4,10 +4,15 @@ import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import type { StoreSettings } from '@tallyui/core';
+import { paymentMethodOf, type StoreSettings } from '@tallyui/core';
 import { medusaConnector } from '@tallyui/connector-medusa';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
-import { posOrderCollection, type PosOrder } from '../pos-order';
+import { orderBuilderFromStoreOrder } from '../order/from-store-order';
+import { createOrderOutbox } from '../outbox/order-outbox';
+import { createSimulatedDriver } from '../payment-driver';
+import { posOrderCollection, reopenRefusedOrder, type PosOrder } from '../pos-order';
+import { buildReceiptDataFromPosOrder } from '../receipt/reprint';
+import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
@@ -285,11 +290,13 @@ describe('useSale: a typed price stays when the sale comes back (ADR-110)', () =
     expect(hasMark(result)).toEqual([false, false]);
   });
 
-  it('TP18: the stored order of a sale with a typed price has no such key', async () => {
+  /** The stored order of a sale with a typed line, one nobody typed and a custom one with a typed price. */
+  async function storedOrder(): Promise<PosOrder> {
     const { result } = renderSale({ onSaleCompleted: async (sold: PosOrder) => { await db.pos_orders.insert(sold); } });
     typePrice(result, add(result), 1000);
-    await comeBack(result);
-    expect(hasMark(result)).toEqual([true]);
+    add(result, red);
+    act(() => { expect(result.current.addCustomLine({ name: 'Hem', priceMinor: 500 })).toHaveProperty('id'); });
+    typePrice(result, result.current.order.lineItems[2].id, 400);
     act(() => {
       result.current.startTender('cash');
       result.current.addTender({ method: 'cash', amountMinor: result.current.order.totalMinor });
@@ -297,8 +304,20 @@ describe('useSale: a typed price stays when the sale comes back (ADR-110)', () =
     await act(async () => { await result.current.complete(); });
     expect(result.current.stage.kind).toBe('receipt');
     const [stored] = await db.pos_orders.find().exec();
-    expect(stored.toJSON()).toMatchObject({ totalMinor: 1250, lines: [{ unitPriceMinor: 1000 }] });
-    expect(JSON.stringify(stored.toJSON())).not.toContain('typedPrice');
+    return stored.toMutableJSON() as PosOrder;
+  }
+
+  it('TP28: the stored order has the mark on the typed catalogue line only', async () => {
+    const { totalMinor, lines } = await storedOrder();
+    expect(totalMinor).toBe(3250);
+    expect(lines.map(({ unitPriceMinor }) => unitPriceMinor)).toEqual([1000, 1200, 400]);
+    expect(lines.map((line) => 'typedPrice' in line && line.typedPrice)).toEqual([true, false, false]);
+  });
+
+  it('TP30: the receipt document of that order does not hold the mark', async () => {
+    const receipt = buildReceiptDataFromPosOrder(await storedOrder(), { storeName: 'Shop' });
+    expect(receipt.lineItems).toHaveLength(3);
+    expect(JSON.stringify(receipt)).not.toContain('typedPrice');
   });
 
   it.each<[string, Partial<SaleOptions>, { keepParkedPrices?: boolean }]>([
@@ -313,5 +332,111 @@ describe('useSale: a typed price stays when the sale comes back (ADR-110)', () =
     today = 1300;
     await act(async () => { expect(await result.current.resume(id, resumeOptions)).toBeNull(); });
     expectSale(result, [1000, 1200], 2200, 2750, null);
+  });
+
+  it('TP25: a price the app set with typed: false, parked and back: today\'s 10.00', async () => {
+    today = 1000;
+    const { result } = renderSale();
+    const lineId = add(result, shirt(10)[0]);
+    act(() => { expect(result.current.setUnitPrice(lineId, 800, { typed: false })).toBeNull(); });
+    expectSale(result, [800], 800, 1000, null);
+    await comeBack(result);
+    expectSale(result, [1000], 1000, 1250, updated(1));
+  });
+
+  it('TP26: typed: false on a line the cashier typed before: the mark stays', async () => {
+    const { result } = renderSale();
+    const lineId = add(result);
+    typePrice(result, lineId, 1000);
+    act(() => { expect(result.current.setUnitPrice(lineId, 900, { typed: false })).toBeNull(); });
+    expect(hasMark(result)).toEqual([true]);
+    await comeBack(result);
+    expectSale(result, [900], 900, 1125, null);
+  });
+
+  it("TP27: a sale reopened from a store order keeps the store's price", async () => {
+    const { result } = renderSale();
+    const read = orderBuilderFromStoreOrder({
+      id: '41', reference: '41', clientOrderId: 'u-1', revision: `sha256:${'e9770195'.repeat(8)}`, status: 'completed',
+      placedAt: '2026-11-17T10:00:00.000Z', currency: 'EUR', pricesIncludeTax: false, customer: null,
+      lines: [{ id: '7', productId: 'shirt', variantId: 'blue', name: 'Shirt', quantity: 1, subtotalMinor: 1000, totalMinor: 1000, subtotalTaxMinor: 250, taxMinor: 250 }],
+      fees: [], shipping: [], coupons: [], refunds: [], taxLines: [], payments: [], discountMinor: 0, discountTaxMinor: 0, taxMinor: 250, totalMinor: 1250,
+    }, { currency: 'EUR', taxContext: createTaxContext(taxProviderProps(eur)) });
+    act(() => { expect(result.current.openStoreOrder(read.getSnapshot())).toBeNull(); });
+    await comeBack(result);
+    expectSale(result, [1000], 1000, 1250, null);
+  });
+
+  describe('a sale the store refused and the till reopened', () => {
+    const reader = { ...paymentMethodOf('external'), id: 'reader', capture: { mode: 'server', provider: 'simulated', hardware: null } } as const;
+    let prices: Record<string, number>;
+    beforeEach(async () => {
+      prices = { blue: 1000, red: 500 };
+      await db.addCollections({ register_sessions: registerSessionCreator() });
+      await db.register_sessions.insert({ id: 'session-1', register_id: 'register-1', status: 'open', opened_at_gmt: '2026-12-30T08:00:00Z', counted_float_minor: 0 });
+    });
+    const renderTill = (stored = (sold: PosOrder) => sold) => renderSale({ currentPrice: (id) => prices[id], orders: db.pos_orders,
+      session: { id: 'session-1', sessions: db.register_sessions }, onSaleCompleted: async (sold) => { await db.pos_orders.insert(stored(sold)); } });
+
+    /** Pays by a card hold and completes, has the outbox apply the store's refusal, reopens the sale and cancels the hold: a reopened sale that still holds money is never re-priced. */
+    async function refuseAndReopen(result: Sale) {
+      const { totalMinor } = result.current.order;
+      await act(async () => {
+        expect(await result.current.collectTerminalLeg({ method: reader, amountMinor: totalMinor, transport: 'bluetooth', driver: { ...createSimulatedDriver(),
+          collect: async () => ({ outcome: 'captured', amountMinor: totalMinor, transport: 'bluetooth', receipt: {}, providerRefs: { paymentIntentId: 'pi_1' } }) } }))
+          .toMatchObject({ outcome: 'captured' });
+      });
+      await act(async () => { await result.current.complete(); });
+      const { stage } = result.current;
+      if (stage.kind !== 'receipt') throw new Error(`not completed: ${result.current.error}`);
+      const { id } = stage.posOrder;
+      act(() => { expect(result.current.newSale()).toBeNull(); });
+      const outbox = createOrderOutbox({ collection: db.pos_orders, deviceId: 'device-1', getMaxOrderCreateVersion: () => 12, transport: {
+        send: async (batch) => ({ kind: 'results', results: batch.map((command) => ({ id: command.id, status: 'rejected', error: { code: 'total_mismatch', message: 'refused' } })) }) } });
+      try { await outbox.flush(); } finally { outbox.stop(); }
+      expect((await db.pos_orders.findOne(id).exec())?.toJSON()).toMatchObject({ syncStatus: 'rejected', error: { code: 'total_mismatch' } });
+      await reopenRefusedOrder(id, { orders: db.pos_orders, drafts: db.pos_drafts, sessions: db.register_sessions, taxContext: createTaxContext(taxProviderProps(eur)) });
+      await act(async () => { expect(await result.current.switchSale(id)).toBeNull(); });
+      const legId = result.current.order.payments[0].id;
+      await act(async () => {
+        expect(await result.current.cancelReopenedHold({ legId, driver: { ...createSimulatedDriver(), void: async () => ({ ok: true }) } })).toEqual({ outcome: 'cancelled' });
+      });
+    }
+
+    it.each([['TP20: refused once', 1], ['TP23: refused a second time', 2]])('%s: the typed 8.00 stays, no message', async (_name, times) => {
+      const { result } = renderTill();
+      typePrice(result, add(result, shirt(10)[0]), 800);
+      for (let i = 0; i < times; i++) await refuseAndReopen(result);
+      await comeBack(result);
+      expectSale(result, [800], 800, 1000, null);
+    });
+
+    it('TP21: beside a line nobody typed, only that one moves and is counted', async () => {
+      const { result } = renderTill();
+      typePrice(result, add(result, shirt(10)[0]), 800);
+      add(result, shirt(5)[1]);
+      await refuseAndReopen(result);
+      prices.red = 600;
+      await comeBack(result);
+      expectSale(result, [800, 600], 1400, 1750, updated(1));
+    });
+
+    it('TP22: completed before this version, so stored without a mark: 10.00', async () => {
+      const { result } = renderTill((sold) => ({ ...sold, lines: sold.lines.map(({ typedPrice: _mark, ...line }) => line) }));
+      typePrice(result, add(result, shirt(10)[0]), 800);
+      await refuseAndReopen(result);
+      await comeBack(result);
+      expectSale(result, [1000], 1000, 1250, updated(1));
+    });
+
+    it('TP24: a custom line with a typed price has no mark and keeps its price', async () => {
+      const { result } = renderTill();
+      act(() => { expect(result.current.addCustomLine({ name: 'Hem', priceMinor: 500 })).toHaveProperty('id'); });
+      typePrice(result, result.current.order.lineItems[0].id, 400);
+      await refuseAndReopen(result);
+      expect(hasMark(result)).toEqual([false]);
+      await comeBack(result);
+      expectSale(result, [400], 400, 500, null);
+    });
   });
 });

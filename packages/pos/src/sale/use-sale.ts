@@ -1679,11 +1679,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         ...(virtual ? { virtual: true as const } : {}), ...(downloadable ? { downloadable: true as const } : {}),
         unitPrice: { amount: input.priceMinor, currency: madeWith.current.currency.toUpperCase() } }) }));
     },
-    /** Sets a line's unit price, as typed by the cashier, in minor units of its own tax mode, recomputing discounts and tax; `resume()` keeps it (ADR-110). Returns a refusal or null. */
-    setUnitPrice(lineId: string, amountMinor: number): string | null {
+    /** Sets a line's unit price, as typed by the cashier, in minor units of its own tax mode, recomputing discounts and tax; `resume()` keeps it (ADR-110). Returns a refusal or null.
+     * Pass `typed: false` when the app sets a price nobody typed, such as one it restores: `resume()` then moves it to today's price, unless a cashier typed one on the line before. */
+    setUnitPrice(lineId: string, amountMinor: number, options?: { typed?: boolean }): string | null {
       const held = editRefusal(); if (held) return held;
       try {
-        builderNow.current.setUnitPrice(lineId, amountMinor, { typed: true });
+        builderNow.current.setUnitPrice(lineId, amountMinor, { typed: options?.typed !== false });
         return null;
       } catch (error) {
         if (error instanceof RangeError || (error instanceof Error && error.message === `Unknown line ${lineId}`)) return error.message;

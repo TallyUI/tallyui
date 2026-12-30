@@ -392,7 +392,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
       ...(line.virtual ? { virtual: true } : {}), ...(line.downloadable ? { downloadable: true } : {}) } } : {}),
     ...(line.taxStatus !== undefined ? { taxStatus: line.taxStatus } : {}),
     name: line.name, sku: line.sku, ...(line.catalogueSku !== undefined && !line.custom ? { catalogueSku: line.catalogueSku } : {}),
-    quantity: line.quantity, unitPriceMinor: line.unitPriceMinor,
+    quantity: line.quantity, unitPriceMinor: line.unitPriceMinor, ...(line.typedPrice && !line.custom ? { typedPrice: true as const } : {}),
     ...(line.attributes && Object.keys(line.attributes).length ? { attributes: { ...line.attributes } } : {}),
     ...(line.anyAttributes?.length ? { anyAttributes: [...line.anyAttributes] } : {}),
     ...(line.regularUnitPriceMinor !== undefined ? { regularUnitPriceMinor: line.regularUnitPriceMinor } : {}),
