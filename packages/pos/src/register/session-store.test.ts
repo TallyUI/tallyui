@@ -2634,7 +2634,7 @@ describe('payments taken outside a session (no figure moves)', () => {
     expect((await report(s2)).period_sales_total_minor).toBe(0);
   });
 
-  it.each([['PW54: a payment an earlier report', 'register'], ['PW32: a payment a report of another register', 'second']])('%s only listed is listed again with its sale, and is in that sales total', async (_, registerId) => {
+  it.each([['PW54: a payment an earlier report', 'register'], ['PW81: a payment a report of another register', 'second']])('%s only listed is listed again with its sale, and is in that sales total', async (_, registerId) => {
     expect((await close(await open(), { drafts: [draft([leg()])] })).list).toEqual([row()]);
     const s2 = await open(registerId, ten), sold = told(order([leg(), rest(s2)], { sessionId: s2 }));
     expect(await close(s2, { orders: [sold], outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 10400 }, list: [row({ in_sales: true })] });
