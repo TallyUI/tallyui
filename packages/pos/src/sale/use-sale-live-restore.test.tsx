@@ -883,4 +883,154 @@ describe('useSale live restore', () => {
     expect(result.current.order.id).toBe(live.id);
     expect(result.current.order.payments).toEqual(live.payments);
   });
+
+  describe('a live draft resumed without a session (#3591)', () => {
+    const off = { session: undefined };
+    const resume = async (till: ReturnType<typeof renderSale>, id: string) => {
+      let answer: string | null = 'not answered';
+      await act(async () => { answer = await till.result.current.resume(id); });
+      return answer;
+    };
+    const live = async (id: string) => liveRecord(await data(id));
+    /** The page is loaded again: nothing of the first till is left but its stored copies. */
+    const reload = async (till: ReturnType<typeof renderSale>, props: Options) => {
+      await act(async () => { till.unmount(); });
+      return renderSale(props);
+    };
+
+    it.each([
+      ['RN14', 'cash', cash], ['RN15', 'a card not decided yet', pendingCard], ['RN16', 'a captured card', capturedCard],
+      ['RN17', 'a failed card', { ...pendingCard, status: 'failed' }], ['RN18', 'cancelled cash', { ...cash, status: 'voided' }],
+    ] as const)('%s keeps the copy of a sale with %s, under its own session and register', async (_row, _label, leg) => {
+      const order = await seed('s1', 'register-1', early, [leg]);
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ id: 'leg-0', status: leg.status }] });
+      expect(await live(order.id)).toMatchObject({ sessionId: 's1', registerId: 'register-1' });
+      expect(JSON.parse(await data(order.id)).payments).toMatchObject([{ id: 'leg-0', status: leg.status, sessionId: 's1' }]);
+    });
+
+    it('RN19 the sale can be resumed again after each reload', async () => {
+      const order = await seed();
+      let till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      till = await reload(till, off);
+      expect(await resume(till, order.id)).toBeNull();
+      till = await reload(till, off);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(till.result.current.order.payments).toMatchObject([{ id: 'leg-0', status: 'captured', amountMinor: 1000 }]);
+    });
+
+    it('RN20 a change of the resumed sale reaches the copy', async () => {
+      const order = await seed();
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      act(() => { till.result.current.setNote('call first'); });
+      await waitFor(async () => expect(JSON.parse(await data(order.id)).note).toBe('call first'));
+      await act(async () => { expect(await till.result.current.voidTender('leg-0')).toBe(true); });
+      await waitFor(async () => expect(JSON.parse(await data(order.id)).payments).toMatchObject([{ status: 'voided' }]));
+      expect(await live(order.id)).toMatchObject({ sessionId: 's1', registerId: 'register-1' });
+    });
+
+    it('RN21 a copy of another register keeps that register', async () => {
+      const order = await seed('s1', 'register-2');
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      act(() => { till.result.current.setNote('here'); });
+      await waitFor(async () => expect(JSON.parse(await data(order.id)).note).toBe('here'));
+      expect(await live(order.id)).toMatchObject({ sessionId: 's1', registerId: 'register-2' });
+    });
+
+    it('RN22 a copy that names no register gets the one of this till', async () => {
+      const order = await seed();
+      const doc = await db.pos_drafts.findOne(order.id).exec();
+      await doc.incrementalModify((row: { data: string }) => {
+        const { live: { registerId: _, ...kept }, ...rest } = JSON.parse(row.data);
+        return { ...row, data: JSON.stringify({ ...rest, live: kept }) };
+      });
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(await live(order.id)).toMatchObject({ sessionId: 's1', registerId: 'register-1' });
+    });
+
+    it.each([['RN23', 's1', 'the same'], ['RN24', 's2', 'a new']])('%s sessions on again after a reload: the sale is there once, in %s, %s session', async (row, id) => {
+      const order = await seed();
+      let till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      till = await reload(till, { session: { ...session, id } });
+      if (row === 'RN23') {
+        await waitFor(() => expect(till.result.current.restored).toEqual({ at: expect.any(String) }));
+        expect(till.result.current.order).toMatchObject({ id: order.id, payments: [{ id: 'leg-0', sessionId: 's1' }] });
+      } else {
+        await expectDemoted(order.id, 's1');
+        expect(till.result.current.order.payments).toEqual([]);
+      }
+      expect(await db.pos_drafts.count().exec()).toBe(1);
+    });
+
+    it('RN25 a session that opens while the sale is open takes the copy over, the payment keeps its own', async () => {
+      const order = await seed();
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      till.rerender({ session: { ...session, id: 's2' } });
+      act(() => { till.result.current.setNote('go on'); });
+      await waitFor(async () => expect(await live(order.id)).toMatchObject({ sessionId: 's2', registerId: 'register-1' }));
+      expect(JSON.parse(await data(order.id)).payments).toMatchObject([{ id: 'leg-0', sessionId: 's1' }]);
+      expect(till.result.current.order.id).toBe(order.id);
+      expect(await db.pos_drafts.count().exec()).toBe(1);
+    });
+
+    it('RN26 the finished sale is stored once with its payment, and its copy is gone', async () => {
+      const order = await seed();
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      await act(async () => { await till.result.current.complete(); });
+      const stored = await db.pos_orders.find().exec();
+      expect(stored.map(row => row.toJSON())).toMatchObject([{ saleId: order.id, payments: [{ id: 'leg-0', sessionId: 's1', amountMinor: 1000 }] }]);
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+    });
+
+    it('RN27 a sale already finished is not opened, and its copy is removed', async () => {
+      const order = await seed();
+      const stored = finalizeOrder({ ...order, paidMinor: 1000, balanceDueMinor: 0 }, { capabilities });
+      await db.pos_orders.insert(stored);
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toEqual(expect.any(String));
+      expect(till.result.current.order.payments).toEqual([]);
+      expect(await data(order.id)).toBeUndefined();
+    });
+
+    it('RN28 when the copy cannot be written the sale is not opened and the copy stays', async () => {
+      const order = await seed(), before = await data(order.id);
+      const till = renderSale(off);
+      wrapRead(undefined, doc => { vi.spyOn(doc, 'patch').mockRejectedValue(new Error('disk full')); vi.spyOn(doc, 'remove').mockRejectedValue(new Error('disk full')); });
+      const failed = async () => { await act(async () => { await till.result.current.resume(order.id); }); };
+      await expect(failed()).rejects.toThrow();
+      expect(till.result.current.order.payments).toEqual([]);
+      expect(await data(order.id)).toBe(before);
+    });
+
+    it('RN29 a live copy without a payment is taken out as before', async () => {
+      const order = await seed('s1', 'register-1', early, []);
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(till.result.current.order.lineItems).toHaveLength(1);
+      expect(await data(order.id)).toBeUndefined();
+    });
+
+    it('RN30 a parked sale that was never live is taken out as before', async () => {
+      const order = await seed('s1', 'register-1', early, [cash], { parkedBy: 'cashier@store.test' });
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(till.result.current.order.payments).toHaveLength(1);
+      expect(await data(order.id)).toBeUndefined();
+    });
+
+    it('RN31 an app that turned autosave off still takes the copy out', async () => {
+      const order = await seed();
+      const till = renderSale({ ...off, autosave: false });
+      expect(await resume(till, order.id)).toBeNull();
+      expect(await data(order.id)).toBeUndefined();
+    });
+  });
 });
