@@ -15,6 +15,7 @@ import { limitPrice } from './entry-limits';
 import { KeyRow } from './key-row';
 import { parsePrice } from './price-form';
 import { saleErrorText } from './sale-error-text';
+import { TaxSelect } from './tax-select';
 
 export interface ChargeFormProps {
   currency: string;
@@ -70,10 +71,6 @@ const SKU_LABEL_ID = 'charge-form-sku-label';
 const METHOD_LABEL_ID = 'charge-form-method-label';
 const INCLUDES_TAX_LABEL_ID = 'charge-form-includes-tax-label';
 const TAX_LABEL_ID = 'charge-form-tax-label';
-
-/** v2 tax-select.tsx: the Tax select's values live in two namespaces, `status:none` and `class:<id>` (`class:` is No class). */
-const NOT_TAXABLE = 'status:none';
-const classValue = (id: string) => `class:${id}`;
 
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
 /** A blank name takes v2's default for the kind and the placeholder shows that default as v2's does: add-fee.tsx:71 (`pos_cart.fee`), add-shipping.tsx:73
@@ -179,17 +176,6 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
   const phone = dialog && isPhone;
   const keyClass = dialog ? 'font-normal text-muted-foreground' : undefined;
   const taxRow = dialog && !storeShipping && showClasses;
-  const taxValue = showNoTax && noTax ? { value: NOT_TAXABLE, label: t('pos_cart.no_tax') }
-    : taxClass === '' ? { value: classValue(''), label: t('pos_cart.no_class') }
-    : { value: classValue(taxClass), label: taxClasses?.find((option) => option.id === taxClass)?.label ?? taxClass };
-  function pickTax(value: string) {
-    if (value === NOT_TAXABLE) {
-      setNoTax(true);
-    } else {
-      setNoTax(false);
-      setTaxClass(value.slice('class:'.length));
-    }
-  }
   const inputClass = `min-w-0 ${dialog ? 'flex-1 min-h-11 ' : ''}rounded-md border border-border ${dialog ? 'bg-card' : 'bg-background'} px-3 py-2 text-foreground`;
   const nameLabel = <Label nativeID={NAME_LABEL_ID} className={keyClass}>{t(NAME_LABEL_KEY[kind])}</Label>;
   const nameField = <FontTextInput accessibilityLabelledBy={NAME_LABEL_ID} accessibilityLabel={t(NAME_LABEL_KEY[kind])} value={name} onChangeText={setName}
@@ -291,21 +277,8 @@ export function ChargeForm({ currency, lineTax, taxClasses, shippingTaxFromStore
       {taxRow ? <KeyRow phone={phone} testID="charge-form-row-tax"
         label={<Label nativeID={TAX_LABEL_ID} className={keyClass}>{t('common.tax')}</Label>}>
         <View className="min-w-0 flex-1">
-          <Select value={taxValue} disabled={taxReadOnly} onValueChange={(option) => { if (option) pickTax(option.value); }}>
-            <SelectTrigger testID="charge-form-tax" className={taxReadOnly ? 'opacity-50' : undefined} accessibilityLabelledBy={TAX_LABEL_ID} accessibilityLabel={t('common.tax')}>
-              <SelectValue placeholder={t('pos_cart.tax_class')} className="text-sm text-foreground" />
-            </SelectTrigger>
-            <SelectContent>
-              {showNoTax && <SelectItem testID="charge-form-tax-not-taxable" value={NOT_TAXABLE} label={t('pos_cart.no_tax')}>
-                <Text className="text-sm text-popover-foreground">{t('pos_cart.no_tax')}</Text>
-              </SelectItem>}
-              <SelectItem testID="charge-form-tax-no-class" value={classValue('')} label={t('pos_cart.no_class')}>
-                <Text className="text-sm text-popover-foreground">{t('pos_cart.no_class')}</Text>
-              </SelectItem>
-              {taxClasses?.map((option) => <SelectItem key={option.id} testID={`charge-form-tax-class-${option.id}`} value={classValue(option.id)}
-                label={option.label}><Text className="text-sm text-popover-foreground">{option.label}</Text></SelectItem>)}
-            </SelectContent>
-          </Select>
+          <TaxSelect testID="charge-form-tax" labelId={TAX_LABEL_ID} noTax={noTax} taxClass={taxClass} showNoTax={showNoTax} taxClasses={taxClasses}
+            disabled={taxReadOnly} onChange={(none, id) => { setNoTax(none); setTaxClass(id); }} />
         </View>
       </KeyRow> : showClasses ? <View role="group" accessibilityLabel={t('pos_cart.tax_class')} className="flex-row flex-wrap gap-2">
         {[{ id: '', label: t('pos_cart.no_class') }, ...taxClasses!].map((option) => <Pressable key={option.id} accessibilityRole="button"

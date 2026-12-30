@@ -52,7 +52,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     /** `false`: Edit on a fee or shipping line shows its amount read-only; Add charge is unchanged. Pass the till's price-edit
      * permission; `canEditPrice` does not do this. Default `true`. */
     canEditChargeAmount?: boolean;
-    /** `false`: the tax controls of Add charge and of a charge's Edit are read-only. Default `true`. */
+    /** `false`: the tax controls of Add charge, of a charge's Edit and of a custom line's Edit are read-only. Default `true`. */
     canEditTax?: boolean;
     /** Called after a price is applied, for the app's audit log. The reason is kept only here. */
     onPriceChange?: (change: { lineId: string; fromMinor: number; toMinor: number; reason?: string }) => void;
@@ -309,6 +309,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       onApply={(amount, reason) => applyPrice(line, amount, reason)} /> : null}
     {form?.type === 'edit-line' && form.lineId === line.id ? <LineRecordEditor key={line.id} line={line} currency={order.currency} canEditPrice={canEditPrice}
       skuMaxLength={line.custom ? skuMaxLength?.custom ?? ORDER_CUSTOM_LINE_SKU_MAX : skuMaxLength?.product ?? ORDER_LINE_SKU_MAX}
+      lineTax={sale.capabilities?.lineTax} taxClasses={taxClasses} canEditTax={canEditTax} virtual={facts?.virtual} downloadable={facts?.downloadable}
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
     </View>;
   };
