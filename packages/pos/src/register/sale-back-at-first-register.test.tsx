@@ -48,10 +48,10 @@ async function open(registerId: string): Promise<Till> {
   on({ registerId, sessionId: id });
   return here;
 }
-function sale() {
+function sale(inSession = true) {
   const { registerId, sessionId } = here;
   const { result } = renderHook(() => useSale(settings, { registerId, cashierRef: 'cashier', capabilities,
-    drafts: db.drafts, orders: db.pos_orders, session: { id: sessionId, sessions: db.sessions },
+    drafts: db.drafts, orders: db.pos_orders, ...(inSession ? { session: { id: sessionId, sessions: db.sessions } } : {}),
     onSaleCompleted: async (sold) => { await db.pos_orders.insert(sold); } }),
   { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(settings)}>{children}</TaxProvider> });
   return {
@@ -303,4 +303,22 @@ it('RP20 RP18 with the card to check on the first order as well: panel and repor
   const { breakdowns } = (await db.closures.findOne(s2.sessionId).exec()).toJSON();
   expect(breakdowns.cards_to_check).toMatchObject({ count: 1, amount_minor: 3000,
     carried: [{ order_id: last.id, payment_id: card.id, session_id: s0.sessionId, amount_minor: 3000 }] });
+});
+
+it('RP21 a card of 30.00 taken without a session, the rest and the refusal in S2, T, the last carried before the close: S2 keeps 40.00 in its sales', async () => {
+  capabilities.paymentWithoutSession = 1; // No store declares it yet.
+  try {
+    here = { registerId: 'register', sessionId: '' };
+    const till = sale(false);
+    till.line(4000);
+    till.take(3000, 'external');
+    const parked = await till.park();
+    const s2 = await open('register'), first = await complete(parked, 1000);
+    expect(first.payments[0]).toMatchObject({ noSessionRegisterId: 'register', sentWithoutSession: true });
+    const id = await refuse(first, 4000), t = await open('second'), last = await complete(id);
+    await (await db.pos_orders.findOne(last.id).exec()).incrementalPatch({ syncStatus: 'applied', serverRefs: { orderId: 'store-order', totalMinor: 4000 },
+      warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: last.payments[0].id, paymentIntentId: 'pi' }], toCheckSessionId: s2.sessionId });
+    await expectClose(s2, { ...cash(11000, 1000), sales: 4000 });
+    await expectClose(t, cash(10000, 0, 0));
+  } finally { delete capabilities.paymentWithoutSession; }
 });
