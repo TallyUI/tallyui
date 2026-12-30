@@ -647,7 +647,7 @@ describe('useSale live restore', () => {
   });
 
   it.each(['dismiss', 'new sale'] as const)('S11: %s clears the restored marker', async (action) => {
-    const order = await seed('s1', 'register-1', early, [action === 'dismiss' ? cash : { ...cash, status: 'voided' }]);
+    const order = await seed('s1', 'register-1', early, [action === 'dismiss' ? cash : { ...cash, locked: true }]);
     const { result } = renderSale();
     await waitFor(() => expect(result.current.restored).not.toBeNull());
     act(() => {
@@ -656,6 +656,104 @@ describe('useSale live restore', () => {
     });
     expect(result.current.order.id === order.id).toBe(action === 'dismiss');
     expect(result.current.restored).toBeNull();
+  });
+
+  describe('the restored notice needs a payment that stands (#3563)', () => {
+    const voidedCash = { ...cash, status: 'voided' } as const, failedCard = { ...capturedCard, status: 'failed' } as const;
+    const settled = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 50)); });
+    /** The sale is back with its payments and its register fact, and whatever the till sets after that is rendered. */
+    async function broughtBack(legs: Omit<Payment, 'id'>[]) {
+      const order = await seed('s1', 'register-1', early, legs);
+      const { result } = renderSale();
+      await waitFor(() => expectFact(order.id, 'restored'));
+      await settled();
+      expect(result.current.order).toMatchObject({ id: order.id, lineItems: [{ name: 'Item' }], payments: order.payments });
+      return result;
+    }
+    type Sale = Awaited<ReturnType<typeof broughtBack>>;
+    const cancel = (sale: Sale, id = 'leg-0') => {
+      act(() => { expect(sale.current.voidTender(id)).toBe(true); });
+      expect(sale.current.order.payments.find(leg => leg.id === id)).toMatchObject({ status: 'voided' });
+    };
+    async function takeCash(sale: Sale) {
+      let id!: string | null;
+      act(() => { id = sale.current.addTender({ method: 'cash', amountMinor: 1000 }); });
+      expect(id).toEqual(expect.any(String));
+      expect(sale.current.order.payments).toMatchObject([{ id: 'leg-0' }, { id, method: 'cash', amountMinor: 1000, takenAt: expect.any(String) }]);
+      await settled();
+    }
+
+    it.each([['RN2', 'voided cash', voidedCash], ['RN3', 'failed card', failedCard]] as const)(
+      '(%s) a sale with only a %s payment comes back without the notice', async (_row, _label, leg) => {
+        const sale = await broughtBack([leg]);
+        expect(sale.current.restored).toBeNull();
+      });
+
+    it.each([
+      ['RN4', 'a captured payment beside a voided one', [voidedCash, cash]],
+      ['RN5', 'an authorized payment', [{ ...capturedCard, status: 'authorized' }]],
+    ] as const)('(%s) %s keeps the notice', async (_row, _label, legs) => {
+      const sale = await broughtBack([...legs]);
+      expect(sale.current.restored).toEqual({ at: expect.any(String) });
+    });
+
+    it('(RN8) cancelling the only payment clears the notice', async () => {
+      const sale = await broughtBack([cash]);
+      expect(sale.current.restored).not.toBeNull();
+      cancel(sale);
+      expect(sale.current.restored).toBeNull();
+    });
+
+    it('(RN9) a payment taken after the cancelled one does not bring the notice back', async () => {
+      const sale = await broughtBack([cash]);
+      expect(sale.current.restored).not.toBeNull();
+      cancel(sale);
+      await takeCash(sale);
+      expect(sale.current.restored).toBeNull();
+    });
+
+    it('(RN10) cancelling one of two payments keeps the notice', async () => {
+      const sale = await broughtBack([{ ...cash, amountMinor: 400 }, { ...cash, amountMinor: 600 }]);
+      cancel(sale, 'leg-1');
+      await settled();
+      expect(sale.current.restored).not.toBeNull();
+    });
+
+    it.each([['voided cash', voidedCash], ['failed card', failedCard]] as const)(
+      '(RN11) a payment taken on a sale brought back with only a %s payment sets no notice', async (_label, leg) => {
+        const sale = await broughtBack([leg]);
+        await takeCash(sale);
+        expect(sale.current.restored).toBeNull();
+      });
+
+    it('(RN12) an amount the tender screen filled in does not keep the notice', async () => {
+      const sale = await broughtBack([{ ...cash, amountMinor: 400 }]);
+      act(() => { sale.current.startTender('external'); });
+      const filled = { method: 'external', amountMinor: 600 };
+      expect(sale.current.order.payments).toMatchObject([{ id: 'leg-0' }, filled]);
+      expect(sale.current.restored).not.toBeNull();
+      cancel(sale);
+      expect(sale.current.order.payments).toMatchObject([{ id: 'leg-0' }, filled]);
+      expect(sale.current.order.payments[1].takenAt).toBeUndefined();
+      expect(sale.current.restored).toBeNull();
+    });
+
+    it.each([['RN13', 'not taken clears', false], ['RN13b', 'taken keeps', true]] as const)(
+      '(%s) answering that the entered payment was %s the notice', async (_row, _label, taken) => {
+        const order = await seed('s1', 'register-1', early, []);
+        await writeOrderDraft(db.pos_drafts, order, undefined, { live: { sessionId: 's1', registerId: 'register-1', at: early },
+          enteredPayment: { paymentId: 'entry', registerId: 'register-1', method: 'external', amountMinor: 1000, at: early } });
+        const { result } = renderSale();
+        await waitFor(() => expect(result.current.restored).not.toBeNull());
+        await settled();
+        expect(result.current.restored).not.toBeNull();
+        expect(result.current).toMatchObject({ order: { id: order.id, payments: [] }, enteredPayment: { amountMinor: 1000 } });
+        act(() => { expect(result.current.settleEnteredPayment(taken)).toBeNull(); });
+        expect(result.current.enteredPayment).toBeNull();
+        expect(result.current.order.payments).toMatchObject(taken ? [{ id: 'entry', takenAt: expect.any(String) }] : []);
+        await settled();
+        expect(result.current.restored === null).toBe(!taken);
+      });
   });
 
   it('S12: leaves a mounted sale and its live cash draft untouched', async () => {
