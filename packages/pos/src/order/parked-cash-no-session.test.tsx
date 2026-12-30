@@ -12,7 +12,7 @@ import { useRegisterSession } from '../register/use-register-session';
 import { EARLIER_CASH_OTHER_REGISTER } from '../sale/earlier-cash';
 import { createOrderBuilder } from './order-builder';
 import { discardedRecord, orderDraftSchema, writeOrderDraft } from './order-drafts';
-import { PARKED_CASH_CLOSING, PARKED_CASH_UNKNOWN_SESSION, type ParkedCashOptions } from './parked-cash';
+import { PARKED_CASH_CLOSING, type ParkedCashOptions } from './parked-cash';
 import type { Payment } from './types';
 import { useParkedSales } from './use-parked-sales';
 
@@ -108,7 +108,49 @@ it('NC34 cash is refused while the closing report that may name it is missing', 
   await refused(PARKED_CASH_CLOSING);
 });
 
-it('NC35 cash with no session and no register is refused as before', async () => {
+it('NC35 cash with no session and no register is not asked about, as before', async () => {
   await park();
-  await refused(PARKED_CASH_UNKNOWN_SESSION);
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts, { cash: { earlierCash, currency, orders: db.pos_orders } }));
+  expect(await act(() => result.current.discardCash(id))).toBeNull();
+  await act(() => result.current.discardWithApproval(id, { sessionId: a, approvedBy: 'manager' }));
+  expect(await movements()).toEqual([]);
+  expect(discardedRecord(await data())).toMatchObject({ approvedBy: 'manager' });
+  expect(discardedRecord(await data())).not.toHaveProperty('cash');
+  expect(await statuses()).toEqual(['captured']);
+});
+
+it('NC43 named cash that stays with the shop is not paid out and stays on the discarded sale', async () => {
+  await park(here);
+  await close(a);
+  await open();
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts, { cash: { earlierCash, currency, orders: db.pos_orders } }));
+  await act(() => result.current.discardWithApproval(id, { sessionId: a, approvedBy: 'manager', cash: { answer: 'kept', amountMinor: 400 } }));
+  expect(await movements()).toEqual([]);
+  expect(discardedRecord(await data())).toMatchObject({ cash: { givenBackMinor: 0, keptMinor: 400 } });
+  expect(await statuses()).toEqual(['captured']);
+});
+
+it('NC44 cash of the open session and cash taken with none are asked about together, each once', async () => {
+  const builder = createOrderBuilder({ id, currency, taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+  builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: 1000, currency } });
+  for (const mark of [{ sessionId: a }, { noSessionRegisterId: here }]) {
+    builder.addPayment({ method: 'cash', status: 'captured', amountMinor: 400, takenAt: new Date().toISOString(), ...mark });
+  }
+  await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts, { cash: { earlierCash, currency, orders: db.pos_orders } }));
+  expect(await act(() => result.current.discardCash(id))).toEqual({ amountMinor: 800, alreadyGivenBackMinor: 0 });
+  await act(() => result.current.discardWithApproval(id, { sessionId: a, approvedBy: 'manager', cash: { answer: 'given_back', amountMinor: 800 } }));
+  expect(await movements()).toEqual([]);
+  expect(discardedRecord(await data())).toMatchObject({ cash: { givenBackMinor: 800, keptMinor: 0 } });
+  expect(await statuses()).toEqual(['voided', 'voided']);
+});
+
+it('NC45 an app whose earlierCash cannot answer for such cash is not asked about it, as before', async () => {
+  await park(here);
+  const { noSessionCash: _, ...older } = earlierCash;
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts, { cash: { earlierCash: older, currency, orders: db.pos_orders } }));
+  expect(await act(() => result.current.discardCash(id))).toBeNull();
+  await act(() => result.current.discardWithApproval(id, { sessionId: a, approvedBy: 'manager' }));
+  expect(await movements()).toEqual([]);
+  expect(await statuses()).toEqual(['captured']);
 });
