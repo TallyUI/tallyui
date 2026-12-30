@@ -9455,11 +9455,12 @@ without the field has both of its customer's, with country and label. The two re
 - **Date:** 2026-12-29 · **Status:** Accepted · **Relates to:** ADR-092, #3544
 
 **Decision.** A catalogue line whose unit price a cashier typed is marked, and re-pricing on resume leaves it and does not count it in the
-message. Confirming the amount the line already has marks nothing. The mark is kept with the open or parked sale, never on the stored order.
+message. Confirming the amount the line already has marks nothing. The mark is kept with the open or parked sale and on the stored order's line.
 
 **Consequences.**
 
 - A sale parked before this version has no mark, so its typed prices still move to today's price once.
 - A price typed back to the catalogue's stays marked: it does not follow the catalogue either.
 - When a scan joins a typed line, all of that line stays at the typed price.
-- Gap: a sale the store refused loses the mark when it is reopened, so its typed prices move once it is switched away from and back (#3544).
+- A sale the store refused keeps the mark when it is reopened; it is on the stored order's line, and is not sent or printed.
+- Nothing removes the mark, on purpose: a cashier's price is changed by a cashier. An app that sets a price nobody typed passes `typed: false`.

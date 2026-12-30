@@ -59,6 +59,8 @@ export interface PosOrderLine {
   catalogueSku?: string;
   quantity: number;
   unitPriceMinor: number;
+  /** A cashier typed this price (ADR-110). Kept so a reopened sale knows it; never sent to a store, never printed. */
+  typedPrice?: true;
   /** The chosen variation attributes, name to value (pos_orders v9, #495). */
   attributes?: Record<string, string>;
   /** The names in attributes the cashier picked for the variant's "Any" option groups (#495); absent when none. */

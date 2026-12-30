@@ -185,6 +185,8 @@
 	"closure_sheet.late_refund_paid_out_no_closure": "Refund paid out before this session, from a session without a closure: {amount}",
 	"closure_sheet.late_refund_no_cash": "Late refund, no cash, closure {n}: {amount}",
 	"closure_sheet.late_refund_no_cash_no_closure": "Late refund, no cash, from a session without a closure: {amount}",
+	"closure_sheet.not_received": "The store has not received this closing. It is saved on this device.",
+	"closure_sheet.not_received_waiting": "The store has not received this closing yet. It is saved on this device.",
 	"closure_sheet.note": "Note · {note}",
 	"closure_sheet.print_z": "Print the Z report",
 	"closure_sheet.print_closure": "Print closure",
