@@ -688,6 +688,12 @@ it('PW71 every session that completed the sale stays with the payment: saved, re
   expect(last.result.current.order.payments[0].soldInSessionIds).toEqual([s2, sessionId]);
 });
 
+it('PW93 a sale completed twice in the same session holds that session once', async () => {
+  const { s2, id } = await refusedOnce(), till = sale(s2);
+  await till.resume(await refusedTwice(id));
+  expect(till.result.current.order.payments[0].soldInSessionIds).toEqual([s2]);
+});
+
 /** Completed again in the open session and refused there because its only line is gone, then reopened: the sale whose discard pays all of it back. `move` runs before it is resumed. */
 async function refusedGone(id: string, move = async () => {}) {
   const again = await finishAgain(id);
