@@ -1268,5 +1268,63 @@ describe('useSale live restore', () => {
       const { recheck, unknown } = JSON.parse(await data(order.id)).restart;
       expect([...recheck, ...unknown]).toEqual([added!.id]);
     });
+
+    it('RN52 a finished sale whose receipt was never left is not on the parked list and cannot be opened again', async () => {
+      const id = '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a8d';
+      const order = await parked([{ ...cash, id }]);
+      // No `orders`: nothing else could tell the next till that this sale is stored.
+      const props: Options = { ...off, orders: undefined, onSaleCompleted: async stored => { await db.pos_orders.insert(stored); } };
+      let till = renderSale(props);
+      expect(await resume(till, order.id)).toBeNull();
+      await act(async () => { await till.result.current.complete(); });
+      expect(till.result.current.stage.kind).toBe('receipt');
+      expect(await db.pos_orders.find().exec()).toHaveLength(1);
+      till = await reload(till, props);
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+      expect(await listed()).toEqual([]);
+      expect(await resume(till, order.id)).toBe('That parked sale is no longer there');
+      expect(till.result.current.order.payments).toEqual([]);
+    });
+
+    it('RN53 while the last change of a till that left is still being written, the sale stays off the list and cannot be opened or deleted', async () => {
+      const order = await parked();
+      const till = renderSale(off), second = renderSale(off), list = renderHook(() => useParkedSales(db.pos_drafts));
+      expect(await resume(till, order.id)).toBeNull();
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const upsert = db.pos_drafts.upsert.bind(db.pos_drafts);
+      const writes = vi.spyOn(db.pos_drafts, 'upsert').mockImplementationOnce(async row => { await gate; return upsert(row); });
+      act(() => { till.result.current.setNote('call first'); });
+      await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+      await act(async () => { till.unmount(); });
+      try {
+        expect(await listed()).toEqual([]);
+        expect(await resume(second, order.id)).toBe('That parked sale is no longer there');
+        await act(async () => { await list.result.current.discard(order.id); });
+        expect(await data(order.id)).toBeDefined();
+      } finally { release(); }
+      await waitFor(async () => expect(await listed()).toEqual([order.id]));
+      expect(await resume(second, order.id)).toBeNull();
+      expect(second.result.current.order).toMatchObject({ note: 'call first', payments: [{ id: 'leg-0', amountMinor: 1000 }] });
+    });
+
+    it('RN54 the list hears of the end of that write by itself, also when it failed', async () => {
+      const order = await parked();
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      let seen: string[] = [], fail!: (error: Error) => void;
+      const gate = new Promise<never>((_resolve, reject) => { fail = reject; });
+      const writes = vi.spyOn(db.pos_drafts, 'upsert').mockImplementation(() => gate);
+      act(() => { till.result.current.setNote('call first'); });
+      await waitFor(() => expect(writes).toHaveBeenCalledOnce());
+      const rows = parkedOrderSummaries$(db.pos_drafts).subscribe(next => { seen = next.map(({ id }) => id); });
+      try {
+        await act(async () => { till.unmount(); });
+        expect(seen).toEqual([]);
+        fail(new Error('disk full'));
+        await waitFor(() => expect(seen).toEqual([order.id]));
+      } finally { rows.unsubscribe(); }
+      expect(JSON.parse(await data(order.id)).payments).toMatchObject([{ id: 'leg-0', amountMinor: 1000 }]);
+    });
   });
 });
