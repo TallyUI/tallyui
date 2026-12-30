@@ -1586,3 +1586,122 @@ it('PD2: the inline step stays open on drawer failure and restores the panel but
   const rows = await db.cash_movements.find().exec();
   expect(rows.filter((row) => row.type === 'no_sale')).toHaveLength(1);
 });
+
+// #3523 item 5: a refusal goes with the next action or with the panel. The session is real, the actions are faked.
+const refuse = (text: string) => () => Promise.reject(new Error(text));
+const pressClose = () => act(async () => { fireEvent.click(screen.getByTestId('register-panel-close')); });
+const pressUndo = (id: string) => act(async () => { fireEvent.click(screen.getByTestId(`movement-void-${id}`)); });
+
+/** The panel with `voidMovement` and `startCounting` faked and its movements listed; `setOpen` rerenders the same mounted panel. */
+async function renderRefusals(fakes: { startCounting?: () => Promise<never>; voidMovement?: (id: string) => Promise<never> }) {
+  const ui = (open: boolean) => (
+    <RegisterHarness db={db}>
+      {(register) => (
+        <RegisterPanel register={{ ...register, actions: { ...register.actions, ...fakes } }}
+          currency="EUR" registerName="Front" open={open} onOpenChange={() => {}} />
+      )}
+    </RegisterHarness>
+  );
+  const { rerender } = render(ui(true));
+  await waitFor(() => expect((screen.getByTestId('register-panel-close') as HTMLButtonElement).disabled).toBe(false));
+  await act(async () => { fireEvent.click(screen.getByTestId('register-panel-movements')); });
+  for (const row of await db.cash_movements.find().exec()) await screen.findByTestId(`movement-void-${row.id}`);
+  await act(async () => {}); // RNW applies a press config in an effect (#1439).
+  return async (open: boolean) => {
+    await act(async () => rerender(ui(open)));
+    expect(!!screen.queryByTestId('register-panel-close')).toBe(open);
+  };
+}
+
+it('(RP3) an accepted press on Close register removes the refusal of the press before it', async () => {
+  const startCounting = vi.fn().mockImplementationOnce(refuse('Finish first')).mockImplementation(() => Promise.resolve());
+  const onOpenChange = await renderClosePress(startCounting);
+  await pressClose();
+  expect(screen.getByText('Finish first')).toBeTruthy();
+  await pressClose();
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  expect(screen.queryByText('Finish first')).toBeNull();
+});
+
+it('(RP4) the refusal is gone from the next press on, while that press still runs', async () => {
+  const startCounting = vi.fn().mockImplementationOnce(refuse('Finish first')).mockImplementation(() => new Promise<never>(() => {}));
+  const onOpenChange = await renderClosePress(startCounting);
+  await pressClose();
+  expect(screen.getByText('Finish first')).toBeTruthy();
+  await pressClose();
+  expect(startCounting).toHaveBeenCalledTimes(2);
+  expect(onOpenChange).not.toHaveBeenCalled();
+  expect(screen.queryByText('Finish first')).toBeNull();
+});
+
+it('(RP5) a second refusal with another text replaces the first', async () => {
+  const startCounting = vi.fn().mockImplementationOnce(refuse('Finish first')).mockImplementation(refuse('Still paying'));
+  await renderClosePress(startCounting);
+  await pressClose();
+  expect(screen.getByText('Finish first')).toBeTruthy();
+  await pressClose();
+  expect(screen.getByText('Still paying')).toBeTruthy();
+  expect(screen.queryByText('Finish first')).toBeNull();
+});
+
+it('(RP6) closing the panel drops its refusal, so the next opening shows none', async () => {
+  const setOpen = await renderRefusals({ startCounting: refuse('Finish first') });
+  await pressClose();
+  expect(screen.getByText('Finish first')).toBeTruthy();
+  await setOpen(false);
+  await setOpen(true);
+  expect(screen.queryByText('Finish first')).toBeNull();
+});
+
+it('(RP7) an Undo refused while the panel is open says why', async () => {
+  const [milk] = await db.cash_movements.find().exec();
+  const voidMovement = vi.fn(refuse('Undo refused'));
+  await renderRefusals({ voidMovement });
+  await pressUndo(milk.id);
+  expect(voidMovement).toHaveBeenCalledExactlyOnceWith(milk.id);
+  expect(screen.getByText('Undo refused')).toBeTruthy();
+});
+
+it('(RP8) an Undo refused after the panel closed says why at the next opening', async () => {
+  const [milk] = await db.cash_movements.find().exec();
+  let fail!: (error: Error) => void;
+  const setOpen = await renderRefusals({ voidMovement: () => new Promise<never>((_, reject) => { fail = reject; }) });
+  await pressUndo(milk.id);
+  await setOpen(false);
+  await act(async () => { fail(new Error('Undo refused')); });
+  await setOpen(true);
+  expect(screen.getByText('Undo refused')).toBeTruthy();
+});
+
+it.each(['dialog', 'side'] as const)('(RP9) %s: Close register while the count already runs only closes the panel', async (presentation) => {
+  await db.register_sessions.findOne(sessionId).incrementalPatch({ status: 'counting' });
+  const startCounting = vi.fn(refuse('invalid_session_transition:counting->counting'));
+  const onOpenChange = await renderClosePress(startCounting, presentation);
+  expect((screen.getByTestId('register-panel-paid-in') as HTMLButtonElement).disabled).toBe(true); // the panel has the counting session
+  await pressClose();
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  expect(startCounting).not.toHaveBeenCalled();
+  expect(screen.queryByText(/invalid_session_transition/)).toBeNull();
+});
+
+it('(RP10) Close register on an open session starts the count, then closes the panel', async () => {
+  const startCounting = vi.fn().mockImplementation(() => Promise.resolve());
+  const onOpenChange = await renderClosePress(startCounting);
+  await pressClose();
+  expect(startCounting).toHaveBeenCalledTimes(1);
+  expect(onOpenChange).toHaveBeenCalledExactlyOnceWith(false);
+  expect(startCounting.mock.invocationCallOrder[0]).toBeLessThan(onOpenChange.mock.invocationCallOrder[0]!);
+});
+
+it('(RP11) an Undo accepted after another was refused leaves that refusal shown', async () => {
+  await seedMovement(db, sessionId, 'paid_in', 500, 'Change');
+  const [a, b] = await db.cash_movements.find().exec();
+  const settle: Record<string, { accept: (value: never) => void; fail: (error: Error) => void }> = {};
+  await renderRefusals({ voidMovement: (id) => new Promise<never>((accept, fail) => { settle[id] = { accept, fail }; }) });
+  await pressUndo(a.id);
+  await pressUndo(b.id);
+  await act(async () => { settle[a.id].fail(new Error('Undo refused')); });
+  expect(screen.getByText('Undo refused')).toBeTruthy();
+  await act(async () => { settle[b.id].accept(undefined as never); });
+  expect(screen.getByText('Undo refused')).toBeTruthy();
+});
