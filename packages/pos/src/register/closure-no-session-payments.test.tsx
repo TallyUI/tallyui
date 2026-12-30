@@ -689,8 +689,8 @@ it('PW71 every session that completed the sale stays with the payment: saved, re
 });
 
 it('PW93 a sale completed twice in the same session holds that session once', async () => {
-  const { s2, id } = await refusedOnce(), till = sale(s2);
-  await till.resume(await refusedTwice(id));
+  const { s2, id } = await refusedOnce(), twice = await refusedTwice(id), till = sale(s2);
+  await till.resume(twice);
   expect(till.result.current.order.payments[0].soldInSessionIds).toEqual([s2]);
 });
 

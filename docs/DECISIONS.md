@@ -9194,7 +9194,7 @@ listed by the session that sold it, so it is never on no list; it moves no figur
 | The later correction when the store confirms or refuses a card, and the report named beside a card that was taken over | the report that has the payment in its sales total (`in_sales`), else the payment's session, else the sale's |
 | Terminal refunds owed, cards to check that no session took over | the payment's session, else the sale's |
 | Cards the next session's opening asks for because the sales do not hold them | the sale |
-| Whether money may be handed back: completing cheaper, discarding, giving back or cancelling at the store | the payment's session, else the one that first sold it (`soldInSessionId`), else the refused sale's |
+| Whether money may be handed back: completing cheaper, discarding, giving back or cancelling at the store, cancelling or releasing a card reader's hold | the payment's session, else every session the sale was completed in (`soldInSessionIds` and the order's): all must be the open one; with no such list, the order's |
 
 The report named beside a card is text for the cashier: no figure and no count moves by it.
 
@@ -9203,8 +9203,11 @@ A new read of a payment's session is placed by this rule, not by copying the rea
 - **The fact.** When a sale completes, the till writes `sentWithoutSession` on a payment that has the mark above and no session, and only when
   the store declares `paymentWithoutSession: 1`. A refused sale that is reopened keeps it, and is
   completed again with it whatever the store declares by then, because an earlier report may already have sold the payment. The reopened
-  payment also keeps the session of the order that first held it (`soldInSessionId`, never sent). Without it, a sale refused twice could pay
-  money back in a later session although the first session's report had sold it. Order schema 38 stores both, and does not go back.
+  payment also keeps every session the sale was completed in (`soldInSessionIds`, never sent). Any of their reports may have sold the payment,
+  so its money goes back only while each of them is the open session (`payBackSessionOf`). Asking only the first or only the last let a sale
+  refused in S2, completed on another register and brought back to S2 pay money back although the other report had sold it. The cost: a sale
+  completed in two sessions can no longer be made cheaper or discarded at the till, and a manager has to settle it. Order schema 38 stores
+  both, and does not go back.
 - **The till.** Such a payment is in no session's expected cash, takings by method or held money. Its sale stays in the sales total, the running
   total and the cash rounding of the session that completed it. The rounding is in one report only, as the sale is.
 - **The store.** The command says `noSession` on the payment and still names the order's session, when the order has one: a sale
@@ -9222,7 +9225,8 @@ A new read of a payment's session is placed by this rule, not by copying the rea
 - **What this costs.** When a session was open but the till did not know it, the cash is really in the drawer. The sale is then completed in that
   session, and the report shows the amount as over, with the payment named beside it. The till cannot tell this from cash the opening float
   already includes. Till and store agree. If that same amount is then missing from the drawer, the report shows no difference: the payment
-  named beside it is the only sign.
+  named beside it is the only sign. Money handed back from such a payment does not lower the expected cash either: 10.00 that is part of an
+  opening float of 100.00, on a sale then made 8.00, leaves 98.00 in the drawer against 100.00 expected.
 - **A store that does not declare it, and a sale completed before the update,** keep the figures they had: the payment is counted, and its line
   says "Counted in this session".
 - **WooCommerce: no version declares it.** WCPOS 2.0.12 leaves the payment out of the expected cash when the payment's record names no session and
