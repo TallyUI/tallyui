@@ -628,6 +628,7 @@ export async function writeClosure({
   refunds,
   refundedOrders = [],
   rejectedOrderIds,
+  refusedOrders,
   tillExpected,
   labels,
   resolveCashierName,
@@ -671,6 +672,8 @@ export async function writeClosure({
   refundedOrders?: readonly PosOrder[];
   /** Ids of admin-rejected sales from any session (item 6): a refund of one leaves this Z. The admin-rejected sales among orders are added. */
   rejectedOrderIds?: readonly string[];
+  /** The refused orders of any session: they only link a sale's orders (`replacedOrderIds`), and count nothing. */
+  refusedOrders?: readonly PosOrder[];
   tillExpected?: Record<string, number>;
   labels?: { register_name: string; closed_by_name: string; opened_by_name?: string; approved_by_name?: string };
   resolveCashierName?: (id: string) => string;
@@ -697,7 +700,7 @@ export async function writeClosure({
   for (const row of pageRefundRows) {
     pageMinorByRefund.set(row.refund_id, (pageMinorByRefund.get(row.refund_id) ?? 0) + row.amountMinor);
   }
-  const replaced = replacedOrderIds(orders);
+  const replaced = replacedOrderIds(orders, refusedOrders);
   const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
   const toCheck = toCheckLedgerRows(orders.filter((order) => !replaced.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
     .filter((row) => row.session_id === session.id);
@@ -758,7 +761,7 @@ export async function writeClosure({
     }];
   }).sort((left, right) => left.discarded_at.localeCompare(right.discarded_at) || left.draft_id.localeCompare(right.draft_id));
   const taken_outside_session = await takenOutsideSession({
-    closures, session, registerSessions, currency, orders, outsideSessionOrders, drafts: drafts ?? [], liveSaleId, liveOutsideLegs, bound,
+    closures, session, registerSessions, currency, orders, refusedOrders, outsideSessionOrders, drafts: drafts ?? [], liveSaleId, liveOutsideLegs, bound,
     counted: ledgerPaymentIds(session.id, countedSale, bound),
   });
   const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]
@@ -1015,15 +1018,15 @@ export async function writeClosure({
  * completed, is always named, with `in_sales`, unless an earlier Z of any register has it with `in_sales`: the sales
  * total takes its amount from here, so it holds the sale once (`soldWithoutSession`).
  */
-async function takenOutsideSession({ closures, session, registerSessions, currency, orders, outsideSessionOrders, drafts, liveSaleId, liveOutsideLegs, bound, counted }: {
-  closures: ClosureCollection; session: RegisterSession; registerSessions: readonly RegisterSession[]; currency?: string; orders: readonly PosOrder[]; outsideSessionOrders: readonly PosOrder[];
+async function takenOutsideSession({ closures, session, registerSessions, currency, orders, refusedOrders, outsideSessionOrders, drafts, liveSaleId, liveOutsideLegs, bound, counted }: {
+  closures: ClosureCollection; session: RegisterSession; registerSessions: readonly RegisterSession[]; currency?: string; orders: readonly PosOrder[]; refusedOrders?: readonly PosOrder[]; outsideSessionOrders: readonly PosOrder[];
   drafts: readonly { id?: string; data?: unknown }[]; liveSaleId?: string; liveOutsideLegs?: readonly Payment[];
   bound: readonly PosOrder[]; counted: ReadonlySet<string>;
 }) {
   const sells = soldWithoutSession(session.id, bound, counted, []);
   const inSales = soldWithoutSession(session.id, bound, counted, sells.size ? await readFresh(closures, { selector: {} }) : []);
   const known = [...new Map([...outsideSessionOrders, ...orders].map((order) => [order.id, order])).values()];
-  const replaced = replacedOrderIds(known);
+  const replaced = replacedOrderIds(known, refusedOrders);
   const stored = known.flatMap((order) => order.payments.map((payment) => ({ ...payment, saleId: order.saleId })));
   const storedIds = new Set(stored.map((payment) => payment.id));
   const found = new Map<string, { registerId: string; completed: boolean; row: {
