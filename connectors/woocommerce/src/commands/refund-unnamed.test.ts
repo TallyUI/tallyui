@@ -16,7 +16,7 @@ type Given = {
   shipping?: Array<[id: number | null, ...Money]> | 'absent'; fees?: Array<[id: number | null, ...Money]> | 'absent';
 };
 /** Items get the ids 41, 42 and so on, shipping 60, fees 70 and so on. */
-type Shop = { items: Money[]; shipping?: Money; fees?: Array<[name: string, net: string]>; total: string; given: Given[]; currency?: string };
+type Shop = { items: Money[]; shipping?: Money; fees?: Array<[name: string, net: string, marked?: true]>; total: string; given: Given[]; currency?: string };
 
 function connect({ items, shipping, fees = [], total, given, currency = 'USD' }: Shop) {
   const rates = (tax: string) => (Number(tax) ? [{ id: 9, total: tax, subtotal: tax }] : []);
@@ -25,7 +25,8 @@ function connect({ items, shipping, fees = [], total, given, currency = 'USD' }:
     payment_method: 'pos_card', payment_method_title: 'Card', refunds: given.map((_, i) => ({ id: 50 + i, total: '0' })),
     line_items: items.map(([net, tax = '0'], i) => ({ id: 41 + i, name: 'Mug', quantity: 1, subtotal: net, subtotal_tax: tax, total: net, total_tax: tax, taxes: rates(tax) })),
     shipping_lines: shipping ? [{ id: 60, method_title: 'Courier', total: shipping[0], total_tax: shipping[1] ?? '0' }] : [],
-    fee_lines: fees.map(([name, net], i) => ({ id: 70 + i, name, tax_status: 'none', total: net, total_tax: '0' })) };
+    fee_lines: fees.map(([name, net, marked], i) => ({ id: 70 + i, name, tax_status: 'none', total: net, total_tax: '0',
+      ...(marked ? { meta_data: [{ key: '_woocommerce_pos_data', value: '{"rounding":true}' }] } : {}) })) };
   const row = (id: number | null, net: string, tax = '0') => ({ total: net, total_tax: tax, ...named(id) });
   const refunds = given.map(({ amount, items: back = [], shipping: sent = [], fees: charged = [] }, i) => ({ id: 50 + i, parent_id: 11, amount,
     line_items: back.map(([id, quantity, net, tax = '0'], n) => ({ id: 80 + n, quantity: quantity ? -quantity : 0, taxes: rates(tax), ...row(id, net, tax) })),
@@ -157,6 +158,34 @@ it.each<[name: string, shop: Omit<Shop, 'given'>, given: Given[], chosen: Chosen
   ['UM49 an earlier refund of a fee that cannot be read', deposit, [{ amount: '4.00', items: [[41, 1, '-4.000000']], fees: [[70, 'x']] }], { ids: [42] }, 600, 300, 0],
   ['UM51 a free item stays, everything that cost money comes back', { ...deposit, items: [...pair, ['0.000000']] }, [], { ids: both }, 1000, 300],
   ['UM52 an earlier refund took the first item back for less', deposit, [{ amount: '3.50', items: [[41, 1, '-3.500000']] }], { ids: [42] }, 600, 300],
+  // What was taken off is open only as far as shipping and fees stay paid for. All that was paid is back in UM53 to UM56.
+  ['UM53 three thirds of 10.00, nothing else on the order', { items: [['3.333333'], ['3.333333'], ['3.333333']], fees: less('-3.000000'), total: '7.000000' }, [],
+    { ids: [41, 42, 43] }, 700],
+  ['UM54 tax with parts of a cent on two items', { items: [['9.990000', '0.724275'], ['9.990000', '0.724275']], fees: less('-3.000000'), total: '18.430000' }, [],
+    { ids: both }, 1843],
+  ['UM55 a cash rounding above 0 that was not asked for', { items: [['9.980000']], fees: [['Deposit', '-3.000000'], ['Rounding', '0.020000']], total: '7.000000' }, [],
+    {}, 700],
+  ['UM56 the first item went back for less', { ...deposit, shipping: undefined, total: '7.000000' }, [{ amount: '3.50', items: [[41, 1, '-3.500000']] }],
+    { ids: [42] }, 350],
+  ['UM57 a cash rounding below 0 that was not asked for', { items: [['10.020000']], shipping: ['1.000000'], fees: [['Deposit', '-3.000000'], ['Rounding', '-0.020000']],
+    total: '8.000000' }, [], {}, 800, 100],
+  ['UM58 parts of a cent, shipping covers a part of the deposit', { items: [['3.336667'], ['3.336667'], ['3.336667']], shipping: ['1.000000'], fees: less('-3.000000'),
+    total: '8.010000' }, [], { ids: [41, 42, 43] }, 801, 100],
+  ['UM59 the first item went back for more', { ...deposit, shipping: ['1.000000'], total: '8.000000' }, [{ amount: '5.00', items: [[41, 1, '-5.000000']] }],
+    { ids: [42] }, 300, 100],
+  ['UM60 a gift card without a row paid a part', { items: [['10.000000']], shipping: five, fees: less('-3.000000'), total: '8.000000' }, [], {}, 800, 100],
+  ['UM61 a plain amount covers the shipping', { ...sold, fees: less('-3.000000'), total: '17.000000' }, [plain('10.00')], {}, 700, undefined, 1000],
+  ['UM62 a plain amount covers a part of the shipping', { items: [['10.000000']], shipping: five, fees: less('-3.000000'), total: '12.000000' }, [plain('4.00')],
+    {}, 800, 100, 400],
+  ['UM63 a part of the shipping went back', { items: [['10.000000']], shipping: five, fees: less('-3.000000'), total: '12.000000' },
+    [{ amount: '3.00', shipping: [[60, '-3.000000']] }], {}, 900, 200],
+  ['UM64 a fee stays paid for, not shipping', { items: [['10.000000']], fees: [['Deposit', '-3.000000'], ['Gift wrap', '2.000000']], total: '9.000000' }, [], {}, 900, 200],
+  ['UM65 a cash rounding known by its mark only', { items: [['10.000000']], shipping: five, fees: [['Arrondi', '-0.020000', true]], total: '14.980000' }, [], {}, 1000],
+  ['UM66 shipping below 0 is no deposit', { items: [['10.000000']], shipping: ['-2.000000'], fees: [['Gift wrap', '5.000000']], total: '13.000000' }, [], {}, 1000],
+  ['UM67 two refunds each settled a part of one deposit', { items: [...pair, ['2.000000']], shipping: five, fees: less('-3.000000'), total: '14.000000' },
+    [{ amount: '3.00', items: [[41, 1, '-4.000000']], fees: [[70, '1.000000']] }, { amount: '1.00', items: [[43, 1, '-2.000000']], fees: [[70, '1.000000']] }],
+    { ids: [42] }, 600, 100],
+  ['UM68 the money of an item is back without its quantity', deposit, [{ amount: '4.00', items: [[41, 0, '-4.000000']] }], { ids: [42] }, 600],
   ['UM50 yen', { items: [['1000']], shipping: ['500'], fees: less('-300'), total: '1200', currency: 'JPY' }, [], {}, 1000, 300],
 ])('%s', async (_, shop, given, chosen, totalMinor, unsettled, unnamed) => {
   const answer = await quote({ ...shop, given }, chosen);
