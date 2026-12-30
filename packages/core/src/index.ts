@@ -47,7 +47,7 @@ export { errorKind, type ErrorKind, type SyncNotice } from './sync-notice';
 export { classifyFailure, neutralFailureClass, noResponse, type ConnectivityState, type FailureClass, type UpdateRequired } from './connectivity';
 export type { SignInErrorCode } from './sign-in';
 export { StoreSettingsError } from './store-settings';
-export { customerTraits, CustomerServiceError, CustomerTaxIdsChangedError, type Customer, type CustomerInput, type CustomerAddress, type CustomerTaxId, type CustomerPatch, type CustomerPage, type CustomerSortField, type CustomerSort } from './types/customers';
+export { customerTraits, CustomerServiceError, CustomerTaxIdsChangedError, type Customer, type CustomerInput, type CustomerAddress, type CustomerTaxId, type CustomerPatch, type CustomerPage, type CustomerSortField, type CustomerSort, type StoreCashier, type StoreCashierPage } from './types/customers';
 export { paymentMethodOf, defaultPaymentMethods, wireMethodOf, legMethodId } from './types/payment-methods';
 export type {
   PaymentMethodDescriptor, PaymentKind, CaptureMode, CaptureModeEntry, PaymentHardware, PaymentTransport,

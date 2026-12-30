@@ -5,7 +5,7 @@ import type { CustomerTraits } from './traits/customer';
 import type { ReplicationAdapter } from './replication';
 import type { CatalogueReconcileAdapter, FingerprintReconcileAdapter, IdReconcileAdapter, StockReconcileAdapter } from './reconcile';
 import type { StoreSettings, StoreSettingsChoice } from './store-settings';
-import type { Customer, CustomerInput, CustomerPage, CustomerPatch, CustomerSort, CustomerSortField } from './customers';
+import type { Customer, CustomerInput, CustomerPage, CustomerPatch, CustomerSort, CustomerSortField, StoreCashierPage } from './customers';
 import type { ListOrdersQuery, ListRefundsQuery, OrderFilterField, OrderSort, StoreOrder, StoreOrderPage, StoreRefundPage } from './orders';
 import type { PaymentMethodDescriptor } from './payment-methods';
 import type { ShippingMethodOption } from './shipping-methods';
@@ -534,6 +534,12 @@ export interface TallyConnector {
    * they mean for `searchCustomers`; `page` is 1-based (default 1). `undefined` when the connector can't page or count.
    */
   searchCustomersPage?: (context: SyncContext, query: string, options?: { limit?: number; page?: number; sort?: CustomerSort }) => Promise<CustomerPage>;
+  /**
+   * A page of the people who may work a till at this store: online only. An empty or whitespace query lists the first
+   * page; `page` is 1-based (default 1). `undefined` when the connector cannot list them, and an app then shows no
+   * cashier search.
+   */
+  searchCashiers?: (context: SyncContext, query: string, options?: { limit?: number; page?: number }) => Promise<StoreCashierPage>;
   /**
    * The fields customer search sorts by, each in both directions, with and without a query. If absent or empty,
    * the connector ignores `sort` and an app shows no sort. Without `sort`, the store's own order stands as before.

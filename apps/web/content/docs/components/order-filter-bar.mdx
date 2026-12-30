@@ -65,7 +65,7 @@ const page = await connector.listOrders?.(context, orderFiltersQuery(filters, 'A
 
 **Store and Created via share one pill.** Its menu has a Created via group and a Store group, each shown only when its field is supported and has options, with a separator when both show. Picking a store clears `createdVia`, and picking a Created via option clears `storeId`.
 
-**Customer and Cashier search.** Pass a customer's email as `secondaryLabel` to show it under the name in the menu. Screen readers announce both, and the chip shows just the name. By default, search matches names and customer emails, ignoring case. With `onCustomerSearch` or `onCashierSearch`, the corresponding pill sends the typed text to the host and shows the options it receives.
+**Customer and Cashier search.** Pass a customer's email as `secondaryLabel` to show it under the name in the menu. Screen readers announce both, and the chip shows just the name. By default, search matches names and customer emails, ignoring case. With `onCustomerSearch` or `onCashierSearch`, the corresponding pill sends the typed text to the host and shows the options it receives. For `onCashierSearch`, the host can get them from `connector.searchCashiers`, which the WooCommerce connector has: use each cashier's `id` as `value` and `name` as `label`.
 
 To load more customers, pass `onCustomerEndReached`. The menu calls it when the remaining scroll distance is within 10% of the list's visible height. It also calls it without scrolling if the rows leave the list short or just fill it. An empty list makes no request. The host must ignore calls while a page is loading or when there are no more pages.
 

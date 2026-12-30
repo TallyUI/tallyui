@@ -1,6 +1,6 @@
 import {
   CustomerTaxIdsChangedError, sameOrderEditTaxIds,
-  CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPage, type CustomerPatch, type CustomerSort, type CustomerSortField, type CustomerTaxId, type SyncContext,
+  CustomerServiceError, type Customer, type CustomerAddress, type CustomerInput, type CustomerPage, type CustomerPatch, type CustomerSort, type CustomerSortField, type CustomerTaxId, type StoreCashier, type StoreCashierPage, type SyncContext,
 } from '@tallyui/core';
 import { checkResponse, WCPOS_UUID_META_KEY } from './replication/products';
 
@@ -201,6 +201,33 @@ const WOO_CUSTOMER_ORDER_BY: Record<CustomerSortField, string> = {
 };
 export const WOO_CUSTOMER_SORTS: readonly CustomerSortField[] = Object.keys(WOO_CUSTOMER_ORDER_BY) as CustomerSortField[];
 
+// Who may work a till: the roles WCPOS v2 asks for. The filter is `roles`; `role` is never sent with it.
+const WOO_CASHIER_ROLES = 'administrator,shop_manager,cashier';
+
+/** Only what a cashier filter needs. The row also holds the person's addresses and tax numbers: they stop here. */
+function toStoreCashier(raw: WooCustomerRow): StoreCashier {
+  const text = (value: unknown) => (typeof value === 'string' ? value.trim() : '');
+  const fullName = (from: { first_name?: unknown; last_name?: unknown } | null | undefined) =>
+    [text(from?.first_name), text(from?.last_name)].filter(Boolean).join(' ');
+  const id = String(raw.id);
+  const email = text(raw.email);
+  return { id, name: fullName(raw) || fullName(raw.billing) || text(raw.username) || email || id, ...(email ? { email } : {}) };
+}
+
+/** `per_page` for a customers list: 1 to 50, 20 when the app names none. */
+const customerPageSize = (limit: number | undefined) => String(Math.max(1, Math.min(50, limit ?? 20)));
+
+/** One page of a customers list, with the store's count when it gives one. `page` goes last, and only above 1. */
+async function readCustomerList(context: SyncContext, params: URLSearchParams, requested = 1): Promise<{ rows: WooCustomerRow[]; total?: number }> {
+  const page = Number.isFinite(requested) ? Math.max(1, Math.floor(requested)) : 1;
+  if (page > 1) params.append('page', String(page));
+  const { body, headers } = await customerRequest(context, `customers?${params}`, { method: 'GET' });
+  if (!Array.isArray(body)) throw new CustomerServiceError('server', 'unexpected response');
+  // The wcpos/v2 proxy returns wc/v3's response with its headers, so `X-WP-Total` counts every match.
+  const total = headers.get('X-WP-Total');
+  return { rows: body, ...(total && /^\d+$/.test(total) ? { total: Number(total) } : {}) };
+}
+
 export function createWooCustomers(options?: { newId?: () => string }) {
   const newId = options?.newId ?? newWooId;
   /** The one customer row with this numeric id (any role), or undefined when the store has none. */
@@ -217,7 +244,7 @@ export function createWooCustomers(options?: { newId?: () => string }) {
 
     async searchCustomersPage(context: SyncContext, query: string, options?: { limit?: number; page?: number; sort?: CustomerSort }): Promise<CustomerPage> {
       const q = query.trim();
-      const perPage = String(Math.max(1, Math.min(50, options?.limit ?? 20)));
+      const perPage = customerPageSize(options?.limit);
       // An empty query defaults to WCPOS v2's customer-picker order, last name ascending. The wcpos/v2
       // customers proxy applies `orderby=last_name` (woocommerce-pos Collection_Rules customer sorts).
       const params = q
@@ -227,14 +254,19 @@ export function createWooCustomers(options?: { newId?: () => string }) {
         params.set('orderby', WOO_CUSTOMER_ORDER_BY[options.sort.field]);
         params.set('order', options.sort.dir);
       }
-      const requested = options?.page ?? 1;
-      const page = Number.isFinite(requested) ? Math.max(1, Math.floor(requested)) : 1;
-      if (page > 1) params.append('page', String(page));
-      const { body, headers } = await customerRequest(context, `customers?${params}`, { method: 'GET' });
-      if (!Array.isArray(body)) throw new CustomerServiceError('server', 'unexpected response');
-      // The wcpos/v2 proxy returns wc/v3's response with its headers, so `X-WP-Total` counts every match.
-      const total = headers.get('X-WP-Total');
-      return { customers: body.map(toWooCustomer), ...(total && /^\d+$/.test(total) ? { total: Number(total) } : {}) };
+      const { rows, ...count } = await readCustomerList(context, params, options?.page);
+      return { customers: rows.map(toWooCustomer), ...count };
+    },
+
+    // No row is dropped by its `role`: the store names a person's first role only, so a cashier who also shops can
+    // come back as `customer`.
+    async searchCashiers(context: SyncContext, query: string, options?: { limit?: number; page?: number }): Promise<StoreCashierPage> {
+      const q = query.trim();
+      const params = new URLSearchParams({
+        ...(q ? { search: q } : {}), roles: WOO_CASHIER_ROLES, per_page: customerPageSize(options?.limit), orderby: 'last_name', order: 'asc',
+      });
+      const { rows, ...count } = await readCustomerList(context, params, options?.page);
+      return { cashiers: rows.map(toStoreCashier), ...count };
     },
 
     async getCustomer(context: SyncContext, id: string): Promise<Customer | null> {
