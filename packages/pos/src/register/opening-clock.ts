@@ -58,17 +58,21 @@ export async function readStoreClockInTime(read: (() => Promise<StoreClock | und
  * ask at every opening until that date: those after the answered session opened, up to the time it was asked about.
  * Dates can't tell a record that was already there from one made later, because the clock was wrong. The closing
  * report's number can, as it rises with every report: a session with a higher number than the answered one was made later and
- * counts. The answered session itself counts too. Without both numbers the time is left out.
+ * counts. The answered session itself counts too.
+ * An answered session without a report takes the highest number of the reports that carry the time it was asked about.
+ * If no report carries that time, every session with a report counts. Any other session without a report is left out.
  * An answer about the store's time leaves nothing out.
  */
 export function lastUseOf(sessions: readonly RegisterSession[], closures: readonly Closure[]): number {
   const numbers = new Map(closures.map((row) => [row.session_id, row.number]));
   const numberOf = (sessionId: string) => numbers.get(sessionId) ?? NaN;
   const answered = sessions.flatMap(({ id, opened_at_gmt, opening_clock }) => (opening_clock?.compared_with === 'last_use'
-    ? [{ id, from: Date.parse(opened_at_gmt), to: Date.parse(opening_clock.compared_at) }] : []));
+    ? [{ id, from: Date.parse(opened_at_gmt), to: Date.parse(opening_clock.compared_at) }] : []))
+    .map((answer) => ({ ...answer, number: numbers.get(answer.id) ?? Math.max(...closures // -Infinity without a report
+      .filter((row) => [row.opened_at, row.closed_at].some((at) => Date.parse(at ?? '') === answer.to)).map((row) => row.number)) }));
   // An unreadable time or a missing number is NaN, and every comparison with NaN is false.
-  const leftOut = (sessionId: string, time: number) => answered.some(({ id, from, to }) =>
-    time > from && time <= to && sessionId !== id && !(numberOf(sessionId) > numberOf(id)));
+  const leftOut = (sessionId: string, time: number) => answered.some(({ id, from, to, number }) =>
+    time > from && time <= to && sessionId !== id && !(numberOf(sessionId) > number));
   return [
     ...sessions.flatMap((row) => [row.opened_at_gmt, row.closed_at_gmt].map((at) => ({ sessionId: row.id, time: Date.parse(at ?? '') }))),
     ...closures.flatMap((row) => [row.opened_at, row.closed_at].map((at) => ({ sessionId: row.session_id, time: Date.parse(at ?? '') }))),
