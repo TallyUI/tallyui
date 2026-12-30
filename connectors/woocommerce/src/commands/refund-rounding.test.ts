@@ -424,6 +424,44 @@ it('CR59 an earlier refund of three items whose exact figures add up to its amou
     given: [{ amount: '5.000000', lines: [[41, 1, '1.666667'], [42, 1, '1.666667'], [43, 1, '1.666667']] }] }, [[44, 1]], 2, [item(44, 1, '6.00'), fee(70, '0.02')], '6.02');
 });
 
+const returned: Shop = { ...shipped, sold: [[1, '10.000000'], [1, '10.000000'], [1, '-3.000000']], total: '22.020000' };
+const atNothing = (amount: string): Given => ({ amount, lines: [[41, 1, amount], [43, 1, '0.000000']] });
+
+it.each([['CR60', '7.020000'], ['CR61', '10.000000']])('%s an earlier refund that took back an item sold below 0 at 0.00, %s given: refused', async (_, amount) => {
+  await cannotTell([atNothing(amount)], 1002, returned, second);
+});
+
+it('CR62 an earlier refund that took back a fee sold below 0 at 0.00: refused', async () => {
+  await cannotTell([{ amount: '4.000000', lines: [[41, 1, '4.000000']], fees: [[71, '0.000000']] }], 602, deposit, second);
+});
+
+it('CR63 an earlier refund that took back an item sold below 0 at 0.00, no rounding asked for: as before', async () => {
+  for (const minor of [undefined, 0]) await gives({ ...returned, given: [atNothing('7.020000')] }, second, minor, [item(42, 1, '10.00')], '10.00');
+});
+
+it('CR64 an earlier refund that took back an item sold above 0 at 0.00', async () => {
+  await gives({ ...shipped, sold: [[1, '10.000000'], [1, '4.000000'], [1, '6.000000']], total: '25.020000',
+    given: [{ amount: '4.000000', lines: [[41, 1, '0.000000'], [42, 1, '4.000000']] }] }, [[43, 1]], 2, [item(43, 1, '6.00'), fee(70, '0.02')], '6.02');
+});
+
+it('CR65 an earlier refund with a row of 0.00 for a fee the order does not have', async () => {
+  await gives({ ...pair, given: [{ amount: '4.000000', lines: [[41, 1, '4.000000']], fees: [[99, '0.000000']] }] }, second, 2,
+    [item(42, 1, '6.00'), fee(70, '0.02')], '6.02');
+});
+
+it('CR66 an earlier refund for the sum of rounded figures, three decimals', async () => {
+  await gives({ ...shipped, currency: 'KWD', sold: [[1, '1.666500'], [1, '1.666500'], [1, '1.666500'], [1, '6.000000']], total: '16.020000',
+    given: [{ amount: '5.001000', lines: [[41, 1, '1.666500'], [42, 1, '1.666500'], [43, 1, '1.666500']] }] }, [[44, 1]], 20,
+  [item(44, 1, '6.000'), fee(70, '0.020')], '6.020');
+});
+
+it('CR67 an earlier refund with two fees below 0 that each end in half a cent', async () => {
+  const off = { ...deposit.fees![1]!, total: '-2.125000' };
+  await gives({ ...shipped, sold: [[1, '10.000000'], [1, '6.000000']], fees: [rounding('0.020000'), off, off], total: '16.770000',
+    given: [{ amount: '5.740000', lines: [[41, 1, '10.000000']], fees: [[71, '2.125000'], [72, '2.125000']] }] }, second, 2,
+  [item(42, 1, '6.00'), fee(70, '0.02')], '6.02');
+});
+
 /** Sends a stored wire to a store that gives 10.00 back in cash. */
 async function post(wire: WooRefundData) {
   const calls: Array<{ url: string; body: unknown }> = [];
