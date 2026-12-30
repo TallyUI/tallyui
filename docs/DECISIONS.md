@@ -7756,9 +7756,13 @@ interface OrderCreatePayload {
     then keep their full amounts, rounded up or down. The amount must be exactly what is left of the fee on the order;
     any other amount, or one sent while an item stays behind, is refused. A fee counts as rounding when it has no tax and
     is named "Rounding", or carries WCPOS v2's own mark, which covers translated names. Without the field nothing changes:
-    a sale rounded down gives back the right amount with the items lowered, a sale rounded up keeps its rounding.
-    Limit: once a sale rounded up is refunded in full without the rounding, no item is left to send it with, and the
-    merchant gives it back in the store.
+    a sale rounded up keeps its rounding, and a sale rounded down gives back no more than is left on the order, so the
+    items are lowered when nothing else is on it, and not when shipping is.
+    An earlier refund that does not say what its money was for may have held the rounding. Then the rounding is
+    refused, unless the refund takes all the money left on the order.
+    Limits: the caller must ask for what is left of the fee, not for what the sale held. Once every item was given
+    back without the rounding, or an item was given back by its money alone, the till has no refund left to send the
+    rounding with, and the merchant gives it back in the store.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
   tills never send a fractional order of their own; a fractional store order read by an older till is refused at
   rebuild, which is safe. The build is about three PRs: pos maths and `isValidQuantity`, storage and wire, and the

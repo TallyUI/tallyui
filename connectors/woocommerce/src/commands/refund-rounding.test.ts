@@ -6,11 +6,12 @@ import type { WooRefundData } from './refund-wire';
 const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
 const registerId = '019965af-0000-7000-8000-000000000001', sessionId = '019965af-0000-7000-8000-000000000002';
 
-type Sold = [quantity: number, net: string];
+/** With `tax` it is the tax sold, all at rate 1. */
+type Sold = [quantity: number, net: string, tax?: string];
 type Fee = Record<string, unknown> | null;
 /** An earlier refund as the store shows it. `lines` is [order line, quantity given back, money given back]. `fees` is [order fee, the total
- * as the store writes it], or the raw `fee_lines`; 'absent' leaves it out. */
-type Given = { amount: string; lines?: Array<[number, number, string]>; fees?: Array<[unknown, string]> | 'absent' | { raw: unknown } };
+ * as the store writes it], or the raw `fee_lines`; 'absent' leaves it out. `shipping` is the shipping given back; without it the list is left out. */
+type Given = { amount: string; shipping?: string; lines?: Array<[number, number, string]>; fees?: Array<[unknown, string]> | 'absent' | { raw: unknown } };
 /** Lines get the ids 41, 42 and so on, fees 70, 71 and so on, refunds 50, 51 and so on. */
 type Shop = { sold: Sold[]; fees?: Fee[]; total: string; given?: Given[]; currency?: string; shipping?: string };
 type Chosen = Array<[line: number, quantity: number]>;
@@ -23,13 +24,15 @@ const named = (value: unknown) => [{ key: '_refunded_item_id', value }];
 
 function connect({ sold, fees = [], total, given = [], currency = 'USD', shipping }: Shop) {
   const calls: string[] = [];
-  const order = { id: 11, currency, date_created_gmt: '2026-12-20T10:00:00', total, total_tax: '0', discount_total: '0', discount_tax: '0',
+  const order = { id: 11, currency, date_created_gmt: '2026-12-20T10:00:00', total, total_tax: sold.find(([, , tax]) => tax)?.[2] ?? '0', discount_total: '0', discount_tax: '0',
     payment_method: 'pos_cash', payment_method_title: 'Cash', refunds: given.map((_, i) => ({ id: 50 + i, total: '0' })),
     shipping_lines: shipping ? [{ id: 60, method_title: 'Courier', total: shipping, total_tax: '0' }] : [],
     fee_lines: fees.map((fee, i) => fee && { id: 70 + i, ...fee }),
-    line_items: sold.map(([quantity, net], i) => ({ id: 41 + i, name: 'Mug', quantity, subtotal: net, subtotal_tax: '0', total: net, total_tax: '0', taxes: [] })) };
-  const refunds = given.map(({ amount, lines = [], fees: back = [] }, i) => ({ id: 50 + i, parent_id: 11, amount,
+    line_items: sold.map(([quantity, net, tax], i) => ({ id: 41 + i, name: 'Mug', quantity, subtotal: net, subtotal_tax: tax ?? '0', total: net, total_tax: tax ?? '0',
+      taxes: tax ? [{ id: 1, total: tax, subtotal: tax }] : [] })) };
+  const refunds = given.map(({ amount, shipping: sent, lines = [], fees: back = [] }, i) => ({ id: 50 + i, parent_id: 11, amount,
     line_items: lines.map(([line, quantity, net]) => ({ quantity: -quantity, total: `-${net}`, total_tax: '0', taxes: [], meta_data: named(String(line)) })),
+    ...(sent ? { shipping_lines: [{ total: `-${sent}`, total_tax: '0', meta_data: named('60') }] } : {}),
     ...(back === 'absent' ? {} : { fee_lines: Array.isArray(back)
       ? back.map(([fee, feeTotal]) => ({ name: 'Rounding', total: feeTotal, total_tax: '0.000000', tax_status: 'none', meta_data: named(fee) })) : back.raw }) }));
   const fetch: typeof globalThis.fetch = async (url, init) => {
@@ -215,6 +218,75 @@ it.each([0.5, NaN, Infinity])('a rounding of %d is refused without a request', a
 it('CR22 a total without the rounding asked for: quoted with it, refused at the send', async () => {
   expect(await quote(up, one, 2)).toMatchObject({ totalMinor: 1005 });
   await expect(send(up, one, 1003, 2)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+});
+
+const shipped: Shop = { sold: [[1, '10.000000']], fees: [rounding('0.020000')], shipping: '5.000000', total: '15.020000' };
+const pair: Shop = { ...shipped, sold: [[1, '4.000000'], [1, '6.000000']] };
+const plain: Given = { amount: '0.020000' };
+/** An earlier refund does not say what it was for: the quote and the send are both refused. */
+async function cannotTell(given: Given[], totalMinor = 1002) {
+  const refusal = { name: 'WooRefundBuildError', field: 'refunds',
+    message: "Part of this order was refunded without saying for what, so the till can't tell if the cash rounding was in it. Refund the rest in your store." };
+  await expect(quote({ ...shipped, given }, one, 2)).rejects.toMatchObject(refusal);
+  await expect(send({ ...shipped, given }, one, totalMinor, 2)).rejects.toMatchObject(refusal);
+}
+
+it('CR25 an earlier refund that names nothing: refused', async () => {
+  await cannotTell([plain]);
+});
+
+it('CR26 an earlier refund that names nothing, and all the money left is asked for', async () => {
+  await gives({ ...shipped, given: [{ amount: '5.020000' }] }, one, 2, [item(41, 1, '9.98'), fee(70, '0.02')], '10.00', byOrder);
+});
+
+it('CR27 an earlier refund that names an item and shipping', async () => {
+  await gives({ ...pair, given: [{ amount: '6.000000', lines: [[41, 1, '4.000000']], shipping: '2.000000' }] }, [[42, 1]], 2,
+    [item(42, 1, '6.00'), fee(70, '0.02')], '6.02');
+});
+
+it('CR28 an earlier refund that names an item and another fee', async () => {
+  await gives({ ...pair, fees: [rounding('0.020000'), rounding('3.000000', { name: 'Service' })], total: '18.020000',
+    given: [{ amount: '5.000000', lines: [[41, 1, '4.000000']], fees: [[71, '-1.000000']] }] }, [[42, 1]], 2, [item(42, 1, '6.00'), fee(70, '0.02')], '6.02');
+});
+
+it('CR29 an earlier refund of an amount for an item the order does not have: refused', async () => {
+  await cannotTell([{ ...plain, lines: [[99, 0, '0.020000']] }]);
+});
+
+it('CR30 an earlier refund that names nothing, no rounding asked for: as before', async () => {
+  await gives({ ...shipped, given: [plain] }, one, undefined, [item(41, 1, '10.00')], '10.00');
+});
+
+it('CR31 rounded down with shipping: with the rounding and without', async () => {
+  const shop: Shop = { ...shipped, sold: [[1, '10.020000']], fees: [rounding('-0.020000')], total: '15.000000' };
+  await gives(shop, one, -2, [item(41, 1, '10.02'), fee(70, '-0.02')], '10.00');
+  await gives(shop, one, undefined, [item(41, 1, '10.02')], '10.02');
+});
+
+it('CR32 an item with tax', async () => {
+  const shop: Shop = { ...up, sold: [[1, '10.030000', '1.000000']], total: '11.050000' };
+  expect(await quote(shop, one, 2)).toStrictEqual({ totalMinor: 1105, lines: [{ orderLineId: '41', quantity: 1, netMinor: 1003, taxMinor: 100, stockOnly: false }] });
+  const body = await send(shop, one, 1105, 2);
+  expect(body.line_items).toStrictEqual([{ ...item(41, 1, '10.03'), refund_tax: [{ id: 1, refund_total: '1.00' }] }, fee(70, '0.02')]);
+  expect(body.amount).toBe('11.05');
+});
+
+it('CR33 an amount given back on the item before: the item is lowered, the rounding is not', async () => {
+  const shop: Shop = { ...up, given: [{ amount: '1.000000', lines: [[41, 0, '1.000000']] }] };
+  expect(await quote(shop, one, 2)).toStrictEqual({ totalMinor: 905,
+    lines: [{ orderLineId: '41', quantity: 1, netMinor: 903, taxMinor: 0, stockOnly: false, loweredBy: 'line', refundedMinor: 100 }] });
+  const body = await send(shop, one, 905, 2);
+  expect(body.line_items).toStrictEqual([item(41, 1, '9.03'), fee(70, '0.02')]);
+  expect(body.amount).toBe('9.05');
+});
+
+it('CR34 more was given back on one of two fees than it held: refused, though the sum fits', async () => {
+  await refuses({ sold: [[1, '10.000000']], fees: [rounding('0.020000'), rounding('0.030000')], total: '10.050000',
+    given: [{ amount: '0.040000', fees: [[70, '-0.040000']] }] }, one, 1, undefined, 1001);
+});
+
+it('CR35 two earlier refunds that only add up together: refused', async () => {
+  await cannotTell([{ amount: '1.000000', lines: [[41, 0, '1.020000']] }, plain], 900);
 });
 
 /** Sends a stored wire to a store that gives 10.00 back in cash. */
