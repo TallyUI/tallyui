@@ -3419,7 +3419,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       const remaining = [], finished = [];
       for (const draft of liveDrafts) {
-        // Left by newSale(): only its removal is tried again, for the app may hold a copy of its own.
+        // Left by newSale() or finished: only its removal is tried again, for the app may hold a copy of its own.
         if (isLeft(drafts, draft.id)) { void queueRemoval(drafts, draft.id); continue; }
         const stored = await readFresh(orders, { selector: { saleId: draft.id } });
         const sale: Order = JSON.parse(draft.data), note = enteredPaymentOf(draft.data);

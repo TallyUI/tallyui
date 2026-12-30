@@ -1401,6 +1401,7 @@ describe('useSale live restore', () => {
     }
     const cashAfterReload = async (first: ReturnType<typeof renderSale>, id: string) => {
       act(() => { expect(first.result.current.addTender(cash)).toEqual(expect.any(String)); });
+      await waitFor(async () => expect(JSON.parse(await data(id)).payments).toMatchObject([{ method: 'cash', status: 'captured' }]));
       const till = await reload(first, off);
       expect(await summaries()).toMatchObject([{ id, parkedBy }]);
       expect(await resume(till, id)).toBeNull();
@@ -1423,6 +1424,39 @@ describe('useSale live restore', () => {
       act(() => { expect(till.result.current.settleEnteredPayment(false)).toBeNull(); });
       await waitFor(async () => expect(JSON.parse(await data(order.id)).enteredPayment).toBeUndefined());
       await cashAfterReload(till, order.id);
+    });
+
+    it('RN61 finished with cash after its last payment was cancelled: one stored order, and no copy left', async () => {
+      const order = await parked([inMotion]);
+      const till = renderSale({ ...off, onSaleCompleted: async stored => { await db.pos_orders.insert(stored); } });
+      expect(await resume(till, order.id)).toBeNull();
+      act(() => { expect(till.result.current.voidTender('leg-0')).toBe(true); });
+      act(() => { till.result.current.cancelTender(); });
+      act(() => { expect(till.result.current.addTender(cash)).toEqual(expect.any(String)); });
+      await act(async () => { await till.result.current.complete(); });
+      const stored = await db.pos_orders.find().exec();
+      expect(stored.map(row => row.toJSON())).toMatchObject([{ saleId: order.id, payments: [{ method: 'cash', amountMinor: 1000 }] }]);
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+      expect(await listed()).toEqual([]);
+    });
+
+    it('RN62 parked again after its last payment was cancelled it is an ordinary parked sale', async () => {
+      const { order, till } = await lastPaymentGone();
+      await act(async () => { expect(await till.result.current.park()).toBeNull(); });
+      await waitFor(async () => expect(await listed()).toEqual([order.id]));
+      await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+      const copy = JSON.parse(await data(order.id));
+      expect(copy).not.toHaveProperty('open');
+      expect(copy.payments).toEqual([]);
+    });
+
+    it('RN63 a session that opens after the last payment was cancelled makes the copy its live draft', async () => {
+      const { order, till } = await lastPaymentGone();
+      await act(async () => { till.rerender({ session: { ...session, id: 's2' } }); });
+      await waitFor(async () => expect(liveRecord(await data(order.id))).toMatchObject({ sessionId: 's2' }));
+      act(() => { expect(till.result.current.addTender(cash)).toEqual(expect.any(String)); });
+      await waitFor(async () => expect(JSON.parse(await data(order.id)).payments).toMatchObject([{ method: 'cash', sessionId: 's2' }]));
+      expect(await db.pos_drafts.find().exec()).toHaveLength(1);
     });
 
     it('RN59 a sale left after its last payment was cancelled is taken out, and the next sale is not stored', async () => {
