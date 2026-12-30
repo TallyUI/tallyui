@@ -4,7 +4,10 @@
 //   node woo-payment-without-session.mjs <http://localhost:PORT> <manager token file> <12.00 product id>
 //
 // Makes orders, sessions and closures on that store, so only a local proof store is accepted.
-// Exit 0: every row as expected. 1: a row differs. 3: the store refused a request the table needs.
+// Rows 9 and 10 check the closing report's expected cash, sales total and running total, on the report with the payment and on
+// the next one. The `measured:` line is row 9's entry for payment-without-session.measured.json.
+// Exit 0: every row as expected. 1: a row differs, so WOO_PAYMENT_WITHOUT_SESSION_VERSIONS must not name this version.
+// 3: the store refused a request the table needs, or gave no running total.
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
@@ -37,17 +40,20 @@ const cents = (value) => Math.round(Number(value ?? 0) * 100);
 const site = await need('site', 'site');
 console.log('plugin', site.wcpos_version ?? '?', 'pro', site.wcpos_pro_version ?? '?');
 
-const listed = await need('registers', 'registers');
-let register = (Array.isArray(listed) ? listed : listed.registers ?? listed.items ?? listed.data ?? [])[0];
+const registers = async () => {
+  const listed = await need('registers', 'registers');
+  return Array.isArray(listed) ? listed : listed.registers ?? listed.items ?? listed.data ?? [];
+};
+let register = (await registers())[0];
 register ??= await need('a register', 'registers', { name: 'proof' });
 
 let number = Number(register.last_closure_number ?? register.counters?.last_closure_number ?? 0);
-const close = async (session, till) => {
+const close = async (session, till, sales = '0.00', running = '0.00') => {
   await need('counting', `sessions/${session}/status`, { status: 'counting', at: now() });
   number += 1;
   return call('closures', { id: randomUUID(), session_id: session, number, opened_at: now(), closed_at: now(), business_day: now().slice(0, 10),
-    software_version: 'tallyui proof', breakdowns: {}, till_expected: { cash: till }, counted: { cash: till }, period_sales_total: '0.00',
-    period_refunds_total: '0.00', perpetual_sales_total: '0.00', perpetual_refunds_total: '0.00', unsynced_total: '0.00', unsynced_count: 0 });
+    software_version: 'tallyui proof', breakdowns: {}, till_expected: { cash: till }, counted: { cash: till }, period_sales_total: sales,
+    period_refunds_total: '0.00', perpetual_sales_total: running, perpetual_refunds_total: '0.00', unsynced_total: '0.00', unsynced_count: 0 });
 };
 const open = async () => {
   const id = randomUUID();
@@ -107,5 +113,31 @@ for (const [name, payments, meta, want] of rows) {
 const closed = await close(S, ((before.cash + 500) / 100).toFixed(2));
 check('8 closure, till 5.00 above the store', { status: closed.status, code: closed.body.code, expected: cents(closed.body.expected?.cash) - before.cash, variance: cents(closed.body.variance?.cash) },
   { status: 201, code: undefined, expected: 0, variance: 500 });
+
+const mine = (await registers()).find((row) => row.id === register.id);
+const total = mine?.perpetual_sales_total ?? mine?.counters?.perpetual_sales_total;
+if (typeof total !== 'string' || !Number.isFinite(Number(total))) {
+  console.log(`STOP the running total: ${JSON.stringify(total)}`);
+  process.exit(3);
+}
+const decimal = (minor) => (minor / 100).toFixed(2);
+// One sale of 12.00 in its own session, and the three figures of its closing report; the till's running total rises by `rise`.
+const report = async (what, payments, till, rise) => {
+  const session = await open();
+  await sell(payments(session), [{ key: '_wcpos_session', value: session }]);
+  const { status, body } = await close(session, till, '12.00', decimal(cents(total) + rise));
+  if (status >= 300) {
+    console.log(`STOP ${what}: ${status} ${body.code} ${body.message ?? ''}`);
+    process.exit(3);
+  }
+  return { findings: Object.keys(body.findings ?? {}), figures: { expectedCash: decimal(cents(body.expected?.cash)),
+    sales: decimal(cents(body.period_sales_total)), runningRise: decimal(cents(body.perpetual_sales_total) - cents(total)) } };
+};
+const till = { expectedCash: '107.00', sales: '12.00', runningRise: '12.00' };
+const { figures: store } = await report('closure 9', (session) => [['5.00', cash], ['7.00', cash, session]], till.expectedCash, 1200);
+check('9 report, 5.00 unnamed', store, till);
+check('10 the next report, all named', await report('closure 10', (session) => [['12.00', cash, session]], '112.00', 2400),
+  { findings: [], figures: { expectedCash: '112.00', sales: '12.00', runningRise: '24.00' } });
+console.log(`measured: ${JSON.stringify({ version: site.wcpos_version, measured: now().slice(0, 10), till, store })}`);
 console.log(wrong ? `${wrong} row(s) differ` : 'all rows as expected');
 process.exit(wrong ? 1 : 0);

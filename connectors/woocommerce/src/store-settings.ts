@@ -38,11 +38,12 @@ const WOO_LEDGER_ORDER_CREATE_VERSION = 14;
 // (includes/Services/Decimal_Quantities.php:47-48,66-67 at v2.0.7). ADR-091.
 const WOO_DECIMAL_ORDER_CREATE_VERSION = 16;
 /**
- * The WCPOS versions that leave a payment out of a session's expected figure when the order names the session in `_wcpos_session`
- * and the payment's record names none. Measured, not promised by the plugin, so the whole version must match: no floor. Add a
- * version only after `connectors/woocommerce/scripts/woo-payment-without-session.mjs` passes on it.
+ * The WCPOS versions where a payment without a session leaves the session's expected cash and stays in the report's sales total
+ * and the register's running total. None so far: WCPOS 2.0.12 adds up all three from the same payments. Measured, not promised
+ * by the plugin, so the whole version must match: no floor. Add a version only when `scripts/woo-payment-without-session.mjs`
+ * exits 0 on it, with the row it prints in `scripts/payment-without-session.measured.json`.
  */
-export const WOO_PAYMENT_WITHOUT_SESSION_VERSIONS: readonly unknown[] = ['2.0.12', '2.1.0-beta.1'];
+export const WOO_PAYMENT_WITHOUT_SESSION_VERSIONS: readonly unknown[] = [];
 const WOO_TAX_EXEMPT_20_FLOOR: readonly [number, number, number] = [2, 0, 5];
 // Stock 2.0.4 to 2.0.6 stop at 6: v7's note and v8's tax address were proven only from 2.0.7 (20 Nov stock 2.0.4 proof; desk ruling).
 const WOO_ORDER_LINES_20_CAP = 6;
