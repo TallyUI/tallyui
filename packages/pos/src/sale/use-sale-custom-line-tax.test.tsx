@@ -60,6 +60,19 @@ describe('useSale updateLine on a custom line\'s tax and facts (ADR-092, ADR-099
     expect(result.current.order).toEqual(before);
   });
 
+  it.each(['pending', 'authorized'] as const)('LT24: a payment in motion (%s) refuses the tax edit and keeps the order', (status) => {
+    const { result, update } = till(recording);
+    act(() => {
+      const id = result.current.addTender({ method: 'external', amountMinor: 500, status: 'pending' });
+      if (status === 'authorized') expect(result.current.setTenderStatus(id!, 'authorized')).toBe(true);
+    });
+    expect(result.current.order.payments[0].status).toBe(status);
+    const before = result.current.order;
+    for (const patch of [{ taxClass: 'reduced' }, { taxStatus: 'none' }] as const) expect(update(patch)).toBe(SALE_HAS_PAYMENT);
+    expect(result.current.error).toBe(SALE_HAS_PAYMENT);
+    expect(result.current.order).toEqual(before);
+  });
+
   it.each<[string, ServerCapabilities]>([['order.create 13', { ...recording, orderCreate: 13 }],
     ['only downloadable listed', { orderCreate: 14, customLineFacts: { downloadable: true } }]])('LT8: %s refuses virtual, and takes false', (_name, capabilities) => {
     const { result, update } = till(capabilities), before = result.current.order;

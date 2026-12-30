@@ -473,7 +473,8 @@ it('U17: other edits keep their guards; only a same-rates customer is accepted',
   const sale = await reopened({}, { taxContextFor: (customer: SaleTaxInput) => ({ taxContext: (customer && 'id' in customer ? customer.id : undefined) === '2' ? other : same, location }) });
   const before = sale.current.order, first = before.lineItems[0].id;
   for (const edit of [() => sale.current.addCustomLine({ name: 'New', priceMinor: 30 }), () => sale.current.setQuantity(first, 2),
-    () => sale.current.setUnitPrice(first, 200), () => sale.current.applyDiscount(null, { type: 'fixed', value: 1 })]) {
+    () => sale.current.setUnitPrice(first, 200), () => sale.current.applyDiscount(null, { type: 'fixed', value: 1 }),
+    () => sale.current.updateLine(first, { taxClass: 'reduced' }), () => sale.current.updateLine(first, { taxStatus: 'none' })]) {
     act(() => { expect(edit()).toBe(SALE_HAS_PAYMENT); });
     expect(sale.current.error).toBe(SALE_HAS_PAYMENT);
     expect(withoutUpdatedAt(sale.current.order)).toStrictEqual(withoutUpdatedAt(before));
