@@ -5,7 +5,7 @@ import type { PosOrder } from '../pos-order/types';
 import { taxLinesByRate } from '../tax/exact';
 import { storedCharges, taxedLinesFor } from '../tax/taxed-lines';
 import { escapeKey } from './closure-payment-methods';
-import { inSalesElsewhere } from './expected';
+import { soldByClosure, soldOn } from './expected';
 import type { Closure, RegisterSession } from './schemas';
 
 type Tax = { ratePpm: number; code?: string; net_minor: number; tax_minor: number };
@@ -48,7 +48,7 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
   session: Pick<RegisterSession, 'id' | 'register_id'>, currency?: string) {
   const closed = new Map(closures.map(c => [c.id, c]));
   const amounts = new Map<string, number>(), sales = new Map<string, number>(), listed = new Set<string>();
-  const sold = inSalesElsewhere(session.id, closures);
+  const sold = soldByClosure(closures);
   // Every Z in the database contributes to the recorded figures, even after a change of register.
   for (const closure of closures) {
     const late = closure.breakdowns?.late_card_payments as { lines?: Line[]; unknown?: Row[] } | undefined;
@@ -72,8 +72,8 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
     const sale = order.sessionId && closed.get(order.sessionId);
     const origins = new Map<string, Closure>();
     for (const payment of payments) {
-      // A correction to sales follows the sale's session, also for a payment sent without a session of its own. A sale completed again after its report has only `countedInClosureOf`.
-      const id = payment.sessionId ?? order.sessionId ?? order.countedInClosureOf;
+      // The report that sold it (`soldOn`), else the sale's session. A sale completed again after its report has only `countedInClosureOf`.
+      const id = soldOn(payment, sold) ?? payment.sessionId ?? order.sessionId ?? order.countedInClosureOf;
       const origin = id && closed.get(id);
       if (origin && origin.id !== session.id && origin.register_id === session.register_id) origins.set(payment.id, origin);
     }
@@ -104,6 +104,8 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
       const held = origin?.breakdowns?.held_payments;
       let recorded: number | undefined, missing = id === last ? unknownSale : undefined;
       if (Array.isArray(held) && held.some(row => row?.clientPaymentId === id)) recorded = amountMinor;
+      // Its row there is the record: a sale completed again has a new id, which `order_ids` does not hold.
+      else if (origin && soldOn(payment, sold) === origin.id) recorded = amountMinor;
       else if (origin && (origin.order_ids.includes(order.id) || (order.saleId && origin.order_ids.includes(order.saleId)))) {
         const omitted = leftOut(origin);
         if (!omitted) missing = origin;

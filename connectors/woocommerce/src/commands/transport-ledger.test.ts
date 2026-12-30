@@ -337,7 +337,7 @@ describe('the register session on WooCommerce payments', () => {
     expect(calls[1]!.body.payload.meta_data).toEqual([{ key: '_woocommerce_pos_uuid', value: uuid(3) }, named]);
     expect(calls.slice(2).map((call) => JSON.stringify(call.body))).toEqual(records.map((payment, index) => JSON.stringify({ payment, revision: `r${index + 1}` })));
   });
-  it('PW28: a resend builds the same bodies', () => {
+  it('PW55: a resend builds the same bodies', () => {
     const build = () => JSON.stringify(toWooOrderPayload(structuredClone(mixed), undefined, { ledger: true, paymentsList: true }));
     expect(build()).toBe(build());
   });

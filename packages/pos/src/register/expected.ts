@@ -140,9 +140,26 @@ export function ledgerPaymentIds(sessionId: string, sale: ReturnType<typeof coun
   ].map((payment) => payment.id));
 }
 
+/** By payment id, the closure, of any register, that has the payment in its sales total (`in_sales`, ADR-107); the first one wins. */
+export function soldByClosure(closures: readonly Closure[]): Map<string, string> {
+  const sold = new Map<string, string>();
+  for (const closure of closures) for (const { inSales, paymentId } of closureFigures(closure).takenOutsideSession) {
+    if (inSales && !sold.has(paymentId)) sold.set(paymentId, closure.id);
+  }
+  return sold;
+}
+
+/**
+ * The closure that sold a payment sent without a session, from `soldByClosure`; undefined for any other payment. A correction
+ * follows it before the order's session: a sale completed again has the second sale's session, whose report never sold the payment.
+ */
+export function soldOn(payment: Pick<PosOrderPayment, 'id' | 'sessionId' | 'sentWithoutSession'>, sold: ReadonlyMap<string, string>): string | undefined {
+  return payment.sentWithoutSession && payment.sessionId === undefined ? sold.get(payment.id) : undefined;
+}
+
 /** The ids of the payments that another session's closure, of any register, has in its sales total (`in_sales`, ADR-107). */
 export function inSalesElsewhere(sessionId: string, closures: readonly Closure[]): Set<string> {
-  return new Set(closures.flatMap((closure) => closure.id === sessionId ? [] : closureFigures(closure).takenOutsideSession.flatMap((row) => row.inSales ? [row.paymentId] : [])));
+  return new Set(soldByClosure(closures.filter((closure) => closure.id !== sessionId)).keys());
 }
 
 /**

@@ -628,8 +628,41 @@ it.each([['captured', 0, 1000], ['failed', -600, 400]] as const)('PW31: sold on 
   const zs = [two, three, await close(await open(), [again])];
   expect(money(zs)).toEqual([[1000, 0], [0, 0], [0, net]]);
   // S3 left the sale out of its count too, so the count moves with the store's answer.
-  expect(zs[2].breakdowns.late_card_payments).toMatchObject({ net_minor: net, sale_count: state === 'captured' ? 1 : 0 });
+  expect(zs[2].breakdowns.late_card_payments).toMatchObject({ net_minor: net, sale_count: state === 'captured' ? 1 : 0, lines: [origin(two)] });
   expect(total(zs)).toBe(sum);
+});
+
+// T, on another register, completed the sale S2 had sold; the store answers after both reports.
+it.each([['captured', 0, 1000], ['failed', -600, 400]] as const)('PW51: sold on S2, completed again in T on another register, then %s: corrected on the register of S2', async (state, net, sum) => {
+  const s2 = await open(), t = await open('second');
+  const two = await close(s2, [{ ...split(s2), syncStatus: 'pending', warnings: [] }]);
+  const again = { ...split(t, s2), id: 'again' }, other = await close(t, [again]);
+  decide(again, state);
+  // Both registers' reports are in the one collection each close reads.
+  const next = await close(await open(), [again]), otherNext = await close(await open('second'), [again]);
+  expect(money([two, other, next, otherNext])).toEqual([[1000, 0], [0, 0], [0, net], [0, 0]]);
+  if (state === 'failed') {
+    expect(next.breakdowns.late_card_payments).toMatchObject({ lines: [{ ...origin(two), order_id: 'again', payment_id: 'card', amount_minor: -600 }], sale_count: 0 });
+    expect(otherNext.breakdowns.late_card_payments).toBeUndefined();
+  } else {
+    expect(next.breakdowns.late_card_payments).toBeUndefined();
+    // T left the sale out of its count, so the count moves there, with no amount.
+    expect(otherNext.breakdowns.late_card_payments).toMatchObject({ lines: [{ ...origin(other), amount_minor: 0, sale_count: 1 }], net_minor: 0 });
+  }
+  expect(total([two, other, next, otherNext])).toBe(sum);
+});
+
+it('PW52: sold on S2, completed again in S3, refused, completed in S4 after the report of S3, then failed: taken off S2 once', async () => {
+  const s2 = await open(), two = await close(s2, [{ ...split(s2), syncStatus: 'pending', warnings: [] }]);
+  const s3 = await open(), three = await close(s3, [{ ...split(s3, s2), id: 'again', syncStatus: 'pending', warnings: [] }]);
+  // Reopened after the report of S3, so the third order has no session of its own.
+  const s4 = await open(), { sessionId: _none, ...rest } = split(s3, s2), third: PosOrder = { ...rest, id: 'third', countedInClosureOf: s3 };
+  const four = await close(s4, [{ ...third, toCheckSessionId: s4 }]);
+  expect(four.breakdowns.cards_to_check).toMatchObject({ count: 1, amount_minor: 600, carried: [{ ...origin(two), payment_id: 'card' }] });
+  decide(third, 'failed');
+  const five = await close(await open(), [third]), six = await close(await open(), [third]);
+  expect(five.breakdowns.late_card_payments).toMatchObject({ lines: [{ ...origin(two), order_id: 'third', payment_id: 'card', amount_minor: -600 }], sale_count: 0 });
+  expect(money([two, three, four, five, six])).toEqual([[1000, 0], [0, 0], [0, 0], [0, -600], [0, 0]]);
 });
 
 it('a stored report without breakdowns does not stop the corrections, nor the sales total', async () => {

@@ -353,7 +353,7 @@ it('NS19: names payments taken outside a session, counted, not counted and disca
   expect(screen.queryByTestId('closure-outside-session-p')).toBeNull();
 });
 
-it('PW31: says a payment sent without a session is in the sales total', async () => {
+it('PW56: says a payment sent without a session is in the sales total', async () => {
   const closure = await closeWithCount(10000);
   const entry = { payment_id: 'p', sale_id: 'sale-1', method: 'cash', amount_minor: 600, taken_at: '2026-12-21T11:00:00.000Z', counted: false };
   await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, taken_outside_session: [{ ...entry, in_sales: true }, { ...entry, payment_id: 'q' }] } });

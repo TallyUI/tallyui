@@ -356,6 +356,40 @@ it.each([['', woo], [' at a store that no longer declares it', undeclared]] as c
   expect(two.sales + three.sales).toBe(1000);
 });
 
+// The count of S3's own late line: S3 left the unconfirmed sale out, so a confirmation after its close adds it.
+it.each([
+  ['fails while S3 is open', 'failed', false, [-600, undefined], [0, undefined]],
+  ['is confirmed while S3 is open', 'captured', false, [undefined, undefined], [undefined, undefined]],
+  ['fails after S3 closed', 'failed', true, [undefined, -600], [undefined, 0]],
+  ['is confirmed after S3 closed', 'captured', true, [undefined, 0], [undefined, 1]],
+] as const)('PW50 reopened while S2 is open and completed in S3, the 6.00 by a card that %s: corrected against the report of S2', async (_, state, late, nets, counts) => {
+  await open();
+  const { saved, outside } = await refusedSale({ method: 'external' }), result = await register(), s2 = sessionId;
+  const id = await reopen(saved.id), two = await close(result);
+  expect(two).toMatchObject({ sales: 1000, list: [named(outside, saved.saleId!, inSales)] });
+  await next(result);
+  const again = await finishAgain(id), s3 = sessionId;
+  expect(again).toMatchObject({ sessionId: s3 });
+  await patchOrder(again.id, (data) => ({ ...data, syncStatus: 'applied', serverRefs: { orderId: '1', totalMinor: 1000 },
+    warnings: [{ code: 'payment_capture_uncertain', clientPaymentId: outside.id, paymentIntentId: 'pi' }] }));
+  const answer = () => patchOrder(again.id, (data) => {
+    const at = new Date().toISOString();
+    return { ...data, captureChangedAt: at, paymentOutcomes: [state === 'failed' ? { paymentId: outside.id, at, state, holdReleased: false } : { paymentId: outside.id, at, state }] };
+  });
+  if (!late) await answer();
+  const three = await close(result);
+  await next(result);
+  if (late) await answer();
+  const four = await close(result), after = [await breakdowns(s3), await breakdowns(sessionId)];
+  const from = { session_id: s2, closure_number: 1, order_id: again.id, payment_id: outside.id };
+  const lines = after.map((row) => row.late_card_payments as { net_minor: number; sale_count: number; lines: unknown[] } | undefined);
+  expect(lines.map((row) => row?.net_minor)).toEqual(nets);
+  expect(lines.map((row) => row?.sale_count)).toEqual(counts);
+  for (const row of lines) if (row) expect(row.lines).toEqual([expect.objectContaining(from)]);
+  expect(after.map((row) => row.cards_to_check)).toEqual([late ? { count: 1, amount_minor: 600, carried: [expect.objectContaining({ ...from, amount_minor: 600 })] } : undefined, undefined]);
+  expect(two.sales + three.sales + four.sales + lines.reduce((sum, row) => sum + (row?.net_minor ?? 0), 0)).toBe(state === 'failed' ? 400 : 1000);
+});
+
 it('PW38 reopened and completed again in the same S2 at a store that no longer declares it: S2 has it once, still not in its cash', async () => {
   await open();
   const { saved, outside } = await refusedSale(), result = await register();

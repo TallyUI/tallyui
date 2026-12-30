@@ -15,8 +15,8 @@ export function salePayments<P extends { storePaymentId?: string; orderPayAttemp
 }
 
 /**
- * The session a payment counts in for expected cash, takings, held money and cards to check (sales figures, their corrections and
- * reminders follow the sale's session): its own, else its order's. None when the till told the store that no session holds it
+ * The session a payment counts in for expected cash, takings and held money (sales figures follow the sale's session; ADR-107 has
+ * the table for the rest): its own, else its order's. None when the till told the store that no session holds it
  * (`sentWithoutSession`): the store leaves it out of the order's session, so the till does too.
  * Not for handing money back: that asks which session's drawer must be open, and the order's own still answers it.
  */

@@ -45,6 +45,17 @@ it('PW45 takes a card without a session whose sale another report counted: no se
   await carry();
   expect((await stored()).toCheckSessionId).toBe('T');
 });
+it.each([
+  ['PW53 at the close of S3 takes over a card S2 sold, of an order whose own session is S3', 'register', 'other', 'S3'],
+  ['PW53 the same when the report of S2 also names the card as left out', 'register', 'p', 'S3'],
+  ['PW53 leaves it when S2 is on another register', 'elsewhere', 'other', undefined],
+] as const)('%s', async (_, register, leftOut, stamp) => {
+  await close('S2', register, { left_out: { order_ids: [], payment_ids: [leftOut] }, taken_outside_session: [
+    { payment_id: 'p', sale_id: 'first', method: 'external', amount_minor: 600, taken_at: at, counted: false, in_sales: true }] });
+  await card({ sessionId: 'S3', payments: [{ id: 'p', method: 'external', amountMinor: 600, sentWithoutSession: true }] });
+  await carryUncheckedCards({ orders, closures, registerId: 'register', sessionId: 'S3' });
+  expect((await stored()).toCheckSessionId).toBe(stamp);
+});
 it('P2 leaves a payment named by its own Z to that session', async () => {
   await close('O', 'register', { left_out: { order_ids: ['order'], payment_ids: ['p'] } });
   await card();

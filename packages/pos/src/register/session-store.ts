@@ -28,7 +28,7 @@ import type { CashRounding, Payment } from '../order/types';
 import { cashReturnId, isCashReturnId } from './cash-return-id';
 import type { RegisterCommandCollection } from './register-commands';
 import { closureFigures } from './closure-figures';
-import { countEachSaleOnce, deriveExpected, heldPaymentsOf, inSalesElsewhere, ledgerPaymentIds, ledgerPayments, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, soldWithoutSession, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
+import { countEachSaleOnce, deriveExpected, heldPaymentsOf, inSalesElsewhere, ledgerPaymentIds, ledgerPayments, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, soldByClosure, soldOn, soldWithoutSession, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { closureRefunds, lateRefundRow, paymentMethodTotals } from './closure-payment-methods';
 import { addSaleTax, lateCardPayments, taxRateKey } from './late-card-payments';
 import { recordRegisterFact } from './facts';
@@ -701,12 +701,15 @@ export async function writeClosure({
   const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
   const toCheck = toCheckLedgerRows(orders.filter((order) => !replaced.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
     .filter((row) => row.session_id === session.id);
+  let allClosures: readonly Closure[] | undefined;
+  const readAll = async () => (allClosures ??= await readFresh(closures, { selector: {} }));
+  const takenOver = orders.filter((order) => order.toCheckSessionId === session.id && !replaced.has(order.id));
+  const soldBy = soldByClosure(takenOver.some((order) => paymentsToCheck(order).some((payment) => payment.sentWithoutSession)) ? await readAll() : []);
   const carried = [];
-  for (const order of orders) {
-    if (order.toCheckSessionId !== session.id || replaced.has(order.id)) continue;
+  for (const order of takenOver) {
     for (const payment of paymentsToCheck(order)) {
-      // A reminder follows the session that sold the payment, as `carryUncheckedCards` does.
-      const own = payment.sessionId ?? order.sessionId ?? order.countedInClosureOf;
+      // A reminder names the report that sold the payment, as `carryUncheckedCards` does.
+      const own = soldOn(payment, soldBy) ?? payment.sessionId ?? order.sessionId ?? order.countedInClosureOf;
       if (!own || own === session.id) continue;
       const origin = await readClosure(closures, own);
       carried.push({ order_id: order.id, payment_id: payment.id, session_id: own,
@@ -838,7 +841,7 @@ export async function writeClosure({
   // A parked or live sale's entries count by the same rule, against that sale's own taken legs (#1281).
   // ADR-107: a payment sent without a session is in one report, and so is its rounding: not here when another closure sold it.
   const soldElsewhere = bound.some((order) => order.cashRoundings?.some((entry) => order.payments.some((leg) => leg.id === entry.paymentId && leg.sentWithoutSession)))
-    ? inSalesElsewhere(session.id, await readFresh(closures, { selector: {} })) : undefined;
+    ? inSalesElsewhere(session.id, await readAll()) : undefined;
   const cashRoundingMinor = sum(bound.flatMap((order) => {
     const legs = new Map(countedTillPayments(order).map((payment) => [payment.id, payment]));
     return (order.cashRoundings ?? []).filter((entry) => {
