@@ -94,6 +94,10 @@ describe('ADR-107: precheckCommand and the paymentWithoutSession capability', ()
       expectMalformed(check(update({ noSession: true, sessionId: otherSession }), declared), 'absent on a payment with a sessionId'))
   })
 
+  it('NS20 answers unsupported_version first, so that the till can send the sale at a lower version', () => {
+    expect(check(create(18, { noSession: true }), server)).toMatchObject({ status: 'rejected', error: { code: 'unsupported_version' } })
+  })
+
   it.each([1, 3])('NS8 has no version gate: order.create %i is refused undeclared and passes declared', (version) => {
     for (const flag of withoutIt) expect(check(create(version, { noSession: true }), { ...server, ...flag })).toEqual(undeclared(fixture.id))
     expect(check(create(version, { noSession: true }), declared)).toBeUndefined()

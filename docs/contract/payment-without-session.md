@@ -38,16 +38,21 @@ Take a sale of 12.00: 5.00 cash taken with no session open, 7.00 cash taken in s
 | Figure of S | Rule | Example |
 | --- | --- | --- |
 | Expected cash, takings by method, held money | without the payment | 107.00 expected |
-| Sales total | the whole sale, in the session that completed it (`payload.sessionId`) | 12.00 |
-| Running total | the whole sale | 12.00 higher |
+| Sales total | the closure's own `periodSalesTotalMinor` | 12.00 |
+| Running total | the closure's own `perpetualSalesTotalMinor` | 12.00 higher |
 
-- The store records the mark on the payment. `deriveSessionFigures` adds up the rows it is given, so the store leaves the payment out of the rows of expected cash, and must not take it out of the sales total or the running total.
-- When the order names no session, its payments are in no session's figures, as before.
+- The store records the mark on the payment. `deriveSessionFigures` adds up the rows it is given, so the store leaves the payment out of the rows of expected cash. It still passes the order itself in `orders`, also when all its payments are marked, because the number of sales is counted from them.
+- A marked payment never counts in the expected cash of a session, also not when the order names no session and a closure's `orderIds` lists it. The order's other payments follow the closed-session rule of `order-create-v17.md`.
+- **The closure brings the sales total and the running total, and the store records them as they are.** A store that also works out sales itself counts each payment in one report only, the first one that had it. The whole sale in `payload.sessionId` is wrong in three cases:
+  - a sale the store refused, completed again in a later session: what the first report already counted is not in the second;
+  - an `order.update`: money the store already had is not new;
+  - a late sale, which names a session that has closed and is not in that closure's `orderIds`: that closure's figures do not change.
+- A refund lowers the expected cash of the session that gave the money back, whether or not the payment was marked. The till does the same.
 - On `order.update` a payment the store already has keeps what was recorded with it. The mark counts for a payment the update brings.
 
 ## Before a store declares it
 
-Run a sale like the one above on a real store of that platform and close the session. Expected cash, sales total and running total must each agree between the till and the store. A store where only the expected cash agrees does not declare it: its sales total would be short for good.
+Run a sale like the one above on a real store of that platform and close the session. Then run one that the store refuses at first, close the session, and complete it again in a second session. In every closure expected cash, sales total and running total must agree between the till and the store. A store where only the expected cash agrees does not declare it: its sales total would be short for good.
 
 ## Limits
 
