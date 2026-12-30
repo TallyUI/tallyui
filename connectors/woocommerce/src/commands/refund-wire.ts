@@ -132,11 +132,21 @@ function unnamedMinor(refund: RowLists & { amount?: unknown }, amountMinor: numb
   return Math.max(0, Number(inUnits(unexplained(amount, figures, digits), unit)));
 }
 
-/** What the rows sold below 0 took off the order and no refund took back, in minor units. The cash rounding is no deduction. */
-function unsettledMinor(sold: SoldRows, digits: number) {
-  return [...sold.values()].filter(({ list, row, sold: was }) => was < 0n && list !== 'shipping_lines' && !(list === 'fee_lines' && isRoundingFee(row)))
-    // A refund that gave more on such a row took nothing back, so no row leaves more than it took off.
-    .reduce((sum, { sold: was, back }) => sum + Math.max(0, Number(inUnits(-was - (back > 0n ? back : 0n), minorUnit(digits)))), 0);
+/** What the rows sold below 0 took off the order and stays unsettled once all its items are back, in minor units. The cash rounding is no deduction.
+ * It can only be open as far as shipping and fees stay paid for. What a plain refund gave back (`unnamedRefundedMinor`) is told on its own, and
+ * a gift card can have paid without a row: the rows then add up to more than the order's total. */
+function unsettledMinor(sold: SoldRows, totalMinor: number, unnamedRefundedMinor: number, digits: number) {
+  const left = (figure: bigint) => Math.max(0, Number(inUnits(figure, minorUnit(digits))));
+  let open = 0, charges = 0, all = 0n;
+  for (const { list, row, sold: was, back } of sold.values()) {
+    all += was;
+    if (list === 'fee_lines' && isRoundingFee(row)) continue;
+    // A refund that gave more on a row sold below 0 took nothing back, so no row leaves more than it took off.
+    if (was < 0n && list !== 'shipping_lines') open += left(-was - (back > 0n ? back : 0n));
+    if (was > 0n && list !== 'line_items') charges += left(was - (back < 0n ? -back : back));
+  }
+  const gap = Math.max(0, left(all) - totalMinor);
+  return Math.max(0, Math.min(open, charges - unnamedRefundedMinor - gap));
 }
 
 /** Whether the rows of all earlier refunds together don't fit what was sold on the order's rows: the cash rounding may be in one of them.
@@ -373,7 +383,6 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
 
   const linesLeft = remaining - roundingMinor; // The rounding has fee lines of its own.
   let cut = sumOf(figures) - linesLeft;
-  const orderCut = Math.max(0, cut);
   if (cut > 0) {
     // A gift card can have paid part of the order. What is left may then belong to items that were not chosen.
     const linesMinor = order.lines.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0); // A returned line counts below 0.
@@ -393,13 +402,13 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
       cut -= part;
     }
   }
-  // An amount taken off the order (a deposit) is open once all that was sold above 0 is back. What the order's limit cut has settled a part of it.
+  // An amount taken off the order (a deposit) is open once all that was sold above 0 is back.
   for (const { id, netMinor, taxMinor } of figures) {
     const row = soldByRow.get(`line_items ${id}`);
     if (row) row.back -= BigInt(netMinor + taxMinor) * minorUnit(digits);
   }
   const goodsStay = staying.some(({ orderLineId }) => order.lines.some(line => line.id === orderLineId && line.totalMinor + line.taxMinor > 0));
-  const unsettledDeductionMinor = goodsStay ? 0 : Math.max(0, unsettledMinor(soldByRow, digits) - orderCut);
+  const unsettledDeductionMinor = goodsStay ? 0 : unsettledMinor(soldByRow, order.totalMinor, unnamedRefundedMinor, digits);
   const refundMinor = sumOf(figures) + roundingMinor;
   if (roundingMinor && refundMinor <= 0) throw noMoney();
   const taxed = figures.map(({ rates, ...line }) => ({ ...line, refund_tax: refundTax(rates, line.taxMinor, digits) }));

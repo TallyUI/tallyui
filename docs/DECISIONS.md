@@ -7758,13 +7758,18 @@ interface OrderCreatePayload {
     they were.
     `unnamedRefundedMinor`: per earlier refund, its amount less the money of its rows that name an item, a shipping row
     or a fee of this order, and 0 when they fit within half a minor unit or once each figure is rounded. A row above 0 on
-    something sold above 0 counts as money given back.
+    something not sold below 0 counts as money given back.
     `unsettledDeductionMinor`: once no item sold above 0 is left to refund, what the items and fees sold below 0 took off
-    the order, less what refunds took back of each of them, this one included, and less what the order's limit cut from
-    this refund. A cash rounding fee never counts. An exchange counts too: a returned item that is not in the refund took
-    money off the order in the same way.
+    the order, less what refunds took back of each of them, this one included. It is never more than what the customer
+    still has for it: the shipping and fees that no refund took back, less the first figure, and less what the order's rows
+    add up to beyond its total, which a gift card without a row paid. So it is 0 when no shipping or fee stays on the order. A cash
+    rounding fee never counts, nor does shipping sold below 0. An exchange counts too: a returned item that is not in the
+    refund took money off the order in the same way.
     Limits: an item whose money was all given back without a quantity still counts as left to refund, so the second
-    figure is not worked out until that item is taken back. A plain refund that the merchant makes between the quote and
+    figure is not worked out until that item is taken back. A deposit that the merchant settled by giving less for an
+    item is still told, because the store does not say why an item went back for less. An amount that is missing from the
+    order's total without a row is not told by itself. An answer of the store without the list of shipping or fee rows makes
+    a named refund of them look unnamed. A plain refund that the merchant makes between the quote and
     the send is not told; the order's limit still holds. An app that does not pass the quote's figures on to the form
     shows nothing.
   - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
