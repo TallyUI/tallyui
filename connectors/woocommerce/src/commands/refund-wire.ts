@@ -84,13 +84,41 @@ function hasUnnamedMoney(row: { amount?: unknown; line_items?: unknown; shipping
   return off === undefined || 2n * (off < 0n ? -off : off) > 10n ** BigInt(6 - digits); // Half a minor unit is allowed.
 }
 
-/** `roundingLeft`: the rounding fees by id, given only when the refund hands cash rounding back. What the earlier refunds gave comes off it, and `unnamed` tells whether one of them does not say what all its money was for. */
+type Row = { id?: unknown; total?: unknown; total_tax?: unknown; meta_data?: unknown } | null;
+/** A row's money with its tax, in millionths. */
+function rowMoney(row: Row) {
+  const net = millionths(row?.total), tax = millionths(row?.total_tax);
+  return net === undefined || tax === undefined ? undefined : net + tax;
+}
+
+/** Whether the rows of all earlier refunds together don't fit what was sold on the order's rows: the cash rounding may be in one of them.
+ * The total of a rounding fee has a check of its own, so only its tax is looked at here. */
+function hasMisplacedMoney(orderRows: Row[], refundRows: Row[], fees: Map<string, number>, digits: number) {
+  const sold = new Map(orderRows.map(row => [String(row?.id), rowMoney(row)]));
+  const back = new Map<string, bigint>();
+  for (const row of refundRows) {
+    const id = String(refundedItemId(row)), money = rowMoney(row);
+    if (money === undefined || (fees.has(id) && millionths(row?.total_tax) !== 0n)) return true;
+    if (money && !fees.has(id)) back.set(id, (back.get(id) ?? 0n) + money);
+  }
+  return [...back].some(([id, money]) => {
+    const was = sold.get(id);
+    if (was === undefined) return true; // The order does not have this row, or its figures can't be read.
+    const left = was + money; // The store writes a refund's row with the opposite sign.
+    const over = was < 0n ? [left, was - left] : [-left, left - was]; // How far past nothing left, and past all that was sold.
+    return over.some(off => 2n * off > 10n ** BigInt(6 - digits)); // Half a minor unit is allowed: the store rounds a refund's tax.
+  });
+}
+
+/** `roundingLeft`: the rounding fees by id, given only when the refund hands cash rounding back. What the earlier refunds gave comes off it,
+ * `unnamed` tells whether one of them does not say what all its money was for, and `rows` has the rows of them all. */
 async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuantities: boolean | undefined, roundingLeft?: Map<string, number>) {
   const unreadable = () => new WooRefundBuildError('refunds', 'The store could not show all earlier refunds for this order.');
   const missing = new Set(order.refunds.map(refund => refund.id));
   if (missing.size !== order.refunds.length) throw unreadable();
   const earlier: EarlierRefund[] = [];
   const given = new Map<string, GivenBack>();
+  const rows: Row[] = [];
   let refunded = 0, pages = 1, unnamed = false;
   for (let page = 1; page <= pages; page++) {
     const { body, headers } = await customerRequest(context, `refunds?parent=${order.id}&per_page=100&dp=6&page=${page}`, { method: 'GET' });
@@ -135,10 +163,11 @@ async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuant
         try { roundingLeft.set(source, left + minor(fee.total, order.currency)); } catch { throw unreadable(); }
       }
       unnamed ||= hasUnnamedMoney(row, minorUnitDigits(order.currency));
+      rows.push(...[row.line_items, row.shipping_lines, row.fee_lines].filter(Array.isArray).flat());
     }
   }
   if (missing.size) throw unreadable();
-  return { earlier, refunded, given, unnamed };
+  return { earlier, refunded, given, unnamed, rows };
 }
 
 type Weight = { id: number; weight: bigint };
@@ -238,7 +267,7 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
 
   const roundingLeft = roundingMinor ? roundingFees(raw.fee_lines, currency) : undefined;
   const roundingSold = [...roundingLeft ?? []]; // Copied before the earlier refunds come off.
-  const { earlier, refunded, given, unnamed } = await earlierRefunds(context, order, partQuantities, roundingLeft);
+  const { earlier, refunded, given, unnamed, rows } = await earlierRefunds(context, order, partQuantities, roundingLeft);
   const remaining = order.totalMinor - refunded;
   const badLines = () => new WooRefundBuildError('lines', `Select each item once and enter a ${partQuantities ? '' : 'whole '}quantity still available for refund.`);
   let priced;
@@ -310,8 +339,9 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
   if (roundingMinor && refundMinor <= 0) throw noMoney();
   const taxed = figures.map(({ rates, ...line }) => ({ ...line, refund_tax: refundTax(rates, line.taxMinor, digits) }));
   // The rounding may have gone back already. A refund of all that is left is right either way.
-  if (roundingMinor && unnamed && refundMinor !== remaining) {
-    throw new WooRefundBuildError('refunds', "Part of this order was refunded without saying for what, so the till can't tell if the cash rounding was in it. Refund the rest in your store.");
+  if (roundingLeft && refundMinor !== remaining && (unnamed
+    || hasMisplacedMoney([raw.line_items, raw.shipping_lines, raw.fee_lines].filter(Array.isArray).flat(), rows, roundingLeft, digits))) {
+    throw new WooRefundBuildError('refunds', 'An earlier refund of this order may already have given back the cash rounding. Refund the rest in your store.');
   }
   return { order, storeTime, gateway, payments, remaining, refusal, totalMinor: refundMinor, rounding: rounding.filter(({ left }) => left), lines: taxed };
 }
