@@ -138,7 +138,14 @@ export function RegisterPanel({
   };
   const [expanded, setExpanded] = useState(false);
   const [error, setError] = useState('');
+  // Closing the panel drops the refusal the cashier has read; one that arrives while it is closed waits for the next opening.
+  const [wasOpen, setWasOpen] = useState(open);
+  if (open !== wasOpen) {
+    setWasOpen(open);
+    if (!open) setError('');
+  }
   const attempt = async (action: () => Promise<unknown>) => {
+    setError('');
     try {
       await action();
     } catch (e) {
@@ -166,7 +173,8 @@ export function RegisterPanel({
     (row) => row.type !== 'void' && !row.voided_by && !movements.some((entry) => entry.voids === row.id),
   );
   const closeRegister = () =>
-    starting.current ? undefined : attempt(async () => {
+    // A count that already runs (started elsewhere) needs no second start: closing the panel shows it.
+    starting.current ? undefined : session?.status === 'counting' ? onOpenChange(false) : attempt(async () => {
       starting.current = true;
       try {
         await actions.startCounting();
