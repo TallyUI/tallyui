@@ -265,7 +265,7 @@ async function cardFromS0(inT: 1 | 2, stamped = false) {
   expect(last.payments).toMatchObject([{ method: 'external', sessionId: s0.sessionId }, { method: 'cash', sessionId: s2.sessionId }]);
   const warnings: PosOrder['warnings'] = [{ code: 'payment_capture_uncertain', clientPaymentId: card.id, paymentIntentId: 'pi' }];
   // `stamped`: the outbox writes this with the answer while S2 is the till's open session. Without it, the close carries the card.
-  await (await db.pos_orders.findOne(last.id).exec()).incrementalPatch({ syncStatus: 'applied', serverRefs: { orderId: 'store-order' },
+  await (await db.pos_orders.findOne(last.id).exec()).incrementalPatch({ syncStatus: 'applied', serverRefs: { orderId: 'store-order', totalMinor: 4000 },
     warnings, ...(stamped ? { toCheckSessionId: s2.sessionId } : {}) });
   return { s0, s2, t, first, last, card, warnings };
 }
