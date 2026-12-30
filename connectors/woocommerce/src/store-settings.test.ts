@@ -1,12 +1,13 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorUnauthorizedError, StoreSettingsError, formatMoney, type SyncContext } from '@tallyui/core';
 import { wooStoreSettings, readWooCapabilities, wooPluginSupportsCoupons, wooOnOrderLinesLine, wooOnOrderLines20Line, WOO_ORDER_CREATE_VERSION, WOO_NOTE_ORDER_CREATE_VERSION,
-  WOO_TAX_ADDRESS_ORDER_CREATE_VERSION, wooLedgerVersion, wooPluginSupportsStockDelta } from './store-settings';
+  WOO_TAX_ADDRESS_ORDER_CREATE_VERSION, wooLedgerVersion, wooPluginSupportsStockDelta, WOO_PAYMENT_WITHOUT_SESSION_VERSIONS } from './store-settings';
 import { createWooCommerceConnector } from './index';
 import stores from './__tests__/fixtures/taxes-1.10.20/stores.json';
 import taxes from './__tests__/fixtures/taxes-1.10.20/taxes.json';
 import classes from './__tests__/fixtures/taxes-1.10.20/tax-classes.json';
 import pushedOrder from './__tests__/fixtures/taxes-1.10.20/push-orders-response.json';
+import measured from '../scripts/payment-without-session.measured.json';
 
 const context: SyncContext = {
   connectorId: 'woocommerce', baseUrl: 'https://settings.test/wp-json/wcpos/v2',
@@ -1084,5 +1085,29 @@ describe('wooPluginSupportsStockDelta', () => {
     ['2.0.7', false], ['2.0.8-beta.1', false], ['2.0.8', true], ['2.0.11', true], [undefined, false],
   ])('%s gives %s', (version, supported) => {
     expect(wooPluginSupportsStockDelta(version)).toBe(supported);
+  });
+});
+
+describe('paymentWithoutSession (ADR-107)', () => {
+  const figures = ['expectedCash', 'sales', 'runningRise'] as const;
+  /** The versions with no measured row, or with a figure that is not the same at the till and the store. */
+  const unproven = (versions: readonly unknown[], rows = measured) => versions.filter((version) => {
+    const own = rows.filter((row) => row.version === version);
+    return own.length === 0 || own.some(({ till, store }) => figures.some((figure) => !till[figure] || till[figure] !== store[figure]));
+  });
+
+  it.each(['2.0.12', '2.1.0-beta.1', '2.0.11', '2.0.13', '2.1.0-beta.2', '2.1.0', 'garbage', undefined, 212])('PW59: is not given for %s', async (wcpos_version) => {
+    siteBody = { wcpos_version };
+    expect(await readWooCapabilities(context)).not.toHaveProperty('paymentWithoutSession');
+  });
+  it('PW60: every version in the list has a measured row whose three figures agree', () => {
+    expect(unproven(WOO_PAYMENT_WITHOUT_SESSION_VERSIONS)).toEqual([]);
+  });
+  it('PW61: a version with a figure that differs, or with no row, is unproven; one whose figures agree is not', () => {
+    expect(unproven(['2.0.12', '9.9.9'])).toEqual(['2.0.12', '9.9.9']);
+    const same = { expectedCash: '107.00', sales: '12.00', runningRise: '12.00' };
+    const row = { version: '9.9.9', measured: '2026-12-30', till: same, store: same };
+    expect(unproven(['9.9.9'], [row])).toEqual([]);
+    for (const figure of figures) expect(unproven(['9.9.9'], [{ ...row, store: { ...same, [figure]: '7.00' } }])).toEqual(['9.9.9']);
   });
 });

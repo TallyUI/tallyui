@@ -47,6 +47,18 @@ it.each([
   expect(screen.getByText(manager)).toBeTruthy();
 });
 
+it.each([
+  ['PW76: first sold in a closed session', 'open', ['closed']],
+  ['PW87: refused last in a closed session', 'closed', ['open']],
+  ['PW87: sold in a closed session in between', 'open', ['open', 'closed']],
+])('%s: the payment is not given back in the open one', (_, sessionId, soldInSessionIds) => {
+  const sale: PosOrder = { ...order, sessionId, payments: order.payments.map((leg) => leg.id === 'cash'
+    ? { ...leg, sentWithoutSession: true, soldInSessionIds } : { ...leg, sessionId: 'open' }) };
+  render(<OrdersList orders={[sale]} openSessionId="open" onRetry={async () => 0} onReverseOnStore={done} />);
+  expect(screen.queryByTestId(id)).toBeNull();
+  expect(screen.getByText(manager)).toBeTruthy();
+});
+
 it('row 16: name each physical hand-back and confirm before calling', async () => {
   const reverse = vi.fn(done);
   render(<><OrdersList openSessionId="open" orders={[order]} onRetry={async () => 0} onReverseOnStore={reverse} /><PortalHost /></>);

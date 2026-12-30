@@ -335,6 +335,8 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
           : payment.reference !== undefined ? { reference: payment.reference } : {}),
         ...(version >= PAYMENT_METHOD_ID_ORDER_CREATE_VERSION && payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
         ...(sessionsSent && paymentSessions[index] !== undefined ? { sessionId: paymentSessions[index] } : {}),
+        // Moves no version: only a store that declares paymentWithoutSession ever gets it.
+        ...(payment.sentWithoutSession ? { noSession: true as const } : {}),
       })),
       subtotalMinor: order.subtotalMinor,
       ...(discountMinor > 0 ? { discountMinor } : {}),

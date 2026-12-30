@@ -285,6 +285,10 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     const trimmed = key.trim();
     if (trimmed.toLowerCase() !== 'is_vat_exempt' && !trimmed.startsWith('_')) meta_data.push({ key, value });
   }
+  // Measured, not promised by WCPOS: a record that names no session adds nothing to any session's cash; this names the one its sale counts in.
+  if (ledger && !options?.forPush && !closes && p.sessionId && p.payments.some((payment) => payment.noSession)) {
+    meta_data.push({ key: '_wcpos_session', value: p.sessionId });
+  }
   // An empty list goes as `[]`: with no `tax_ids`, WCPOS copies the customer's own ids to the new order.
   const tax_ids = p.customer?.taxIds?.map(wooTaxId);
   const billing = { ...(p.customer?.email ? { email: p.customer.email } : {}), ...wooAddress(p.customer?.billing) };
@@ -296,7 +300,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   // (Money_Command.php:70-72): the same on every retry, never equal to a till's v7 id.
   const money: WooMoneyCommand[] | undefined = !ledger || options?.forPush ? undefined : closes
     ? [{ path: 'close', body: { command_id: `${envelope.id.slice(0, 14)}8${envelope.id.slice(15)}` } }]
-    : p.payments.map((payment) => ({ path: 'payments', body: paymentRecordBody({ ...payment, id: payment.clientPaymentId }, p.currency, digits, options?.methods, p.sessionId) }));
+    : p.payments.map((payment) => ({ path: 'payments', body: paymentRecordBody({ ...payment, id: payment.clientPaymentId }, p.currency, digits, options?.methods, payment.noSession ? undefined : p.sessionId) }));
   return { ...(money ? { money } : {}), payload: {
     ...(ledger ? { status: 'pending', currency: p.currency } : {
       status: 'completed', set_paid: true, currency: p.currency,

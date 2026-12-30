@@ -7,11 +7,11 @@ import { createOrderBuilder } from '../order/order-builder';
 import { finalizeOrder, posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
 import { createOrderOutbox, type OrderOutboxOptions } from './order-outbox';
 
-async function apply(options: Pick<OrderOutboxOptions, 'openSessionId'>, warning: 'uncertain' | 'failed' | 'none' = 'uncertain', sessionId?: string, orderSessionId: string | null = 'S', stamp?: string) {
+async function apply(options: Pick<OrderOutboxOptions, 'openSessionId'>, warning: 'uncertain' | 'failed' | 'none' = 'uncertain', sessionId?: string, orderSessionId: string | null = 'S', stamp?: string, noSession = false) {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
   builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: 300, currency: 'EUR' } });
-  builder.addPayment({ method: 'external', amountMinor: 300, sessionId });
-  const order = { ...finalizeOrder(builder.getSnapshot()), ...(orderSessionId === null ? {} : { sessionId: orderSessionId }), ...(stamp === undefined ? {} : { toCheckSessionId: stamp }) };
+  builder.addPayment({ method: 'external', amountMinor: 300, sessionId, ...(noSession ? { noSessionRegisterId: 'register', takenAt: '2026-12-29T08:00:00.000Z' } : {}) });
+  const order = { ...finalizeOrder(builder.getSnapshot(), noSession ? { capabilities: { orderCreate: 1, paymentWithoutSession: 1 } } : undefined), ...(orderSessionId === null ? {} : { sessionId: orderSessionId }), ...(stamp === undefined ? {} : { toCheckSessionId: stamp }) };
   const db = await createRxDatabase<{ pos_orders: RxCollection<PosOrder> }>({ name: `outbox${uuidv7().replaceAll('-', '')}`,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
   const { pos_orders: collection } = await db.addCollections({ pos_orders: posOrderCollection() });
@@ -73,4 +73,10 @@ it('R11: only a first failed capture stamps the answer time', async () => {
   expect(failed.captureChangedAt).toBe(failed.updatedAt);
   expect(await apply({}, 'uncertain')).not.toHaveProperty('captureChangedAt');
   expect(await apply({}, 'none')).not.toHaveProperty('captureChangedAt');
+});
+
+it('PW18: carries an uncertain leg sent without a session to the open session, also when the sale is that session\'s', async () => {
+  const stored = await apply({ openSessionId: () => 'S' }, 'uncertain', undefined, 'S', undefined, true);
+  expect(stored.payments[0].sentWithoutSession).toBe(true);
+  expect(stored.toCheckSessionId).toBe('S');
 });

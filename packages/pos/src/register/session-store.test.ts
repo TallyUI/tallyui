@@ -2552,4 +2552,92 @@ describe('payments taken outside a session (no figure moves)', () => {
   it('names the currency only when it is not the closing report\'s', async () => {
     expect(await close(await open(), { drafts: [draft([leg()], { currency: 'usd' })] })).toEqual({ expected: { cash: 10000 }, list: [row({ currency: 'USD' })] });
   });
+
+  // ADR-107: what completion writes on a payment the store is told was taken without a session.
+  const told = (sold: PosOrder): PosOrder => ({ ...sold, payments: sold.payments.map((payment) => payment.noSessionRegisterId !== undefined && payment.sessionId === undefined
+    ? { ...payment, sentWithoutSession: true as const } : payment) });
+  const report = async (id: string) => (await db.closures.findOne(id).exec(true)).toMutableJSON();
+  const toCheck = { syncStatus: 'applied' as const, warnings: [{ code: 'payment_capture_uncertain' as const, clientPaymentId: cardId, paymentIntentId: 'pi' }] };
+
+  it('PW15: sales total, cash rounding and tax are those of the whole sale on one report', async () => {
+    const s2 = await open(), builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: true, getTaxRatePpm: () => 100_000 } });
+    builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 1002, currency: 'EUR' } });
+    builder.addPayment(leg(), { minor: -2 });
+    builder.addPayment(rest(s2));
+    const finalized = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 12, cashRounding: true, paymentWithoutSession: 1 } });
+    expect(finalized.payments.map((payment) => payment.sentWithoutSession)).toEqual([true, undefined]);
+    const sold: PosOrder = { ...finalized, sessionId: s2 };
+    expect((await close(s2, { orders: [sold], outsideSessionOrders: [sold] })).expected).toEqual({ cash: 10400 });
+    const { period_sales_total_minor: sales, breakdowns } = await report(s2);
+    const rates = Object.values(breakdowns.tax_rates as Record<string, { net_minor: number; tax_minor: number }>);
+    const net = rates.reduce((sum, rate) => sum + rate.net_minor, 0), taxed = rates.reduce((sum, rate) => sum + rate.tax_minor, 0);
+    expect([sales, breakdowns.cash_rounding_minor, net + taxed]).toEqual([1000, -2, 1002]);
+    expect(sales - taxed - (breakdowns.cash_rounding_minor as number)).toBe(net);
+  });
+
+  it.each(['register', 'second'])('PW43: a sale refused on the report of S2 and completed again in S3, on %s, has its cash rounding once', async (register) => {
+    const s2 = await open(), builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: true, getTaxRatePpm: () => 100_000 } });
+    builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 1002, currency: 'EUR' } });
+    builder.addPayment(leg(), { minor: -2 });
+    builder.addPayment(rest(s2));
+    const finalized = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 12, cashRounding: true, paymentWithoutSession: 1 } });
+    const refused: PosOrder = { ...finalized, sessionId: s2, syncStatus: 'rejected' };
+    await close(s2, { orders: [refused], outsideSessionOrders: [refused] });
+    const s3 = await open(register), again: PosOrder = { ...finalized, id: 'again', sessionId: s3 };
+    await close(s3, { orders: [again], outsideSessionOrders: [again] });
+    const [two, three] = [await report(s2), await report(s3)];
+    expect([two, three].map((z) => z.period_sales_total_minor)).toEqual([1000, 0]);
+    expect([two, three].map((z) => z.breakdowns.cash_rounding_minor ?? 0)).toEqual([-2, 0]);
+  });
+
+  it('PW16: an uncertain card taken without a session is left out with its sale by the session that sold it', async () => {
+    const s2 = await open(), sold = order([card(), rest(s2)], { sessionId: s2, ...toCheck });
+    await close(s2, { orders: [told(sold)] });
+    expect((await report(s2)).breakdowns.left_out).toEqual({ order_ids: [sold.id], payment_ids: [cardId] });
+    expect((await report(s2)).period_sales_total_minor).toBe(400);
+    expect((await report(s2)).breakdowns).not.toHaveProperty('taken_outside_session');
+    const next = await open('register', ten), before = order([card(), rest(next)], { sessionId: next, ...toCheck });
+    await close(next, { orders: [before] });
+    expect((await report(next)).breakdowns.left_out).toEqual({ order_ids: [before.id], payment_ids: [cardId] });
+  });
+
+  it('PW17: a card to check taken without a session names the report that sold it, count and amount as before', async () => {
+    const s1 = await open();
+    await close(s1);
+    const s2 = await open('register', ten), sold = order([card(), rest(s1)], { sessionId: s1, toCheckSessionId: s2, ...toCheck });
+    await close(s2, { orders: [told(sold)] });
+    expect((await report(s2)).breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600,
+      carried: [expect.objectContaining({ payment_id: cardId, session_id: s1, closure_number: 1, amount_minor: 600 })] });
+    const s3 = await open('register', eleven);
+    await close(s3, { orders: [{ ...sold, toCheckSessionId: s3 }] });
+    expect((await report(s3)).breakdowns.cards_to_check).toMatchObject({ carried: [{ payment_id: cardId, session_id: s1 }] });
+  });
+
+  it('PW18: the open session that got the card to check from the store\'s answer lists it', async () => {
+    const s2 = await open(), sold = told(order([card(), rest(s2)], { sessionId: s2, toCheckSessionId: s2, ...toCheck }));
+    await close(s2, { orders: [sold] });
+    expect((await report(s2)).breakdowns.cards_to_check).toEqual({ count: 1, amount_minor: 600 });
+  });
+
+  it.each([['before the first opening', {}], ['on another register', { noSessionRegisterId: 'second' }]])(
+    'PW21: a payment sent without a session is listed by the session that sold it, taken %s', async (_, overrides) => {
+      const s1 = await open(), sold = told(order([leg(overrides), rest(s1)], { sessionId: s1 }));
+      expect(await close(s1, { orders: [sold], outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 10400 }, list: [row({ in_sales: true })] });
+      expect((await report(s1)).period_sales_total_minor).toBe(1000);
+    });
+
+  it('PW22: a payment already in the sales total of an earlier report is not added to a later one', async () => {
+    const s1 = await open(), first = told(order([leg(), rest(s1)], { sessionId: s1 }));
+    expect((await close(s1, { orders: [first], outsideSessionOrders: [first] })).list).toEqual([row({ in_sales: true })]);
+    const s2 = await open('register', ten), again = told(order([leg(), rest(s1)], { sessionId: s2 }));
+    expect(await close(s2, { orders: [again], outsideSessionOrders: [again] })).toEqual({ expected: { cash: 10000 }, list: undefined });
+    expect((await report(s2)).period_sales_total_minor).toBe(0);
+  });
+
+  it.each([['PW54: a payment an earlier report', 'register'], ['PW81: a payment a report of another register', 'second']])('%s only listed is listed again with its sale, and is in that sales total', async (_, registerId) => {
+    expect((await close(await open(), { drafts: [draft([leg()])] })).list).toEqual([row()]);
+    const s2 = await open(registerId, ten), sold = told(order([leg(), rest(s2)], { sessionId: s2 }));
+    expect(await close(s2, { orders: [sold], outsideSessionOrders: [sold] })).toEqual({ expected: { cash: 10400 }, list: [row({ in_sales: true })] });
+    expect((await report(s2)).period_sales_total_minor).toBe(1000);
+  });
 });

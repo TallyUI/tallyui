@@ -318,3 +318,19 @@ it('D22: a discard while park() is writing refuses with SALE_SAVING', async () =
   });
   expect((await stored(row.id)).payments).toStrictEqual(original.payments);
 });
+
+it('PW20: a payment sent without a session is paid back while the session of its sale is open, and not after', async () => {
+  const config: Fixture = { legs: [{ ...cash(40), sessionId: undefined, noSessionRegisterId: registerId, takenAt: '2026-12-05T07:00:00.000Z' }, cash(60)] };
+  const reopenedSale = async () => {
+    const row = await refused(config);
+    await (await db.pos_orders.findOne(row.id).exec(true)).incrementalPatch({ payments: row.payments.map((payment) =>
+      payment.noSessionRegisterId === undefined ? payment : { ...payment, sentWithoutSession: true as const }) });
+    return { sale: await resume(await reopenRefusedOrder(row.id, deps(config)), config), row };
+  };
+  const { sale, row } = await reopenedSale();
+  await payBack(sale);
+  expect((await stored(row.id)).payments).toMatchObject([{ amountMinor: 0, paidBackMinor: 40 }, { amountMinor: 0, paidBackMinor: 60 }]);
+  const later = await reopenedSale();
+  await closeSession(db.register_sessions, sessionId, { counted: { cash: float } });
+  await expectRefused(later.sale, REOPEN_SESSION_CLOSED);
+});

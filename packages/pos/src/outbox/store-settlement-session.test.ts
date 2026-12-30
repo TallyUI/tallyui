@@ -39,3 +39,42 @@ it.each([
   expect(settlement.legs).toEqual(control ? [{ ...before!.legs![0], done: true }] : before!.legs);
   expect([canCancelOnStore(order), canReverseOnStore(order), canPayRestOnStore(order)]).toEqual([false, false, false]);
 });
+
+it.each([['s1', 1, { kind: 'done', status: 'cancelled' }], ['s2', 0, { kind: 'not_offered' }]] as const)(
+  'PW20: with %s open, a sale with a payment sent without a session is reversed by its own session only', async (open, calls, landed) => {
+    const id = uuidv7(), at = new Date().toISOString();
+    await orders.insert({ id, sessionId: 's1', commandId: uuidv7(), createdAt: at, updatedAt: at, currency: 'EUR', pricesIncludeTax: false,
+      lines: [{ id: 'line', productId: 'shirt', name: 'Shirt', sku: 'BLUE', quantity: 1, unitPriceMinor: 2000, discountMinor: 0, netMinor: 2000, taxLines: [] }],
+      payments: [{ ...cash, noSessionRegisterId: 'register', takenAt: at, sentWithoutSession: true }, { ...cash, id: 'rest', sessionId: 's1' }],
+      customer: null, totalMinor: 2000, subtotalMinor: 2000, discountMinor: 0, taxMinor: 0, syncStatus: 'rejected',
+      error: { code: 'invalid_payload', message: 'part paid', data: { orderId: '115', displayId: '1001', recorded: 1 } },
+      taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' } });
+    const reverse = vi.fn(async () => ({ outcome: { kind: 'done' as const, status: 'cancelled' }, voided: [cash.id] }));
+    expect(await reverseOnStore({ orders, openSessionId: () => open, reverse }, id)).toEqual(landed);
+    expect(reverse).toHaveBeenCalledTimes(calls);
+  });
+
+it.each([
+  ['PW75', 'reverse', 'none', 's2', ['s1']], ['PW75', 'reverse', 'replay', 's2', ['s1']], ['PW75', 'cancel', 'none', 's2', ['s1']], ['PW75', 'cancel', 'replay', 's2', ['s1']],
+  ['PW86', 'reverse', 'none', 's1', ['s2']], ['PW86', 'cancel', 'none', 's1', ['s2']], ['PW86', 'reverse', 'none', 's2', ['s2', 's1']], ['PW86', 'cancel', 'none', 's2', ['s2', 's1']],
+] as const)(
+  '%s: %s with settlement %s: s2 is open, but the sale of %s, sent without a session and completed before in %j, was also completed in s1', async (_, kind, settlement, sessionId, soldIn) => {
+    const id = uuidv7(), at = new Date().toISOString();
+    const sending: NonNullable<PosOrder['storeSettlement']> = { kind, state: 'sending', at, attemptId: uuidv7(),
+      ...(kind === 'reverse' && { legs: [{ paymentId: cash.id, commandId: uuidv7() }] }) };
+    await orders.insert({ id, sessionId, commandId: uuidv7(), createdAt: at, updatedAt: at, currency: 'EUR', pricesIncludeTax: false,
+      lines: [{ id: 'line', productId: 'shirt', name: 'Shirt', sku: 'BLUE', quantity: 1, unitPriceMinor: 2000, discountMinor: 0, netMinor: 2000, taxLines: [] }],
+      payments: [{ ...cash, noSessionRegisterId: 'register', takenAt: at, sentWithoutSession: true, soldInSessionIds: [...soldIn] }, { ...cash, id: 'rest', sessionId: 's2' }],
+      customer: null, totalMinor: 2000, subtotalMinor: 2000, discountMinor: 0, taxMinor: 0, syncStatus: 'rejected',
+      error: { code: 'invalid_payload', message: 'part paid', data: { orderId: '115', displayId: '1001', ...(kind === 'reverse' && { recorded: 1 }) } },
+      taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' }, ...(settlement === 'replay' && { storeSettlement: sending }) });
+    const before = await stored(id), deps = { orders, openSessionId: () => 's2' };
+    // Only the session stops it: the order itself could be settled.
+    expect((kind === 'reverse' ? canReverseOnStore : canCancelOnStore)(before)).toBe(true);
+    const cancel = vi.fn(async () => ({ kind: 'done' as const, status: 'cancelled' })), reverse = vi.fn(async () => ({ outcome: await cancel(), voided: [cash.id] }));
+    expect(kind === 'reverse' ? await reverseOnStore({ ...deps, reverse }, id) : await cancelOnStore({ ...deps, cancel }, id)).toEqual({ kind: 'not_offered' });
+    expect(reverse).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await stored(id)).toStrictEqual(settlement === 'none' ? before : { ...before, updatedAt: expect.any(String),
+      storeSettlement: { ...sending, state: 'refused', code: TILL_SESSION_CLOSED, at: expect.any(String) } });
+  });

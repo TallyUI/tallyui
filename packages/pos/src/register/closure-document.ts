@@ -390,11 +390,12 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       } : {}),
       ...(takenOutsideSession.length ? {
         has_taken_outside_session: true,
-        taken_outside_session: takenOutsideSession.map(({ paymentId, saleId, method, amountMinor, takenAt, counted, discarded, currency }) => {
+        taken_outside_session: takenOutsideSession.map(({ paymentId, saleId, method, amountMinor, takenAt, counted, inSales, discarded, currency }) => {
           const { i18n } = context, amount = minorToDecimal(amountMinor, currency === undefined ? context.exponent : minorUnitDigits(currency));
           return { payment_id: paymentId, sale_id: saleId, name: `${method === 'cash' ? i18n.outside_session_cash : i18n.outside_session_payment} ${saleId}`,
             method, method_name: methodLabel(method), taken_at: formatClosureDate(takenAt, context), counted, discarded,
-            note: [counted ? i18n.outside_session_counted : i18n.outside_session_not_counted, ...(discarded ? [i18n.outside_session_discarded] : [])].join('; '),
+            note: [counted ? i18n.outside_session_counted : i18n.outside_session_not_counted,
+              ...(inSales ? [i18n.outside_session_in_sales] : []), ...(discarded ? [i18n.outside_session_discarded] : [])].join('; '),
             currency: currency ?? context.currency, amount, amount_display: currency === undefined ? context.formatMoney(amount) : `${amount} ${currency}` };
         }),
       } : {}),

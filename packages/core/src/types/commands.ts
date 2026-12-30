@@ -473,6 +473,8 @@ export interface OrderCreatePayment {
   methodId?: string;
   /** Version 17: the register session that took this payment, when it is not the order's own. */
   sessionId?: string;
+  /** This payment belongs to no register session, although the order names one; never beside `sessionId`. Sent only to a store that declares `paymentWithoutSession`. Its connector acts on it: it is not part of any order.create version yet. */
+  noSession?: true;
 }
 
 /** Version 3 (ADR-065): the receipt's display figures, integer minor units of `currency` at `exponent`. */

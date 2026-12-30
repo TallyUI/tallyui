@@ -1,5 +1,5 @@
 // @vitest-environment node
-// `pos_orders` 35 to 37 killed at every commit, on the production storage; the pattern is printer-profiles-crash-sqlite.test.ts.
+// `pos_orders` 35 to 38 killed at every commit, on the production storage; the pattern is printer-profiles-crash-sqlite.test.ts.
 import { copyFileSync, existsSync, mkdtempSync, readFileSync, rmSync, writeFileSync } from 'node:fs';
 import { tmpdir } from 'node:os';
 import { join } from 'node:path';
@@ -35,7 +35,7 @@ async function withDatabase(file: string, run: (db: RxDatabase, database: SQLite
   } finally { raw.close(); }
 }
 
-/** Migrates `file` to 37, copying the database before and after every commit: what a kill there leaves on disk. */
+/** Migrates `file` to 38, copying the database before and after every commit: what a kill there leaves on disk. */
 async function record(dir: string, file: string) {
   const copies: string[] = [];
   let previous: { main: Buffer; wal?: Buffer } | undefined;
@@ -64,11 +64,11 @@ async function record(dir: string, file: string) {
   return copies;
 }
 
-/** Live rows in the version 35 and version 37 tables. */
+/** Live rows in the version 35 and version 38 tables. */
 function counts(file: string) {
   const raw = new DatabaseSync(file, { readOnly: true });
   try {
-    const [old, moved] = [35, 37].map((version) => {
+    const [old, moved] = [35, 38].map((version) => {
       const table = raw.prepare("SELECT name FROM sqlite_master WHERE type = 'table' AND name = ?").get(`pos_orders-${version}`);
       return table ? Number(raw.prepare(`SELECT count(*) AS n FROM "pos_orders-${version}" WHERE deleted = 0`).get()!.n) : 0;
     });
@@ -81,7 +81,7 @@ async function checkCopies(files: string[]) {
   for (const file of files) {
     await withDatabase(file, async (db) => {
       const orders = await addPosOrderCollection(db);
-      expect(orders.schema.version).toBe(37);
+      expect(orders.schema.version).toBe(38);
       expect(await orders.migrationNeeded()).toBe(false);
       expect((await orders.find({ sort: [{ id: 'asc' }] }).exec()).map((doc) => doc.toJSON())).toStrictEqual(live);
     });
@@ -89,12 +89,12 @@ async function checkCopies(files: string[]) {
   }
 }
 
-(getRxStorageSQLite ? describe : describe.skip)('TI-M2 pos_orders 35 to 37 after a kill on SQLite', () => {
+(getRxStorageSQLite ? describe : describe.skip)('TI-M2 pos_orders 35 to 38 after a kill on SQLite', () => {
   let dir: string, copies: ReturnType<typeof counts>[];
   beforeAll(async () => {
     dir = mkdtempSync(join(tmpdir(), 'pos-orders-v36-'));
     const file = join(dir, 'seed.sqlite');
-    const { 36: _thirtySix, 37: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+    const { 36: _thirtySix, 37: _thirtySeven, 38: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
     await withDatabase(file, async (db) => {
       const { pos_orders } = await db.addCollections({ pos_orders: { schema: versionThirtyFive(), migrationStrategies } });
       expect((await pos_orders.bulkInsert([...live, { ...live[0], id: 'removed' }])).error).toEqual([]);

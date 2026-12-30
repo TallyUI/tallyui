@@ -5,6 +5,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { addPaymentOutcome } from '../pos-order/capture-state';
 import type { PosOrder, PosOrderPayment } from '../pos-order/types';
+import { soldWithoutSession } from './expected';
 import { lateCardPayments } from './late-card-payments';
 import { ensureRegister } from './register-document';
 import { closureSchema, registerSessionCreator, type Closure, type RegisterSession } from './schemas';
@@ -562,4 +563,110 @@ it('H15 lists a captured card while the other card of the sale is carried', asyn
     lines: [{ ...captured(first), payment_id: 'b', amount_minor: 500, sale_count: 1, tax_rates: [tax] }],
     in_minor: 500, out_minor: 0, net_minor: 500, sale_count: 1, tax_rates: [tax],
   });
+});
+
+// ADR-107: 6.00 by a card sent without a session and 4.00 cash. The corrections of the 6.00 follow the sale's session.
+const split = (sessionId: string, cashSession = sessionId) => sale(sessionId, [
+  { ...card('card', 600), noSessionRegisterId: 'register', takenAt: at, sentWithoutSession: true },
+  { id: 'cash', method: 'cash', amountMinor: 400, sessionId: cashSession }]);
+const whole = { ...tax, net_minor: 800, tax_minor: 200 }, wholeOff = { ...tax, net_minor: -800, tax_minor: -200 };
+/** Three reports: S2's, the next and one more. A: confirmed after S2 closed. B: confirmed before. C: counted by S2, then refused. */
+async function reports(row: 'A' | 'B' | 'C') {
+  const s2 = await open(), order = split(s2);
+  if (row === 'B') decide(order, 'captured');
+  const two = await close(s2, [row === 'C' ? { ...order, syncStatus: 'pending', warnings: [] } : order]);
+  if (row === 'A') decide(order, 'captured');
+  if (row === 'C') Object.assign(order, { warnings: [failed()], captureChangedAt: at });
+  return [two, await close(await open(), [order]), await close(await open(), [order])];
+}
+/** Each report's sales total and the net of its corrections: where the money of the sale stands. */
+const money = (zs: Closure[]) => zs.map((z) => [z.period_sales_total_minor, (z.breakdowns.late_card_payments as { net_minor: number } | undefined)?.net_minor ?? 0]);
+const total = (zs: Closure[]) => money(zs).flat().reduce((sum, minor) => sum + minor, 0);
+
+it('PW19 A: a card sent without a session and confirmed after the close is one line of 6.00, with the sale counted once', async () => {
+  const [two, next] = await reports('A');
+  expect(two.breakdowns.left_out).toStrictEqual(omitted);
+  expect(next.breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(two), amount_minor: 600, sale_count: 1, tax_rates: [whole] }],
+    in_minor: 600, out_minor: 0, net_minor: 600, sale_count: 1, tax_rates: [whole],
+  });
+});
+
+it('PW19 B: confirmed before the close, it has no line', async () => {
+  const [two, next, last] = await reports('B');
+  expect(two.breakdowns.left_out).toStrictEqual(empty);
+  for (const z of [two, next, last]) expect(z.breakdowns.late_card_payments).toBeUndefined();
+});
+
+it('PW19 C: counted at the close and refused later, it is taken off once', async () => {
+  const [two, next, last] = await reports('C');
+  expect(two.breakdowns.left_out).toStrictEqual(empty);
+  expect(next.breakdowns.late_card_payments).toStrictEqual({
+    lines: [{ ...captured(two), state: 'failed', hold_released: false, amount_minor: -600, sale_count: -1, tax_rates: [wholeOff] }],
+    in_minor: 0, out_minor: 600, net_minor: -600, sale_count: -1, tax_rates: [wholeOff],
+  });
+  expect(last.breakdowns.late_card_payments).toBeUndefined();
+});
+
+it.each([
+  ['PW30 A: confirmed after S2 closed', 'A', [[400, 0], [0, 600], [0, 0]], 1000],
+  ['PW30 B: confirmed before S2 closed', 'B', [[1000, 0], [0, 0], [0, 0]], 1000],
+  ['PW30 C: counted by S2 and refused later', 'C', [[1000, 0], [0, -600], [0, 0]], 400],
+] as const)('%s: three reports hold the money of the sale once', async (_, row, places, sum) => {
+  const zs = await reports(row);
+  expect(money(zs)).toEqual(places);
+  expect(total(zs)).toBe(sum);
+});
+
+// S2 sold the 6.00 before the store answered; the sale was reopened, completed in S3 and left out of S3's report.
+it.each([['captured', 0, 1000], ['failed', -600, 400]] as const)('PW31: sold on the report of S2, left out by that of S3, then %s: corrected against S2', async (state, net, sum) => {
+  const s2 = await open(), two = await close(s2, [{ ...split(s2), syncStatus: 'pending', warnings: [] }]);
+  const s3 = await open(), again = { ...split(s3, s2), id: 'again' };
+  const three = await close(s3, [again]);
+  expect(three.breakdowns.left_out).toStrictEqual({ order_ids: ['again'], payment_ids: ['card'] });
+  decide(again, state);
+  const zs = [two, three, await close(await open(), [again])];
+  expect(money(zs)).toEqual([[1000, 0], [0, 0], [0, net]]);
+  // S3 left the sale out of its count too, so the count moves with the store's answer.
+  expect(zs[2].breakdowns.late_card_payments).toMatchObject({ net_minor: net, sale_count: state === 'captured' ? 1 : 0, lines: [origin(two)] });
+  expect(total(zs)).toBe(sum);
+});
+
+// T, on another register, completed the sale S2 had sold; the store answers after both reports.
+it.each([['captured', 0, 1000], ['failed', -600, 400]] as const)('PW51: sold on S2, completed again in T on another register, then %s: corrected on the register of S2', async (state, net, sum) => {
+  const s2 = await open(), t = await open('second');
+  const two = await close(s2, [{ ...split(s2), syncStatus: 'pending', warnings: [] }]);
+  const again = { ...split(t, s2), id: 'again' }, other = await close(t, [again]);
+  decide(again, state);
+  // Both registers' reports are in the one collection each close reads.
+  const next = await close(await open(), [again]), otherNext = await close(await open('second'), [again]);
+  expect(money([two, other, next, otherNext])).toEqual([[1000, 0], [0, 0], [0, net], [0, 0]]);
+  if (state === 'failed') {
+    expect(next.breakdowns.late_card_payments).toMatchObject({ lines: [{ ...origin(two), order_id: 'again', payment_id: 'card', amount_minor: -600 }], sale_count: 0 });
+    expect(otherNext.breakdowns.late_card_payments).toBeUndefined();
+  } else {
+    expect(next.breakdowns.late_card_payments).toBeUndefined();
+    // T left the sale out of its count, so the count moves there, with no amount.
+    expect(otherNext.breakdowns.late_card_payments).toMatchObject({ lines: [{ ...origin(other), amount_minor: 0, sale_count: 1 }], net_minor: 0 });
+  }
+  expect(total([two, other, next, otherNext])).toBe(sum);
+});
+
+it('PW52: sold on S2, completed again in S3, refused, completed in S4 after the report of S3, then failed: taken off S2 once', async () => {
+  const s2 = await open(), first = split(s2), two = await close(s2, [{ ...first, syncStatus: 'pending', warnings: [] }]);
+  const s3 = await open(), three = await close(s3, [{ ...split(s3, s2), id: 'again', saleId: first.id, syncStatus: 'pending', warnings: [] }]);
+  // Reopened after the report of S3, so the third order has no session of its own. Its `saleId` is the order before it, which S2 does not know.
+  const s4 = await open(), { sessionId: _none, ...rest } = split(s3, s2), third: PosOrder = { ...rest, id: 'third', saleId: 'again', countedInClosureOf: s3 };
+  const four = await close(s4, [{ ...third, toCheckSessionId: s4 }]);
+  expect(four.breakdowns.cards_to_check).toMatchObject({ count: 1, amount_minor: 600, carried: [{ ...origin(two), payment_id: 'card' }] });
+  decide(third, 'failed');
+  const five = await close(await open(), [third]), six = await close(await open(), [third]);
+  expect(five.breakdowns.late_card_payments).toMatchObject({ lines: [{ ...origin(two), order_id: 'third', payment_id: 'card', amount_minor: -600 }], sale_count: 0 });
+  expect(money([two, three, four, five, six])).toEqual([[1000, 0], [0, 0], [0, 0], [0, -600], [0, 0]]);
+});
+
+it('a stored report without breakdowns does not stop the corrections, nor the sales total', async () => {
+  const [two] = await reports('A'), s3 = split('s3'), old = { ...two, id: 'old', breakdowns: undefined } as unknown as Closure;
+  expect(lateCardPayments([], [old, two], { id: 's3', register_id: 'register' })).toBeUndefined();
+  expect(soldWithoutSession('s3', [{ ...s3, warnings: [] }], new Set(), [old, two])).toEqual(new Map([['card', 600]]));
 });

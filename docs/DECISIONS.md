@@ -9177,6 +9177,73 @@ was taken.
   back covers only the cash of a session, and the line does not say that the other cash was handed back.
 - The till's order store moves to schema version 37. Its migration changes nothing in a row, but it is one-way, as version 36 was.
 
+**Amended 2026-12-29 (Front desk): a payment taken while the till knows no open session leaves the expected figure, at a store that can be told.**
+The store must leave it out on the same sale, or its closure shows a false difference, so the till decides once per sale and stores the decision.
+
+**The rule.** Every sales figure and every correction to sales follows the sale's session; expected cash, takings by method, held money and cards
+to check follow the payment's session. A reminder to the cashier (terminal refunds owed, cards to check) about a payment that has no session is
+listed by the session that sold it, so it is never on no list; it moves no figure.
+
+| What reads a payment's session | Follows |
+|---|---|
+| Expected cash, takings by method, held money, the payments a report counts | the payment |
+| Money of parked and discarded sales, and its cash rounding | the payment (there is no sale yet) |
+| The open session that takes over a card to check | the payment |
+| The sales total, the running total, the cash rounding of completed sales, the panel's "Session sales" | the sale |
+| Payments a report left out | the sale |
+| The later correction when the store confirms or refuses a card, and the report named beside a card that was taken over | the report that has the payment in its sales total (`in_sales`), else the payment's session, else the sale's |
+| Terminal refunds owed, cards to check that no session took over | the payment's session, else the sale's |
+| Cards an open session takes over because the report before it left them out | the report that has the payment in its sales total (`in_sales`), else the payment's session, else the sale's |
+| Whether money may be handed back: completing cheaper, discarding, giving back or cancelling at the store, cancelling or releasing a card reader's hold | the payment's session, else every session the sale was completed in (`soldInSessionIds` and the order's): all must be the open one; with no such list, the order's |
+
+The report named beside a card is text for the cashier: no figure and no count moves by it.
+
+A new read of a payment's session is placed by this rule, not by copying the read beside it.
+
+- **The fact.** When a sale completes, the till writes `sentWithoutSession` on a payment that has the mark above and no session, and only when
+  the store declares `paymentWithoutSession: 1`. A refused sale that is reopened keeps it, and is
+  completed again with it whatever the store declares by then, because an earlier report may already have sold the payment. The reopened
+  payment also keeps every session the sale was completed in (`soldInSessionIds`, never sent). Any of their reports may have sold the payment,
+  so its money goes back only while each of them is the open session (`payBackSessionOf`). Asking only the first or only the last let a sale
+  refused in S2, completed on another register and brought back to S2 pay money back although the other report had sold it. The cost: a sale
+  with such a payment, completed in two sessions, can no longer be made cheaper or discarded at the till, and a manager has to settle it.
+  A completion after its session closed counts as one of the two, also when no report sold the sale: the till is then too strict, never too loose. Order schema 38 stores
+  both, and does not go back.
+- **The till.** Such a payment is in no session's expected cash, takings by method or held money. Its sale stays in the sales total, the running
+  total and the cash rounding of the session that completed it. The rounding is in one report only, as the sale is.
+- **The store.** The command says `noSession` on the payment and still names the order's session, when the order has one: a sale
+  completed again after its report has none. No version of order.create carries this yet.
+- **The report adds up.** The line says "Not counted in this session; In the sales total" (`in_sales`), and takings by method plus the lines with
+  `in_sales` equal the sales total. Such a line stands once over all closures in the till's database, of every register, so a sale refused,
+  reopened and completed on another register is in one sales total only. With both registers open, the first to close has it, and
+  names the payment. The other report, whose drawer may hold that cash, is then over without naming it.
+- **A card the store confirms or refuses after the close** corrects the report that sold the payment (`in_sales`), once, in the next report of
+  that report's register. This holds when the sale was refused, reopened and completed again in a later session or on another register: the
+  order then names the later session, whose report never sold the payment. When no report has the payment with `in_sales`, the sale's session
+  is used.
+- **A card to check is listed once.** The session that sold it lists it, or the next opening on that register. The next opening skips it when the
+  report of the session that completed the sale again has already listed it, also on another register.
+- **What this costs.** When a session was open but the till did not know it, the cash is really in the drawer. The sale is then completed in that
+  session, and the report shows the amount as over, with the payment named beside it. The till cannot tell this from cash the opening float
+  already includes. Till and store agree. If that same amount is then missing from the drawer, the report shows no difference: the payment
+  named beside it is the only sign. Money handed back from such a payment does not lower the expected cash either: 10.00 that is part of an
+  opening float of 100.00, on a sale then made 8.00, leaves 98.00 in the drawer against 100.00 expected.
+- **A store that does not declare it, and a sale completed before the update,** keep the figures they had: the payment is counted, and its line
+  says "Counted in this session".
+- **WooCommerce: no version declares it.** WCPOS 2.0.12 leaves the payment out of the expected cash when the payment's record names no session and
+  the order's `_wcpos_session` does. But it adds up its sales total and its running total from the same payments and ignores the totals the till
+  sends. Measured on 2.0.12 with a sale of 12.00, 5.00 of it without a session: expected cash 107.00 on both sides, sales 12.00 at the till and
+  7.00 at the store. The store's running total stays 5.00 short from then on, and it records a mismatch on that report and on the next one. So a
+  WooCommerce store keeps the old figures. **Accepted limit (#3554):** its expected cash is too high by the payment taken without a session,
+  at the till and in the store, and the report names that payment. A drawer figure that is high and named can be explained at the count; a sales
+  total that is short for good cannot be repaired. A plugin version is declared only when expected cash, sales total and running total all agree
+  there. The kept script measures them, `payment-without-session.measured.json` holds the result, and a test refuses a version without it.
+- **Limit.** A sale the store refused because it no longer sells an item, reopened with money to hand back, cannot be finished when one of its
+  payments has no session: the till cannot say which drawer the money goes back from. Nor can the till discard it with the
+  money paid back while an item that can be sold is on it. The cashier is told why in plain words, and to ask a manager.
+- Medusa and Vendure count a payment that names no session in the closure that lists its order, so they need a new order.create version first.
+  Until then no store declares it, and this rule changes no figure on any report.
+
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the
 closure's amount always stands. That lets a closure hide a shortage. Float 11.00, a 10.00 cash sale, 10.00 taken out of the drawer: the
 closure names that payment as `external` 0.01 and counts 11.00, the variance is 0, and nobody is asked. With the new rule the store expects
