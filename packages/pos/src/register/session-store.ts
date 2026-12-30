@@ -701,7 +701,7 @@ export async function writeClosure({
     pageMinorByRefund.set(row.refund_id, (pageMinorByRefund.get(row.refund_id) ?? 0) + row.amountMinor);
   }
   const replaced = replacedOrderIds(orders.filter((order) => order.sessionId === session.id), refusedOrders); // For the money: an order carried here takes none out.
-  const replacedForChecks = replacedOrderIds(orders, refusedOrders); // For the cards to check: a carried order counts too, so a card is listed once.
+  const replacedForChecks = replacedOrderIds(orders, refusedOrders); // For the cards to check: a carried order counts too. A safeguard: a refused order has no card to check.
   const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
   const toCheck = toCheckLedgerRows(orders.filter((order) => !replacedForChecks.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
     .filter((row) => row.session_id === session.id);

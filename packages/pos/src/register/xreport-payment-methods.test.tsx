@@ -195,7 +195,7 @@ it("X11 a refund of only the sale's own unsent payment adds no line", async () =
 it('X12 a refused sale of this session keeps its cash here when its later order is only carried here', async () => {
   const refused: PosOrder = { ...sale('refused', [{ id: 'old', method: 'cash', amountMinor: 700 }], 700), syncStatus: 'rejected' };
   const successor: PosOrder = { ...sale('successor', [{ id: 'old', method: 'cash', amountMinor: 700, sessionId }], 700),
-    saleId: 'refused', sessionId: 'other', toCheckSessionId: sessionId };
+    syncStatus: 'applied', saleId: 'refused', sessionId: 'other', toCheckSessionId: sessionId };
   await sameAsZ(await open([refused, successor, tillCash()]), { cash: { sales_minor: 1700, refunds_minor: 0 } });
 });
 
