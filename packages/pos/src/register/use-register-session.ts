@@ -18,7 +18,7 @@ import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'reac
 import { combineLatest, map, of, switchMap } from 'rxjs';
 import type { RxCollection } from 'rxdb';
 import { neutralFailureClass, type RegisterHeldPayment, type RegisterInfo, type RegisterSessionAlreadyOpenData, type ServerCapabilities } from '@tallyui/core';
-import { CLOSURE_HOLDING_REJECTIONS } from '../outbox/register-outbox';
+import { CLOSURE_HOLDING_REJECTIONS, closureSending } from '../outbox/register-outbox';
 import { safeErrorString } from '../outbox/safe-error';
 import type { CashRounding, Payment } from '../order/types';
 import { bookHeldOrderPay, heldOrderPayCashMinor, isHeldOrderPay } from '../order-pay/apply-record';
@@ -256,7 +256,7 @@ type Snapshot = {
   rows: RegisterSession[]; closureRows: Closure[]; reservation: Reservation;
   entries: CashMovement[]; sales: PosOrder[]; carried: PosOrder[]; refundRows: PosRefund[]; parked: { data?: unknown }[];
   everyClosure?: Closure[]; // Every register's; read only when a sale here has a payment sent without a session.
-  /** The register's open and closure command rows (ADR-082 d4, d7, d9). */
+  /** The register's open and closure command rows (ADR-082 d4, d7, d9), and its refused rows of any type: pick by type or key. */
   commandRows: RegisterCommand[];
 };
 
@@ -390,7 +390,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       watchFresh(closures, { selector: { register_id: registerId } }),
       observeRegister$(register).pipe(map((document) => reservationOf(document, storeKey, registerId))),
       commandTarget ? watchFresh(commandTarget.commands, { selector: {
-        registerId, type: { $in: ['register.session.open', 'register.closure.submit'] },
+        registerId, $or: [{ type: { $in: ['register.session.open', 'register.closure.submit'] } }, { syncStatus: 'rejected' }],
       } }) : of([] as RegisterCommand[]),
     ]).pipe(switchMap(([rows, closureRows, reservation, commandRows]) => {
       const current = currentSession(rows, closureRows, reservation);
@@ -706,6 +706,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     /** A `closeSession` for this register is in flight, in any hook instance: the session can already be stored `closed` while its closure isn't written yet. */
     closing,
     lastClosure: data?.lastClosure ?? null,
+    /** The store has not received `lastClosure`: `waiting` to be sent, or `refused` (itself, or held back behind a refused
+     * command). `undefined` once the store has it, without a last closure, or when the store takes no register commands. */
+    lastClosureSending: data?.lastClosure ? closureSending(data.lastClosure, commandRows, data.rows) : undefined,
     lastClosed: (data?.rows ?? []).filter((row) => row.status === 'closed')
       .sort((a, b) => (b.closed_at_gmt ?? '').localeCompare(a.closed_at_gmt ?? ''))[0] ?? null,
     varianceThreshold,

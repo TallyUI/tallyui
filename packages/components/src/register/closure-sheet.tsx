@@ -379,6 +379,12 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
             )}
           </View>
         )}
+        {/* #3570: words, not a figure, so it shows blind too. */}
+        {!!register.lastClosureSending && (
+          <Text testID="closure-not-received" className={register.lastClosureSending === 'waiting' ? 'text-muted-foreground' : undefined}>
+            {register.lastClosureSending === 'waiting' ? t('closure_sheet.not_received_waiting') : t('closure_sheet.not_received')}
+          </Text>
+        )}
         {/* v2's note line: words, not money, so it shows blind too. */}
         {typeof note === 'string' && !!note.trim() && (
           <Text testID="closure-variance-note" className="text-muted-foreground">{t('closure_sheet.note', { note })}</Text>

@@ -548,6 +548,48 @@ describe('register commands', () => {
     await waitFor(() => expect(result.current.lastClosure).toMatchObject({ id, number: 42, number_retried: true }));
   });
 
+  it('CNS20 the last closing: waiting, then refused with its opening, then nothing to say once the store has it (#3570)', async () => {
+    const { result } = render(commandsOn());
+    let id = '';
+    await act(async () => { id = (await result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10000 })).id; });
+    expect(result.current.lastClosureSending).toBeUndefined();
+    await act(async () => { await result.current.actions.closeSession({ counted: { cash: 10000 } }); });
+    await waitFor(async () => expect(await keys()).toContain(`closure.submit:${id}`));
+    await waitFor(() => expect(result.current.lastClosureSending).toBe('waiting'));
+    const patch = async (key: string, change: Record<string, unknown>) => act(async () => {
+      await (await db.register_commands.findOne(key).exec(true)).incrementalPatch(change);
+    });
+    await patch(`session.open:${id}`, { syncStatus: 'rejected', error: { code: 'invalid_payload', message: 'createdAt' } });
+    await waitFor(() => expect(result.current.lastClosureSending).toBe('refused'));
+    await patch(`session.open:${id}`, { syncStatus: 'applied' });
+    await waitFor(() => expect(result.current.lastClosureSending).toBe('waiting'));
+    await patch(`closure.submit:${id}`, { syncStatus: 'applied' });
+    await waitFor(() => expect(result.current.lastClosureSending).toBeUndefined());
+  });
+
+  it('CNS21 a refused cash movement holds the closing back too', async () => {
+    const { result } = render(commandsOn());
+    let id = '';
+    await act(async () => { id = (await result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10000 })).id; });
+    await act(async () => { await result.current.actions.recordMovement({ type: 'paid_in', amountMinor: 500, reason: 'Change' }); });
+    await waitFor(async () => expect((await ledger()).map((row) => row.type)).toContain('register.movement.record'));
+    const paidIn = (await ledger()).find((row) => row.type === 'register.movement.record')!;
+    await act(async () => {
+      await (await db.register_commands.findOne(paidIn.key).exec(true)).incrementalPatch({ syncStatus: 'rejected', error: { code: 'invalid_payload', message: 'No' } });
+    });
+    await act(async () => { await result.current.actions.closeSession({ counted: { cash: 10500 } }); });
+    await waitFor(async () => expect(await keys()).toContain(`closure.submit:${id}`));
+    await waitFor(() => expect(result.current.lastClosureSending).toBe('refused'));
+  });
+
+  it('CNS22 a store that does not take register commands: nothing to say', async () => {
+    const { result } = render({ commands: db.register_commands, capabilities: { orderCreate: 1 } });
+    await act(async () => { await result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10000 }); });
+    await act(async () => { await result.current.actions.closeSession({ counted: { cash: 10000 } }); });
+    await waitFor(() => expect(result.current.lastClosure).not.toBeNull());
+    expect(result.current.lastClosureSending).toBeUndefined();
+  });
+
   it('a restart over a refused open derives conflict from the stored rows', async () => {
     const s = await db.register_sessions.insert({ id: 'restart', register_id: 'register', status: 'open',
       opened_at_gmt: '2026-09-28T08:00:00.000Z', counted_float_minor: 10000 });

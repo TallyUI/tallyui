@@ -3,6 +3,7 @@ import type { RxCollection } from 'rxdb';
 import { BehaviorSubject, type Observable, type Subscription } from 'rxjs';
 import { UPDATE_UNSENDABLE, type PosOrder } from '../pos-order';
 import { registerCommandsLogger, type RegisterCommand } from '../register/register-commands';
+import type { Closure } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { countFresh, readFresh } from '../rxdb';
 import { createBackendNotFound, type BackendNotFound } from './backend-not-found';
@@ -36,6 +37,32 @@ const CLOSURE_WAIT_OFFLINE_MS = 5 * 60_000;
 const CLOSURE_WAIT_STANDSTILL_MS = 24 * 60 * 60_000;
 
 const isClosure = (command: RegisterCommand) => command.type === 'register.closure.submit';
+
+function isNonBlocking(command: RegisterCommand, abandoned: ReadonlySet<string>): boolean {
+  return NON_BLOCKING_REJECTIONS.has(command.error?.code ?? '') ||
+    CLOSURE_HOLDING_REJECTIONS.has(command.error?.code ?? '') ||
+    (command.error?.code === 'register_session_already_open' &&
+      typeof command.payload.sessionId === 'string' && abandoned.has(command.payload.sessionId));
+}
+/** Whether the refused commands ahead of a command in its register's ledger hold it back; a refused approval holds only a closing. */
+function isHeldBack(closing: boolean, refusedAhead: readonly RegisterCommand[], abandoned: ReadonlySet<string>): boolean {
+  return refusedAhead.some((row) => !isNonBlocking(row, abandoned) || (closing && CLOSURE_HOLDING_REJECTIONS.has(row.error?.code ?? '')));
+}
+/** Where a closing stands with the store: `waiting` to be sent, or `refused`, itself or held back behind a refused command.
+ * `undefined` once the store has it, and for a session closed before the till sent its registers to the store. */
+export function closureSending(closure: Pick<Closure, 'id' | 'session_id' | 'register_id'>, rows: readonly RegisterCommand[],
+  sessions: readonly { id: string; status: string }[]): 'waiting' | 'refused' | undefined {
+  const ledger = rows.filter((row) => row.registerId === closure.register_id);
+  const own = ledger.find((row) => row.key === `closure.submit:${closure.id}`);
+  if (own?.syncStatus === 'applied') return undefined;
+  if (own?.syncStatus === 'rejected') return 'refused';
+  // Without a row of its own yet, it will come after every row there is.
+  if (!own && !ledger.some((row) => row.key === `session.open:${closure.session_id}`)) return undefined;
+  const refusedAhead = ledger.filter((row) => row.syncStatus === 'rejected' && (!own || row.seq < own.seq));
+  const abandoned = new Set(sessions.filter((session) => session.status === 'abandoned').map((session) => session.id));
+  return isHeldBack(true, refusedAhead, abandoned) ? 'refused' : 'waiting';
+}
+
 /** Whether a closing report of the order's session waits for it. A refused or unsendable sale needs a person, who may come
  * tomorrow, and a sale with `countedInClosureOf` was counted by another report. */
 const isHoldingSale = (order: PosOrder) => order.syncStatus === 'pending' && order.countedInClosureOf === undefined
@@ -170,22 +197,13 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
       reason: needsAdminId === undefined || commandId === needsAdminId ? reason : 'status_409' });
   }
 
-  function isNonBlocking(command: RegisterCommand, abandoned: ReadonlySet<string>): boolean {
-    return NON_BLOCKING_REJECTIONS.has(command.error?.code ?? '') ||
-      CLOSURE_HOLDING_REJECTIONS.has(command.error?.code ?? '') ||
-      (command.error?.code === 'register_session_already_open' &&
-        typeof command.payload.sessionId === 'string' && abandoned.has(command.payload.sessionId));
-  }
-
   /** The pending commands of one register's ledger that its rejections let through, in order. */
   function sendableOf(ledger: RegisterCommand[], abandoned: ReadonlySet<string>): RegisterCommand[] {
     const sendable: RegisterCommand[] = [];
-    let held = false;
+    const refused: RegisterCommand[] = [];
     for (const command of ledger) {
-      if (command.syncStatus === 'rejected') {
-        if (CLOSURE_HOLDING_REJECTIONS.has(command.error?.code ?? '')) held = true;
-        if (!isNonBlocking(command, abandoned)) break;
-      } else if (held && isClosure(command)) break;
+      if (command.syncStatus === 'rejected') refused.push(command);
+      else if (isHeldBack(isClosure(command), refused, abandoned)) break;
       else sendable.push(command);
     }
     return sendable;
