@@ -100,9 +100,10 @@ describe('a sale the store refused for its time', () => {
     expect((await read(row.id)).syncStatus).toBe('applied');
     expect([after.createdAt, after.payload.createdAt]).toEqual([at(clock), at(clock)]);
     expect(after.id).not.toBe(before.id);
-    // Only the time and the new entry differ.
-    const { createdAt: _before, ...first_ } = before.payload, { createdAt: _after, meta, ...second } = after.payload;
+    // Only the time and the new entry differ, and the form of "no customer": `null` below version 11, `{}` from 11 on. The entry needs 12.
+    const { createdAt: _before, customer: guest, ...first_ } = before.payload, { createdAt: _after, customer: laterGuest, meta, ...second } = after.payload;
     expect(second).toStrictEqual(first_);
+    expect([before.version, guest, laterGuest]).toEqual([expect.toSatisfy((version: number) => version < 11), null, {}]);
     expect(meta).toEqual([{ key: KEY, value: first }]);
     expect(after.version).toBe(12);
     expect([...payloadShapeErrors(after.payload), ...payloadBoundErrors(after.payload)]).toEqual([]);

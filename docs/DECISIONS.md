@@ -928,7 +928,7 @@ interface CommandEnvelope<P = unknown> {
   type: 'order.create';  // more types later
   version: 1;
   payload: P;
-  createdAt: string;     // ISO 8601, client clock (sale time)
+  createdAt: string;     // ISO 8601, client clock (sale time, or the Retry's: #3593)
   deviceId: string;
   attempt: number;       // 1-based, informational
 }
@@ -1124,7 +1124,8 @@ interface OrderCreatePayload {
             order meta entry "Till clock at sale". It comes last: an entry
             of that name the app gave wins, and a full list of 50 leaves it
             out. A sale sent below version 12 carries the new time without
-            the entry.
+            the entry, and so does a sale with part quantities whose
+            coupons go as codes only.
           - The accepted effect: the store's reports show the sale on the
             day of the Retry, not on the day it was taken.
           - Limit: a sale reopened after its session's close takes the first

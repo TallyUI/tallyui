@@ -164,7 +164,7 @@ and `version` is 1: `commands.ts:37–38`).
 | `type` | instruction | 1 |
 | `version` | instruction | 1 |
 | `payload` | none (its fields below) | 1 |
-| `createdAt` | informational, client time | 1 |
+| `createdAt` | informational, client time; the time of the Retry for a sale refused for its time (#3593) | 1 |
 | `deviceId` | informational | 1 |
 | `attempt` | informational | 1 |
 
@@ -178,7 +178,7 @@ must equal the order's tax mode when charges are present; subtotal excludes char
 | Field | Kind | Since |
 |---|---|---|
 | `payload.clientOrderId` | instruction | 1 |
-| `payload.createdAt` | instruction (honoured by recording), client time | 1 |
+| `payload.createdAt` | instruction (honoured by recording), client time; the time of the Retry for a sale refused for its time (#3593) | 1 |
 | `payload.currency` | instruction | 1 |
 | `payload.pricesIncludeTax` | instruction | 1 |
 | `payload.lines` | instruction | 1 |
