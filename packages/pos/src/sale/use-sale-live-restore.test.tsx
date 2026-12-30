@@ -53,11 +53,11 @@ describe('useSale live restore', () => {
       capabilities, session, drafts: db.pos_drafts, orders: db.pos_orders, ...overrides,
     }), { initialProps, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider> });
   }
-  async function seed(sessionId = 's1', registerId = 'register-1', at = early, legs: Omit<Payment, 'id'>[] = [cash],
+  async function seed(sessionId = 's1', registerId = 'register-1', at = early, legs: (Omit<Payment, 'id'> & { id?: string })[] = [cash],
     options: { parkedBy?: string; price?: number; parts?: CashRoundingPart[] } = {}) {
     const builder = createOrderBuilder({ currency: 'EUR', taxContext });
     builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: options.price ?? 1000, currency: 'EUR' } });
-    const order = { ...builder.getSnapshot(), payments: legs.map((leg, index) => ({ ...leg, sessionId, id: `leg-${index}`, takenAt: at })),
+    const order = { ...builder.getSnapshot(), payments: legs.map((leg, index) => ({ id: `leg-${index}`, ...leg, sessionId, takenAt: at })),
       ...(options.parts ? { totalMinor: options.parts.reduce((sum, { minor }) => sum + minor, builder.getSnapshot().totalMinor),
         cashRoundings: options.parts.map(({ paymentId, minor }) => ({ paymentId, minor })) } : {}) };
     await writeOrderDraft(db.pos_drafts, order, options.parts, options.parkedBy ? { parkedBy: options.parkedBy } : { live: { sessionId, registerId, at } });
@@ -982,12 +982,14 @@ describe('useSale live restore', () => {
     });
 
     it('RN26 the finished sale is stored once with its payment, and its copy is gone after the receipt', async () => {
-      const order = await seed();
+      // A stored payment keeps its id only when it is a UUID, as every id the till makes is.
+      const id = '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a8b';
+      const order = await seed('s1', 'register-1', early, [{ ...cash, id }]);
       const till = renderSale({ ...off, onSaleCompleted: async stored => { await db.pos_orders.insert(stored); } });
       expect(await resume(till, order.id)).toBeNull();
       await act(async () => { await till.result.current.complete(); });
       const stored = await db.pos_orders.find().exec();
-      expect(stored.map(row => row.toJSON())).toMatchObject([{ saleId: order.id, payments: [{ id: 'leg-0', sessionId: 's1', amountMinor: 1000 }] }]);
+      expect(stored.map(row => row.toJSON())).toMatchObject([{ saleId: order.id, payments: [{ id, sessionId: 's1', amountMinor: 1000 }] }]);
       await act(async () => { await till.result.current.newSale(); });
       await waitFor(async () => expect(await data(order.id)).toBeUndefined());
     });
