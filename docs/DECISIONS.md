@@ -9307,7 +9307,7 @@ parked sale is discarded with the cash given back:
 - Taken on this register, and a session that closed after the payment has no closing report yet: refused until the report is there.
 - Taken on another register: named by that register's closing report, it is paid out here. Not named, it is refused. Give it back there, or
   close that register first.
-- A payment with no session and no register (saved by an old version) is voided as before.
+- A payment with no session and no register (saved by an old version) is voided as before, and a discard does not ask about it.
 
 Limits of this amendment:
 
@@ -9324,8 +9324,12 @@ Limits of this amendment:
 - A parked cash payment that names no session and no register (saved by an old version) is voided as before, with no movement.
 - The till assumes that cash a closing report named was counted into the next float, as it does for cash of an earlier session. If it had
   been put aside, the drawer shows a pay-out for money that was never in it.
-- When cash taken with no session is cancelled at the same moment as its register closes, both can miss it: the closing report names a
-  payment that was given back with no pay-out.
+- When cash taken with no session is cancelled at the same moment as its register closes, or as a late closing report is written, both can
+  miss it: the closing report names a payment that was given back with no pay-out.
+- Cash taken after a session's closing report and before the next session opens is named only by the next report. Given back during that next
+  session, it is not recorded, although a counted opening float held it (#3582).
+- A closing report names a parked payment only when the app gave the register its drafts. Cash it could not name is given back with no
+  movement.
 - A cash payment saved without its tendered amount (an old build, or an app that adds the payment itself) is counted by a close at the full
   amount handed over, so that session's expected cash is too high by the change, with or without this amendment. The pay-out is less the change.
 

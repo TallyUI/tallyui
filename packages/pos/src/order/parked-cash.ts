@@ -4,7 +4,7 @@ import { RegisterSessionClosedError, RegisterSessionRequiredError } from '../reg
 import { readFresh } from '../rxdb';
 import { EARLIER_CASH_NO_SESSION, EARLIER_CASH_OTHER_REGISTER, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNPROVEN, type EarlierCash } from '../sale/earlier-cash';
 import { cashToReturnMinor } from '../tender/cash-to-return';
-import { parkedCurrency, parkedTakenLegs, savedDraft, type ParkedCashAnswer } from './order-drafts';
+import { outsideSessionLegs, parkedCurrency, parkedTakenLegs, savedDraft, type ParkedCashAnswer } from './order-drafts';
 import { heldByStoredOrder } from './own-payments';
 import type { Order, Payment } from './types';
 
@@ -22,7 +22,9 @@ export type ParkedCashQuestion = { amountMinor: number; alreadyGivenBackMinor: n
 
 export async function classifyCash(id: string, data: string, options?: ParkedCashOptions) {
   if (!options || options.earlierCash.sessionsOff() || parkedCurrency(data)?.toUpperCase() !== options.currency.toUpperCase()) return;
-  const asked = parkedTakenLegs(data).filter(leg => leg.method === 'cash' && !leg.locked);
+  // Cash taken with no session is asked about too, where the app can tell whether a closing report named it (#3517).
+  const outside = options.earlierCash.noSessionCash ? parkedTakenLegs(data, outsideSessionLegs).filter(leg => typeof leg.sessionId !== 'string') : [];
+  const asked = [...parkedTakenLegs(data), ...outside].filter(leg => leg.method === 'cash' && !leg.locked);
   if (!asked.length) return;
   const saved = savedDraft(data) as Order;
   const stored = await readFresh(options.orders, { selector: { saleId: id } }).catch(() => { throw new Error(EARLIER_CASH_UNPROVEN); });
