@@ -502,10 +502,31 @@ export async function findCashReturn(
   return { state: 'unproven' };
 }
 
+/**
+ * What this till knows of cash the register `noSessionRegisterId` took with no session (#3517): `named` by one of that
+ * register's closing reports, so it is in a float; `closing` when a report that may name it is still to be written;
+ * otherwise `not_named` when this register took it, and `other_register` when another one did.
+ */
+export async function noSessionCash(sessions: RegisterSessionCollection, closures: ClosureCollection,
+  { paymentId, noSessionRegisterId, takenAt, registerId }: { paymentId: string; noSessionRegisterId: string; takenAt?: string; registerId: string },
+) {
+  const selector = { register_id: noSessionRegisterId };
+  // The closing reports first: one written between the two reads then leaves its session closed with no report here, which is `closing`.
+  const reports = await readFresh(closures, { selector });
+  if (reports.some((report) => closureFigures(report).takenOutsideSession.some((entry) => entry.paymentId === paymentId))) return 'named' as const;
+  if (noSessionRegisterId !== registerId) return 'other_register' as const;
+  const reported = new Set(reports.map(({ id }) => id));
+  const closed = await readFresh(sessions, { selector: { ...selector, status: 'closed' } });
+  // A time that can't be read counts as after the payment: waiting is safe, a void with no pay-out is not.
+  return closed.some(({ id, closed_at_gmt }) => !reported.has(id) && !(Date.parse(closed_at_gmt ?? '') < Date.parse(takenAt ?? '')))
+    ? 'closing' as const : 'not_named' as const;
+}
+
+/** `takenIn` is the session that took the cash; `null` is cash with no session that a closing report named (`noSessionCash`). */
 export async function recordCashReturn(
   sessions: RegisterSessionCollection, movements: CashMovementCollection, closures: ClosureCollection,
   commands: RegisterCommandCollection | undefined, orders: RxCollection<PosOrder> | null,
-  input: { saleId: string; paymentId: string; takenIn: string; takenAt?: string; sessionId: string; amountMinor: number; reason: string; actor: string },
+  input: { saleId: string; paymentId: string; takenIn: string | null; takenAt?: string; sessionId: string; amountMinor: number; reason: string; actor: string },
 ): Promise<{ row: CashMovement; isNew: boolean } | 'same_session' | 'still_open' | 'unknown_session' | 'closing' | 'nothing_to_record' | 'unproven' | 'sale_finished'> {
   if (input.takenIn === input.sessionId) return 'same_session';
   const found = await findCashReturn(movements, sessions, closures, commands, input.paymentId);
@@ -519,16 +540,18 @@ export async function recordCashReturn(
     ))) return 'sale_finished';
   }
 
-  const taken = await readSession(sessions, input.takenIn);
-  if (taken?.status === 'open' || taken?.status === 'counting' || taken?.status === 'conflict') return 'still_open';
-  if (taken?.status !== 'closed') return 'unknown_session';
-  const closure = await readClosure(closures, input.takenIn);
-  if (!closure) return 'closing';
-  const held = closure.breakdowns.held_payments;
-  if (Array.isArray(held)) {
-    if (!held.some(entry => entry?.clientPaymentId === input.paymentId)) return orders ? 'nothing_to_record' : 'unproven';
-  } else if (input.takenAt && Date.parse(input.takenAt) > Date.parse(closure.closed_at)) {
-    return orders ? 'nothing_to_record' : 'unproven';
+  if (input.takenIn !== null) {
+    const taken = await readSession(sessions, input.takenIn);
+    if (taken?.status === 'open' || taken?.status === 'counting' || taken?.status === 'conflict') return 'still_open';
+    if (taken?.status !== 'closed') return 'unknown_session';
+    const closure = await readClosure(closures, input.takenIn);
+    if (!closure) return 'closing';
+    const held = closure.breakdowns.held_payments;
+    if (Array.isArray(held)) {
+      if (!held.some(entry => entry?.clientPaymentId === input.paymentId)) return orders ? 'nothing_to_record' : 'unproven';
+    } else if (input.takenAt && Date.parse(input.takenAt) > Date.parse(closure.closed_at)) {
+      return orders ? 'nothing_to_record' : 'unproven';
+    }
   }
 
   try {

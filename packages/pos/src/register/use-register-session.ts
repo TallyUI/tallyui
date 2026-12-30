@@ -1021,13 +1021,24 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         }
       },
       sessionsOff: () => !enabled,
-      returnEarlierCash: async (input: { saleId: string; paymentId: string; takenIn: string; takenAt?: string; amountMinor: number; reason: string }) => {
+      noSessionCash: async (input: { paymentId: string; noSessionRegisterId: string; takenAt?: string }) => {
+        if (!sessions || !closures || !registerId) throw new RegisterSessionRequiredError();
+        return store.noSessionCash(sessions, closures, { ...input, registerId });
+      },
+      returnEarlierCash: async ({ noSessionRegisterId, ...input }: { saleId: string; paymentId: string; takenIn?: string; noSessionRegisterId?: string; takenAt?: string; amountMinor: number; reason: string }) => {
         try {
           if (!sessions || !movements || !closures || !registerId) return 'unproven' as const;
+          let takenIn: string | null = input.takenIn ?? '';
+          // Asked before a session is needed: cash no closing report names is voided, or refused, with none open too.
+          if (!takenIn && noSessionRegisterId !== undefined) {
+            const answer = await store.noSessionCash(sessions, closures, { paymentId: input.paymentId, noSessionRegisterId, takenAt: input.takenAt, registerId });
+            if (answer !== 'named') return answer === 'not_named' ? 'same_session' as const : answer;
+            takenIn = null;
+          }
           const sessionId = await requireOpen();
           if (!sessionId) throw new RegisterSessionRequiredError();
           const result = await store.recordCashReturn(sessions, movements, closures, commands ?? undefined, orders, {
-            ...input, sessionId, actor: actor.id,
+            ...input, takenIn, sessionId, actor: actor.id,
           });
           if (typeof result === 'string') return result;
           const { row, isNew } = result;

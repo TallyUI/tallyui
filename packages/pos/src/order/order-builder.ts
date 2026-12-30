@@ -240,8 +240,11 @@ export interface OrderBuilder {
    * Edits a line's name, SKU or regular unit price (ADR-092 6b/6c); `regularUnitPriceMinor: null` removes it. Name and SKU
    * are trimmed and may not be empty. A catalogue line's first SKU edit keeps the SKU it was added with as `catalogueSku`.
    * A custom line refuses a regular price (ADR-077 d3). The whole patch is checked first, so a patch that throws changes nothing.
+   * Only a custom line takes `taxStatus`, `taxClass` (`null`: the standard class), `virtual` and `downloadable`. A changed class
+   * or status is taxed at today's rate, as if the line was added with it; an unchanged one keeps the line's rates.
    */
-  updateLine(lineId: string, patch: { name?: string; sku?: string; regularUnitPriceMinor?: number | null }): void;
+  updateLine(lineId: string, patch: { name?: string; sku?: string; regularUnitPriceMinor?: number | null;
+    taxStatus?: 'taxable' | 'none'; taxClass?: string | null; virtual?: boolean; downloadable?: boolean }): void;
   /** Removes the unavailable mark from named lines without re-pricing. Skips missing ids and unmarked lines; emits once if anything changed, otherwise not at all. */
   clearUnavailable(lineIds: readonly string[]): void;
   removeItem(lineId: string): void;
@@ -312,9 +315,14 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   const orderId = options.id ?? uid();
   const woo = taxContext.rounding?.granularity === 'woocommerce' && taxContext.getTaxRates ? taxContext.rounding : undefined;
   // Row 497: a held item's parked tax lines, while a held leg is captured or moving; a void ends the hold at the next build.
+  const retaxedIds = new Set<string>(); // lines whose tax was edited: no longer held, their parked lines are the old tax's
+  // Each shipping charge's inherited class at its first recalculation: a restore adds shipping after every line, so with
+  // unchanged tax settings a held charge's saved rate is that class's. It holds only while the lines still give that class.
+  // Never overwritten: the class can come back.
+  const firstInherited = new Map<string, string | null | undefined>();
   const heldFor = (id: string) => {
     const held = options.heldRates;
-    return held?.taxLines.has(id) && (options.holdFigures || payments.some((p) => held.legIds.includes(p.id) && (countsTowardPaid(p) || isInMotion(p))))
+    return held?.taxLines.has(id) && !retaxedIds.has(id) && (options.holdFigures || payments.some((p) => held.legIds.includes(p.id) && (countsTowardPaid(p) || isInMotion(p))))
       ? held.taxLines.get(id) : undefined;
   };
   const toWooRates = (held: readonly LineTaxLine[]): WooRate[] => held.map((t, i) =>
@@ -709,17 +717,20 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       ...(input.exemptMinor !== undefined ? { exemptMinor: input.exemptMinor } : {}),
       ...(input.percent !== undefined ? { percent: input.percent } : {}) };
     if (woo) {
+      const inherits = shipping && (taxContext.shippingTaxClass === undefined || taxContext.shippingTaxClass === 'inherit');
       const taxClass = shipping
-        ? taxContext.shippingTaxClass === undefined || taxContext.shippingTaxClass === 'inherit'
+        ? inherits
           ? woocommerceTax.resolveInheritedShippingTaxClass(lineItems.map((line) => ({
             tax_class: line.taxClass, taxable: line.taxStatus !== 'none',
           })), taxContext.taxClassSlugs ?? [])
           : taxContext.shippingTaxClass
         : input.taxClass;
+      if (inherits && !firstInherited.has(id)) firstInherited.set(id, taxClass);
+      const classMoved = inherits && firstInherited.get(id) !== taxClass;
       // A `none` shipping line is untaxed as WCPOS saves it (its _woocommerce_pos_data meta clears the store's shipping taxes).
       const untaxed = shipping ? taxStatus === 'none' || taxClass === woocommerceTax.NO_SHIPPING_TAX : taxStatus === 'none';
       const line = wooLine(input.amountMinor, taxClass === woocommerceTax.NO_SHIPPING_TAX || (shipping && untaxed) ? undefined : taxClass,
-        inclusive, untaxed, shipping, id);
+        inclusive, untaxed, shipping, classMoved ? undefined : id);
       return { id, name: input.name, amountMinor: input.amountMinor, taxClass: input.taxClass, taxStatus, ...mode,
         ...(input.storeLineId !== undefined ? { storeLineId: input.storeLineId } : {}),
         ...line };
@@ -737,6 +748,12 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       taxLines: line.taxLines, netMinor: line.netMinor, taxMicros: line.taxMicros };
   }
 
+  /** Outside woo, a tax class's rate today; it carries the backend's name for it when one is mapped (#287, #288). */
+  function classRates(taxClass: string | undefined, untaxed: boolean) {
+    const code = taxContext.getTaxRateCode?.(taxClass);
+    return [{ ...(code !== undefined ? { code } : {}), ratePpm: untaxed ? 0 : taxContext.getTaxRatePpm(taxClass) }];
+  }
+
   function addLine(input: AddLineInput): string {
     const { productId, variantId, unitPrice } = input;
     const quantity = input.quantity ?? 1;
@@ -746,13 +763,11 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     if (input.regularUnitPriceMinor !== undefined && (!Number.isInteger(input.regularUnitPriceMinor) || input.regularUnitPriceMinor < 0))
       throw new RangeError('Regular price must be integer minor units >= 0');
     if (!input.custom && (input.virtual || input.downloadable)) throw new RangeError('Only a custom line has virtual or downloadable');
-    // A rate from the tax class carries the backend's name for it when one is mapped (#287, #288).
-    const code = woo || input.taxRates ? undefined : taxContext.getTaxRateCode?.(input.taxClass);
     const parked = options.holdFigures && input.id !== undefined ? heldFor(input.id) : undefined;
     const taxRates = woo ? wooLine(lineGrossMinor(unitPrice.amount, quantity), input.taxClass, unitPrice.taxInclusive ?? taxContext.pricesIncludeTax, input.taxStatus === 'none', false, input.id).taxLines
       : parked ? parked.map(({ code, ratePpm }) => ({ ...(code !== undefined ? { code } : {}), ratePpm }))
-      : input.taxStatus === 'none' ? [{ ...(code !== undefined ? { code } : {}), ratePpm: 0 }]
-      : input.taxRates ?? [{ ...(code !== undefined ? { code } : {}), ratePpm: taxContext.getTaxRatePpm(input.taxClass) }];
+      : !input.taxRates ? classRates(input.taxClass, input.taxStatus === 'none')
+      : input.taxStatus === 'none' ? [{ ratePpm: 0 }] : input.taxRates;
     const taxInclusive = unitPrice.taxInclusive ?? taxContext.pricesIncludeTax;
     const fromClass = !woo && input.taxRates === undefined;
 
@@ -940,11 +955,23 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       if (!li) throw new Error(`Unknown line ${lineId}`);
       // ADR-077 d3: a custom line has no regular price; addLine drops one too.
       if (li.custom && regular != null) throw new RangeError('A custom line has no regular price');
-      const { regularUnitPriceMinor: _regular, ...unpriced } = li;
-      const changes = { ...(name !== undefined ? { name } : {}),
+      if (!li.custom && [patch.taxStatus, patch.taxClass, patch.virtual, patch.downloadable].some((value) => value !== undefined))
+        throw new RangeError('Only a custom line has its tax, virtual or downloadable edited');
+      const next: LineItem = { ...li, ...(name !== undefined ? { name } : {}),
         ...(sku !== undefined ? { sku, ...(!li.custom && li.catalogueSku === undefined ? { catalogueSku: li.sku } : {}) } : {}),
         ...(regular != null ? { regularUnitPriceMinor: regular } : {}) };
-      lineItems = lineItems.map((line) => line.id === lineId ? recalculateLine({ ...(regular === null ? unpriced : li), ...changes }) : line);
+      if (regular === null) delete next.regularUnitPriceMinor;
+      const taxClass = patch.taxClass === undefined ? li.taxClass : patch.taxClass ?? undefined;
+      const untaxed = (patch.taxStatus ?? li.taxStatus) === 'none';
+      if (taxClass !== li.taxClass || untaxed !== (li.taxStatus === 'none')) {
+        retaxedIds.add(lineId);
+        if (taxClass === undefined) delete next.taxClass; else next.taxClass = taxClass;
+        if (untaxed) next.taxStatus = 'none'; else delete next.taxStatus;
+        if (!woo) Object.assign(next, { taxLines: classRates(taxClass, untaxed).map((rate) => ({ ...rate, taxMicros: '0' })), taxFromClass: true });
+      }
+      for (const fact of ['virtual', 'downloadable'] as const)
+        if (patch[fact]) next[fact] = true; else if (patch[fact] === false) delete next[fact];
+      lineItems = lineItems.map((line) => line.id === lineId ? recalculateLine(next) : line);
       emit();
     },
 
