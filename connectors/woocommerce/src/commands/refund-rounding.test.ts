@@ -1,6 +1,6 @@
 import { expect, it } from 'vitest';
-import type { OrderRefundPayload } from '@tallyui/core';
-import { wooRefundQuote, wooRefundToStore, type WooRefundQuote } from '../index';
+import type { OrderRefundEnvelope, OrderRefundPayload } from '@tallyui/core';
+import { createWooRefundTransport, wooRefundQuote, wooRefundToStore, type WooRefundQuote } from '../index';
 import type { WooRefundData } from './refund-wire';
 
 const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
@@ -44,11 +44,12 @@ function connect({ sold, fees = [], total, given = [], currency = 'USD', shippin
 const select = (chosen: Chosen, cashRoundingMinor?: number) => ({ orderId: '11', shippingMinor: 0, adjustmentMinor: 0,
   lines: chosen.map(([line, quantity]) => ({ orderLineId: String(line), quantity, restock: true })), ...(cashRoundingMinor === undefined ? {} : { cashRoundingMinor }) });
 const quote = (shop: Shop, chosen: Chosen, minor?: number) => wooRefundQuote(connect(shop).context, select(chosen, minor), { currency: shop.currency ?? 'USD' });
-async function send(shop: Shop, chosen: Chosen, totalMinor: number, minor?: number) {
+async function build(shop: Shop, chosen: Chosen, totalMinor: number, minor?: number) {
   const payload: OrderRefundPayload = { ...select(chosen, minor), clientRefundId: 'refund', createdAt: '2026-12-22T10:00:00Z', registerId, sessionId,
     totalMinor, destination: 'cash', reason: 'Damaged' };
-  return (await wooRefundToStore(connect(shop).context, payload, { currency: shop.currency ?? 'USD' }) as unknown as WooRefundData).body;
+  return await wooRefundToStore(connect(shop).context, payload, { currency: shop.currency ?? 'USD' }) as unknown as WooRefundData;
 }
+const send = async (...args: Parameters<typeof build>) => (await build(...args)).body;
 
 const item = (id: number, quantity: number, refund_total: string): SentLine => ({ id, quantity, refund_total, refund_tax: [] });
 const fee = (id: number, refund_total: string) => item(id, 0, refund_total);
@@ -214,4 +215,32 @@ it.each([0.5, NaN, Infinity])('a rounding of %d is refused without a request', a
 it('CR22 a total without the rounding asked for: quoted with it, refused at the send', async () => {
   expect(await quote(up, one, 2)).toMatchObject({ totalMinor: 1005 });
   await expect(send(up, one, 1003, 2)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+});
+
+/** Sends a stored wire to a store that gives 10.00 back in cash. */
+async function post(wire: WooRefundData) {
+  const calls: Array<{ url: string; body: unknown }> = [];
+  const fetch: typeof globalThis.fetch = async (url, init) => {
+    calls.push({ url: `${init?.method} ${url}`, body: init?.body });
+    return Response.json({ id: 90, order_id: 11, amount: '10.00', refund_result: { destination: 'cash' } }, { status: 201 });
+  };
+  const envelope = { id: registerId, type: 'order.refund', version: 1, createdAt: '2026-12-22T10:00:00Z', deviceId: 'd', attempt: 1, payload: wire };
+  const outcome = await createWooRefundTransport({ baseUrl, fetch, getHeaders: () => ({}) }).send([envelope as unknown as OrderRefundEnvelope]);
+  return { calls, outcome };
+}
+
+it('CR19 the transport posts the fee line as it was built', async () => {
+  const wire = await build(down, both, 1000, -2);
+  const { calls, outcome } = await post(wire);
+  expect(calls).toEqual([{ url: `POST ${baseUrl}/orders/11/refunds`, body: JSON.stringify(wire.body) }]);
+  expect(JSON.parse(String(calls[0].body)).line_items).toStrictEqual([item(41, 2, '10.02'), fee(70, '-0.02')]);
+  expect(outcome).toMatchObject({ kind: 'results', results: [{ status: 'applied', refund: { totalMinor: 1000, byMethod: { cash: 1000 } } }] });
+});
+
+it('CR20 a line with quantity 0 and tax: refused without a request', async () => {
+  const wire = await build(down, both, 1000, -2);
+  const taxed = { ...fee(70, '-0.02'), refund_tax: [{ id: 1, refund_total: '0.01' }] };
+  const { calls, outcome } = await post({ ...wire, body: { ...wire.body, line_items: [item(41, 2, '10.02'), taxed] } });
+  expect(calls).toEqual([]);
+  expect(outcome).toMatchObject({ kind: 'results', results: [{ status: 'rejected', error: { code: 'invalid_payload' } }] });
 });
