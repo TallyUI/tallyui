@@ -923,7 +923,8 @@ describe('useSale live restore', () => {
 
     it('RN20 a change of the resumed sale reaches the copy', async () => {
       const order = await seed();
-      const till = renderSale(off);
+      // An app with register sessions switched off answers this: cash of an earlier session can then be cancelled here.
+      const till = renderSale({ ...off, earlierCash: { earlierCashReturned: async () => false, returnEarlierCash: vi.fn(), sessionsOff: () => true } });
       expect(await resume(till, order.id)).toBeNull();
       act(() => { till.result.current.setNote('call first'); });
       await waitFor(async () => expect(JSON.parse(await data(order.id)).note).toBe('call first'));
@@ -980,13 +981,14 @@ describe('useSale live restore', () => {
       expect(await db.pos_drafts.count().exec()).toBe(1);
     });
 
-    it('RN26 the finished sale is stored once with its payment, and its copy is gone', async () => {
+    it('RN26 the finished sale is stored once with its payment, and its copy is gone after the receipt', async () => {
       const order = await seed();
-      const till = renderSale(off);
+      const till = renderSale({ ...off, onSaleCompleted: async stored => { await db.pos_orders.insert(stored); } });
       expect(await resume(till, order.id)).toBeNull();
       await act(async () => { await till.result.current.complete(); });
       const stored = await db.pos_orders.find().exec();
       expect(stored.map(row => row.toJSON())).toMatchObject([{ saleId: order.id, payments: [{ id: 'leg-0', sessionId: 's1', amountMinor: 1000 }] }]);
+      await act(async () => { await till.result.current.newSale(); });
       await waitFor(async () => expect(await data(order.id)).toBeUndefined());
     });
 
@@ -1050,6 +1052,23 @@ describe('useSale live restore', () => {
       expect(await resume(till, order.id)).toBeNull();
       expect(await live(order.id)).toMatchObject({ sessionId: 's1', registerId: 'register-1' });
       expect(JSON.parse(await data(order.id)).enteredPayment).toMatchObject({ amountMinor: 1000 });
+    });
+
+    it('RN34 a copy whose only payment came with a reopened sale is taken out as before', async () => {
+      const order = await seed('s1', 'register-1', early, [{ ...cash, reopened: true }]);
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(till.result.current.order.payments).toMatchObject([{ id: 'leg-0', reopened: true }]);
+      expect(await data(order.id)).toBeUndefined();
+    });
+
+    it('RN35 when only the write fails the copy is not removed instead', async () => {
+      const order = await seed(), before = await data(order.id);
+      const till = renderSale(off);
+      wrapRead(undefined, doc => { vi.spyOn(doc, 'patch').mockRejectedValue(new Error('disk full')); });
+      const failed = async () => { await act(async () => { await till.result.current.resume(order.id); }); };
+      await expect(failed()).rejects.toThrow();
+      expect(await data(order.id)).toBe(before);
     });
   });
 });
