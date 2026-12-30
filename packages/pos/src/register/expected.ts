@@ -308,7 +308,7 @@ export function deriveExpected({
 
 export interface DrawerTerm { amountMinor: number; count: number }
 export interface DrawerTerms {
-  /** Card payments the store may not have captured (#1741 ruling 2): outside expected and every total. Set by deriveDrawerTerms. */
+  /** Card payments the store may not have captured (#1741 ruling 2). The later order's row adds nothing to expected or a total; the same card on the refused order may still be in this session's expected figure (#3555). Set by deriveDrawerTerms. */
   cardsToCheck?: DrawerTerm;
   /** Terminal refunds and parts still owed by the store, outside expected and every total. Set by deriveDrawerTerms. */
   terminalRefundsOwed?: DrawerTerm;
