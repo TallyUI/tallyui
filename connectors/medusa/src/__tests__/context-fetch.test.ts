@@ -31,6 +31,7 @@ const cases: Array<[string, (context: SyncContext) => Promise<unknown>, string]>
   ['sync/products.ts fetchByIds', (c) => medusaProductSync.fetchByIds(['p1'], c), '/admin/products/p1'],
   ['sync/products.ts fetchModifiedAfter', (c) => medusaProductSync.fetchModifiedAfter!('2026-01-01T00:00:00Z', c), '/admin/products'],
   ['connector capabilities', (c) => connector.capabilities!(c), '/tally/v1/info'],
+  ['connector store clock', (c) => connector.storeClock!(c), '/tally/v1/info'],
   ['connector searchCustomers', (c) => connector.searchCustomers!(c, 'ann'), '/admin/customers'],
   ['connector searchCustomersPage', (c) => connector.searchCustomersPage!(c, 'ann'), '/admin/customers'],
   ['connector createCustomer', (c) => connector.createCustomer!(c, { email: 'ann@example.test' }), '/admin/customers'],

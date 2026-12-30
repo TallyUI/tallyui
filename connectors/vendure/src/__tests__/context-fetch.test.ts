@@ -22,6 +22,7 @@ const cases: Array<[string, (context: SyncContext) => Promise<unknown>, string]>
   ['session-probe.ts signedOut', (c) => expect(signedOut(c)).resolves.toBe(false), '/admin-api'],
   ['sync/products.ts gql (fetchAllIds)', (c) => createVendureProductSync().fetchAllIds(c), '/admin-api'],
   ['connector capabilities', (c) => createVendureConnector().capabilities!(c), '/tally/v1/info'],
+  ['connector store clock', (c) => createVendureConnector().storeClock!(c), '/tally/v1/info'],
 ];
 
 describe('vendure requests go through context.fetch', () => {
