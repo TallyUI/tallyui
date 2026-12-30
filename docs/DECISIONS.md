@@ -9194,7 +9194,7 @@ listed by the session that sold it, so it is never on no list; it moves no figur
 | The later correction when the store confirms or refuses a card, and the report named beside a card that was taken over | the report that has the payment in its sales total (`in_sales`), else the payment's session, else the sale's |
 | Terminal refunds owed, cards to check that no session took over | the payment's session, else the sale's |
 | Cards the next session's opening asks for because the sales do not hold them | the sale |
-| Whether money may be handed back, and settling a payment at the store | neither: as strict as before, and it moves no figure |
+| Whether money may be handed back: completing cheaper, discarding, giving back or cancelling at the store | the payment's session, else the one that first sold it (`soldInSessionId`), else the refused sale's |
 
 The report named beside a card is text for the cashier: no figure and no count moves by it.
 
@@ -9202,8 +9202,9 @@ A new read of a payment's session is placed by this rule, not by copying the rea
 
 - **The fact.** When a sale completes, the till writes `sentWithoutSession` on a payment that has the mark above and no session, and only when
   the store declares `paymentWithoutSession: 1`. A refused sale that is reopened keeps it, and is
-  completed again with it whatever the store declares by then, because an earlier report may already have sold the payment. Order schema 38
-  stores it, and does not go back.
+  completed again with it whatever the store declares by then, because an earlier report may already have sold the payment. The reopened
+  payment also keeps the session of the order that first held it (`soldInSessionId`, never sent). Without it, a sale refused twice could pay
+  money back in a later session although the first session's report had sold it. Order schema 38 stores both, and does not go back.
 - **The till.** Such a payment is in no session's expected cash, takings by method or held money. Its sale stays in the sales total, the running
   total and the cash rounding of the session that completed it. The rounding is in one report only, as the sale is.
 - **The store.** The command says `noSession` on the payment and still names the order's session, when the order has one: a sale
@@ -9215,7 +9216,9 @@ A new read of a payment's session is placed by this rule, not by copying the rea
 - **A card the store confirms or refuses after the close** corrects the report that sold the payment (`in_sales`), once, in the next report of
   that report's register. This holds when the sale was refused, reopened and completed again in a later session or on another register: the
   order then names the later session, whose report never sold the payment. When no report has the payment with `in_sales`, the sale's session
-  is used, or the report that counted the sale (`countedInClosureOf`) when it was completed again after that report and has no session.
+  is used.
+- **A card to check is listed once.** The session that sold it lists it, or the next opening on that register. The next opening skips it when the
+  report of the session that completed the sale again has already listed it, also on another register.
 - **What this costs.** When a session was open but the till did not know it, the cash is really in the drawer. The sale is then completed in that
   session, and the report shows the amount as over, with the payment named beside it. The till cannot tell this from cash the opening float
   already includes. Till and store agree. If that same amount is then missing from the drawer, the report shows no difference: the payment
@@ -9234,9 +9237,7 @@ A new read of a payment's session is placed by this rule, not by copying the rea
   payments has no session: the till cannot say which drawer the money goes back from. Nor can the till discard it with the
   money paid back while an item that can be sold is on it. The cashier is told why in plain words, and to ask a manager.
 - Medusa and Vendure count a payment that names no session in the closure that lists its order, so they need a new order.create version first.
-  Until then no store declares it, and one part of this rule changes a report: when a sale is completed again after the report that counted it
-  and has no session, a card on it without a session that the store then refuses corrects that report (`countedInClosureOf`). Before, no
-  report was corrected.
+  Until then no store declares it, and this rule changes no figure on any report.
 
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the
 closure's amount always stands. That lets a closure hide a shortage. Float 11.00, a 10.00 cash sale, 10.00 taken out of the drawer: the
