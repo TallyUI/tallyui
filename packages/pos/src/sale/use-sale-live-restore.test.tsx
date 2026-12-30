@@ -23,6 +23,7 @@ import type { RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
+import { markLeft } from './mounted-sales';
 import { REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, RESTART_REVERSAL_NOT_RECORDED, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
@@ -1367,7 +1368,8 @@ describe('useSale live restore', () => {
     it('RN56 the same with a register session, after a change that could not be saved: the next till does not restore the finished sale', async () => {
       const id = '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a8f';
       const order = await seed('s1', 'register-1', early, [{ ...cash, id }]);
-      const props: Options = { orders: undefined, onSaleCompleted: async stored => { await db.pos_orders.insert(stored); } };
+      // The finished order is not where the next till looks, so only the left mark can stop that till from restoring the copy.
+      const onSaleCompleted = vi.fn(async () => undefined), props: Options = { onSaleCompleted };
       const till = renderSale(props);
       await waitFor(() => expect(till.result.current.order.id).toBe(order.id));
       const writes = vi.spyOn(db.pos_drafts, 'upsert').mockRejectedValueOnce(new Error('disk full'));
@@ -1377,13 +1379,74 @@ describe('useSale live restore', () => {
       try {
         await act(async () => { await till.result.current.complete(); });
         expect(till.result.current.stage.kind).toBe('receipt');
+        expect(onSaleCompleted).toHaveBeenCalledOnce();
         await waitFor(() => expect(removal).toHaveBeenCalled());
-        act(() => { till.result.current.newSale(); });
-        await act(async () => { till.unmount(); });
+        await act(async () => { till.unmount(); }); // the receipt is never left: only the finish itself can have marked the copy
       } finally { end(); }
       const next = renderSale(props);
       await waitFor(async () => expect(await data(order.id)).toBeUndefined());
       expect(next.result.current.order.payments).toEqual([]);
+    });
+
+    const inMotion = { method: 'external', methodId: 'terminal', captureMode: 'manual', status: 'pending', amountMinor: 1000, takenAt: undefined } as const;
+    /** Resumed with one payment that never took money; that payment is cancelled and the cashier is back in the cart. */
+    async function lastPaymentGone() {
+      const order = await parked([inMotion]);
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      act(() => { expect(till.result.current.voidTender('leg-0')).toBe(true); });
+      act(() => { till.result.current.cancelTender(); });
+      expect(till.result.current.order.payments).toEqual([]);
+      return { order, till };
+    }
+    const cashAfterReload = async (first: ReturnType<typeof renderSale>, id: string) => {
+      act(() => { expect(first.result.current.addTender(cash)).toEqual(expect.any(String)); });
+      const till = await reload(first, off);
+      expect(await summaries()).toMatchObject([{ id, parkedBy }]);
+      expect(await resume(till, id)).toBeNull();
+      expect(till.result.current.order.payments).toMatchObject([{ method: 'cash', status: 'captured', amountMinor: 1000 }]);
+    };
+
+    it('RN57 cash taken after the last payment was cancelled is there after the reload', async () => {
+      const { order, till } = await lastPaymentGone();
+      await waitFor(async () => expect(JSON.parse(await data(order.id)).payments).toEqual([]));
+      expect(await listed()).toEqual([]);
+      await cashAfterReload(till, order.id);
+    });
+
+    it('RN58 cash taken after an entered amount was answered "not taken" is there after the reload', async () => {
+      const order = await parked([]);
+      const enteredPayment = { paymentId: 'entered', registerId: 'register-1', method: 'external' as const, methodId: 'terminal', amountMinor: 1000, at: early };
+      await writeOrderDraft(db.pos_drafts, order, undefined, { parkedBy, enteredPayment });
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      act(() => { expect(till.result.current.settleEnteredPayment(false)).toBeNull(); });
+      await waitFor(async () => expect(JSON.parse(await data(order.id)).enteredPayment).toBeUndefined());
+      await cashAfterReload(till, order.id);
+    });
+
+    it('RN59 a sale left after its last payment was cancelled is taken out, and the next sale is not stored', async () => {
+      const { order, till } = await lastPaymentGone();
+      act(() => { expect(till.result.current.newSale()).toBeNull(); });
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+      act(() => { till.result.current.setNote('next'); });
+      await act(async () => { till.unmount(); });
+      expect(await db.pos_drafts.find().exec()).toEqual([]);
+    });
+
+    it('RN60 a left store order opened after such a sale does not become a parked copy', async () => {
+      const { till } = await lastPaymentGone();
+      act(() => { expect(till.result.current.newSale()).toBeNull(); });
+      const b = createOrderBuilder({ currency: 'EUR', taxContext, storeOrder: { id: '41', revision: '1' } });
+      b.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: 1000, currency: 'EUR' } });
+      const stored = b.getSnapshot();
+      await writeOrderDraft(db.pos_drafts, stored, undefined, { live: { sessionId: 's1', registerId: 'register-1', at: early } });
+      markLeft(db.pos_drafts, stored.id);
+      act(() => { expect(till.result.current.openStoreOrder(stored)).toBeNull(); });
+      await waitFor(async () => expect(await data(stored.id)).toBeUndefined());
+      await act(async () => { till.unmount(); });
+      expect(await listed()).toEqual([]);
+      expect(await data(stored.id)).toBeUndefined();
     });
   });
 });

@@ -71,7 +71,7 @@ export const resumedSales = new Set<string>();
 // Sales a stored order finished while a copy stayed open.
 export const seenFinished = new Set<string>();
 
-// Sales left by newSale() whose live copy may still be stored, per drafts collection. The app may have parked its own copy, so
+// Finished sales, and sales left by newSale(), whose live or open parked copy may still be stored, per drafts collection. The app may have parked its own copy, so
 // this one is never restored or resumed: the same sale could then be paid twice.
 // Keyed by name: a database closed and opened again in the page has the same copies under new collection objects.
 const leftSales = new Map<string, Set<string>>();

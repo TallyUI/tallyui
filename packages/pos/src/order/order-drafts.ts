@@ -107,7 +107,7 @@ function openRecord(data: unknown): { at: string } | undefined {
 export const isCartCopy = (data: unknown) => !!(liveRecord(data) ?? openRecord(data));
 
 /**
- * A live copy that is not a parked sale: a till holds the sale open, or `newSale()` left it and the copy only waits for its removal.
+ * A live copy that is not a parked sale: a till holds the sale open, or the sale was finished or left by `newSale()` and the copy only waits for its removal.
  * No reader may resume, delete or approve it. An open parked copy counts as one too, also while the last write of a till that left it still runs.
  */
 export const mountedLiveDraft = (drafts: RxCollection, id: string, data: unknown) => isCartCopy(data) &&

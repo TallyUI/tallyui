@@ -98,7 +98,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
     } else if (!session || session.status !== 'open') throw new ReopenRefusedOrderError(orderId, 'session_closed');
   }
   const found = await deps.drafts.findOne(orderId).exec();
-  // A live copy newSale() left only waits for its removal: it counts as no copy, and the draft written below takes its place.
+  // A copy that a finished sale or newSale() left only waits for its removal: it counts as no copy, and the draft written below takes its place.
   const existing = found && isCartCopy(found.data) && isLeft(deps.drafts, orderId) ? null : found;
   if (existing && discardedRecord(existing.data)) throw new ReopenRefusedOrderError(orderId, 'discarded_draft');
   const parked = existing && (afterClose || options?.withoutCoupons) ? JSON.parse(String(existing.data)) as Order : undefined;
