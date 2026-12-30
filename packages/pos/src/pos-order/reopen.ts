@@ -129,6 +129,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
         ...(stockPoolId !== undefined ? { stockPoolId } : {}),
         ...(order.error?.code === 'unknown_variant' && !line.custom && deps.variantGone?.(line.productId, line.variantId) ? { unavailable: true } : {}),
         unitPrice: { amount: line.unitPriceMinor, currency: order.currency, taxInclusive: line.taxInclusive },
+        ...(line.typedPrice ? { typedPrice: true as const } : {}), // resume() keeps it (ADR-110)
         ...(line.regularUnitPriceMinor !== undefined ? { regularUnitPriceMinor: line.regularUnitPriceMinor } : {}),
         ...(line.attributes !== undefined ? { attributes: line.attributes } : {}),
         ...(line.anyAttributes !== undefined ? { anyAttributes: line.anyAttributes } : {}),
