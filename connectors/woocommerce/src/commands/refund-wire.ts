@@ -87,7 +87,8 @@ function hasUnnamedMoney(row: { amount?: unknown; line_items?: unknown; shipping
     off += figure;
     offShown += (figure + (figure < 0n ? -unit : unit) / 2n) / unit * unit; // Rounded half away from zero: the division cuts towards 0.
   }
-  // Half a minor unit is allowed. Or the amount is exactly the sum of the figures as the store's refund form shows them, each rounded on its own.
+  // Half a minor unit is allowed. Or the amount is exactly the sum of the figures, each rounded half away from zero at the currency's own
+  // decimals. The store's refund form does close to that: it rounds in floating point, at the shop's own number of decimals.
   return 2n * (off < 0n ? -off : off) > unit && offShown !== 0n;
 }
 
@@ -106,14 +107,15 @@ function hasMisplacedMoney(orderRows: Row[], refundRows: Row[], fees: Map<string
   for (const row of refundRows) {
     const id = String(refundedItemId(row)), money = rowMoney(row);
     if (money === undefined || (fees.has(id) && millionths(row?.total_tax) !== 0n)) return true;
-    if (money && !fees.has(id)) back.set(id, (back.get(id) ?? 0n) + money);
+    if ((money || (sold.get(id) ?? 0n) < 0n) && !fees.has(id)) back.set(id, (back.get(id) ?? 0n) + money);
   }
   return [...back].some(([id, money]) => {
     const was = sold.get(id);
     if (was === undefined) return true; // The order does not have this row, or its figures can't be read.
     const left = was + money; // The store writes a refund's row with the opposite sign.
-    // How far past nothing left, and past all that was sold. A row sold below 0 must have been taken back whole: what is missing may be the
-    // cash rounding. This is strict on purpose: when one of two units sold below 0 was honestly taken back, the refund is refused too.
+    // How far past nothing left, and past all that was sold. A row sold below 0 that an earlier refund touched, even with no money on it,
+    // must have been taken back whole: what is missing may be the cash rounding. One that no refund touched is left alone.
+    // This is strict on purpose: when one of two units sold below 0 was honestly taken back, the refund is refused too.
     const over = was < 0n ? [left, -left] : [-left, left - was];
     return over.some(off => 2n * off > 10n ** BigInt(6 - digits)); // Half a minor unit is allowed: the store rounds a refund's tax.
   });

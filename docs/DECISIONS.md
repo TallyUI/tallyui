@@ -7759,16 +7759,20 @@ interface OrderCreatePayload {
     a sale rounded up keeps its rounding, and a sale rounded down gives back no more than is left on the order, so the
     items are lowered when nothing else is on it, and not when shipping is.
     An earlier refund may have held the rounding without naming it: its money is not all put to rows of the order,
-    a row got back more than was sold on it, or a row sold below 0 (a deposit taken off) was not taken back whole.
+    a row got back more than was sold on it, or a row sold below 0 (a deposit taken off) is on an earlier refund, even with
+    no money, and was not taken back whole. A row sold below 0 that no refund touched is accepted.
     Then the rounding is refused, unless the refund takes all the money left on the order. The goods can still be
     refunded without it. An amount counts as put to rows when it is their sum, exact or with each net and tax rounded.
+    The rounded sum can leave up to half a minor unit per figure with the customer, as the till's own part refunds can.
     Two refusals are stricter than needed. A line refunded in parts can come back a cent dearer than it was sold,
     because the tax of each part is rounded; one refund in the store is enough for that when tax is added to the
     price. So the minor unit the till allows such a line does not count here. And one of two units sold below 0 that
     was honestly taken back counts as not whole.
     Limits: rounding that the merchant put on the shipping, or on a fee that was not refunded in full, looks the same as
-    a part refund of it. It is not noticed, so the customer gets the rounding a second time; on a sale rounded down
-    they get it too little. The caller must ask for what is left of the fee, not for what the sale held. Once every item was given
+    a part refund of it. It is not noticed, so the customer gets the rounding a second time. The same goes for rounding
+    typed onto an item while a deposit taken off was left alone: it looks like a smaller refund of the item. On a sale
+    rounded down, an item, the shipping or a fee refunded short by the rounding is not noticed either, and the customer
+    gets the rounding too little. The caller must ask for what is left of the fee, not for what the sale held. Once every item was given
     back without the rounding, or an item was given back by its money alone, the till has no refund left to send the
     rounding with, and the merchant gives it back in the store.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
