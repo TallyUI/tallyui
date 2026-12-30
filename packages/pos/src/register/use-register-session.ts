@@ -587,19 +587,18 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [] });
   const legRows = countedSale ? [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)] : [];
   const splitRefunds = splitPageRefunds(standing, refundedOrders);
-  // As `writeClosure` reads them: an order carried here can also replace a refused one.
-  const replacedOnZ = replacedOrderIds([...sales, ...carried], data?.refused);
-  const boundOnZ = sales.filter((order) => !replacedOnZ.has(order.id));
+  const replacedForChecks = replacedOrderIds([...sales, ...carried], data?.refused); // As in `writeClosure`: for the cards to check only, the money uses `replaced`.
+  const boundOnZ = sales.filter((order) => !replaced.has(order.id));
   const terms = session && countedSale
     ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id)))
       .concat(refundOwedRows(standing)),
       pageRows: pagePaymentRows(sales.filter((order) => !replaced.has(order.id))),
-      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replaced.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, legRows, replaced),
+      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replacedForChecks.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, legRows, replaced),
       ...splitRefunds, soldWithoutSessionMinor: [...soldWithoutSession(session.id, boundOnZ, ledgerPaymentIds(session.id, countedSale, boundOnZ),
         data?.everyClosure ?? []).values()].reduce((sum, minor) => sum + minor, 0) })
     : null;
   const expected = terms ? terms.expected : {};
-  const paymentMethods = session ? paymentMethodTotals({ sessionId: session.id, rows: ledgerRows(sales, legRows, replacedOnZ),
+  const paymentMethods = session ? paymentMethodTotals({ sessionId: session.id, rows: ledgerRows(sales, legRows, replaced),
     pageRows: pagePaymentRows(boundOnZ), ...splitRefunds }) : {};
   const now = new Date();
   const dueAt = session?.status === 'open' && expectedCloseTime ? closeDueAt(session.opened_at_gmt, expectedCloseTime) : null;

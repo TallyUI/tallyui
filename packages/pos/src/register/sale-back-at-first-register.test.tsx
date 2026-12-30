@@ -59,6 +59,11 @@ function sale() {
     take(amountMinor: number, method: 'cash' | 'external' = 'cash') {
       act(() => { expect(result.current.addTender({ method, amountMinor })).toEqual(expect.any(String)); });
     },
+    async park() {
+      const { id } = result.current.order;
+      await act(async () => { expect(await result.current.park()).toBeNull(); });
+      return id;
+    },
     async resume(id: string) { await act(async () => { expect(await result.current.resume(id)).toBeNull(); }); },
     async finish(): Promise<PosOrder> {
       await act(async () => { await result.current.complete(); });
@@ -111,9 +116,10 @@ async function register(varianceThreshold?: number) {
   await waitFor(() => expect(result.current.session?.id).toBe(sessionId));
   return result;
 }
-type Figures = { expected: Record<string, number>; takings: Record<string, number>; sales: number; count: number };
+/** `earlier`: the sales in this register's earlier reports. */
+type Figures = { expected: Record<string, number>; takings: Record<string, number>; sales: number; count: number; earlier?: number };
 /** Closes this till's session: the panel just before, and the report, both hold these figures. */
-async function expectClose(till: Till, { expected, takings, sales, count }: Figures) {
+async function expectClose(till: Till, { expected, takings, sales, count, earlier = 0 }: Figures) {
   on(till);
   const result = await register(), methods = Object.fromEntries(Object.entries(takings)
     .map(([method, sales_minor]) => [method, { sales_minor, refunds_minor: 0 }]));
@@ -122,10 +128,9 @@ async function expectClose(till: Till, { expected, takings, sales, count }: Figu
     .toEqual({ expected, takings: methods, sales, count });
   await act(async () => { await result.current.actions.closeSession({ counted: { cash: float } }); });
   const row = (await db.closures.findOne(till.sessionId).exec()).toJSON();
-  // The first report of its register, so the running total is this one's sales.
   expect.soft({ expected: row.till_expected, takings: row.breakdowns.payment_methods, sales: row.period_sales_total_minor,
     running: row.perpetual_sales_total_minor, count: row.breakdowns.transaction_count }, 'report')
-    .toEqual({ expected, takings: methods, sales, running: sales, count });
+    .toEqual({ expected, takings: methods, sales, running: earlier + sales, count });
 }
 const cash = (expected: number, sales: number, count = 1): Figures => ({ expected: { cash: expected }, takings: sales ? { cash: sales } : {}, sales, count });
 
@@ -242,4 +247,60 @@ it('RP16 a payment without a session that only the replaced first order holds is
     otherTenders: {}, movements: [], currency: 'EUR', softwareVersion: '1.0.0',
     orders: [{ ...first, payments: [...first.payments, outside] }, last], refusedOrders: [middle] });
   expect({ till_expected, list: breakdowns.taken_outside_session }).toEqual({ till_expected: { cash: 11000 }, list: undefined });
+});
+
+/**
+ * A card of 30.00 is taken in S0 on register one, whose report has it. In S2 there, 10.00 cash completes the sale, which is refused.
+ * It is completed `inT` times in T, each but the last refused; the store takes the last and is not sure of the card.
+ */
+async function cardFromS0(inT: 1 | 2, stamped = false) {
+  const s0 = await open('register'), till = sale();
+  till.line(4000);
+  till.take(3000, 'external');
+  const parked = await till.park();
+  await expectClose(s0, { expected: { cash: 10000, external: 3000 }, takings: { external: 3000 }, sales: 3000, count: 0 });
+  const s2 = await open('register'), first = await complete(parked, 1000), id = await refuse(first, 4000), t = await open('second');
+  const last = await complete(inT === 2 ? await refuse(await complete(id), 4000) : id), card = last.payments[0];
+  cleanup();
+  expect(last.payments).toMatchObject([{ method: 'external', sessionId: s0.sessionId }, { method: 'cash', sessionId: s2.sessionId }]);
+  const warnings: PosOrder['warnings'] = [{ code: 'payment_capture_uncertain', clientPaymentId: card.id, paymentIntentId: 'pi' }];
+  // `stamped`: the outbox writes this with the answer while S2 is the till's open session. Without it, the close carries the card.
+  await (await db.pos_orders.findOne(last.id).exec()).incrementalPatch({ syncStatus: 'applied', serverRefs: { orderId: 'store-order' },
+    warnings, ...(stamped ? { toCheckSessionId: s2.sessionId } : {}) });
+  return { s0, s2, t, first, last, card, warnings };
+}
+/** Panel, close check and report of S2 have its 10.00, T's have nothing, and the last order was carried to S2. */
+async function expectCashInS2({ s2, t, first, last, card }: Awaited<ReturnType<typeof cardFromS0>>) {
+  on(s2);
+  const check = await (await register()).current.actions.closureApprovalInput({ cash: 11000 });
+  expect.soft(check.variance, 'close check').toEqual({ cash: 0 });
+  await expectClose(s2, { ...cash(11000, 1000), earlier: 3000 });
+  expect((await db.pos_orders.findOne(last.id).exec()).toCheckSessionId).toBe(s2.sessionId);
+  expect.soft((await db.closures.findOne(s2.sessionId).exec()).toJSON(), 'report').toMatchObject({ order_ids: [first.id],
+    breakdowns: { cards_to_check: { count: 1, amount_minor: 3000, carried: [{ order_id: last.id, payment_id: card.id }] } } });
+  await expectClose(t, cash(10000, 0, 0));
+}
+
+it('RP17 completed in S2, T, T, the last carried to S2 at its close for a card: the 10.00 stays in S2', async () => {
+  await expectCashInS2(await cardFromS0(2));
+});
+
+it('RP18 completed in S2, T, the last carried to S2 at its close for a card: the 10.00 stays in S2', async () => {
+  await expectCashInS2(await cardFromS0(1));
+});
+
+it('RP19 RP17 with the last order carried before the close: the panel has the 10.00 in expected cash and in takings', async () => {
+  await expectCashInS2(await cardFromS0(2, true));
+});
+
+it('RP20 RP18 with the card to check on the first order as well: panel and report list it once, on the last order', async () => {
+  const { s0, s2, first, last, card, warnings } = await cardFromS0(1, true);
+  await (await db.pos_orders.findOne(first.id).exec()).incrementalPatch({ warnings });
+  on(s2);
+  const result = await register();
+  expect(result.current.terms!.cardsToCheck).toEqual({ amountMinor: 3000, count: 1 });
+  await act(async () => { await result.current.actions.closeSession({ counted: { cash: 11000 } }); });
+  const { breakdowns } = (await db.closures.findOne(s2.sessionId).exec()).toJSON();
+  expect(breakdowns.cards_to_check).toMatchObject({ count: 1, amount_minor: 3000,
+    carried: [{ order_id: last.id, payment_id: card.id, session_id: s0.sessionId, amount_minor: 3000 }] });
 });
