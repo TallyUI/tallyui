@@ -758,7 +758,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * A register whose store has another currency refuses with `RegisterOtherCurrencyError`.
        * A conflict session refuses with `RegisterSessionConflictError`; superseded and abandoned sessions do not block.
        * A device clock that can't be right refuses with `RegisterClockRefusedError`; one that looks wrong with
-       * `RegisterClockQuestionError`, which `acceptClock` answers for 10 minutes. Neither writes anything.
+       * `RegisterClockQuestionError`, which `acceptClock` answers for 10 minutes. Neither writes anything of the opening.
        */
       openSession: async (input: {
         expectedFloatMinor: number | null;
@@ -779,9 +779,10 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           const { sessions, closures, orders, registerId, register } = live();
           const refuseOtherCurrency = () => { if (mismatches.current.get(registerId) === 'other') throw new RegisterOtherCurrencyError(); };
           refuseOtherCurrency();
+          // Swept before the wait below, so the sweep is of the register that was pressed.
+          await sweep(true);
           // Asked before the reads below, so a session opened during the wait is still seen.
           const storeClock = await readStoreClockInTime(options.readStoreClock);
-          await sweep(true);
           // The storage, not the rendered snapshot or a cached query, which can lag a new write.
           const rows = await readFresh(sessions, { selector: { register_id: registerId } });
           if (rows.some((row) => !store.isKnownSessionStatus(row.status))) throw new store.RegisterNeedsUpgradeError();

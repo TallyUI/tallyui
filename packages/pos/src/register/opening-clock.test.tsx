@@ -11,6 +11,7 @@ import { registerFactsLogger } from './facts';
 import { ensureRegister } from './register-document';
 import { registerCommandCollection } from './register-commands';
 import { cashMovementSchema, closureSchema, registerSessionCreator, type Closure, type RegisterSession } from './schemas';
+import * as sessionStore from './session-store';
 import { useRegisterSession, type UseRegisterSessionOptions } from './use-register-session';
 
 const SECOND = 1000, MINUTE = 60 * SECOND, HOUR = 60 * MINUTE, DAY = 24 * HOUR;
@@ -255,6 +256,13 @@ describe('Open anyway', () => {
     expect(facts()).toHaveLength('opening_clock' in expected && expected.opening_clock !== null ? 1 : 0);
   });
 
+  it('CK53 an answer without a readable time is no answer', async () => {
+    const result = await till(says(NOW));
+    device(OFF);
+    expect(await press(result, { acceptClock: { ...store, shown: 'soon' } })).toMatchObject(question(OFF, NOW, 'store'));
+    expect(await rows()).toHaveLength(0);
+  });
+
   it('CK33 it never opens a register the store would refuse', async () => {
     const shown = NOW + DAY + 1;
     const result = await till(says(NOW, true));
@@ -430,6 +438,20 @@ describe('the order of the checks', () => {
     device(NOW);
     expect(await press(result)).toMatchObject({ name: 'RegisterSessionAlreadyOpenError' });
     expect(await rows()).toHaveLength(1);
+  });
+
+  it('CK54 the register that was pressed is swept before the store is asked', async () => {
+    const swept = vi.spyOn(sessionStore, 'sweepOrphanStamps');
+    const fullSweeps = () => swept.mock.calls.filter(([options]) => options.full).length;
+    let before = -1;
+    const result = await till(async () => {
+      before = fullSweeps();
+      return { at: iso(NOW) };
+    });
+    swept.mockClear();
+    device(NOW);
+    expect(await press(result)).toMatchObject({ status: 'open' });
+    expect(before).toBe(1);
   });
 
   it('CK39 two presses at once ask the store once', async () => {

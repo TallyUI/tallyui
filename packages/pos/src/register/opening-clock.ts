@@ -51,10 +51,28 @@ export async function readStoreClockInTime(read: (() => Promise<StoreClock | und
   }
 }
 
-/** The latest time in a register's own sessions and closures; `-Infinity` when none can be read. */
+/**
+ * The latest time in a register's own sessions and closures; `-Infinity` when none can be read.
+ *
+ * Times the cashier has already answered for with "Open anyway" are left out, or one record dated in the future would
+ * ask at every opening until that date: those after the answered session opened, up to the time it was asked about.
+ * Dates can't tell a record that was already there from one made later, because the clock was wrong. The closing
+ * report's number can, as it rises with every report: a session with a higher number than the answered one was made later and
+ * counts. The answered session itself counts too. Without both numbers the time is left out.
+ * An answer about the store's time leaves nothing out.
+ */
 export function lastUseOf(sessions: readonly RegisterSession[], closures: readonly Closure[]): number {
-  return [...sessions.flatMap((row) => [row.opened_at_gmt, row.closed_at_gmt]), ...closures.flatMap((row) => [row.opened_at, row.closed_at])]
-    .map((time) => Date.parse(time ?? '')).reduce((last, time) => (time > last ? time : last), -Infinity);
+  const numbers = new Map(closures.map((row) => [row.session_id, row.number]));
+  const numberOf = (sessionId: string) => numbers.get(sessionId) ?? NaN;
+  const answered = sessions.flatMap(({ id, opened_at_gmt, opening_clock }) => (opening_clock?.compared_with === 'last_use'
+    ? [{ id, from: Date.parse(opened_at_gmt), to: Date.parse(opening_clock.compared_at) }] : []));
+  // An unreadable time or a missing number is NaN, and every comparison with NaN is false.
+  const leftOut = (sessionId: string, time: number) => answered.some(({ id, from, to }) =>
+    time > from && time <= to && sessionId !== id && !(numberOf(sessionId) > numberOf(id)));
+  return [
+    ...sessions.flatMap((row) => [row.opened_at_gmt, row.closed_at_gmt].map((at) => ({ sessionId: row.id, time: Date.parse(at ?? '') }))),
+    ...closures.flatMap((row) => [row.opened_at, row.closed_at].map((at) => ({ sessionId: row.session_id, time: Date.parse(at ?? '') }))),
+  ].reduce((last, { sessionId, time }) => (time > last && !leftOut(sessionId, time) ? time : last), -Infinity);
 }
 
 /**

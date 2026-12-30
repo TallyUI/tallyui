@@ -1151,11 +1151,14 @@ interface OrderCreatePayload {
           - It is asked once per such record. After "Open anyway" to that
             question, this register's times after that opening, up to the
             date asked about, are left out when they were already on
-            record. A closing report tells: its number only rises, so one
+            record. A closing report tells: its number rises, so one
             numbered after the answered session's own report was made later
             and counts. A session without a closing report has no number
             and is left out up to that date. The answered session's own
-            times always count.
+            times always count. When the store refuses a report's number,
+            the unsent reports are numbered again by their closing time.
+            One dated in the future can then get a higher number, and is
+            asked about once more.
           - The till can't tell a record from the future from a clock that
             is really behind. So where the store's time is not known, a
             clock that is behind is asked about once too, and the answer
