@@ -1,5 +1,5 @@
 import { Fragment, useEffect, useLayoutEffect, useRef, useState, type JSX } from 'react';
-import { Keyboard, Pressable, ScrollView, View } from 'react-native';
+import { Keyboard, Pressable, ScrollView, Text as PlainText, View } from 'react-native';
 import { formatQuantity, quantityUnits, roundRatio, useFormatMoney, useMoneyFormat, useOptionalConnector, type MoneyFormat, type OrderRefundPayload, type StoreOrderCharge, type StoreOrderLine } from '@tallyui/core';
 import { priceRefund, refundableLines, refundSelectionKey, refundTaxOf, type EarlierRefund, type PosRefundTax, type RefundableOrderLine, type RefundQuote, type RefundSelection, type UnroundedRefundBasis } from '@tallyui/pos';
 import { useT } from '../i18n';
@@ -170,7 +170,8 @@ export function RefundForm({
   const [confirming, setConfirming] = useState(false);
   const confirmShownAt = useRef(0);
   // What the cashier agreed to: the refund on the screen when the refund button was pressed, and the confirm step's text for it.
-  const [agreed, setAgreed] = useState<{ selectionKey?: string; totalMinor?: number; currency: string; orderReference: string; text: string }>();
+  const [agreed, setAgreed] = useState<{ selectionKey?: string; totalMinor?: number; unnamedMinor?: number; unsettledMinor?: number;
+    currency: string; orderReference: string; text: string; warnings: Array<{ testID: string; text: string }> }>();
   // The confirm step closed because the refund was no longer the agreed one; until the next edit or press.
   const [moved, setMoved] = useState(false);
   // The order and quote as the refund being sent was priced on: its own arrival in the props must not change what is shown for it.
@@ -253,6 +254,9 @@ export function RefundForm({
   const estimate = quote !== undefined && ready === undefined;
   const stockOnly = ready !== undefined && ready.totalMinor === 0 && ready.lines !== undefined && ready.lines.length > 0
     && ready.lines.every((line) => line.stockOnly);
+  // Money the store's records do not explain; the confirm step names it. A figure that is not a whole amount above 0 says nothing.
+  const told = (minor?: number) => !stockOnly && minor !== undefined && Number.isSafeInteger(minor) && minor > 0 ? minor : undefined;
+  const unnamedMinor = told(ready?.unnamedRefundedMinor), unsettledMinor = told(ready?.unsettledDeductionMinor);
   const shownTotalMinor = ready !== undefined ? ready.totalMinor as number : totalMinor;
   const cashStep = destination === 'cash' && Number.isInteger(cashIncrementMinor) && cashIncrementMinor! > 1 && typeof shownTotalMinor === 'number' && shownTotalMinor > 0 && shownTotalMinor % cashIncrementMinor! !== 0;
   // #2744: with a matching ready quote the store is the pricer, so the local pricer's own refusals give way to its figure.
@@ -281,7 +285,8 @@ export function RefundForm({
   const waiting = estimate && !quoteEnded;
   const unsendable = !!(waiting ? refusal(false) : invalid) || ownPaymentGone || quoteEnded;
   const sameOrder = agreed !== undefined && agreed.currency === currency && agreed.orderReference === orderReference;
-  const changed = agreed !== undefined && (!sameOrder || agreed.selectionKey !== selectionKey || agreed.totalMinor !== shownTotalMinor);
+  const changed = agreed !== undefined && (!sameOrder || agreed.selectionKey !== selectionKey || agreed.totalMinor !== shownTotalMinor
+    || agreed.unnamedMinor !== unnamedMinor || agreed.unsettledMinor !== unsettledMinor);
   // Both amounts are named only when they are true and read differently: an estimate is not what the refund now is.
   const namesAmounts = sameOrder && !stockOnly && !estimate && agreed.totalMinor !== shownTotalMinor
     && fmt(agreed.totalMinor ?? 0) !== fmt(shownTotalMinor ?? 0);
@@ -298,7 +303,11 @@ export function RefundForm({
     // The keypad's number joins the refund first; the next press asks about the new amount.
     if (closeOpenKeypad()) return;
     confirmShownAt.current = monotonicNow();
-    setAgreed({ selectionKey, totalMinor: shownTotalMinor, currency, orderReference, text: stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
+    const warnings = [
+      ...(unnamedMinor ? [{ testID: 'refund-confirm-unnamed', text: t('refund_form.unnamed_refunded', { amount: fmt(unnamedMinor) }) }] : []),
+      ...(unsettledMinor ? [{ testID: 'refund-confirm-unsettled', text: t('refund_form.unsettled_deduction', { amount: fmt(unsettledMinor) }) }] : []),
+    ];
+    setAgreed({ selectionKey, totalMinor: shownTotalMinor, unnamedMinor, unsettledMinor, currency, orderReference, warnings, text: stockOnly ? t('refund_form.confirm_stock_only', { reference: orderReference })
       : t('refund_form.confirm_text', { amount: fmt(shownTotalMinor ?? 0), reference: orderReference }) });
     setConfirming(true);
   };
@@ -538,16 +547,20 @@ export function RefundForm({
         <AlertDialogContent testID="refund-confirm-dialog">
           <AlertDialogHeader>
             <AlertDialogTitle>{t('refund_form.confirm_title')}</AlertDialogTitle>
-            <AlertDialogDescription testID="refund-confirm-text">
+            {/* The dialog has one description, so the warnings are in it: a screen reader reads them with the question. */}
+            {agreed?.warnings.length ? <AlertDialogDescription>
+              {agreed.warnings.map(({ testID, text }) => <Fragment key={testID}><PlainText testID={testID}>{text}</PlainText>{'\n'}</Fragment>)}
+              <PlainText testID="refund-confirm-text">{agreed.text}</PlainText>
+            </AlertDialogDescription> : <AlertDialogDescription testID="refund-confirm-text">
               {agreed?.text}
-            </AlertDialogDescription>
+            </AlertDialogDescription>}
           </AlertDialogHeader>
           <AlertDialogFooter className="gap-2">
             <AlertDialogCancel asChild>
               <Button testID="refund-confirm-cancel" variant="outline" className="min-h-11" disabled={busy}><Text>{t('common.cancel')}</Text></Button>
             </AlertDialogCancel>
             <Button testID="refund-confirm" variant="destructive" className="min-h-11" disabled={disabled || closes} onPress={confirm} {...ignoreHeldEnterProps()}>
-              <Text>{busy ? t('refund_form.refunding') : t('refund_form.process')}</Text>
+              <Text>{busy ? t('refund_form.refunding') : agreed?.warnings.length ? t('refund_form.refund_anyway') : t('refund_form.process')}</Text>
             </Button>
           </AlertDialogFooter>
         </AlertDialogContent>
