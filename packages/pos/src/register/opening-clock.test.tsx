@@ -380,13 +380,54 @@ describe('a record dated in the future is asked about once', () => {
     expect(await pressAt(NOW + DAY)).toMatchObject(question(NOW + DAY, ODD, 'last_use'));
   });
 
-  it('CK47 an answered session that ended without a report still settles it, and its own times still count', async () => {
+  /** Opened with "Open anyway" and then taken over by another till: no closing time and no report. */
+  const passedThenTakenOver = () => db.register_sessions.insert({ ...ended(NOW), id: 'passed', opening_clock: passed(ODD) });
+
+  it('CK47 an answered session that was taken over still settles it, and its own opening still counts', async () => {
     await report('odd', 1, ODD - HOUR);
-    await db.register_sessions.insert({ ...ended(NOW, 'register', NOW + 5 * DAY), id: 'passed', opening_clock: passed(ODD) });
+    await passedThenTakenOver();
+    const result = await till(unreachable);
+    device(NOW - 2 * DAY);
+    expect(await press(result)).toMatchObject(question(NOW - 2 * DAY, NOW, 'last_use'));
+    device(NOW + 3 * DAY);
+    expect(await press(result)).toMatchObject(opened);
+  });
+
+  it.each([
+    ['CK55 the odd report closed at that date', ODD - HOUR, ODD], ['CK56 the odd report opened at that date', ODD, NOW - DAY],
+  ])('after an answered session that was taken over, later reports count: %s', async (_name, openedAt, closedAt) => {
+    await report('odd', 1, openedAt, null, closedAt);
+    await passedThenTakenOver();
+    await report('later', 2, NOW + 5 * DAY);
+    expect(await pressAt(NOW + 3 * DAY)).toMatchObject(question(NOW + 3 * DAY, NOW + 5 * DAY + HOUR, 'last_use'));
+  });
+
+  it('CK57 neither the odd nor the answered session has a report: settled, and later reports count', async () => {
+    await db.register_sessions.insert({ ...ended(ODD), id: 'odd' });
+    await passedThenTakenOver();
+    await report('later', 1, NOW + 5 * DAY);
     const result = await till(unreachable);
     device(NOW + 3 * DAY);
-    expect(await press(result)).toMatchObject(question(NOW + 3 * DAY, NOW + 5 * DAY, 'last_use'));
-    device(NOW + 5 * DAY);
+    expect(await press(result)).toMatchObject(question(NOW + 3 * DAY, NOW + 5 * DAY + HOUR, 'last_use'));
+    device(NOW + 6 * DAY);
+    expect(await press(result)).toMatchObject(opened);
+  });
+
+  it('CK58 two odd reports are settled by one answer of a session that was taken over', async () => {
+    await report('odd-1', 1, ODD - 5 * DAY);
+    await report('odd-2', 2, ODD - HOUR);
+    await passedThenTakenOver();
+    expect(await pressAt(NOW + DAY)).toMatchObject(opened);
+  });
+
+  it('CK59 an odd report that was numbered again, above the answered one, is asked about once more', async () => {
+    await report('passed', 1, NOW, passed(ODD));
+    await report('odd', 2, ODD - HOUR);
+    const result = await till(unreachable);
+    device(NOW + DAY);
+    expect(await press(result)).toMatchObject(question(NOW + DAY, ODD, 'last_use'));
+    await report('passed-2', 3, NOW + DAY, passed(ODD));
+    device(NOW + 2 * DAY);
     expect(await press(result)).toMatchObject(opened);
   });
 

@@ -1155,10 +1155,16 @@ interface OrderCreatePayload {
             numbered after the answered session's own report was made later
             and counts. A session without a closing report has no number
             and is left out up to that date. The answered session's own
-            times always count. When the store refuses a report's number,
-            the unsent reports are numbered again by their closing time.
-            One dated in the future can then get a higher number, and is
-            asked about once more.
+            times always count. If the answered session has no report,
+            because another till took it over or it was abandoned, the
+            number of the report that was asked about is used. If that
+            has none either, every session with a report counts.
+          - Numbers can change. When the store refuses a report's number,
+            the unsent reports are numbered again by their closing time,
+            and one dated in the future can be asked about again. If the
+            count goes back, for example because the store was restored,
+            later reports are left out until their numbers pass the
+            answered one's or the date is reached.
           - The till can't tell a record from the future from a clock that
             is really behind. So where the store's time is not known, a
             clock that is behind is asked about once too, and the answer

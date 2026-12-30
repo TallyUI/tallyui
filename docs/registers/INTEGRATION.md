@@ -240,7 +240,10 @@ After an answer about the last use, the records that were already there and lie
 after that opening, up to the date asked about, are no longer compared with. So
 one report with a date in the future is asked about once. A clock that really is
 behind is also asked about only once, as long as the store's time isn't known.
-Pass `readStoreClock` to have it asked at every opening.
+Pass `readStoreClock` to have it asked at every opening. It also matters for a
+cashier who sets the device forward to the date in the question: without the
+store's time the till then opens without asking, and a store that refuses times
+in the future refuses that opening later.
 
 ### Refunds from an earlier session
 

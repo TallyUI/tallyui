@@ -779,7 +779,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           const { sessions, closures, orders, registerId, register } = live();
           const refuseOtherCurrency = () => { if (mismatches.current.get(registerId) === 'other') throw new RegisterOtherCurrencyError(); };
           refuseOtherCurrency();
-          // Swept before the wait below, so the sweep is of the register that was pressed.
+          // Swept before the wait below: a sweep that starts after it could be of another register.
           await sweep(true);
           // Asked before the reads below, so a session opened during the wait is still seen.
           const storeClock = await readStoreClockInTime(options.readStoreClock);
