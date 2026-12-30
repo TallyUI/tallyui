@@ -343,6 +343,36 @@ it('CR45 an earlier refund with money in the tax of the rounding fee: refused', 
   await cannotTell([{ ...plain, fees: [[70, '0.000000', '-0.020000']] }], 1002, pair, all);
 });
 
+const taxed: Shop = { ...shipped, sold: [[2, '8.000000', '0.800000']], total: '13.820000' };
+const untaxed: Shop = { ...shipped, sold: [[2, '10.000000']] };
+const taxedOver: Given = { amount: '4.420000', lines: [[41, 1, '4.020000', '0.400000']] };
+const taxedUnit: SentLine = { ...item(41, 1, '4.00'), refund_tax: [{ id: 1, refund_total: '0.40' }] };
+const taxedQuote = { orderLineId: '41', quantity: 1, netMinor: 400, taxMinor: 40, stockOnly: false };
+
+it('CR46 the first of two units was given back with the rounding on it, with tax: refused', async () => {
+  await cannotTell([taxedOver], 442, taxed);
+});
+
+it('CR47 the first of two units was given back with part of the rounding on it: refused', async () => {
+  await cannotTell([{ amount: '5.010000', lines: [[41, 1, '5.010000']] }], 502, untaxed);
+});
+
+it('CR48 the first of two units was given back for what it was sold for', async () => {
+  const shop: Shop = { ...taxed, given: [{ amount: '4.400000', lines: [[41, 1, '4.000000', '0.400000']] }] };
+  expect(await quote(shop, one, 2)).toStrictEqual({ totalMinor: 442, lines: [taxedQuote] });
+  const body = await send(shop, one, 442, 2);
+  expect(body.line_items).toStrictEqual([taxedUnit, fee(70, '0.02')]);
+  expect(body.amount).toBe('4.42');
+});
+
+it('CR49 the first of two units was given back with the rounding on it, no rounding asked for: as before', async () => {
+  const shop: Shop = { ...taxed, given: [taxedOver] };
+  expect(await quote(shop, one)).toStrictEqual({ totalMinor: 440, lines: [taxedQuote] });
+  const body = await send(shop, one, 440);
+  expect(body.line_items).toStrictEqual([taxedUnit]);
+  expect(body.amount).toBe('4.40');
+});
+
 /** Sends a stored wire to a store that gives 10.00 back in cash. */
 async function post(wire: WooRefundData) {
   const calls: Array<{ url: string; body: unknown }> = [];

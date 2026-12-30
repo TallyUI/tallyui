@@ -294,8 +294,8 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
     // A line that adds no money is not limited.
     const back = given.get(orderLineId) ?? { net: 0, tax: 0, counted: 0, rates: new Map() };
     const backMinor = back.net + back.tax;
-    const figure = { id: line.id as number, orderLineId, quantity, netMinor, taxMinor, rates, backMinor, loweredBy: undefined as 'line' | 'order' | undefined };
     const soldMinor = sold.totalMinor + sold.taxMinor; // totalMinor is without tax.
+    const figure = { id: line.id as number, orderLineId, quantity, netMinor, taxMinor, rates, backMinor, soldMinor, loweredBy: undefined as 'line' | 'order' | undefined };
     if (netMinor + taxMinor > 0 && soldMinor >= 0 && backMinor + netMinor + taxMinor > soldMinor + back.counted * (1 + rates.length)) {
       const name = line.name ? `"${line.name}"` : 'this item';
       const left = soldMinor - backMinor; // Without the allowance for rounding.
@@ -340,6 +340,8 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
   const taxed = figures.map(({ rates, ...line }) => ({ ...line, refund_tax: refundTax(rates, line.taxMinor, digits) }));
   // The rounding may have gone back already. A refund of all that is left is right either way.
   if (roundingLeft && refundMinor !== remaining && (unnamed
+    // An item refunded in parts: what the limit above allows for rounding could be the cash rounding, so nothing is allowed here.
+    || figures.some(({ netMinor, taxMinor, backMinor, soldMinor }) => soldMinor >= 0 && backMinor > 0 && backMinor + netMinor + taxMinor > soldMinor)
     || hasMisplacedMoney([raw.line_items, raw.shipping_lines, raw.fee_lines].filter(Array.isArray).flat(), rows, roundingLeft, digits))) {
     throw new WooRefundBuildError('refunds', 'An earlier refund of this order may already have given back the cash rounding. Refund the rest in your store.');
   }

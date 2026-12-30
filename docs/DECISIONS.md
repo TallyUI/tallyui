@@ -7758,8 +7758,12 @@ interface OrderCreatePayload {
     is named "Rounding", or carries WCPOS v2's own mark, which covers translated names. Without the field nothing changes:
     a sale rounded up keeps its rounding, and a sale rounded down gives back no more than is left on the order, so the
     items are lowered when nothing else is on it, and not when shipping is.
-    An earlier refund that does not say what its money was for may have held the rounding. Then the rounding is
-    refused, unless the refund takes all the money left on the order.
+    An earlier refund may have held the rounding without naming it: its money is not all put to rows of the order, or
+    a row got back more than was sold on it. Then the rounding is refused, unless the refund takes all the money left
+    on the order. The goods can still be refunded without it. Two refusals are stricter than needed: several items
+    refunded at once in a shop with tax-inclusive prices, whose rows can be a fraction of a cent off, and a unit
+    price rounded up on each of several refunds. So the minor unit the till allows a line that is refunded in parts
+    does not count here.
     Limits: the caller must ask for what is left of the fee, not for what the sale held. Once every item was given
     back without the rounding, or an item was given back by its money alone, the till has no refund left to send the
     rounding with, and the merchant gives it back in the store.
