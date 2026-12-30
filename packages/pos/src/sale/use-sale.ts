@@ -785,6 +785,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function heldLeg(p: Order['payments'][number]) { return !!p.locked || !!p.reopened || countedLeg(p) || (keptCodes() && isLiveLeg(p) && keptLegIds.current.includes(p.id))
     || (isLiveLeg(p) && resumedLegIds.current.includes(p.id)) || taken(p) || isInMotion(p) || !!p.partial || !!p.release; }
   function preFilled(p: Payment) { return legStatus(p) === 'captured' && !heldLeg(p); }
+  /** #3563: a payment the restored notice may speak of: not cancelled, not failed, and not an amount the till only filled in. */
+  function stands(p: Payment) { return legStatus(p) !== 'voided' && legStatus(p) !== 'failed' && !preFilled(p); }
   function paymentAtComplete() {
     const builder = builderNow.current, order = builder.getSnapshot();
     const fills = order.payments.filter(preFilled);
@@ -1525,7 +1527,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     settleOnly,
     /** Ids of the payments taken on this copy that the order in `finishedElsewhere` holds too: nothing to void or give back. Empty while that is null. */
     heldElsewhere,
-    /** Set when a sale with a payment was restored after restart. Cleared when the sale changes or dismissRestored() is called. */
+    /** Set when a sale was restored after restart with a payment that stands (not cancelled, failed or only filled in) or an entered one not completed. Cleared for good once it holds neither, when another sale is opened, or by dismissRestored(). */
     restored,
     /** Restored server legs awaiting a store check before completion, or with an unknown outcome that bars local void. */
     restartLegs: restartLegsOf(order.payments, restart.current, canLookUp),
@@ -3276,6 +3278,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       try { await result.settleTerminalLeg({ legId, ...lookup, transport: lookup.driver.status$.get().reader?.transport ?? 'network' }); } catch { continue; }
     }
   }
+  // Cleared, not hidden: a payment taken later must not bring the notice back.
+  const restoredLapsed = !!restored && !entered && !order.payments.some(stands);
+  useEffect(() => { if (restoredLapsed) setRestored(null); }, [restoredLapsed]);
   const checkedSession = useRef<string>(undefined);
   const countedSale = useRef<string>(undefined); // the id this till counts in `mountedSales`
   useEffect(() => {
@@ -3373,7 +3378,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         // A restore that throws counts as refused, so the loop below still lists every stored sale.
         await result.resume(newest.id, { keepParkedPrices: true }).catch(failed) === null) {
         restoredId = newest.id;
-        if (builderNow.current.getSnapshot().payments.length || enteredNow.current) setRestored({ at: new Date().toISOString() });
+        if (builderNow.current.getSnapshot().payments.some(stands) || enteredNow.current) setRestored({ at: new Date().toISOString() });
         record(newest.id, 'restored');
       }
       for (const { id, data, live, park } of remaining) {

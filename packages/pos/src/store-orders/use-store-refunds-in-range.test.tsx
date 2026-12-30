@@ -190,6 +190,43 @@ describe('useStoreRefundsInRange', () => {
     expect(result.current.otherCurrency).toEqual([{ currency: 'EUR', count: 1, amountMinor: 400 }]);
   });
 
+  const from = (id: string, createdVia?: string, storeId?: string) => ({ id, createdVia, storeId }) as StoreOrder;
+
+  it('CV1 counts only refunds of orders made where the scope says; a missing order or createdVia is unscoped', async () => {
+    const { connector } = fakeConnector(
+      [Promise.resolve(page([refund('r1', 'A'), refund('r2', 'B'), refund('r3', 'C'), refund('r4', 'D')]))],
+      [from('A', 'woocommerce-pos'), from('B', 'checkout'), from('C')],
+    );
+    const { result } = render(connector, { ...query, scope: { createdVia: 'woocommerce-pos' } });
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(ids(result.current.refunds)).toEqual(['r1']);
+    expect(ids(result.current.unscoped)).toEqual(['r3', 'r4']);
+    expect(result.current.otherCurrency).toEqual([]);
+  });
+
+  it('CV5 sorts by createdVia and storeId together; a different value wins over a missing one', async () => {
+    const { connector } = fakeConnector(
+      [Promise.resolve(page([refund('r5', 'A'), refund('r6', 'B'), refund('r7', 'C'), refund('r8', 'D')]))],
+      [from('A', 'checkout'), from('B', 'woocommerce-pos', '2'), from('C', 'woocommerce-pos'), from('D', 'woocommerce-pos', '1')],
+    );
+    const { result } = render(connector, { ...query, scope: { createdVia: 'woocommerce-pos', storeId: '1' } });
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(ids(result.current.refunds)).toEqual(['r8']);
+    expect(ids(result.current.unscoped)).toEqual(['r7']);
+    expect(result.current.otherCurrency).toEqual([]);
+  });
+
+  it.each([[undefined], [{}], [{ createdVia: undefined }]])('CV9 counts every refund when createdVia is not set: %o', async (scope) => {
+    const { connector } = fakeConnector(
+      [Promise.resolve(page([refund('r1', 'A'), refund('r2', 'B'), refund('r3', 'C')]))],
+      [from('A', 'checkout'), from('B', 'woocommerce-pos'), from('C')],
+    );
+    const { result } = render(connector, { ...query, scope });
+    await waitFor(() => expect(result.current.complete).toBe(true));
+    expect(ids(result.current.refunds)).toEqual(['r1', 'r2', 'r3']);
+    expect(result.current.unscoped).toEqual([]);
+  });
+
   it('H5 asks for each order once per read', async () => {
     const { getOrders, connector } = fakeConnector(
       [Promise.resolve(page([refund('r1', 'A')], { hasMore: true })), Promise.resolve(page([refund('r2', 'A'), refund('r3', 'E')]))],

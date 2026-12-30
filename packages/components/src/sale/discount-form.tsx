@@ -2,7 +2,7 @@ import { useId, useRef, useState } from 'react';
 import { Platform, Pressable, Text, View } from 'react-native';
 import { FontTextInput } from '../ui/input/font-text-input';
 import { formatMoney, useCurrencySymbol, useFormatMoney, useMoneyFormat, minorUnitDigits, moneyFromDecimalString, normalizeMoneyText, type Money, type MoneyFormat } from '@tallyui/core';
-import type { AppliedDiscount, CouponRefusal, Discount } from '@tallyui/pos';
+import { searchMatcher, type AppliedDiscount, type CouponRefusal, type Discount } from '@tallyui/pos';
 import { DiscountBadge } from '../cart';
 import { useT } from '../i18n';
 import { moneyInputText } from '../lib/money-input';
@@ -74,8 +74,8 @@ function CouponTab({ coupons, currency, onApplyCoupon, onClose, onNewCoupon, new
   const [open, setOpen] = useState(false);
   const triggerRef = useRef<View>(null);
   const typed = search.trim(); const code = typed ? (coupons.find((c) => c.code.toLowerCase() === typed.toLowerCase())?.code ?? typed) : picked;
-  const needle = search.trim().toLowerCase();
-  const shown = needle ? coupons.filter((c) => [c.code, c.detail ?? ''].some((s) => s.toLowerCase().includes(needle))) : coupons;
+  const matches = searchMatcher(search);
+  const shown = coupons.filter((c) => matches([c.code, c.detail]));
   async function apply() {
     if (code === null || applying) return;
     setApplying(true); setError(null);

@@ -1,4 +1,5 @@
 export { searchProducts } from './search-products';
+export { searchMatcher } from './search-text';
 export { productCategories, listCategories, inCategory } from './categories';
 export { productTerms, listTermGroups, hasTerm, type ProductTermGroup } from './terms';
 export { TILE_FIELDS, DEFAULT_TILE_FIELDS, normalizeTileFields, type TileField, type TileFields } from './tile-fields';

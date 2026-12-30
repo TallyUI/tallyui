@@ -4,6 +4,7 @@
  */
 import { useRef, useState, type ReactNode } from 'react';
 import { Pressable, Text, View, type AccessibilityActionEvent } from 'react-native';
+import { searchMatcher } from '@tallyui/pos';
 import { TextClassContext } from '@tallyui/primitives';
 import { cn } from '@tallyui/theme';
 import { nearListEnd, useFillView } from '../customer/use-customer-pages';
@@ -97,9 +98,9 @@ export function ComboboxPill({ id, offLabel, placeholder, value, options, onSear
   const t = useT();
   const [search, setSearch] = useState('');
   const selected = value === undefined ? undefined : { value, label: labelOf(options, value) };
-  const needle = search.trim().toLowerCase();
-  const shown = onSearch || !needle ? options : options.filter((o) =>
-    o.label.toLowerCase().includes(needle) || (customer && o.secondaryLabel?.toLowerCase().includes(needle)));
+  const matches = searchMatcher(search);
+  // With onSearch the app filters, so its rows show as given.
+  const shown = onSearch ? options : options.filter((o) => matches([o.label, customer ? o.secondaryLabel : null]));
   const hasRows = shown.length > 0;
   return (
     <Combobox value={selected} onValueChange={(next) => { if (next) onPick(next.value); }} searchValue={search}

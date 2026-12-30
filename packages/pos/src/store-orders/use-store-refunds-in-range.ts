@@ -14,7 +14,7 @@ export interface StoreRefundsRangeQuery {
   /** The report's currency (StoreOrder.currency). A refund in any other currency is never counted. */
   currency: string;
   /** Set fields restrict the report; a refund counts only when its order carries the same value for every set field. */
-  scope?: { storeId?: string; cashierId?: string; registerId?: string };
+  scope?: { storeId?: string; cashierId?: string; registerId?: string; createdVia?: string };
 }
 export interface OtherCurrencyRefunds { currency: string; count: number; amountMinor: number }
 export interface StoreRefundsInRange {
@@ -38,7 +38,7 @@ export interface StoreRefundsInRange {
 const PER_PAGE = 100;
 /** The error a read ends with when a page says `hasMore: true` but adds no new refund or orphan id. */
 const STALLED = 'listRefunds answered hasMore: true with a page that added no new refund';
-const SCOPE_FIELDS = ['storeId', 'cashierId', 'registerId'] as const;
+const SCOPE_FIELDS = ['storeId', 'cashierId', 'registerId', 'createdVia'] as const;
 
 type Sorted = Pick<StoreRefundsInRange, 'orphans' | 'unscoped' | 'otherCurrency' | 'unreadable'> & { refunds: ReportRefund[] };
 type Read = Sorted & {

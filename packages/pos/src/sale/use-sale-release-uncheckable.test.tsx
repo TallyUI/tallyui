@@ -335,7 +335,7 @@ it.each(['pi_hidden', undefined])('C4 E6: park, switch and live restart preserve
   await writeOrderDraft(db.drafts, result.current.order, undefined, { live: { sessionId, registerId, at } });
   unmount();
   const live = renderSale({ autosave: true });
-  await waitFor(() => expect(live.result.current.restored).not.toBeNull());
+  await waitFor(() => expect(live.result.current.order.id).toBe(order.id));
   expect(live.result.current.order.payments[0]).toEqual(saved);
 });
 

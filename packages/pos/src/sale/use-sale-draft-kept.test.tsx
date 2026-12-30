@@ -195,7 +195,7 @@ describe('cause 1: a resumed sale is stored at every moment', () => {
     till.unmount();
     await waitFor(async () => expect(await drafts()).toMatchObject([{ id, payments: [{ status: 'voided' }] }]));
     const again = mount();
-    await restored(again);
+    await waitFor(() => expect(again.result.current.order.id).toBe(id));
     expect(again.result.current.order).toMatchObject({ id, balanceDueMinor: 1000 });
   });
 
@@ -386,7 +386,7 @@ describe('cause 1: another till and the last write', () => {
       await waitFor(() => expect(writes).toHaveBeenCalledTimes(2));
       expect(read).not.toHaveBeenCalled();
     } finally { release(); }
-    await restored(second);
+    await waitFor(() => expect(second.result.current.order.id).toBe(id));
     expect(second.result.current.order).toMatchObject({ id, payments: [{ status: 'voided' }], balanceDueMinor: 1000 });
     expect(await drafts()).toMatchObject([{ id, live: { sessionId }, balanceDueMinor: 1000 }]);
   });
@@ -535,9 +535,10 @@ describe('cause 1: an edit while the session is away', () => {
 
   /** The till goes away and the next one, in session s1 on register-1, restores the sale. */
   async function nextTill(till: ReturnType<typeof mount>) {
+    const { id } = till.result.current.order;
     till.unmount();
     const next = mount();
-    await restored(next);
+    await waitFor(() => expect(next.result.current.order.id).toBe(id));
     return next.result.current;
   }
 
