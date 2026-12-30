@@ -213,7 +213,7 @@ describe('a sale the store refused for its time', () => {
     const session = await closeSession(db.register_sessions, id, { counted: { cash: 425 } });
     const { period_sales_total_minor, perpetual_sales_total_minor, breakdowns, till_expected } = (await writeClosure({ closures: db.closures, register: db.register_sessions, storeKey, session,
       orders: [{ ...row, sessionId: id }], decidedOrders: [], currency: 'EUR', counted: 425, otherTenders: {}, movements: [], softwareVersion: '1',
-    })).toMutableJSON() as Record<string, any>;
+    })).toMutableJSON();
     return { period_sales_total_minor, perpetual_sales_total_minor, breakdowns, till_expected };
   }
 
