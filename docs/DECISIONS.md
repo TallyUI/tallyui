@@ -9212,7 +9212,7 @@ A new read of a payment's session is placed by this rule, not by copying the rea
 - **The till.** Such a payment is in no session's expected cash, takings by method or held money. Its sale stays in the sales total, the running
   total and the cash rounding of the session that completed it. The rounding is in one report only, as the sale is.
 - **The store.** The command says `noSession` on the payment and still names the order's session, when the order has one: a sale
-  completed again after its report has none. No version of order.create carries this yet.
+  completed again after its report has none. It goes at every version of order.create, because the capability decides, not a version.
 - **The report adds up.** The line says "Not counted in this session; In the sales total" (`in_sales`), and takings by method plus the lines with
   `in_sales` equal the sales total. Such a line stands once over all closures in the till's database, of every register, so a sale refused,
   reopened and completed on another register is in one sales total only. With both registers open, the first to close has it, and
@@ -9241,8 +9241,17 @@ A new read of a payment's session is placed by this rule, not by copying the rea
 - **Limit.** A sale the store refused because it no longer sells an item, reopened with money to hand back, cannot be finished when one of its
   payments has no session: the till cannot say which drawer the money goes back from. Nor can the till discard it with the
   money paid back while an item that can be sold is on it. The cashier is told why in plain words, and to ask a manager.
-- Medusa and Vendure count a payment that names no session in the closure that lists its order, so they need a new order.create version first.
-  Until then no store declares it, and this rule changes no figure on any report.
+- **Medusa and Vendure.** Their connectors read `paymentWithoutSession: 1` from `/tally/v1/info`. It is a capability and not a version of
+  order.create (as `cashRoundings` in ADR-094): an order can have to go at an older version, for example with a coupon stored without its line
+  shares, and at a version number the field would then be left out with nobody told. `precheckCommand` refuses the field with
+  `invalid_payload` and `data: { paymentWithoutSession: 1 }` on a server that does not declare it. A plugin declares it only after expected
+  cash, sales total and running total all agree on a real store of that platform. None declares it yet, so this rule changes no figure on any
+  report. The contract is `docs/contract/payment-without-session.md`.
+- **Accepted limit (#3559): a store that declares it and later stops.** The till decides once, when the sale is completed, and never asks again,
+  because an earlier report may already have used the mark. A sale completed before the store stopped and sent after it is refused: the sale
+  and its money stay on the till, the cashier is told to ask a manager, and Retry works once the store declares it again. A server that
+  ignores fields it does not know takes the sale instead and counts the payment in the session, so its expected cash is then higher than
+  the till's.
 
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the
 closure's amount always stands. That lets a closure hide a shortage. Float 11.00, a 10.00 cash sale, 10.00 taken out of the drawer: the

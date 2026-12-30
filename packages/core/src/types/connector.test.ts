@@ -273,6 +273,20 @@ describe('parseInfoCapabilities moneyUnits (Amendment 2 R9)', () => {
   });
 });
 
+describe('parseInfoCapabilities paymentWithoutSession (ADR-107)', () => {
+  it.each([['NS9 keeps', { paymentWithoutSession: 1 }], ['NS11 has no key without', {}]])('%s %j, without warning', (_, body) => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities(body, warn)).toStrictEqual({ orderCreate: 1, ...body });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([true, 2, '1', { v: 1 }])('NS10 leaves out a malformed paymentWithoutSession %j and warns once', (paymentWithoutSession) => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities({ paymentWithoutSession }, warn)).toStrictEqual({ orderCreate: 1 });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('ignoring a malformed paymentWithoutSession');
+  });
+});
+
 describe('parseInfoCapabilities receiptEmail (vendurepos 12.1b)', () => {
   const base = { contracts: { 'order.create': [1], register: [1, 2, 3] }, coupons: true };
 

@@ -168,4 +168,8 @@ describe('readCapabilities', () => {
     }
     warn.mockRestore();
   });
+
+  it.each([[{ paymentWithoutSession: 1 }], [{}]])('NS12 reads /info %j as that capability and no other (ADR-107)', async (body) => {
+    await expect(readCapabilities('https://medusa.test', {}, { fetch: fetchReturning(body) })).resolves.toStrictEqual({ orderCreate: 1, ...body });
+  });
 });

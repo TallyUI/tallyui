@@ -94,12 +94,13 @@ function unsupportedOptional(envelope: { id: string; type: string; version: numb
  * A tax-exempt order.create carrying coupons also requires `taxExemptCoupons`.
  * `taxExemptReason` permits a reason at 13 when 'optional' or 'required', and 'required' refuses an exempt sale without one.
  * Likewise, a fee or shipping charge carrying `amountIncludesTax` is refused unless the server declares `chargeTaxMode: true`.
+ * Without `paymentWithoutSession: 1`, a payment carrying `noSession` is refused at every version, never sent on with the field dropped (ADR-107).
  * `moneyPrecision` supplies the store's precision for store-unit `/tally/v1` order figures (Amendment 2); absent means ISO, as before.
  */
 export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCommandEnvelope, 'id' | 'type' | 'version' | 'payload'>,
   supported: { orderCreate: readonly number[]; register: readonly number[]; orderRefund?: readonly number[]; orderReopen?: readonly number[]; orderUpdate?: readonly number[]; cashRounding?: boolean; chargeTaxMode?: boolean; taxExempt?: boolean; taxExemptCoupons?: boolean; taxExemptReason?: 'optional' | 'required';
     /** The store's money precision when the server's `/tally/v1` order figures are in store units (Amendment 2); absent means they are ISO, as before. */
-    moneyPrecision?: number }): CommandResult | undefined {
+    moneyPrecision?: number; paymentWithoutSession?: 1 }): CommandResult | undefined {
   // An empty list would send Math.max() of nothing (-Infinity, null in JSON) as the server's version.
   for (const key of ['orderCreate', 'register'] as const) {
     if (!supported[key]?.length) throw new TypeError(`precheckCommand: supported.${key} must list at least one version`)
@@ -140,6 +141,12 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
   }
   if ((command.payload as { cashRoundings?: unknown }).cashRoundings !== undefined && supported.cashRounding !== true) {
     return rejected(command.id, 'invalid_payload', 'cashRoundings requires the cashRounding capability, which this server does not declare')
+  }
+  const payments: unknown = command.payload.payments
+  const noSession = Array.isArray(payments) ? payments.findIndex(payment => payment?.noSession !== undefined) : -1
+  if (noSession >= 0 && supported.paymentWithoutSession !== 1) {
+    return rejected(command.id, 'invalid_payload', `payments[${noSession}].noSession requires the paymentWithoutSession capability, which this server does not declare`,
+      { paymentWithoutSession: 1 })
   }
   if (command.payload.taxExempt !== undefined && supported.taxExempt !== true) {
     return rejected(command.id, 'invalid_payload', 'taxExempt requires the taxExempt capability, which this server does not declare')

@@ -576,6 +576,37 @@ describe('OrdersList', () => {
     expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
   });
 
+  // ADR-107: the store no longer declares paymentWithoutSession, and a payment on the sale is marked as taken with no session open.
+  const refusedNoSession = 'The online store refused this sale: part of it was paid while no register session was open, and the store no longer accepts that. Ask a manager.';
+  const invalidPayload = (data?: Record<string, unknown>) => order('r', { syncStatus: 'rejected', error: { code: 'invalid_payload', message: 'x', ...(data ? { data } : {}) } });
+  const again = ' Once the store accepts it again, press ';
+
+  it.each([[undefined, `${refusedNoSession}${again}Retry.`], ['Sync', `${refusedNoSession}${again}Sync.`], [null, refusedNoSession]])(
+    'NS17 names the payment taken with no session open, with retryLabel %j', (retryLabel, sentence) => {
+      expect(render(<OrderSyncNotices order={invalidPayload({ paymentWithoutSession: 1 })} retryLabel={retryLabel} />).container.textContent).toBe(sentence);
+    });
+
+  it('NS17 draws its Retry under Needs attention', async () => {
+    const onRetry = vi.fn(async () => 1);
+    render(<OrdersList orders={[invalidPayload({ paymentWithoutSession: 1 })]} onRetry={onRetry} />);
+    const attention = within(screen.getByRole('heading', { name: 'Needs attention' }).parentElement!);
+    expect(attention.getByText(`${refusedNoSession}${again}Retry.`)).toBeTruthy();
+    await act(async () => { fireEvent.click(attention.getByRole('button', { name: 'Retry' })); });
+    expect(onRetry).toHaveBeenCalledWith(['r']);
+  });
+
+  it.each([[undefined], [{ paymentWithoutSession: 2 }], [{ orderCreate: 3 }]])('NS18 keeps today\'s sentence for invalid_payload with data %j', (data) => {
+    expect(render(<OrderSyncNotices order={invalidPayload(data)} />).container.textContent).toBe(refusals.invalid_payload);
+  });
+
+  it('NS19 names it too when the refused sale left an order on the store', () => {
+    render(<OrdersList orders={[invalidPayload({ paymentWithoutSession: 1, orderId: '115', displayId: '1001' })]}
+      onRetry={async () => 0} onCancelOnStore={async () => ({ kind: 'done', status: 'cancelled' })} />);
+    expect(screen.getAllByText(refusedNoSession)).toHaveLength(2);
+    expect(screen.queryByText(refusals.platform_error)).toBeNull();
+    expect(screen.queryByRole('button', { name: 'Retry' })).toBeNull();
+  });
+
   it('AR4 shows the refusal but offers Retry only for the non-admin platform error', () => {
     const orders = ['TALLY_ADMIN_REJECTED', 'NOT_FOUND'].map(platformCode => order(platformCode, {
       syncStatus: 'rejected', error: { code: 'platform_error', message: 'Refused', data: { platformCode } },

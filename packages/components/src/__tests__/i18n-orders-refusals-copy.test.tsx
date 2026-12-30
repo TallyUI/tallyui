@@ -34,6 +34,9 @@ const TABLE: Record<string, string> = {
   'orders.refusal_store_refused': "The online store wouldn't record this sale's payment on its order. Don't take payment again; ask the store owner to check the order.",
   'orders.refusal_store_configuration_press': 'The online store refused this sale: a setting on the store needs changing. Once the store owner fixes it, press {label}.',
   'orders.refusal_store_configuration_no_button': 'The online store refused this sale: a setting on the store needs changing. Ask the store owner to fix it.',
+  'orders.refusal_no_session': 'The online store refused this sale: part of it was paid while no register session was open, and the store no longer accepts that. Ask a manager. Once the store accepts it again, press Retry.',
+  'orders.refusal_no_session_press': 'The online store refused this sale: part of it was paid while no register session was open, and the store no longer accepts that. Ask a manager. Once the store accepts it again, press {label}.',
+  'orders.refusal_no_session_no_button': 'The online store refused this sale: part of it was paid while no register session was open, and the store no longer accepts that. Ask a manager.',
   'orders.update_unsendable_press': "The store can't accept this change yet. Ask the owner to update the POS plugin, then press {label}.",
   'orders.update_unsendable_no_button': "The store can't accept this change yet. Ask the owner to update the POS plugin.",
   'orders.reopen_again': "This order was changed in the online store after it was reopened here, so your change wasn't sent. Reopen the order and make the change again.",
@@ -84,6 +87,9 @@ const fr = { fr: {
   'orders.refusal_store_refused': 'La boutique a refusé le paiement de cette vente. Ne faites pas payer le client à nouveau. Demandez au propriétaire de vérifier la commande.',
   'orders.refusal_store_configuration_press': 'Appuyez sur {label} après correction du réglage.',
   'orders.refusal_store_configuration_no_button': 'Demandez au propriétaire de corriger le réglage.',
+  'orders.refusal_no_session': 'Payée en partie sans session de caisse. Prévenez un responsable, puis appuyez sur Réessayer.',
+  'orders.refusal_no_session_press': 'Payée en partie sans session de caisse. Prévenez un responsable, puis appuyez sur {label}.',
+  'orders.refusal_no_session_no_button': 'Payée en partie sans session de caisse. Prévenez un responsable.',
   'orders.update_unsendable_press': 'Après la mise à jour, appuyez sur {label}.',
   'orders.update_unsendable_no_button': 'Demandez au propriétaire de mettre à jour le module.',
   'orders.reopen_again': 'Rouvrez la commande et refaites la modification.',
@@ -142,6 +148,10 @@ describe.each(LOCALES)('$name', ({ locale, wrap, copy }) => {
   ] as const)('names the right resend button for %s', (retryLabel, configuration, unsendable) => {
     expect(show({ order: rejected('store_configuration'), retryLabel })).toBe(copy[configuration].replace('{label}', retryLabel ?? ''));
     expect(show({ order: order('s', { error: { code: UPDATE_UNSENDABLE, message: 'x' } }), retryLabel })).toBe(copy[unsendable].replace('{label}', retryLabel ?? ''));
+  });
+  it.each([[undefined, ''], ['Sync', '_press'], [null, '_no_button']] as const)('names the payment taken with no session open for %s', (retryLabel, form) => {
+    const sale = order('n', { syncStatus: 'rejected', error: { code: 'invalid_payload', message: 'x', data: { paymentWithoutSession: 1 } } });
+    expect(show({ order: sale, retryLabel })).toBe(copy[`orders.refusal_no_session${form}`].replace('{label}', retryLabel ?? ''));
   });
   const since = new Date(2026, 8, 29, 14, 2).getTime(), failed = new Date(2026, 8, 29, 14, 17).getTime();
   it.each([

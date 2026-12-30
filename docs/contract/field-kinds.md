@@ -221,6 +221,7 @@ must equal the order's tax mode when charges are present; subtotal excludes char
 | `payload.payments[].reference` | informational; on a server-capture leg (6.14+) it is the PaymentIntent, which the store verifies (ADR-101) | 1 |
 | `payload.payments[].methodId` | informational | 10 |
 | `payload.payments[].sessionId` (optional; only when it is not the order's session) | instruction (honoured by recording) | 17 |
+| `payload.payments[].noSession` (optional; `true` only) | instruction (honoured by recording) | any, only to a store that declares `paymentWithoutSession: 1` |
 | `payload.display` | informational | 3 |
 | `payload.display.currency` | informational | 3 |
 | `payload.display.exponent` | informational | 3 |
@@ -332,6 +333,7 @@ must equal the order's tax mode when charges are present; subtotal excludes char
 - `payload.taxExemptReason` (version 13) is why a tax-exempt sale is exempt, plus an optional certificate number: informational and staff-only, never on a receipt, the customer display, the note or an error (`docs/contract/order-create-v13.md`). It needs the server's `taxExemptReason` capability. Under `'optional'` a cap below 13 drops it; under `'required'` an exempt sale never goes below 13.
 - `payload.lines[].custom.virtual` and `payload.lines[].custom.downloadable` (version 14, ADR-099) are a custom line's facts: informational, no figure depends on them (`docs/contract/order-create-v14.md`). Only `true` is sent. The till sends them only when the server's `customLineFacts` lists every fact on the sale; otherwise the sale goes at 13 or lower without them and the order view marks them not sent. A payload below 14 that carries one is `invalid_payload` (`lines[<i>].custom.<fact> requires version 14`).
 - `payload.payments[].sessionId` (version 17, ADR-107) is the register session that took this payment, 1 to 36 characters. Without it a new payment belongs to the session of the command that brings it, and a payment the server already has keeps the session it was recorded with. The server's figure for a session leaves out a payment that another session took (`docs/contract/order-create-v17.md`). A payload below 17 that carries one is `invalid_payload` (`payments[<i>].sessionId requires version 17`).
+- `payload.payments[].noSession` (ADR-107) says that no register session took this payment. It has no version: it is sent at every one, and only to a store that declares `paymentWithoutSession: 1`. Any other server refuses it with `invalid_payload` and `data: { paymentWithoutSession: 1 }` (`docs/contract/payment-without-session.md`).
 - `payload.sessionId` is the session the server's register figures count
   the sale in (ADR-068 decision 13), and `payload.registerId` is the
   till's device id, never the drawer (ADR-068 decision 7a). A server
