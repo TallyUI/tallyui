@@ -802,7 +802,7 @@ it.each([['in S3, after the report of S2 sold it: not sent', true], ['in S2 as w
     else expect((await stored()).storeSettlement).toMatchObject({ kind: 'reverse', state: 'done' });
   });
 
-it('PW92 row 8, completed after S2 closed and refused, then refused in S3 and made 8.00 there: S3 pays nothing back, as on main', async () => {
+it('PW92 row 8, completed after S2 closed and refused, then refused in S3 and made 8.00 there: S3 pays nothing back', async () => {
   const { id, outside } = await parkedPart('cash', declared, 1000);
   await open();
   await close(await register());

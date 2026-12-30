@@ -2738,7 +2738,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const methods = opts.paymentMethods ?? defaultPaymentMethods(), payBack = payBackPlan(snapshot, methods);
       const goneVariant = snapshot.reopenedFor === 'unknown_variant';
       const session = tenderSession.current?.session ?? opts.session;
-      // A reopened payment without a session is treated as the session's that must be open to pay it back, else its refused order's, so its cash is a pay-back of that session, never ordinary change here.
+      // A reopened payment without a session gets one here: the session that must be open to pay it back, else the refused order's. Its cash is then paid back by that session, and is never ordinary change.
       const takenIn = goneVariant ? snapshot.payments : snapshot.payments.map((leg) => leg.reopened && leg.sessionId === undefined
         ? { ...leg, sessionId: payBackSessionOf(leg, refused ?? {}, session?.id) ?? refused?.lateSessionId } : leg);
       const owed = payBackPlan({ ...snapshot, payments: takenIn }, methods), owedMinor = owed?.owedMinor ?? 0;

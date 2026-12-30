@@ -9193,7 +9193,7 @@ listed by the session that sold it, so it is never on no list; it moves no figur
 | Payments a report left out | the sale |
 | The later correction when the store confirms or refuses a card, and the report named beside a card that was taken over | the report that has the payment in its sales total (`in_sales`), else the payment's session, else the sale's |
 | Terminal refunds owed, cards to check that no session took over | the payment's session, else the sale's |
-| Cards the next session's opening asks for because the sales do not hold them | the sale |
+| Cards an open session takes over because the report before it left them out | the report that has the payment in its sales total (`in_sales`), else the payment's session, else the sale's |
 | Whether money may be handed back: completing cheaper, discarding, giving back or cancelling at the store, cancelling or releasing a card reader's hold | the payment's session, else every session the sale was completed in (`soldInSessionIds` and the order's): all must be the open one; with no such list, the order's |
 
 The report named beside a card is text for the cashier: no figure and no count moves by it.
@@ -9206,7 +9206,8 @@ A new read of a payment's session is placed by this rule, not by copying the rea
   payment also keeps every session the sale was completed in (`soldInSessionIds`, never sent). Any of their reports may have sold the payment,
   so its money goes back only while each of them is the open session (`payBackSessionOf`). Asking only the first or only the last let a sale
   refused in S2, completed on another register and brought back to S2 pay money back although the other report had sold it. The cost: a sale
-  completed in two sessions can no longer be made cheaper or discarded at the till, and a manager has to settle it. Order schema 38 stores
+  with such a payment, completed in two sessions, can no longer be made cheaper or discarded at the till, and a manager has to settle it.
+  A completion after its session closed counts as one of the two, also when no report sold the sale: the till is then too strict, never too loose. Order schema 38 stores
   both, and does not go back.
 - **The till.** Such a payment is in no session's expected cash, takings by method or held money. Its sale stays in the sales total, the running
   total and the cash rounding of the session that completed it. The rounding is in one report only, as the sale is.
