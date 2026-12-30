@@ -33,7 +33,8 @@ const actions = () => renderHook(() => useRegisterSession({
   register: db.register_sessions, storeKey, registerId: here, enabled: true, actor: { id: '7', name: 'Pat' },
   timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
 })).result.current.actions;
-const giveBack = (mark: { noSessionRegisterId?: string } = { noSessionRegisterId: here }) => {
+/** Async, so that a caller gets a real promise: `expect(act(…)).rejects` does not wait for the one `act` returns. */
+const giveBack = async (mark: { noSessionRegisterId?: string } = { noSessionRegisterId: here }) => {
   const till = actions();
   return act(() => till.returnEarlierCash({ saleId: 'sale', paymentId, takenAt: early, amountMinor: 400, reason: 'Cancelled', ...mark }));
 };
