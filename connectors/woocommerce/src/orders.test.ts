@@ -64,6 +64,82 @@ describe('WooCommerce orders', () => {
     expect(order.lines[0]!.clientLineId).toBe('00000000-0000-4000-8000-000000001370');
   });
 
+  const vat = { type: 'eu_vat', value: 'DE123456789', country: 'DE' };
+  const guest = { ...list[1], customer_id: 0, billing: {} };
+
+  it('OT1 reads the tax IDs the store keeps on the order', () => {
+    const tax_ids = [vat, { type: 'other', value: '99', label: 'Club' }];
+    expect(toWooStoreOrder({ ...list[1], tax_ids }).customer)
+      .toStrictEqual({ id: '5', name: 'Ada Lovelace', email: 'ada@example.com', taxIds: tax_ids });
+  });
+
+  it('OT2 reads the tax IDs of a guest order without a name', () => {
+    expect(toWooStoreOrder({ ...guest, tax_ids: [vat] }).customer).toStrictEqual({ taxIds: [vat] });
+  });
+
+  it.each([
+    ['absent', undefined], ['empty', []], ['no list', 'DE123456789'], ['without a usable entry', [{ type: 'eu_vat', value: ' ' }, null]],
+  ])('OT3 gives no tax IDs when the list is %s', (_name, tax_ids) => {
+    expect(toWooStoreOrder({ ...list[1], tax_ids }).customer).not.toHaveProperty('taxIds');
+    expect(toWooStoreOrder({ ...guest, tax_ids }).customer).toBeNull();
+  });
+
+  it('OT4 leaves out only the entry that cannot be used', () => {
+    expect(toWooStoreOrder({ ...list[1], tax_ids: [{ type: 'eu_vat' }, vat] }).customer?.taxIds).toStrictEqual([vat]);
+  });
+
+  it('OT5 reads the listed tax IDs only, not the numbers in the order meta', () => {
+    const meta_data = [
+      { key: '_wcpos_tax_ids_owned_keys', value: ['_billing_vat_number'] }, { key: '_billing_vat_number', value: 'FR12345678901' },
+    ];
+    expect(toWooStoreOrder({ ...list[1], meta_data, tax_ids: [vat] }).customer?.taxIds).toStrictEqual([vat]);
+  });
+
+  const leg = (id: string, method_id: string, amount: string, more: object = {}) =>
+    ({ id, method_id, amount, currency: 'USD', status: 'captured', ...more });
+  const paid = (payment_method: string, payment_method_title: string, ...payments: object[]) => toWooStoreOrder({
+    ...list[0], payment_method, payment_method_title, meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments } }],
+  }).payments;
+  const cash = leg('a1', 'pos_cash', '10.00');
+  const toCard = [leg('m1', 'pos_cash', '-10.00', { reverses: 'a1' }), leg('p1', 'pos_card', '10.00', { corrects: 'a1' })];
+
+  it('CP1 lists only the payment that stands after its method was corrected', () => {
+    expect(paid('pos_card', 'Card', { ...cash, corrected_by: 'p1' }, ...toCard))
+      .toStrictEqual([{ id: 'p1', method: 'pos_card', title: 'Card', kind: 'external', amountMinor: 1000 }]);
+  });
+
+  it('CP2 lists one payment after two corrections', () => {
+    expect(paid('cheque', 'Cheque', cash, ...toCard,
+      leg('m2', 'pos_card', '-10.00', { reverses: 'p1' }), leg('p2', 'cheque', '10.00', { corrects: 'p1' })))
+      .toStrictEqual([{ id: 'p2', method: 'cheque', title: 'Cheque', amountMinor: 1000 }]);
+  });
+
+  it('CP3 changes only the corrected part of a split payment', () => {
+    expect(paid('cheque', 'Cheque', leg('a1', 'pos_cash', '4.00'), leg('b1', 'pos_card', '6.00'),
+      leg('m1', 'pos_cash', '-4.00', { reverses: 'a1' }), leg('p1', 'cheque', '4.00', { corrects: 'a1' })))
+      .toStrictEqual([
+        { id: 'b1', method: 'pos_card', kind: 'external', amountMinor: 600 }, { id: 'p1', method: 'cheque', amountMinor: 400 },
+      ]);
+  });
+
+  it('CP4 finds the corrected payment when the letter case of the ids differs', () => {
+    expect(paid('pos_card', 'Card', { ...cash, id: 'A1b' }, { ...toCard[0], reverses: 'a1B' }, toCard[1]).map(({ id }) => id)).toStrictEqual(['p1']);
+  });
+
+  it('CP5 keeps the payment when the row that names it is not captured', () => {
+    expect(paid('pos_cash', 'Cash', cash, { ...toCard[0], status: 'voided' }))
+      .toStrictEqual([{ id: 'a1', method: 'pos_cash', title: 'Cash', kind: 'cash', amountMinor: 1000 }]);
+  });
+
+  it.each([['null', null], ['empty', '']])('CP6 keeps every payment when reverses is %s', (_name, reverses) => {
+    expect(paid('pos_cash', 'Cash', { ...cash, reverses }, leg('b1', 'pos_cash', '5.00', { reverses })).map(({ id }) => id)).toStrictEqual(['a1', 'b1']);
+  });
+
+  it('CP7 lists no payment, not the whole total, when the new payment is missing', () => {
+    expect(list[0].date_paid_gmt).toBeTruthy();
+    expect(paid('pos_cash', 'Cash', cash, toCard[0])).toStrictEqual([]);
+  });
+
   it('leaves out unset keys and maps a variation, an unknown method and missing arrays', () => {
     const order = toWooStoreOrder({
       id: 9, status: 'processing', currency: 'USD', date_created_gmt: '2026-10-06T04:54:03+00:00', customer_id: 0,
