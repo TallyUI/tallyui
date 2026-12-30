@@ -1,10 +1,10 @@
-import { distinctUntilChanged, map, type Observable } from 'rxjs';
+import { combineLatest, distinctUntilChanged, map, startWith, type Observable } from 'rxjs';
 import type { RxCollection, RxDocument, RxJsonSchema } from 'rxdb';
 import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import type { TaxContext } from '../tax/types';
 import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
-import { finishedCopies, isLeft, lateTaken, lateTakenKey, mountedSales } from '../sale/mounted-sales';
+import { finishedCopies, isLeft, lateTaken, lateTakenKey, mountedSales, mountedSalesChanged } from '../sale/mounted-sales';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
 import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
 import { addressPersonName, saleAddresses } from './sale-addresses';
@@ -96,12 +96,21 @@ export function liveRecord(data: unknown): LiveRecord | undefined {
     if (live && typeof live === 'object' && [live.sessionId, live.at, ...('registerId' in live ? [live.registerId] : [])].every(value => typeof value === 'string' && value.length > 0)) return live;
   } catch { return undefined; }
 }
+/** #3606: the mark on a parked sale's copy while a till without a session has it open, a top-level `open` key; never beside `live`. */
+function openRecord(data: unknown): { at: string } | undefined {
+  try {
+    const { open } = savedDraft(data) as { open?: { at: string } };
+    if (open && typeof open === 'object' && typeof open.at === 'string' && open.at) return open;
+  } catch { return undefined; }
+}
+/** The stored copy of a sale in a cart, not a sale somebody parked: a live draft or an open parked copy. */
+export const isCartCopy = (data: unknown) => !!(liveRecord(data) ?? openRecord(data));
 
 /**
  * A live copy that is not a parked sale: a till holds the sale open, or `newSale()` left it and the copy only waits for its removal.
- * No reader may resume, delete or approve it.
+ * No reader may resume, delete or approve it. An open parked copy counts as one too.
  */
-export const mountedLiveDraft = (drafts: RxCollection, id: string, data: unknown) => !!liveRecord(data) && (mountedSales.has(id) || isLeft(drafts, id));
+export const mountedLiveDraft = (drafts: RxCollection, id: string, data: unknown) => isCartCopy(data) && (mountedSales.has(id) || isLeft(drafts, id));
 
 /** U3 (b): an unfinished live draft becomes an ordinary parked sale, marked unfinished, from the session that wrote it. No-op when it is not live. */
 export async function demoteLiveDraft(drafts: RxCollection, id: string, at: string, expected?: LiveRecord): Promise<boolean> {
@@ -151,7 +160,7 @@ export async function markDraftFinished(drafts: RxCollection, orderId: string): 
   });
 }
 
-function unfinishedRecord(data: unknown): UnfinishedRecord | undefined {
+export function unfinishedRecord(data: unknown): UnfinishedRecord | undefined {
   try {
     const { unfinished } = savedDraft(data) as { unfinished?: UnfinishedRecord };
     if (unfinished && typeof unfinished === 'object' && [unfinished.sessionId, unfinished.at].every(value => typeof value === 'string' && value.length > 0)) return unfinished;
@@ -295,13 +304,14 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 }
 
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; restart?: RestartLegs; enteredPayment?: EnteredPayment; over?: RxDocument; onMarkFailure?: () => void }): Promise<string> {
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; open?: { at: string; unfinished?: UnfinishedRecord }; restart?: RestartLegs; enteredPayment?: EnteredPayment; over?: RxDocument; onMarkFailure?: () => void }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   // Another hook may have restored this sale before the late answer arrived.
   const kept = (leg: Payment) => lateTaken.has(lateTakenKey(snapshot.id, leg.id));
   const waiting = snapshot.payments.filter(leg => !kept(leg));
   const record = {
     data: JSON.stringify({ ...withTakenPayments(saved, kept), ...(options?.parkedBy ? { parkedBy: options.parkedBy } : {}), ...(options?.live ? { live: options.live } : {}),
+      ...(options?.open ? { open: { at: options.open.at }, unfinished: options.open.unfinished } : {}),
       ...(finishedCopies.has(snapshot.id) ? { finishedCopy: true } : {}),
       ...(options?.enteredPayment ? { enteredPayment: options.enteredPayment } : {}),
       ...(options?.restart?.recheck.length || options?.restart?.unknown.length ? { restart: options.restart } : {}) }),
@@ -559,12 +569,12 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
 }
 
 export function parkedOrderSummaries$(drafts: RxCollection): Observable<ParkedOrderSummary[]> {
-  return drafts.find().$.pipe(
-    map((docs) =>
+  return combineLatest([drafts.find().$, mountedSalesChanged.pipe(startWith(undefined))]).pipe(
+    map(([docs]) =>
       docs.flatMap((doc) => {
         const json = doc.toJSON() as any;
         if (discardedRecord(json.data)) return [];
-        if (liveRecord(json.data)) return [];
+        if (liveRecord(json.data) || mountedLiveDraft(drafts, json.id, json.data)) return [];
         return {
           id: json.id,
           customerName: json.customerName || undefined,

@@ -1,7 +1,7 @@
 import { defaultPaymentMethods, type PaymentMethodDescriptor, type ServerCapabilities } from '@tallyui/core';
 import type { RxCollection } from 'rxdb';
 import { couponPricingBasis, createOrderBuilder, type StorePricedCoupon } from '../order/order-builder';
-import { discardedRecord, liveRecord, writeOrderDraft } from '../order/order-drafts';
+import { discardedRecord, isCartCopy, writeOrderDraft } from '../order/order-drafts';
 import { lineGrossMinor } from '../order/quantity';
 import { isTakenAt } from '../order/taken-at';
 import type { Order, SaleTaxInput } from '../order/types';
@@ -99,7 +99,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   }
   const found = await deps.drafts.findOne(orderId).exec();
   // A live copy newSale() left only waits for its removal: it counts as no copy, and the draft written below takes its place.
-  const existing = found && liveRecord(found.data) && isLeft(deps.drafts, orderId) ? null : found;
+  const existing = found && isCartCopy(found.data) && isLeft(deps.drafts, orderId) ? null : found;
   if (existing && discardedRecord(existing.data)) throw new ReopenRefusedOrderError(orderId, 'discarded_draft');
   const parked = existing && (afterClose || options?.withoutCoupons) ? JSON.parse(String(existing.data)) as Order : undefined;
   // Parked while the session was open, its money is in the closed closure: reopen refuses it after close (resume is not gated).

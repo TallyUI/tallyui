@@ -1,3 +1,4 @@
+import { Subject } from 'rxjs';
 import type { RxCollection } from 'rxdb';
 
 /**
@@ -5,6 +6,8 @@ import type { RxCollection } from 'rxdb';
  * its live-draft restore and `reopenRefusedOrder` read them. In its own module so reopen.ts need not import use-sale.ts.
  */
 export const mountedSales = new Map<string, number>();
+/** Fires when a sale id starts or stops being in `mountedSales`: nothing is written to the drafts then, so the parked list hears of it here. */
+export const mountedSalesChanged = new Subject<void>();
 
 // An attempt can outlive the till, and its save can outlive the attempt's timeout. Another till must wait for both.
 const completions = new Map<string, Set<{ owner: object; promise: Promise<void>; sessionId?: string; heldUntil: number }>>();
