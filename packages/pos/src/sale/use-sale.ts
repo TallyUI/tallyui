@@ -765,6 +765,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     waitingCart.current = undefined; // a later add needs its own write after the removal
     const id = liveDraftId.current, drafts = opts.drafts;
     liveDraftId.current = undefined;
+    if (liveHome.current?.open) liveHome.current = undefined; // openStoreOrder() sets liveDraftId itself: that order is no parked copy
     if (id && drafts) void queueRemoval(drafts, id);
   }
   function queueRemoval(drafts: RxCollection, id: string) {
@@ -1283,9 +1284,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const { opts: now, legSessionId } = autosaveNow.current, sessionId = legSessionId(), { registerId } = now;
     if (now.autosave === false) return;
     const money = holdsOwnMoney(sale, enteredNow.current), home = liveHome.current;
-    // Without a session, a sale with a payment of its own, also a cancelled or failed one, is still written to the copy it has, a live one under its own session and register: the copy is never old. A sale being resumed has no such copy yet, so resume() passes the `live` record of the draft it opens, or what a parked one keeps.
+    // Without a session, a sale with a payment of its own, also a cancelled or failed one, is still written to the copy it has, a live one under its own session and register, an open one also after its last payment is gone: the copy is never old. A sale being resumed has no such copy yet, so resume() passes the `live` record of the draft it opens, or what a parked one keeps.
     if (!sessionId && money && from) return 'sessionId' in from ? { sessionId: from.sessionId, registerId: from.registerId ?? registerId, cart: false } : { open: from, cart: false };
-    if (!sessionId) return money && home && liveDraftId.current === sale.id && now.drafts && sameDrafts(home.drafts, now.drafts) ? { ...home, cart: false } : undefined;
+    if (!sessionId) return home && (money || home.open) && liveDraftId.current === sale.id && now.drafts && sameDrafts(home.drafts, now.drafts) ? { ...home, cart: false } : undefined;
     if (money) return { sessionId, registerId, cart: false };
     if (now.orders && !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length)) return { sessionId, registerId, cart: true };
   }
