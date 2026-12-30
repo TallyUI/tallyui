@@ -11,6 +11,8 @@ import { createOrderBuilder, type Payment } from '../order';
 import { couponPricingBasis } from '../order/order-builder';
 import { demoteLiveDraft, liveRecord, orderDraftSchema, parkedOrderSummaries$, sessionTakenLegs, writeOrderDraft } from '../order/order-drafts';
 import type { CashRoundingPart } from '../order/types';
+import { PARKED_SALE_GONE } from '../order/parked-cash';
+import { useParkedSales } from '../order/use-parked-sales';
 import { PAYMENT_STATE_UNKNOWN, PaymentStateUnknownError, type CollectResult, type PaymentDriver } from '../payment-driver';
 import { finalizeOrder, posOrderCollection, reopenRefusedOrder, type PosOrder } from '../pos-order';
 import { closingByRegister } from '../register/closing';
@@ -1166,6 +1168,17 @@ describe('useSale live restore', () => {
       } finally { list.unsubscribe(); }
     });
 
+    it('RN51 while it is open the parked list can neither delete nor discard it', async () => {
+      const order = await parked();
+      const till = renderSale(off), list = renderHook(() => useParkedSales(db.pos_drafts));
+      expect(await resume(till, order.id)).toBeNull();
+      await act(async () => { await list.result.current.discard(order.id); });
+      const approved = async () => { await list.result.current.discardWithApproval(order.id, { sessionId: 's1', approvedBy: '7' }); };
+      await expect(approved()).rejects.toThrow(PARKED_SALE_GONE);
+      expect(JSON.parse(await data(order.id)).payments).toMatchObject([{ id: 'leg-0', status: 'captured', amountMinor: 1000 }]);
+      expect(JSON.parse(await data(order.id)).discarded).toBeUndefined();
+    });
+
     it('RN43 the finished sale is stored once with its payment, and its copy is gone after the receipt', async () => {
       const id = '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a8c';
       const order = await parked([{ ...cash, id }]);
@@ -1188,7 +1201,7 @@ describe('useSale live restore', () => {
       await waitFor(async () => expect(await listed()).toEqual([order.id]));
       // Neither a mark of the open copy nor a removal still queued may outlive the park.
       await act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
-      expect(Object.keys(JSON.parse(await data(order.id))).filter(key => key !== 'restart').sort()).toEqual(before.filter(key => key !== 'restart' && key !== 'parkedBy'));
+      expect(Object.keys(JSON.parse(await data(order.id))).filter(key => key !== 'restart').sort()).toEqual(before.filter(key => key !== 'restart'));
       expect(await resume(till, order.id)).toBeNull();
       expect(till.result.current.order.payments).toMatchObject([{ id: 'leg-0', amountMinor: 1000 }]);
     });
@@ -1234,9 +1247,9 @@ describe('useSale live restore', () => {
     it('RN49 when the copy cannot be written the sale is not opened and stays parked', async () => {
       const order = await parked(), before = await data(order.id);
       const till = renderSale(off);
-      const failing = vi.spyOn(db.pos_drafts.storageInstance, 'bulkWrite').mockRejectedValue(new Error('disk full'));
-      try { expect(await resume(till, order.id)).toEqual(expect.any(String)); }
-      finally { failing.mockRestore(); }
+      wrapRead(undefined, doc => { vi.spyOn(doc, 'patch').mockRejectedValue(new Error('disk full')); vi.spyOn(doc, 'remove').mockRejectedValue(new Error('disk full')); });
+      const failed = async () => { await resume(till, order.id); };
+      await expect(failed()).rejects.toThrow('disk full');
       expect(till.result.current.order.payments).toEqual([]);
       expect(await data(order.id)).toBe(before);
       expect(await listed()).toEqual([order.id]);
