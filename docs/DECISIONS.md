@@ -5359,7 +5359,7 @@ interface OrderCreatePayload {
       - `useRegisterSession`'s expected figures, `salesCount` and close-approval check.
 
       A register session's figures read the links of a sale's chain from all refused orders (`replacedOrderIds(orders, refused)`, #3555).
-      A refused order leaves a session's list only when a later order of the same sale is in that list, because otherwise its payments would be in no report.
+      A refused order leaves a session's money figures only when a later order of the same sale is among the session's own orders, because otherwise its payments would be in no report. A later order that is there only for its card check (`toCheckSessionId`) takes no money out. It does count for the list of cards to check, so a card is listed once.
       `isReopened` only tells that a reopen was started; it has no accounting meaning.
       `requeue` never resends `coupon_invalid` or `total_mismatch`, nor (#1925, 2026-12-10) the payload-final
       `tender_mismatch`, `overpaid`, `underpaid` and `invalid_quantity`.
