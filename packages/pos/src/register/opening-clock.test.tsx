@@ -298,6 +298,122 @@ describe('Open anyway', () => {
   });
 });
 
+describe('a record dated in the future is asked about once', () => {
+  const ODD = NOW + 16 * DAY;
+  type Clock = RegisterSession['opening_clock'];
+  const passed = (compared: number, comparedWith: 'store' | 'last_use' = 'last_use'): Clock =>
+    ({ by: '7', shown_at: iso(NOW), compared_at: iso(compared), compared_with: comparedWith });
+  /** A closed session with its closing report. */
+  const report = async (id: string, number: number, openedAt: number, clock: Clock = null, closedAt = openedAt + HOUR) => {
+    await db.register_sessions.insert({ ...ended(openedAt, 'register', closedAt), id, status: 'closed', opening_clock: clock });
+    await db.closures.insert({
+      id, session_id: id, register_id: 'register', store_key: 'store', number, opened_at: iso(openedAt), closed_at: iso(closedAt),
+      till_expected: {}, expected: {}, counted: {}, variance: {}, period_sales_total_minor: 0, period_refunds_total_minor: 0,
+      perpetual_sales_total_minor: 0, perpetual_refunds_total_minor: 0, unsynced_count: 0, unsynced_total_minor: 0,
+      software_version: '1.0.0', breakdowns: {}, order_ids: [], movement_ids: [],
+    });
+  };
+  /** The report made while the clock was wrong (closed at ODD), and the opening with "Open anyway" after it was put right. */
+  const oddThenPassed = async () => { await report('odd', 1, ODD - HOUR); await report('passed', 2, NOW, passed(ODD)); };
+  const pressAt = async (at: number, reader = unreachable) => { const result = await till(reader); device(at); return press(result); };
+
+  it('CK40 with real openings and closings: asked at the first opening after it, not at the next', async () => {
+    const result = await till(unreachable);
+    const close = async () => {
+      await waitFor(() => expect(result.current.session?.status).toBe('open'));
+      await act(async () => { await result.current.actions.closeSession({ counted: { cash: 10000 } }); });
+      await waitFor(() => expect(result.current.session).toBeNull());
+    };
+    device(ODD);
+    expect(await press(result)).toMatchObject(opened);
+    await close();
+    device(NOW);
+    expect(await press(result)).toMatchObject(question(NOW, ODD, 'last_use'));
+    const acceptClock = { shown: iso(NOW), compared: iso(ODD), comparedWith: 'last_use' as const };
+    expect(await press(result, { acceptClock })).toMatchObject({ status: 'open', opening_clock: passed(ODD) });
+    await close();
+    device(NOW + DAY);
+    expect(await press(result)).toMatchObject(opened);
+    expect(facts()).toHaveLength(1);
+  }, 20_000);
+
+  it('CK41 the opening after "Open anyway" is not asked again', async () => {
+    await oddThenPassed();
+    expect(await pressAt(NOW + 3 * DAY)).toMatchObject(opened);
+  });
+
+  it('CK42 a clock put back more than a day after the answer is asked about, against the answered session', async () => {
+    await oddThenPassed();
+    expect(await pressAt(NOW - 2 * DAY)).toMatchObject(question(NOW - 2 * DAY, NOW + HOUR, 'last_use'));
+  });
+
+  it('CK43 later sessions with the right clock count, though they lie before the odd date', async () => {
+    await oddThenPassed();
+    await report('later', 3, NOW + 5 * DAY);
+    expect(await pressAt(NOW + 3 * DAY)).toMatchObject(question(NOW + 3 * DAY, NOW + 5 * DAY + HOUR, 'last_use'));
+  });
+
+  it.each([['CK44 before the first odd date', 9], ['CK45 after the first odd date', 30]])(
+    'a second odd record, made later, is asked about once: %s', async (_name, days) => {
+      await oddThenPassed();
+      const second = NOW + days * DAY;
+      await report('second', 3, second - HOUR);
+      const result = await till(unreachable);
+      device(NOW + 2 * DAY);
+      expect(await press(result)).toMatchObject(question(NOW + 2 * DAY, second, 'last_use'));
+      await report('passed-2', 4, NOW + 2 * DAY, passed(second));
+      device(NOW + 3 * DAY);
+      expect(await press(result)).toMatchObject(opened);
+    });
+
+  it('CK46 an answer about the store\'s time does not settle the odd record', async () => {
+    await report('odd', 1, ODD - HOUR);
+    await report('passed', 2, NOW, passed(ODD, 'store'));
+    expect(await pressAt(NOW + DAY)).toMatchObject(question(NOW + DAY, ODD, 'last_use'));
+  });
+
+  it('CK47 an answered session that ended without a report still settles it, and its own times still count', async () => {
+    await report('odd', 1, ODD - HOUR);
+    await db.register_sessions.insert({ ...ended(NOW, 'register', NOW + 5 * DAY), id: 'passed', opening_clock: passed(ODD) });
+    const result = await till(unreachable);
+    device(NOW + 3 * DAY);
+    expect(await press(result)).toMatchObject(question(NOW + 3 * DAY, NOW + 5 * DAY, 'last_use'));
+    device(NOW + 5 * DAY);
+    expect(await press(result)).toMatchObject(opened);
+  });
+
+  it('CK48 an odd session without a report is settled up to the date asked about, not past it', async () => {
+    await db.register_sessions.insert({ ...ended(ODD), id: 'odd' });
+    await report('passed', 1, NOW, passed(ODD));
+    const result = await till(unreachable);
+    device(NOW + DAY);
+    await db.register_sessions.insert({ ...ended(ODD + 1), id: 'past' });
+    expect(await press(result)).toMatchObject(question(NOW + DAY, ODD + 1, 'last_use'));
+    await (await db.register_sessions.findOne('past').exec(true)).remove();
+    expect(await press(result)).toMatchObject(opened);
+  });
+
+  it('CK49 another register\'s answer settles nothing here', async () => {
+    await report('odd', 1, ODD - HOUR);
+    await db.register_sessions.insert({ ...ended(NOW, 'other'), id: 'passed', opening_clock: passed(ODD) });
+    expect(await pressAt(NOW + DAY)).toMatchObject(question(NOW + DAY, ODD, 'last_use'));
+  });
+
+  it.each<[string, Reader, object]>([
+    ['CK50 a store that refuses times ahead refuses it', says(NOW, true), refused(ODD)],
+    ['CK51 WooCommerce\'s time asks', says(NOW), question(ODD, NOW, 'store')],
+  ])('setting the clock to the odd date is no way round where the store gives its time: %s', async (_name, reader, expected) => {
+    await report('odd', 1, ODD - HOUR);
+    expect(await pressAt(ODD, reader)).toMatchObject(expected);
+    expect((await rows()).filter((row) => row.status === 'open')).toEqual([]);
+  });
+
+  it('CK52 a settled record does not quiet the question about the store\'s time', async () => {
+    await oddThenPassed();
+    expect(await pressAt(NOW + 3 * DAY, says(NOW))).toMatchObject(question(NOW + 3 * DAY, NOW, 'store'));
+  });
+});
+
 describe('the order of the checks', () => {
   it('CK37 an open register is named before the clock', async () => {
     await db.register_sessions.insert({ ...ended(NOW), id: 'now', status: 'open' });

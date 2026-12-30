@@ -1133,7 +1133,9 @@ interface OrderCreatePayload {
             and a Retry then sends it.
         - **Amended 2026-12-30 (#3570): the till checks its clock when a
           register opens.** `actions.openSession` looks at the device's
-          clock once, after every other refusal and before the first write.
+          clock once, after the checks that need no write and before
+          anything of the opening is written. A late refund that changed
+          meanwhile can still refuse the opening after it.
           - Before 2020 on any store, or more than 24 hours ahead of a store
             that refuses such times (Medusa and Vendure) while that store's
             time is known: refused, with no way past.
@@ -1146,6 +1148,18 @@ interface OrderCreatePayload {
             a clock more than 24 hours behind it is asked about. It is a
             question and not a refusal, because the till's own records may
             have been made with a wrong clock.
+          - It is asked once per such record. After "Open anyway" to that
+            question, this register's times after that opening, up to the
+            date asked about, are left out when they were already on
+            record. A closing report tells: its number only rises, so one
+            numbered after the answered session's own report was made later
+            and counts. A session without a closing report has no number
+            and is left out up to that date. The answered session's own
+            times always count.
+          - The till can't tell a record from the future from a clock that
+            is really behind. So where the store's time is not known, a
+            clock that is behind is asked about once too, and the answer
+            stays with that session.
           - "Open anyway" is kept with the session as `opening_clock` (who,
             the time shown, the time compared, and with what;
             `register_sessions` schema 4, one-way) and is recorded as the

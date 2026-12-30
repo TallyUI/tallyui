@@ -133,8 +133,8 @@ reports no session rather than throwing.
   for it.
 - `readStoreClock` (optional) — the connector's `storeClock`, as
   `() => connector.storeClock(context)`. Leave it out when the connector has
-  none. Opening a register waits for it for up to 3 seconds. See **The
-  device's clock** below.
+  none. Opening a register waits for it for up to 3 seconds. See
+  [The device's clock](#the-devices-clock).
 - `drafts` (required) — the sale's `order_drafts` collection, or `null` if
   the app never parks a sale. A parked sale's taken legs count on the Z of
   the session that took them.
@@ -213,12 +213,13 @@ the register to take payment.":
 - `RegisterLateRefundsChangedError`: opening with `lateRefunds` that no
   longer match `unlistedRefunds`; ask again and retry.
 
-### Refunds from an earlier session
+### The device's clock
 
-**The device's clock.** `openSession` checks it before it writes anything and
-can reject with two errors. `OpenRegisterCard` handles both. An opening screen
-of your own must do the same, or a cashier with a wrong clock cannot open the
-register:
+`openSession` checks the clock before it writes anything of the opening and can
+reject with two errors. `OpenRegisterCard` handles both. An opening screen of
+your own must do the same. Without the answer below, a cashier can be stopped
+from opening even when the clock is right, because the till may be comparing
+with a report that was made while it was wrong:
 
 - `RegisterClockRefusedError` (`shown`): the clock can't be right. Show the time
   and ask the cashier to set the date and time on the device. There is no way
@@ -230,8 +231,18 @@ register:
   `acceptClock: { shown, compared, comparedWith }`. The answer counts for 10
   minutes and is kept with the session in `opening_clock`.
 
-An app that passes no `readStoreClock` still gets the check against 2020 and
-against the last use.
+The till waits up to 3 seconds for `readStoreClock`. After that it opens or asks
+without the store's time; the request itself is not cancelled and its answer is
+ignored. An app that passes no `readStoreClock` still gets the check against
+2020 and against the last use.
+
+After an answer about the last use, the records that were already there and lie
+after that opening, up to the date asked about, are no longer compared with. So
+one report with a date in the future is asked about once. A clock that really is
+behind is also asked about only once, as long as the store's time isn't known.
+Pass `readStoreClock` to have it asked at every opening.
+
+### Refunds from an earlier session
 
 A refund the store answers while no session is open is on no report. The
 same goes for a refund made in a session that another till took over, or

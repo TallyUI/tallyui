@@ -20,7 +20,7 @@ it.each<[string, unknown, number?]>([
   ['MSC3 a time that is no time', { storeTime: 'soon' }],
   ['MSC4 a time without its zone', { storeTime: '2026-12-30T15:30:00' }],
   ['MSC5 a number', { storeTime: 1798644600000 }],
-  ['MSC6 a day that does not exist', { storeTime: '2026-13-41T15:30:00.000Z' }],
+  ['MSC6 a day that does not exist', { storeTime: '2026-02-30T15:30:00.000Z' }],
   ['MSC7 an answer that is not JSON', '<html>'],
   ['MSC8 an answer that is null', null],
   ['MSC9 no such route', { storeTime: at }, 404],
