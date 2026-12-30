@@ -150,7 +150,7 @@ describe('Cart Edit on a custom line\'s tax and facts', { timeout: 20_000 }, () 
   function openForm() {
     const onApply = vi.fn((_patch: object) => null);
     const form = (props: Partial<Parameters<typeof LineRecordEditor>[0]> = {}) => <><LineRecordEditor line={{ name: 'Item', custom: true }}
-      currency="EUR" canEditPrice lineTax={full.lineTax} taxClasses={[{ id: 'reduced', label: 'Reduced' }]} virtual
+      currency="EUR" canEditPrice lineTax={full.lineTax} taxClasses={[{ id: 'reduced', label: 'Reduced' }]} virtual downloadable
       onApply={onApply} onClose={() => {}} {...props} /><PortalHost /></>;
     const { rerender } = render(form());
     return { onApply, change: (props: Parameters<typeof form>[0]) => rerender(form(props)) };

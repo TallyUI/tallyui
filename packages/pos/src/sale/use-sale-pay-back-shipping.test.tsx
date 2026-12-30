@@ -44,7 +44,7 @@ it('LT23: a gone standard item taken off a reopened sale gives back its price, i
     error: { code: 'unknown_variant', message: 'x' } };
   await db.pos_orders.insert(row);
   const id = await reopenRefusedOrder(row.id, { orders: db.pos_orders, drafts: db.order_drafts, sessions: db.register_sessions, closures: db.closures,
-    variantGone: (productId: string) => productId === 'gone', capabilities, taxContext });
+    variantGone: (productId: string) => productId === 'gone', taxClassOf: (productId: string) => productId === 'kept' ? 'reduced' : 'standard', capabilities, taxContext });
 
   const { result } = renderHook(() => useSale(settings, { registerId, cashierRef: 'cashier', capabilities, drafts: db.order_drafts,
     session: { id: sessionId, sessions: db.register_sessions }, onSaleCompleted: async (order) => { await db.pos_orders.insert(order); } }),
