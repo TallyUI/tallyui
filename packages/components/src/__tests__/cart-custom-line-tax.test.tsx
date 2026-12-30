@@ -95,6 +95,8 @@ describe('Cart Edit on a custom line\'s tax and facts', { timeout: 20_000 }, () 
 
   it('LT13: canEditTax false disables the switch', () => {
     editItem({ orderCreate: 14, lineTax: { none: true, classes: false } }, {}, false);
+    // A press that got through would not be saved either, so the disabled state is checked by itself.
+    expect(screen.getByTestId('line-record-no-tax').getAttribute('aria-disabled')).toBe('true');
     press('line-record-no-tax');
     fireEvent.keyDown(screen.getByTestId('line-record-no-tax'), { key: ' ' });
     expect(screen.getByTestId('line-record-no-tax').getAttribute('aria-checked')).toBe('false');
