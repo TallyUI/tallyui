@@ -9234,7 +9234,9 @@ A new read of a payment's session is placed by this rule, not by copying the rea
   payments has no session: the till cannot say which drawer the money goes back from. Nor can the till discard it with the
   money paid back while an item that can be sold is on it. The cashier is told why in plain words, and to ask a manager.
 - Medusa and Vendure count a payment that names no session in the closure that lists its order, so they need a new order.create version first.
-  Until then no store declares it, and the till's side of this rule changes no report.
+  Until then no store declares it, and one part of this rule changes a report: when a sale is completed again after the report that counted it
+  and has no session, a card on it without a session that the store then refuses corrects that report (`countedInClosureOf`). Before, no
+  report was corrected.
 
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the
 closure's amount always stands. That lets a closure hide a shortage. Float 11.00, a 10.00 cash sale, 10.00 taken out of the drawer: the
