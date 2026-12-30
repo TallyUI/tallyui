@@ -448,6 +448,48 @@ it('marks the approver "not yet verified" until the store applies the closure wi
   expect(screen.getByTestId('closure-sheet').textContent).not.toContain('proof-z');
 });
 
+describe('a closing the store has not received (#3570)', () => {
+  const waiting = 'The store has not received this closing yet. It is saved on this device.';
+  const refused = 'The store has not received this closing. It is saved on this device.';
+  /** Closes a session, then shows the sheet over the command rows of its register. */
+  async function shown(show: typeof renderClosure | typeof renderSideClosure, blind = false) {
+    await db.addCollections({ register_commands: registerCommandCollection() });
+    const commands = (db as unknown as { register_commands: RegisterCommandCollection }).register_commands;
+    let closure: Awaited<ReturnType<typeof closeWithCount>>;
+    vi.useFakeTimers({ toFake: ['Date'] }); // Closed before the till's commands_since, so the till adds no row of its own.
+    try {
+      vi.setSystemTime(new Date('2026-11-10T11:00:00.000Z'));
+      closure = await closeWithCount(10000);
+    } finally {
+      vi.useRealTimers();
+    }
+    await show({ commands, capabilities: { orderCreate: 1, register: 3 }, blind });
+    const at = '2026-11-10T12:00:00.000Z';
+    await commands.insert({ ...closureCommand(closure.toJSON() as Closure, { registerContract: 3 }), registerId: 'register', seq: 2,
+      commandId: 'closure-command', createdAt: at, updatedAt: at, syncStatus: 'pending' });
+    const patch = async (change: Record<string, unknown>) => {
+      await (await commands.findOne(`closure.submit:${closure.id}`).exec(true)).incrementalPatch(change);
+    };
+    return { patch };
+  }
+
+  it.each([['CNS23', 'dialog', false], ['CNS24', 'dialog', true], ['CNS25', 'side', false], ['CNS26', 'side', true]] as const)(
+    '%s the %s sheet says it, blind %s, until the store has it', async (_, presentation, blind) => {
+      const { patch } = await shown(presentation === 'side' ? renderSideClosure : renderClosure, blind);
+      await waitFor(() => expect(screen.getByTestId('closure-not-received').textContent).toBe(waiting));
+      await patch({ syncStatus: 'rejected', error: { code: 'invalid_payload', message: 'createdAt' } });
+      await waitFor(() => expect(screen.getByTestId('closure-not-received').textContent).toBe(refused));
+      await patch({ syncStatus: 'applied' });
+      await waitFor(() => expect(screen.queryByTestId('closure-not-received')).toBeNull());
+    });
+
+  it('CNS27 a till that sends no register commands says nothing', async () => {
+    await closeWithCount(10000);
+    await renderClosure();
+    expect(screen.queryByTestId('closure-not-received')).toBeNull();
+  });
+});
+
 it('shows the variance note when there is one', async () => {
   const session = await seedSession(db, 10000);
   const closed = await closeSession(db.register_sessions, session.id, { counted: { cash: 9000 }, note: 'Float short' });
