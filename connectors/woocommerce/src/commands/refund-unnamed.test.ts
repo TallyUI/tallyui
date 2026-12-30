@@ -186,6 +186,11 @@ it.each<[name: string, shop: Omit<Shop, 'given'>, given: Given[], chosen: Chosen
     [{ amount: '3.00', items: [[41, 1, '-4.000000']], fees: [[70, '1.000000']] }, { amount: '1.00', items: [[43, 1, '-2.000000']], fees: [[70, '1.000000']] }],
     { ids: [42] }, 600, 100],
   ['UM68 the money of an item is back without its quantity', deposit, [{ amount: '4.00', items: [[41, 0, '-4.000000']] }], { ids: [42] }, 600],
+  ['UM69 a plain amount larger than the shipping', { items: [['10.000000']], shipping: five, fees: less('-3.000000'), total: '12.000000' }, [plain('6.00')], {}, 600, undefined, 600],
+  ['UM70 shipping and a fee stay paid for together', { items: [['10.000000']], shipping: ['1.000000'], fees: [['Deposit', '-3.000000'], ['Gift wrap', '1.000000']], total: '9.000000' }, [], {}, 900, 200],
+  ['UM71 the total is above the rows', { items: [['10.000000']], shipping: ['2.000000'], fees: less('-3.000000'), total: '10.000000' }, [], {}, 1000, 200],
+  ['UM72 shipping given back with the sign turned round', { items: [['10.000000']], shipping: five, fees: less('-3.000000'), total: '12.000000' },
+    [{ amount: '4.00', shipping: [[60, '4.000000']] }], {}, 800, 100, 0],
   ['UM50 yen', { items: [['1000']], shipping: ['500'], fees: less('-300'), total: '1200', currency: 'JPY' }, [], {}, 1000, 300],
 ])('%s', async (_, shop, given, chosen, totalMinor, unsettled, unnamed) => {
   const answer = await quote({ ...shop, given }, chosen);

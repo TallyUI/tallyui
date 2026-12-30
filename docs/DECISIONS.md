@@ -7762,7 +7762,7 @@ interface OrderCreatePayload {
     `unsettledDeductionMinor`: once no item sold above 0 is left to refund, what the items and fees sold below 0 took off
     the order, less what refunds took back of each of them, this one included. It is never more than what the customer
     still has for it: the shipping and fees that no refund took back, less the first figure, and less what the order's rows
-    add up to beyond its total, which a gift card without a row paid. So it is 0 when no shipping or fee stays on the order. A cash
+    add up to beyond its total, which a gift card without a row paid. So it is 0 when the order never had shipping or a fee above 0. A cash
     rounding fee never counts, nor does shipping sold below 0. An exchange counts too: a returned item that is not in the
     refund took money off the order in the same way.
     Limits: an item whose money was all given back without a quantity still counts as left to refund, so the second
@@ -7771,7 +7771,11 @@ interface OrderCreatePayload {
     order's total without a row is not told by itself. An answer of the store without the list of shipping or fee rows makes
     a named refund of them look unnamed. A plain refund that the merchant makes between the quote and
     the send is not told; the order's limit still holds. An app that does not pass the quote's figures on to the form
-    shows nothing.
+    shows nothing. A plain refund that was for an item is still taken off the second figure, so an open deposit can be told
+    too low or not at all; the first sentence shows then. The second figure is also silent when the money that stays is on no
+    row: the order's total is above its rows, or the store's answer has no shipping or fee rows. It can be one cent per row off
+    when a row with parts of a cent was refunded earlier in whole cents. An order with one shipping row above 0 and another
+    below 0 can be told more than what stays paid for. A reason that the merchant typed with a plain refund is not shown.
   - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
     else refused.
   - **Cash rounding on WooCommerce (2026-12-30, #3584).** A cash-rounded sale holds its rounding as a fee called
