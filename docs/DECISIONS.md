@@ -7750,6 +7750,15 @@ interface OrderCreatePayload {
     credit written as an order line, counts as part of the order, so one item can take all that is left on it.
   - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
     else refused.
+  - **Cash rounding on WooCommerce (2026-12-30, #3584).** A cash-rounded sale holds its rounding as a fee called
+    "Rounding". The refund that empties every line may hand it back (`cashRoundingMinor`, ADR-080 amendment 4): the fee
+    goes on the refund as a line of its own, quantity 0 and its signed amount, as WCPOS v2 does. The lines of the items
+    then keep their full amounts, rounded up or down. The amount must be exactly what is left of the fee on the order;
+    any other amount, or one sent while an item stays behind, is refused. A fee counts as rounding when it has no tax and
+    is named "Rounding", or carries WCPOS v2's own mark, which covers translated names. Without the field nothing changes:
+    a sale rounded down gives back the right amount with the items lowered, a sale rounded up keeps its rounding.
+    Limit: once a sale rounded up is refunded in full without the rounding, no item is left to send it with, and the
+    merchant gives it back in the store.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
   tills never send a fractional order of their own; a fractional store order read by an older till is refused at
   rebuild, which is safe. The build is about three PRs: pos maths and `isValidQuantity`, storage and wire, and the

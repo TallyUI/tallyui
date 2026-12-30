@@ -57,7 +57,26 @@ function addRates(back: GivenBack, item: { taxes?: unknown; total_tax?: unknown 
   if (off === undefined || off > allowed || off < -allowed) back.rates = null;
 }
 
-async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuantities: boolean | undefined) {
+const roundingMismatch = () => new WooRefundBuildError('cashRoundingMinor', 'The cash rounding does not match what is left of it on the order.');
+
+/** The order's cash rounding fees, in minor units by id. Our till names the fee; WCPOS v2 marks it and may translate the name. */
+function roundingFees(rows: unknown, currency: string) {
+  const fees = new Map<string, number>();
+  for (const fee of Array.isArray(rows) ? rows : []) {
+    if (!fee || typeof fee !== 'object') throw roundingMismatch();
+    if (!Number.isSafeInteger(fee.id) || fee.id <= 0 || millionths(fee.total_tax) !== 0n) continue;
+    let mark = Array.isArray(fee.meta_data) && fee.meta_data.find((meta: { key: string }) => meta?.key === '_woocommerce_pos_data')?.value;
+    try { if (typeof mark === 'string') mark = JSON.parse(mark); } catch { mark = undefined; }
+    if ((fee.name === 'Rounding' && fee.tax_status === 'none') || mark?.rounding) fees.set(String(fee.id), minor(fee.total, currency));
+  }
+  return fees;
+}
+
+const refundedItemId = (row?: { meta_data?: unknown } | null): unknown =>
+  Array.isArray(row?.meta_data) ? row.meta_data.find((meta: { key: string }) => meta?.key === '_refunded_item_id')?.value : undefined;
+
+/** `roundingLeft`: the rounding fees by id, given only when the refund hands cash rounding back. What the earlier refunds gave comes off it. */
+async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuantities: boolean | undefined, roundingLeft?: Map<string, number>) {
   const unreadable = () => new WooRefundBuildError('refunds', 'The store could not show all earlier refunds for this order.');
   const missing = new Set(order.refunds.map(refund => refund.id));
   if (missing.size !== order.refunds.length) throw unreadable();
@@ -78,7 +97,7 @@ async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuant
       const lines = [];
       for (const item of row.line_items) {
         if (!(partQuantities ? Number.isFinite(item?.quantity) : Number.isSafeInteger(item?.quantity)) || item.quantity > 0) throw unreadable();
-        const source = Array.isArray(item.meta_data) && item.meta_data.find((meta: { key: string }) => meta?.key === '_refunded_item_id')?.value;
+        const source = refundedItemId(item);
         if ((typeof source !== 'number' && typeof source !== 'string') || !order.lines.some(line => line.id === String(source))) {
           if (item.quantity === 0) continue; // An amount alone, and it cannot be put to a line.
           throw unreadable();
@@ -97,6 +116,15 @@ async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuant
         lines.push({ orderLineId: String(source), quantity: -item.quantity });
       }
       earlier.push({ lines });
+      if (!roundingLeft) continue;
+      if (!Array.isArray(row.fee_lines)) throw unreadable();
+      for (const fee of row.fee_lines) {
+        const source = String(refundedItemId(fee)), left = roundingLeft.get(source);
+        if (!/^[1-9]\d*$/.test(source)) throw unreadable(); // It may be the rounding fee.
+        if (left === undefined) continue; // Another fee.
+        // The store writes it with the opposite sign of the fee.
+        try { roundingLeft.set(source, left + minor(fee.total, order.currency)); } catch { throw unreadable(); }
+      }
     }
   }
   if (missing.size) throw unreadable();
@@ -164,7 +192,8 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
   if (!/^\d+$/.test(orderId)) throw new WooRefundBuildError('orderId', 'The order number must contain only digits.');
   if (payload.shippingMinor > 0) throw new WooRefundBuildError('shippingMinor', 'Shipping cannot be refunded here.');
   if (payload.adjustmentMinor !== 0) throw new WooRefundBuildError('adjustmentMinor', 'Refund adjustments are not supported.');
-  if (payload.cashRoundingMinor) throw new WooRefundBuildError('cashRoundingMinor', 'This refund includes unsupported cash rounding.');
+  const roundingMinor = payload.cashRoundingMinor ?? 0;
+  if (!Number.isSafeInteger(roundingMinor)) throw roundingMismatch();
   if (totalMinor !== undefined && (!Number.isSafeInteger(totalMinor) || totalMinor <= 0)) throw noMoney();
   if (!lines.length) throw new WooRefundBuildError('lines', 'Select at least one item to refund.');
   const restock = lines[0].restock;
@@ -197,12 +226,21 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
       page: 'capture_mode' in row && (row.capture_mode === 'webview' || row.capture_mode === 'gateway'), ...paymentFacts(row, method) });
   }
 
-  const { earlier, refunded, given } = await earlierRefunds(context, order, partQuantities);
+  const roundingLeft = roundingMinor ? roundingFees(raw.fee_lines, currency) : undefined;
+  const roundingSold = [...roundingLeft ?? []]; // Copied before the earlier refunds come off.
+  const { earlier, refunded, given } = await earlierRefunds(context, order, partQuantities, roundingLeft);
   const remaining = order.totalMinor - refunded;
   const badLines = () => new WooRefundBuildError('lines', `Select each item once and enter a ${partQuantities ? '' : 'whole '}quantity still available for refund.`);
   let priced;
   try { priced = priceRefund(order.lines, earlier, lines, undefined, { partQuantities }); } catch { /* Refused below. */ }
   if (!priced || priced.clamped.length || priced.priced.length !== lines.length) throw (totalMinor ?? 1) > remaining ? exceeds() : badLines();
+  // Whether these items are all that is left to refund.
+  const last = refundableLines(order.lines, earlier, { partQuantities }).every(line =>
+    line.refundableQuantity === (lines.find(item => item.orderLineId === line.orderLineId)?.quantity ?? 0));
+  // The cash rounding goes back whole, with the last items (ADR-080 amendment 4).
+  const rounding = roundingSold.map(([feeId, sold]) => ({ id: Number(feeId), sold, left: roundingLeft?.get(feeId) ?? 0 }));
+  if (roundingMinor && (!last || rounding.some(({ sold, left }) => left < Math.min(0, sold) || left > Math.max(0, sold))
+    || rounding.reduce((sum, { left }) => sum + left, 0) !== roundingMinor)) throw roundingMismatch();
 
   const digits = minorUnitDigits(currency);
   let refusal: WooRefundBuildError | undefined; // The sentence of the first line lowered by its own limit.
@@ -237,17 +275,16 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
     return figure;
   });
 
-  let cut = sumOf(figures) - remaining;
+  const linesLeft = remaining - roundingMinor; // The rounding has fee lines of its own.
+  let cut = sumOf(figures) - linesLeft;
   if (cut > 0) {
     // A gift card can have paid part of the order. What is left may then belong to items that were not chosen.
-    const last = refundableLines(order.lines, earlier, { partQuantities }).every(line =>
-      line.refundableQuantity === (lines.find(item => item.orderLineId === line.orderLineId)?.quantity ?? 0));
     const linesMinor = order.lines.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0); // A returned line counts below 0.
     // Shipping and fees come off the order's total with their tax, or they would hide what a gift card paid.
     // A negative fee can be a gift card itself, so it stays in.
     const charges = [...order.shipping, ...order.fees].map(row => row.totalMinor + row.taxMinor).filter(charge => charge > 0);
     const paidMinor = charges.reduce((total, charge) => total - charge, order.totalMinor);
-    if (remaining <= 0 || !(last || paidMinor >= linesMinor - order.lines.length - charges.length)) throw exceeds();
+    if (linesLeft <= 0 || !(last || paidMinor >= linesMinor - order.lines.length - charges.length)) throw exceeds();
     // Nets first, as v2 does: the sale kept its full tax.
     for (const key of ['netMinor', 'taxMinor'] as const) {
       const weights = figures.map((line, id) => ({ id, weight: BigInt(Math.max(0, line[key])) }));
@@ -259,7 +296,9 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
       cut -= part;
     }
   }
-  return { order, storeTime, gateway, payments, remaining, refusal, totalMinor: sumOf(figures),
+  const refundMinor = sumOf(figures) + roundingMinor;
+  if (roundingMinor && refundMinor <= 0) throw noMoney();
+  return { order, storeTime, gateway, payments, remaining, refusal, totalMinor: refundMinor, rounding: rounding.filter(({ left }) => left),
     lines: figures.map(({ rates, ...line }) => ({ ...line, refund_tax: refundTax(rates, line.taxMinor, digits) })) };
 }
 type WooRefundOptions = Parameters<typeof workOut>[2];
@@ -268,6 +307,7 @@ export type WooRefundQuote = {
   /** `loweredBy`: the line gives back less than its share, because the store gave back money for it before or the order has
    * less left. `refundedMinor`: the money already given back for the line, on a lowered line only. */
   lines: Array<{ orderLineId: string; quantity: number; netMinor: number; taxMinor: number; stockOnly: false; loweredBy?: 'line' | 'order'; refundedMinor?: number }>;
+  /** The lines' money and the cash rounding asked for. */
   totalMinor: number;
 };
 
@@ -287,7 +327,8 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
   if (totalMinor !== figures.totalMinor) {
     throw refusal ?? (totalMinor > remaining ? exceeds() : new WooRefundBuildError('totalMinor', 'The refund amount does not match the selected items.'));
   }
-  const line_items = figures.lines.map(({ id, quantity, netMinor, refund_tax }) => ({ id, quantity, refund_total: wooDecimal(netMinor, digits), refund_tax }));
+  const line_items = [...figures.lines.map(({ id, quantity, netMinor, refund_tax }) => ({ id, quantity, refund_total: wooDecimal(netMinor, digits), refund_tax })),
+    ...figures.rounding.map(({ id, left }) => ({ id, quantity: 0, refund_total: wooDecimal(left, digits), refund_tax: [] }))];
   const meta_data = [{ key: '_wcpos_register', value: payload.registerId }, { key: '_wcpos_session', value: payload.sessionId }]
     .filter(entry => UUID.test(entry.value));
   const wire: WooRefundData = { format: 'woo-refund-1', orderId, currency, totalMinor, payments, gateway,

@@ -1,0 +1,217 @@
+import { expect, it } from 'vitest';
+import type { OrderRefundPayload } from '@tallyui/core';
+import { wooRefundQuote, wooRefundToStore, type WooRefundQuote } from '../index';
+import type { WooRefundData } from './refund-wire';
+
+const baseUrl = 'https://shop.example/wp-json/wcpos/v2';
+const registerId = '019965af-0000-7000-8000-000000000001', sessionId = '019965af-0000-7000-8000-000000000002';
+
+type Sold = [quantity: number, net: string];
+type Fee = Record<string, unknown> | null;
+/** An earlier refund as the store shows it. `lines` is [order line, quantity given back, money given back]. `fees` is [order fee, the total
+ * as the store writes it], or the raw `fee_lines`; 'absent' leaves it out. */
+type Given = { amount: string; lines?: Array<[number, number, string]>; fees?: Array<[unknown, string]> | 'absent' | { raw: unknown } };
+/** Lines get the ids 41, 42 and so on, fees 70, 71 and so on, refunds 50, 51 and so on. */
+type Shop = { sold: Sold[]; fees?: Fee[]; total: string; given?: Given[]; currency?: string; shipping?: string };
+type Chosen = Array<[line: number, quantity: number]>;
+type SentLine = WooRefundData['body']['line_items'][number];
+
+/** The fee as our till writes it. */
+const rounding = (total: string, change: Record<string, unknown> = {}): Fee =>
+  ({ name: 'Rounding', total, total_tax: '0.000000', tax_status: 'none', tax_class: '', meta_data: [], ...change });
+const named = (value: unknown) => [{ key: '_refunded_item_id', value }];
+
+function connect({ sold, fees = [], total, given = [], currency = 'USD', shipping }: Shop) {
+  const calls: string[] = [];
+  const order = { id: 11, currency, date_created_gmt: '2026-12-20T10:00:00', total, total_tax: '0', discount_total: '0', discount_tax: '0',
+    payment_method: 'pos_cash', payment_method_title: 'Cash', refunds: given.map((_, i) => ({ id: 50 + i, total: '0' })),
+    shipping_lines: shipping ? [{ id: 60, method_title: 'Courier', total: shipping, total_tax: '0' }] : [],
+    fee_lines: fees.map((fee, i) => fee && { id: 70 + i, ...fee }),
+    line_items: sold.map(([quantity, net], i) => ({ id: 41 + i, name: 'Mug', quantity, subtotal: net, subtotal_tax: '0', total: net, total_tax: '0', taxes: [] })) };
+  const refunds = given.map(({ amount, lines = [], fees: back = [] }, i) => ({ id: 50 + i, parent_id: 11, amount,
+    line_items: lines.map(([line, quantity, net]) => ({ quantity: -quantity, total: `-${net}`, total_tax: '0', taxes: [], meta_data: named(String(line)) })),
+    ...(back === 'absent' ? {} : { fee_lines: Array.isArray(back)
+      ? back.map(([fee, feeTotal]) => ({ name: 'Rounding', total: feeTotal, total_tax: '0.000000', tax_status: 'none', meta_data: named(fee) })) : back.raw }) }));
+  const fetch: typeof globalThis.fetch = async (url, init) => {
+    calls.push(`${init?.method} ${url}`);
+    if (calls.at(-1) === `GET ${baseUrl}/orders?include=11&per_page=1&dp=6`) return Response.json([order]);
+    if (calls.at(-1) === `GET ${baseUrl}/refunds?parent=11&per_page=100&dp=6&page=1`) return Response.json(refunds);
+    throw Error('Unexpected request');
+  };
+  return { calls, context: { connectorId: 'woocommerce', baseUrl, headers: {}, fetch } };
+}
+
+const select = (chosen: Chosen, cashRoundingMinor?: number) => ({ orderId: '11', shippingMinor: 0, adjustmentMinor: 0,
+  lines: chosen.map(([line, quantity]) => ({ orderLineId: String(line), quantity, restock: true })), ...(cashRoundingMinor === undefined ? {} : { cashRoundingMinor }) });
+const quote = (shop: Shop, chosen: Chosen, minor?: number) => wooRefundQuote(connect(shop).context, select(chosen, minor), { currency: shop.currency ?? 'USD' });
+async function send(shop: Shop, chosen: Chosen, totalMinor: number, minor?: number) {
+  const payload: OrderRefundPayload = { ...select(chosen, minor), clientRefundId: 'refund', createdAt: '2026-12-22T10:00:00Z', registerId, sessionId,
+    totalMinor, destination: 'cash', reason: 'Damaged' };
+  return (await wooRefundToStore(connect(shop).context, payload, { currency: shop.currency ?? 'USD' }) as unknown as WooRefundData).body;
+}
+
+const item = (id: number, quantity: number, refund_total: string): SentLine => ({ id, quantity, refund_total, refund_tax: [] });
+const fee = (id: number, refund_total: string) => item(id, 0, refund_total);
+const cents = (text: string) => Number(text.replace('.', ''));
+
+/** The quote and the send agree. `sent` is the whole `line_items`, the chosen items first. */
+async function gives(shop: Shop, chosen: Chosen, minor: number | undefined, sent: SentLine[], amount: string, lowered: Partial<WooRefundQuote['lines'][number]> = {}) {
+  expect(sent.reduce((sum, line) => sum + cents(line.refund_total), 0)).toBe(cents(amount));
+  expect(await quote(shop, chosen, minor)).toStrictEqual({ totalMinor: cents(amount), lines: chosen.map(([line, quantity], i) =>
+    ({ orderLineId: String(line), quantity, netMinor: cents(sent[i].refund_total), taxMinor: 0, stockOnly: false, ...lowered })) });
+  const body = await send(shop, chosen, cents(amount), minor);
+  expect(body.line_items).toStrictEqual(sent);
+  expect(body.amount).toBe(amount);
+  for (const other of [cents(amount) - 1, cents(amount) + 1]) await expect(send(shop, chosen, other, minor)).rejects.toMatchObject({ field: 'totalMinor' });
+}
+/** The quote and the send are both refused, by the same field. */
+async function refuses(shop: Shop, chosen: Chosen, minor: number, field = 'cashRoundingMinor', totalMinor = 1003 + minor) {
+  const message = { cashRoundingMinor: 'The cash rounding does not match what is left of it on the order.',
+    refunds: 'The store could not show all earlier refunds for this order.', totalMinor: 'The refund must be more than zero.' }[field];
+  await expect(quote(shop, chosen, minor)).rejects.toMatchObject({ name: 'WooRefundBuildError', field, message });
+  await expect(send(shop, chosen, totalMinor, minor)).rejects.toMatchObject({ name: 'WooRefundBuildError', field, message });
+}
+
+const down: Shop = { sold: [[2, '10.020000']], fees: [rounding('-0.020000')], total: '10.000000' };
+const up: Shop = { sold: [[1, '10.030000']], fees: [rounding('0.020000')], total: '10.050000' };
+const one: Chosen = [[41, 1]], both: Chosen = [[41, 2]];
+const byOrder = { loweredBy: 'order', refundedMinor: 0 } as const;
+
+it('CR1 rounded down: the fee line takes the rounding off', async () => {
+  await gives(down, both, -2, [item(41, 2, '10.02'), fee(70, '-0.02')], '10.00');
+});
+
+it('CR2 rounded up: the fee line hands the rounding back', async () => {
+  await gives(up, one, 2, [item(41, 1, '10.03'), fee(70, '0.02')], '10.05');
+});
+
+it('CR3 rounded up, no rounding asked for: as before', async () => {
+  for (const minor of [undefined, 0]) await gives(up, one, minor, [item(41, 1, '10.03')], '10.03');
+});
+
+it('CR4 rounded down, no rounding asked for: as before, off the line', async () => {
+  for (const minor of [undefined, 0]) await gives(down, both, minor, [item(41, 2, '10.00')], '10.00', byOrder);
+});
+
+it('CR5 an item stays with the customer: refused', async () => {
+  await refuses(down, one, -2, undefined, 499);
+});
+
+it.each([1, 3, -2])('CR6 a rounding of %i where 2 is left: refused', async minor => {
+  await refuses(up, one, minor);
+});
+
+it.each([70, '70'])('CR7 the rounding was handed back before, by id %j: refused', async id => {
+  await refuses({ ...up, given: [{ amount: '0.020000', fees: [[id, '-0.020000']] }] }, one, 2);
+});
+
+it('CR8 rounded up, the last of two items', async () => {
+  await gives({ ...up, sold: [[2, '10.030000']], given: [{ amount: '5.020000', lines: [[41, 1, '5.020000']] }] }, one, 2,
+    [item(41, 1, '5.01'), fee(70, '0.02')], '5.03');
+});
+
+it('CR9 rounded down, the last of two items', async () => {
+  await gives({ ...down, given: [{ amount: '5.010000', lines: [[41, 1, '5.010000']] }] }, one, -2, [item(41, 1, '5.01'), fee(70, '-0.02')], '4.99');
+});
+
+it('CR10 a fee called Rounding that holds tax: refused', async () => {
+  await refuses({ ...up, fees: [rounding('0.020000', { total_tax: '0.010000' })], total: '10.060000' }, one, 2);
+});
+
+it('CR11 a fee of another name: refused', async () => {
+  await refuses({ ...up, fees: [rounding('0.020000', { name: 'Service' })] }, one, 2);
+});
+
+const marked = (value: unknown) => rounding('0.020000', { name: 'Arrondi', meta_data: [null, { key: '_woocommerce_pos_data', value }] });
+it.each([['a JSON text', '{"rounding":true}'], ['an object', { rounding: true }]])('CR12 a translated fee that WCPOS marked with %s', async (_, value) => {
+  await gives({ ...up, fees: [marked(value)] }, one, 2, [item(41, 1, '10.03'), fee(70, '0.02')], '10.05');
+});
+
+it('CR13 two rounding fees: a line for each', async () => {
+  await gives({ sold: [[1, '10.040000']], fees: [rounding('0.020000'), rounding('-0.010000')], total: '10.050000' }, one, 1,
+    [item(41, 1, '10.04'), fee(70, '0.02'), fee(71, '-0.01')], '10.05');
+});
+
+it('CR14 a gift card paid part: the item is lowered, the rounding is not', async () => {
+  await gives({ ...up, fees: [rounding('-5.000000', { name: 'Gift card' }), rounding('0.020000')], total: '5.050000' }, one, 2,
+    [item(41, 1, '5.03'), fee(71, '0.02')], '5.05', byOrder);
+});
+
+it('CR15 the rounding takes all the money: refused', async () => {
+  await refuses({ sold: [[1, '0.020000']], fees: [rounding('-0.020000')], total: '0.000000' }, one, -2, 'totalMinor', 1);
+});
+
+it('CR16 the shipping stays with the store', async () => {
+  await gives({ sold: [[1, '10.000000']], fees: [rounding('0.020000')], shipping: '5.000000', total: '15.020000' }, one, 2,
+    [item(41, 1, '10.00'), fee(70, '0.02')], '10.02');
+});
+
+it('CR17 whole yen', async () => {
+  await gives({ sold: [[1, '1003']], fees: [rounding('2')], total: '1005', currency: 'JPY' }, one, 2, [item(41, 1, '1003'), fee(70, '2')], '1005');
+});
+
+it('CR18 money given back before for no item comes off the item', async () => {
+  await gives({ ...up, given: [{ amount: '0.020000' }] }, one, 2, [item(41, 1, '10.01'), fee(70, '0.02')], '10.03', byOrder);
+});
+
+it('CR23 more was given back on the fee than it held: refused', async () => {
+  await refuses({ ...up, given: [{ amount: '0.020000', fees: [[70, '-0.020000']] }, { amount: '0.010000', fees: [[70, '-0.010000']] }] }, one, -1);
+});
+
+it('CR24 an earlier refund added to the fee: refused', async () => {
+  await refuses({ ...up, given: [{ amount: '0.000000', fees: [[70, '0.020000']] }] }, one, 4);
+});
+
+it('CR21 an earlier refund without readable fees: refused only when rounding is asked for', async () => {
+  for (const fees of ['absent', { raw: null }, { raw: 'none' }] as const) {
+    const shop: Shop = { ...up, sold: [[2, '10.030000']], given: [{ amount: '5.020000', lines: [[41, 1, '5.020000']], fees }] };
+    await gives(shop, one, undefined, [item(41, 1, '5.01')], '5.01');
+    await refuses(shop, one, 2, 'refunds', 503);
+  }
+});
+
+it.each<[string, unknown[]]>([
+  ['no row', [null]], ['no meta', [{ total: '-0.020000' }]], ['another meta', [{ total: '-0.020000', meta_data: [{ key: 'size', value: 'L' }] }]],
+  ['an empty id', [{ total: '-0.020000', meta_data: named('') }]], ['an id of 0', [{ total: '-0.020000', meta_data: named(0) }]],
+  ['no total', [{ meta_data: named(70) }]],
+])('an earlier fee row with %s: refused only when rounding is asked for', async (_, raw) => {
+  const shop: Shop = { ...up, given: [{ amount: '0.020000', fees: { raw } }] };
+  await gives(shop, one, undefined, [item(41, 1, '10.03')], '10.03');
+  await refuses(shop, one, 2, 'refunds');
+});
+
+it('an earlier refund of another fee does not count, readable or not', async () => {
+  const shop: Shop = { ...up, fees: [rounding('0.020000'), rounding('1.000000', { name: 'Service' })], total: '11.050000' };
+  for (const total of ['-1.000000', '?']) {
+    await gives({ ...shop, given: [{ amount: '1.000000', fees: [[71, total]] }] }, one, 2, [item(41, 1, '10.03'), fee(70, '0.02')], '10.05');
+  }
+});
+
+it('part of the rounding was handed back before: the rest', async () => {
+  const shop: Shop = { ...up, given: [{ amount: '0.010000', fees: [[70, '-0.010000']] }] };
+  await gives(shop, one, 1, [item(41, 1, '10.03'), fee(70, '0.01')], '10.04');
+  await refuses(shop, one, 2);
+});
+
+it('a fee with nothing left gets no line', async () => {
+  await gives({ sold: [[1, '10.030000']], fees: [rounding('0.010000'), rounding('0.020000')], total: '10.060000',
+    given: [{ amount: '0.010000', fees: [[70, '-0.010000']] }] }, one, 2, [item(41, 1, '10.03'), fee(71, '0.02')], '10.05');
+});
+
+it.each<[string, Fee]>([
+  ['is not marked', marked('{"rounding":false}')], ['has a mark that is not JSON', marked('{rounding')], ['has an empty mark', marked('null')],
+  ['is called Rounding but taxable', rounding('0.020000', { tax_status: 'taxable' })], ['has no id', rounding('0.020000', { id: 0 })], ['is no row', null],
+])('a fee that %s is not the rounding: refused', async (_, row) => {
+  await refuses({ ...up, fees: [row] }, one, 2);
+});
+
+it.each([0.5, NaN, Infinity])('a rounding of %d is refused without a request', async minor => {
+  const { context, calls } = connect(up);
+  await expect(wooRefundQuote(context, select(one, minor), { currency: 'USD' })).rejects.toMatchObject({ field: 'cashRoundingMinor' });
+  expect(calls).toEqual([]);
+});
+
+it('CR22 a total without the rounding asked for: quoted with it, refused at the send', async () => {
+  expect(await quote(up, one, 2)).toMatchObject({ totalMinor: 1005 });
+  await expect(send(up, one, 1003, 2)).rejects.toMatchObject({ name: 'WooRefundBuildError', field: 'totalMinor' });
+});

@@ -1,0 +1,5 @@
+---
+"@tallyui/connector-woocommerce": minor
+---
+
+A WooCommerce refund of everything on a cash-rounded sale can now hand the rounding back. `wooRefundQuote` and `wooRefundToStore` take `cashRoundingMinor` when the refund empties the order and the amount is exactly what is left of the order's Rounding fee; the fee goes on the refund as its own line. Before, any refund with that field was refused. Refunds without the field are unchanged.
