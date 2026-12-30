@@ -2,7 +2,7 @@ import {
   assertOrderFiltersSupported, CustomerServiceError, minorUnitDigits,
   type OrderFilterField, type OrderSort, type OrderSortKey, type PaymentMethodKind, type StoreOrder, type StoreOrderLine, type SyncContext, type TallyConnector,
 } from '@tallyui/core';
-import { customerRequest, fromWooAddress } from './customers';
+import { customerRequest, fromWooAddress, fromWooTaxIds } from './customers';
 import { wooMinorFromDecimal } from './commands/transport';
 import { WCPOS_UUID_META_KEY } from './replication/products';
 
@@ -75,8 +75,11 @@ function storePayments(raw: Row, currency: string, totalMinor: number): StoreOrd
   const { payments } = paymentLedger(raw.meta_data);
   const captured = payments ? rows(payments).filter((row) => row.status === 'captured') : [];
   if (captured.length) {
-    const title = captured.every((row) => row.method_id === raw.payment_method) ? nonEmpty(raw.payment_method_title) : undefined;
-    return captured.map((row) => {
+    // "Change tender" keeps the old payment and adds its reversal; neither stands, so list neither, as WCPOS does.
+    const reversed = new Set(captured.map((row) => nonEmpty(row.reverses)?.toLowerCase()).filter(Boolean));
+    const standing = captured.filter((row) => !nonEmpty(row.reverses) && !reversed.has(nonEmpty(row.id)?.toLowerCase()));
+    const title = standing.every((row) => row.method_id === raw.payment_method) ? nonEmpty(raw.payment_method_title) : undefined;
+    return standing.map((row) => {
       const method = nonEmpty(row.method_id);
       if (!method || (typeof row.currency === 'string' && row.currency !== currency)) throw unexpected();
       const kind = PAYMENT_KINDS[method];
@@ -122,8 +125,9 @@ export function toWooStoreOrder(raw: unknown): StoreOrder {
   const customerId = positiveId(raw.customer_id);
   const name = [billing.first_name, billing.last_name].filter((part) => typeof part === 'string').join(' ').trim();
   const email = nonEmpty(billing.email);
-  const customer = customerId || name || email
-    ? { ...(customerId ? { id: customerId } : {}), ...(name ? { name } : {}), ...(email ? { email } : {}) }
+  const taxIds = fromWooTaxIds(raw.tax_ids);
+  const customer = customerId || name || email || taxIds.length
+    ? { ...(customerId ? { id: customerId } : {}), ...(name ? { name } : {}), ...(email ? { email } : {}), ...(taxIds.length ? { taxIds } : {}) }
     : null;
   // The order's own addresses, as the store holds them; a value that is not a row counts as none.
   const address = (value: unknown, kind: 'billing' | 'shipping') =>

@@ -135,6 +135,11 @@ describe('WooCommerce orders', () => {
     expect(paid('pos_cash', 'Cash', { ...cash, reverses }, leg('b1', 'pos_cash', '5.00', { reverses })).map(({ id }) => id)).toStrictEqual(['a1', 'b1']);
   });
 
+  it('CP7 lists no payment, not the whole total, when the new payment is missing', () => {
+    expect(list[0].date_paid_gmt).toBeTruthy();
+    expect(paid('pos_cash', 'Cash', cash, toCard[0])).toStrictEqual([]);
+  });
+
   it('leaves out unset keys and maps a variation, an unknown method and missing arrays', () => {
     const order = toWooStoreOrder({
       id: 9, status: 'processing', currency: 'USD', date_created_gmt: '2026-10-06T04:54:03+00:00', customer_id: 0,
