@@ -1234,7 +1234,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       setHoldEnded(null);
       setError(null); // every error goes, SALE_HAS_PAYMENT too: it is never shown on the receipt (#1059 review)
       stageNow.current = { kind: 'receipt', order: withSentForm(completion.order, completion.posOrder), posOrder: completion.posOrder };
-      if (retry.current) clearLiveDraft();
+      if (retry.current || liveHome.current?.open) clearLiveDraft(); // an open parked copy would be on the parked list once this till is gone
       setStage(stageNow.current);
     }
   }
@@ -3368,9 +3368,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     clearTimeout(leftRetry.current.timer);
     leftRetry.current = { step: 0 }; // React can run this effect again with the refs kept, and a cleared timer would block every later plan
     const { opts: now, queueLiveDraft } = autosaveNow.current, sale = builderNow.current.getSnapshot();
-    if (id === sale.id && !mountedSales.has(id) && stageNow.current.kind !== 'receipt' && now.drafts && liveDraftFor(sale)) registerLastWrite(queueLiveDraft(now.drafts, true));
+    if (id === sale.id && !mountedSales.has(id) && stageNow.current.kind !== 'receipt' && now.drafts && liveDraftFor(sale)) registerLastWrite(sale.id, queueLiveDraft(now.drafts, true));
     // An ordinary write may still be queued: the next till waits for it too, or it would read the copy from before it.
-    else registerLastWrite(autosaves.current);
+    else registerLastWrite(sale.id, autosaves.current);
   }, []);
   useEffect(() => {
     const { drafts, orders, registerId } = opts, sessionId = opts.session?.id;

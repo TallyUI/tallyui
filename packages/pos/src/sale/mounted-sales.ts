@@ -6,7 +6,7 @@ import type { RxCollection } from 'rxdb';
  * its live-draft restore and `reopenRefusedOrder` read them. In its own module so reopen.ts need not import use-sale.ts.
  */
 export const mountedSales = new Map<string, number>();
-/** Fires when a sale id starts or stops being in `mountedSales`: nothing is written to the drafts then, so the parked list hears of it here. */
+/** Fires when a sale id starts or stops being in `mountedSales`, or a last write starts or ends: nothing need be written to the drafts then, so the parked list hears of it here. */
 export const mountedSalesChanged = new Subject<void>();
 
 // An attempt can outlive the till, and its save can outlive the attempt's timeout. Another till must wait for both.
@@ -39,15 +39,18 @@ export function endCompletionHold(id: string, owner: object) {
   for (const entry of completions.get(id) ?? []) if (entry.owner === owner) entry.heldUntil = 0;
 }
 
-const lastWrites = new Set<Promise<void>>();
+const lastWrites = new Set<{ id: string; promise: Promise<void> }>();
 
-export function registerLastWrite(promise: Promise<void>) {
-  lastWrites.add(promise);
-  const forget = () => lastWrites.delete(promise);
+export function registerLastWrite(id: string, promise: Promise<void>) {
+  const entry = { id, promise };
+  lastWrites.add(entry);
+  mountedSalesChanged.next();
+  const forget = () => { lastWrites.delete(entry); mountedSalesChanged.next(); };
   void promise.then(forget, forget);
 }
 
-export const runningLastWrites = () => Array.from(lastWrites);
+export const runningLastWrites = () => Array.from(lastWrites, entry => entry.promise);
+export const lastWriteRuns = (id: string) => Array.from(lastWrites).some(entry => entry.id === id);
 
 // Sale ids the register said a stored order already finished, for this run of the app.
 export const finishedCopies = new Set<string>();
