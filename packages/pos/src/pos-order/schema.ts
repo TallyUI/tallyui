@@ -58,6 +58,7 @@ import type { PosOrder } from './types';
  * Version 36 adds the customer's optional taxIdSource; identity migration, one-way like version 31.
  * Version 37 adds a payment's optional noSessionRegisterId and the order's optional, indexed noSessionTakenAt; identity migration, one-way like version 31.
  * Version 38 adds a payment's optional sentWithoutSession and soldInSessionIds; identity migration, one-way like version 31.
+ * Version 39 adds the order's optional sendAt; identity migration, one-way like version 31.
  */
 /** A customer's address on an order (#722, OrderAddress): ten optional strings. */
 const orderAddressSchema = { type: 'object', additionalProperties: false, properties: {
@@ -67,7 +68,7 @@ const orderAddressSchema = { type: 'object', additionalProperties: false, proper
 } } as const;
 
 export const posOrderSchema: RxJsonSchema<PosOrder> = {
-  version: 38, primaryKey: 'id', type: 'object', additionalProperties: false,
+  version: 39, primaryKey: 'id', type: 'object', additionalProperties: false,
   properties: {
     id: { type: 'string', maxLength: 36 },
     saleId: { type: 'string', maxLength: 36 },
@@ -75,6 +76,7 @@ export const posOrderSchema: RxJsonSchema<PosOrder> = {
     baseRevision: { type: 'string', minLength: 1, maxLength: 128 },
     commandId: { type: 'string', maxLength: 36 },
     createdAt: { type: 'string', maxLength: 40 },
+    sendAt: { type: 'string', maxLength: 40 },
     updatedAt: { type: 'string' },
     reopenedAt: { type: 'string', maxLength: 40 },
     attentionHandledFor: { type: 'string', maxLength: 36 },
@@ -294,5 +296,5 @@ export function posOrderCollection(): { schema: RxJsonSchema<PosOrder>; migratio
   // it means no older sale is ever re-rounded (#287).
   const recordRounding = (doc: PosOrder) => { doc.taxRounding ??= { ...DEFAULT_TAX_ROUNDING }; return doc; };
   return { schema: posOrderSchema,
-    migrationStrategies: { 1: identity, 2: identity, 3: identity, 4: identity, 5: recordSent, 6: recordRounding, 7: identity, 8: identity, 9: identity, 10: identity, 11: identity, 12: identity, 13: identity, 14: identity, 15: identity, 16: identity, 17: identity, 18: identity, 19: identity, 20: identity, 21: identity, 22: identity, 23: identity, 24: identity, 25: identity, 26: identity, 27: identity, 28: identity, 29: identity, 30: identity, 31: identity, 32: identity, 33: identity, 34: identity, 35: identity, 36: identity, 37: identity, 38: identity } };
+    migrationStrategies: { 1: identity, 2: identity, 3: identity, 4: identity, 5: recordSent, 6: recordRounding, 7: identity, 8: identity, 9: identity, 10: identity, 11: identity, 12: identity, 13: identity, 14: identity, 15: identity, 16: identity, 17: identity, 18: identity, 19: identity, 20: identity, 21: identity, 22: identity, 23: identity, 24: identity, 25: identity, 26: identity, 27: identity, 28: identity, 29: identity, 30: identity, 31: identity, 32: identity, 33: identity, 34: identity, 35: identity, 36: identity, 37: identity, 38: identity, 39: identity } };
 }

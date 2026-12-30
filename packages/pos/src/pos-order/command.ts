@@ -101,6 +101,8 @@ export function sendableTaxIds(taxIds: readonly OrderCreateTaxId[] | undefined):
     return id.type && id.value ? [{ ...id, ...(code !== undefined && /^[A-Z]{2}$/.test(code) ? { country: code } : {}) }] : [];
   }).slice(0, ORDER_TAX_IDS_MAX);
 }
+/** The order meta key a sale's first time goes under when `sendAt` is sent in its place (#3593). Staff read it in the store admin. */
+const FIRST_TIME_META_KEY = 'Till clock at sale';
 export function sendableMeta(meta: readonly OrderCreateMeta[] | undefined): OrderCreateMeta[] {
   const kept = new Set<string>();
   return (meta ?? []).flatMap((entry) => {
@@ -194,6 +196,7 @@ function wireChargeMinor(order: PosOrder, charge: { id: string; amountMinor: num
  * fact on the sale (or the order was already sent at 14, so a retry keeps its bytes); otherwise no fact is sent and the version is 13's.
  * Version 15 is 14 plus the sale's cashierCheckId, on 12's terms, when the cap allows 15 and any custom-line facts are sent too; otherwise the id is not sent.
  * Orders with Any picks (#495) need version 6 too, carrying a line's `anyAttributes`, and coupons only when they have some.
+ * A sale with `sendAt` (#3593) goes with that time in both `createdAt` fields, and its own `createdAt` as an order meta entry, on 12's terms.
  * A reopened sale (`storeOrderId`) throws: it goes as `order.update` (`toOrderUpdateEnvelope`).
  */
 export function toOrderCreateEnvelope(order: PosOrder, deviceId: string, attempt = 1,
@@ -237,7 +240,9 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   const untaxedAddresses = !taxAddress && !!(order.customer?.billing || order.customer?.shipping)
     && cap !== undefined && cap >= UNTAXED_ADDRESS_ORDER_CREATE_VERSION && base >= 4 && (!redeemable.length || couponLines);
   // Version 12 is 11 plus tax ids, meta and a catalogue line's edited SKU (ADR-092), on the same terms; otherwise none of them is sent.
-  const { taxIds: sentTaxIds, removed } = taxIdsToSend(order.customer), sentMeta = sendableMeta(order.meta);
+  const { taxIds: sentTaxIds, removed } = taxIdsToSend(order.customer), createdAt = order.sendAt ?? order.createdAt;
+  // The first time comes last: the sale's own entry of that name wins, and a full list leaves it out.
+  const sentMeta = sendableMeta(order.sendAt === undefined ? order.meta : [...(order.meta ?? []), { key: FIRST_TIME_META_KEY, value: order.createdAt }]);
   const extras = !!(sentTaxIds.length || removed || sentMeta.length || order.lines.some(editedSku))
     && cap !== undefined && cap >= INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION && base >= 4 && (!redeemable.length || couponLines);
   const { taxExemptReason } = order;
@@ -285,9 +290,9 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
   const { fees: _fees, shipping: _shipping, coupons: _coupons, ...storedDisplay } = { ...order.display! };
   const displayCoupons = carried.length ? _coupons?.filter(({ code }) => redeemable.some((coupon) => coupon.code === code)) : _coupons;
   return {
-    id: order.commandId, type: 'order.create', version: sessionsSent ? PAYMENT_SESSION_ORDER_CREATE_VERSION : fractional ? DECIMAL_QUANTITY_ORDER_CREATE_VERSION : checkSent ? CASHIER_CHECK_ID_ORDER_CREATE_VERSION : version, createdAt: order.createdAt, deviceId, attempt,
+    id: order.commandId, type: 'order.create', version: sessionsSent ? PAYMENT_SESSION_ORDER_CREATE_VERSION : fractional ? DECIMAL_QUANTITY_ORDER_CREATE_VERSION : checkSent ? CASHIER_CHECK_ID_ORDER_CREATE_VERSION : version, createdAt, deviceId, attempt,
     payload: {
-      clientOrderId: order.id, createdAt: order.createdAt, currency: order.currency, pricesIncludeTax: order.pricesIncludeTax,
+      clientOrderId: order.id, createdAt, currency: order.currency, pricesIncludeTax: order.pricesIncludeTax,
       lines: order.lines.map((line, i) => ({
         clientLineId: line.id, ...(line.custom ? { custom: wireCustom(line.custom, version) } : { variantId: line.variantId ?? line.productId }), title: line.name,
         ...(version >= INFORMATIONAL_EXTRAS_ORDER_CREATE_VERSION && editedSku(line) ? { sku: line.sku } : {}),

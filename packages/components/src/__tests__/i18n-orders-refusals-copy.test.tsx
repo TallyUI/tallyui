@@ -37,6 +37,9 @@ const TABLE: Record<string, string> = {
   'orders.refusal_no_session': 'The online store refused this sale: part of it was paid while no register session was open, and the store no longer accepts that. Ask a manager. Once the store accepts it again, press Retry.',
   'orders.refusal_no_session_press': 'The online store refused this sale: part of it was paid while no register session was open, and the store no longer accepts that. Ask a manager. Once the store accepts it again, press {label}.',
   'orders.refusal_no_session_no_button': 'The online store refused this sale: part of it was paid while no register session was open, and the store no longer accepts that. Ask a manager.',
+  'orders.refusal_time': 'The online store refused this sale because of its time. Set the date and time on this device, then retry. The store will record the sale at the time of the retry.',
+  'orders.refusal_time_press': 'The online store refused this sale because of its time. Set the date and time on this device, then press {label}. The store will record the sale at the time of the retry.',
+  'orders.refusal_time_no_button': 'The online store refused this sale because of its time. Set the date and time on this device.',
   'orders.update_unsendable_press': "The store can't accept this change yet. Ask the owner to update the POS plugin, then press {label}.",
   'orders.update_unsendable_no_button': "The store can't accept this change yet. Ask the owner to update the POS plugin.",
   'orders.reopen_again': "This order was changed in the online store after it was reopened here, so your change wasn't sent. Reopen the order and make the change again.",
@@ -49,7 +52,7 @@ const TABLE: Record<string, string> = {
   'pos_sale.update_unsendable_message': "The store can't accept this change yet. Ask the owner to update the POS plugin, then press Retry.",
 };
 const SOURCE = readFileSync(join(dirname(fileURLToPath(import.meta.url)), '..', 'sale/orders-list.tsx'), 'utf8');
-const LITERALS = ['refused this sale', 'hit a fault in its POS plugin', "has a different sale under this sale's number", 'Once the store owner fixes it',
+const LITERALS = ['refused this sale', 'Set the date and time on this device', 'hit a fault in its POS plugin', "has a different sale under this sale's number", 'Once the store owner fixes it',
   'the customer has paid twice',
   'Ask the store owner to fix it', 'Ask the owner to update the POS plugin', 'after it was reopened here', 'could not confirm', 'Not in the online store yet',
   'Not finished in the online store', "Hasn't reached the online store", "retryLabel = 'Retry'", "=== 'Retry'"];
@@ -90,6 +93,9 @@ const fr = { fr: {
   'orders.refusal_no_session': 'Payée en partie sans session de caisse. Prévenez un responsable, puis appuyez sur Réessayer.',
   'orders.refusal_no_session_press': 'Payée en partie sans session de caisse. Prévenez un responsable, puis appuyez sur {label}.',
   'orders.refusal_no_session_no_button': 'Payée en partie sans session de caisse. Prévenez un responsable.',
+  'orders.refusal_time': 'Refusée à cause de son heure. Réglez l’heure de cet appareil, puis réessayez.',
+  'orders.refusal_time_press': 'Refusée à cause de son heure. Réglez l’heure de cet appareil, puis appuyez sur {label}.',
+  'orders.refusal_time_no_button': 'Refusée à cause de son heure. Réglez l’heure de cet appareil.',
   'orders.update_unsendable_press': 'Après la mise à jour, appuyez sur {label}.',
   'orders.update_unsendable_no_button': 'Demandez au propriétaire de mettre à jour le module.',
   'orders.reopen_again': 'Rouvrez la commande et refaites la modification.',
@@ -152,6 +158,23 @@ describe.each(LOCALES)('$name', ({ locale, wrap, copy }) => {
   it.each([[undefined, ''], ['Sync', '_press'], [null, '_no_button']] as const)('names the payment taken with no session open for %s', (retryLabel, form) => {
     const sale = order('n', { syncStatus: 'rejected', error: { code: 'invalid_payload', message: 'x', data: { paymentWithoutSession: 1 } } });
     expect(show({ order: sale, retryLabel })).toBe(copy[`orders.refusal_no_session${form}`].replace('{label}', retryLabel ?? ''));
+  });
+  const TIME = 'createdAt must be a time from 2020-01-01T00:00:00Z to 2026-12-31T10:00:00Z', TIMES = `${TIME}; payload.${TIME}`;
+  it.each([[undefined, ''], ['Sync', '_press'], [null, '_no_button']] as const)('names the sale refused for its time for %s, before and after a Retry', (retryLabel, form) => {
+    const sentence = copy[`orders.refusal_time${form}`].replace('{label}', retryLabel ?? '');
+    const sale = order('t', { syncStatus: 'rejected', error: { code: 'invalid_payload', message: TIMES } });
+    expect(show({ order: sale, retryLabel })).toBe(sentence);
+    cleanup();
+    expect(show({ order: { ...sale, sendAt: '2026-12-30T10:01:00.000Z' }, retryLabel })).toBe(sentence);
+  });
+  it('names the time also when the refused sale left a store order', () => {
+    show({ order: order('t', { syncStatus: 'rejected', error: { code: 'invalid_payload', message: TIMES, data: { orderId: '115', displayId: '1001' } } }) });
+    expect(screen.getByText(copy['orders.refusal_time'])).toBeTruthy();
+    expect(screen.queryByText(copy['orders.refusal_platform_error'])).toBeNull();
+  });
+  it('keeps the general words when the time is not the only fault', () => {
+    expect(show({ order: order('t', { syncStatus: 'rejected', error: { code: 'invalid_payload', message: `${TIMES}; payload.currency must be a string` } }) }))
+      .toBe(copy['orders.refusal_invalid_payload']);
   });
   const since = new Date(2026, 8, 29, 14, 2).getTime(), failed = new Date(2026, 8, 29, 14, 17).getTime();
   it.each([

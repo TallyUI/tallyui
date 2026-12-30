@@ -19,7 +19,7 @@ import { OrdersList } from '@tallyui/components';
 />
 ```
 
-Renders Recent orders and a Needs attention section when applicable, with expandable line and payment details, sync status, and warnings. Eligible rejected orders have a Retry action that calls `onRetry`.
+Renders Recent orders and a Needs attention section when applicable, with expandable line and payment details, sync status, and warnings. Eligible rejected orders have a Retry action that calls `onRetry`. A sale the store refused because of its time says so and asks for this device's date and time to be set; Retry then sends it with the time of the Retry, while the till keeps the first time.
 
 When the store decides a card payment that was not confirmed, or that failed with the hold still open, the order's warning about that payment gives way to the latest answer: confirmed, not taken, or not taken with the hold still open.
 
