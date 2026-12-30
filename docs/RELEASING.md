@@ -95,9 +95,11 @@ hash. `@changesets/changelog-github` (PR links and authors) needed a
 Check the result before committing:
 
 - `pnpm smoke:pack` passes: every tarball has LICENSE, its entry files and no `workspace:` ranges, and installs and imports in a clean project.
-- `measure:payment-without-session` in `connectors/woocommerce` passes against a local WCPOS store. It checks
-  behaviour that WCPOS does not promise (ADR-107), so a new plugin version is added to
-  `WOO_PAYMENT_WITHOUT_SESSION_VERSIONS` only after it passes there.
+- `measure:payment-without-session` in `connectors/woocommerce` has run against a local store with the newest released
+  WCPOS. It compares expected cash, sales total and running total between till and store (ADR-107). On 2.0.12 it ends
+  with 1, because the sales total and the running total differ. That does not stop the release. It means the version stays
+  out of `WOO_PAYMENT_WITHOUT_SESSION_VERSIONS`. When it ends with 0 on a newer version, add that version there and the
+  line it printed to `payment-without-session.measured.json`.
 - `.changeset/` holds only `config.json` (and `README.md`, if present). Every
   pending changeset is consumed. In pre mode the changeset files stay, and
   every one is listed in `.changeset/pre.json`.

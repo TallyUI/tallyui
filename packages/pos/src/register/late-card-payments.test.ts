@@ -653,10 +653,10 @@ it.each([['captured', 0, 1000], ['failed', -600, 400]] as const)('PW51: sold on 
 });
 
 it('PW52: sold on S2, completed again in S3, refused, completed in S4 after the report of S3, then failed: taken off S2 once', async () => {
-  const s2 = await open(), two = await close(s2, [{ ...split(s2), syncStatus: 'pending', warnings: [] }]);
-  const s3 = await open(), three = await close(s3, [{ ...split(s3, s2), id: 'again', syncStatus: 'pending', warnings: [] }]);
-  // Reopened after the report of S3, so the third order has no session of its own.
-  const s4 = await open(), { sessionId: _none, ...rest } = split(s3, s2), third: PosOrder = { ...rest, id: 'third', countedInClosureOf: s3 };
+  const s2 = await open(), first = split(s2), two = await close(s2, [{ ...first, syncStatus: 'pending', warnings: [] }]);
+  const s3 = await open(), three = await close(s3, [{ ...split(s3, s2), id: 'again', saleId: first.id, syncStatus: 'pending', warnings: [] }]);
+  // Reopened after the report of S3, so the third order has no session of its own. Its `saleId` is the order before it, which S2 does not know.
+  const s4 = await open(), { sessionId: _none, ...rest } = split(s3, s2), third: PosOrder = { ...rest, id: 'third', saleId: 'again', countedInClosureOf: s3 };
   const four = await close(s4, [{ ...third, toCheckSessionId: s4 }]);
   expect(four.breakdowns.cards_to_check).toMatchObject({ count: 1, amount_minor: 600, carried: [{ ...origin(two), payment_id: 'card' }] });
   decide(third, 'failed');

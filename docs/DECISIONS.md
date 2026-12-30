@@ -9222,15 +9222,19 @@ A new read of a payment's session is placed by this rule, not by copying the rea
   named beside it is the only sign.
 - **A store that does not declare it, and a sale completed before the update,** keep the figures they had: the payment is counted, and its line
   says "Counted in this session".
-- **WooCommerce.** A WCPOS store leaves the payment out when the payment's record names no session and the order's `_wcpos_session` does. This is
-  behaviour we measured, not a contract the plugin promises, so the connector declares it only for the exact versions measured, 2.0.12 and
-  2.1.0-beta.1, never from a version upward. The second was a build of the plugin's main at af4aba2b4, not a release package, and other builds
-  of main carry the same version. Any other version, also a newer one, goes back to the old figures until it is measured. A sale keeps
-  the fact it completed with.
+- **WooCommerce: no version declares it.** WCPOS 2.0.12 leaves the payment out of the expected cash when the payment's record names no session and
+  the order's `_wcpos_session` does. But it adds up its sales total and its running total from the same payments and ignores the totals the till
+  sends. Measured on 2.0.12 with a sale of 12.00, 5.00 of it without a session: expected cash 107.00 on both sides, sales 12.00 at the till and
+  7.00 at the store. The store's running total stays 5.00 short from then on, and it records a mismatch on that report and on the next one. So a
+  WooCommerce store keeps the old figures. **Accepted limit (#3554):** its expected cash is too high by the payment taken without a session,
+  at the till and in the store, and the report names that payment. A drawer figure that is high and named can be explained at the count; a sales
+  total that is short for good cannot be repaired. A plugin version is declared only when expected cash, sales total and running total all agree
+  there. The kept script measures them, `payment-without-session.measured.json` holds the result, and a test refuses a version without it.
 - **Limit.** A sale the store refused because it no longer sells an item, reopened with money to hand back, cannot be finished when one of its
   payments has no session: the till cannot say which drawer the money goes back from. Nor can the till discard it with the
   money paid back while an item that can be sold is on it. The cashier is told why in plain words, and to ask a manager.
 - Medusa and Vendure count a payment that names no session in the closure that lists its order, so they need a new order.create version first.
+  Until then no store declares it, and the till's side of this rule changes no report.
 
 **Amended 2026-12-27 (Front desk): a closure can't name less for a held payment than the store recorded.** The first rule was that the
 closure's amount always stands. That lets a closure hide a shortage. Float 11.00, a 10.00 cash sale, 10.00 taken out of the drawer: the
