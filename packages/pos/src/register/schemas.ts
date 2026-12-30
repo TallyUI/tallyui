@@ -1,8 +1,8 @@
 /**
  * The register's local collections (ADR-032): sessions, cash movements and closures. Port
  * provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c`, where they are at versions 1, 0
- * and 1; sessions are at version 3 here (ADR-078, plus the count note, desk ruling 18 Nov, and the
- * opening count with held cash, ADR-106), movements and closures at version 0.
+ * and 1; sessions are at version 4 here (ADR-078, plus the count note, desk ruling 18 Nov, the
+ * opening count with held cash, ADR-106, and the accepted clock question, #3570), movements and closures at version 0.
  *
  * All three are local only, like `pos_orders`: the app creates them and never replicates them
  * (a replicated collection must never take local writes, #53). WCPOS's outbox fields
@@ -42,6 +42,8 @@ export interface RegisterSession {
   opening_counted_minor?: number | null;
   opening_held_minor?: number | null;
   opening_held_order_ids?: readonly string[] | null;
+  /** The question about the device's clock this session was opened past, and who answered it; null when none was. Local only: neither the store nor the closing report is told. */
+  opening_clock?: { by: string | null; shown_at: string; compared_at: string; compared_with: 'store' | 'last_use' } | null;
   closed_without?: readonly ClosedWithoutSale[] | null;
   opening_variance_minor?: number | null;
   counting_started_at_gmt?: string | null;
@@ -118,7 +120,7 @@ const nullableMinor: JsonSchema = { type: ['integer', 'null'] };
 const tenders: JsonSchema = { type: 'object', additionalProperties: minor };
 
 export const registerSessionSchema: RxJsonSchema<RegisterSession> = {
-  title: 'Register sessions', version: 3, primaryKey: 'id', type: 'object', additionalProperties: false,
+  title: 'Register sessions', version: 4, primaryKey: 'id', type: 'object', additionalProperties: false,
   properties: {
     id, register_id: id, store_key: nullableText,
     status: { type: 'string', maxLength: 20 },
@@ -128,6 +130,9 @@ export const registerSessionSchema: RxJsonSchema<RegisterSession> = {
     expected_float_minor: nullableMinor, counted_float_minor: minor, opening_variance_minor: nullableMinor,
     opening_counted_minor: { ...nullableMinor, default: null }, opening_held_minor: { ...nullableMinor, default: null },
     opening_held_order_ids: { type: ['array', 'null'], items: text, default: null },
+    opening_clock: { type: ['object', 'null'], default: null, additionalProperties: false,
+      properties: { by: nullableText, shown_at: text, compared_at: text, compared_with: { type: 'string', enum: ['store', 'last_use'] } },
+      required: ['by', 'shown_at', 'compared_at', 'compared_with'] },
     closed_without: { type: ['array', 'null'], default: null, items: {
       type: 'object', additionalProperties: false,
       properties: { sale_id: text, store_order_id: nullableText, amount_minor: minor, cash_minor: minor, currency: text },
@@ -170,6 +175,9 @@ export function registerSessionCreator(): RxCollectionCreator<RegisterSession> {
     doc.opening_held_minor = null;
     doc.opening_held_order_ids = null;
     doc.closed_without = null;
+    return doc;
+  }, 4: (doc) => {
+    doc.opening_clock ??= null;
     return doc;
   } } };
 }

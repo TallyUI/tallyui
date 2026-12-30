@@ -23,9 +23,11 @@
  * 'restart-leg-amount-changed' records the till and store amounts before changing a restored payment.
  * TallyUI addition (ADR-039, #3250): `refund-released` records a manager releasing a refund the store gave no usable answer for,
  * written before the refund's record changes. `sessionId` is the open session, `refundSessionId` the refund's own.
+ * TallyUI addition (#3570): `opening-clock-accepted` records a session opened past a question about the device's clock, with the times the cashier was shown.
  */
 import { createLogger } from '../logging';
 import { mintUuid } from './register-document';
+import type { OpeningClockQuestion } from './opening-clock';
 import type { CashMovement, Closure, RegisterSession } from './schemas';
 
 /** The register-session logging scope; the app attaches its own sinks (console, remote, toast). */
@@ -41,6 +43,7 @@ type Movement = Pair & { movementId: string; movementType: CashMovement['type'];
 type SimpleKind = 'counting-started' | 'counting-abandoned' | 'approval-refused' | 'x-report-dispatched' | 'drawer-dispatched';
 export type RegisterFact =
   | (Human & { kind: 'session-opened'; amount: number; variance: RegisterSession['opening_variance_minor'] })
+  | (Human & OpeningClockQuestion & { kind: 'opening-clock-accepted' })
   | (Human & { kind: SimpleKind })
   | (Human & { kind: 'session-closed'; closureId: string } & Pick<Closure, 'number' | 'counted' | 'variance'>)
   | (Human & Movement & { kind: 'movement-recorded' })
@@ -127,6 +130,9 @@ export function recordRegisterFact(fact: RegisterFact): void {
       return emit('Sale autosave failed', 'register.sale-autosave-failed', { orderId: fact.orderId, error: fact.error }, 'warn');
     case 'session-opened':
       return emit('Register session opened', 'register.session-opened', { amount: fact.amount, variance: fact.variance });
+    case 'opening-clock-accepted':
+      return emit('Register opened although its clock looked wrong', 'register.opening-clock-accepted',
+        { shown: fact.shown, compared: fact.compared, comparedWith: fact.comparedWith }, 'warn');
     case 'counting-started':
       return emit('Register session counting started', 'register.counting-started');
     case 'counting-abandoned':

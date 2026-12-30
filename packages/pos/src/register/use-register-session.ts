@@ -17,7 +17,7 @@
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { combineLatest, map, of, switchMap } from 'rxjs';
 import type { RxCollection } from 'rxdb';
-import { neutralFailureClass, type RegisterHeldPayment, type RegisterInfo, type RegisterSessionAlreadyOpenData, type ServerCapabilities } from '@tallyui/core';
+import { neutralFailureClass, type RegisterHeldPayment, type RegisterInfo, type RegisterSessionAlreadyOpenData, type ServerCapabilities, type StoreClock } from '@tallyui/core';
 import { CLOSURE_HOLDING_REJECTIONS, closureSending } from '../outbox/register-outbox';
 import { safeErrorString } from '../outbox/safe-error';
 import type { CashRounding, Payment } from '../order/types';
@@ -36,6 +36,7 @@ import { closureFigures } from './closure-figures';
 import { closureRefunds, paymentMethodTotals } from './closure-payment-methods';
 import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, heldPaymentsOf, ledgerPaymentIds, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, soldWithoutSession, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
+import { judgeOpeningClock, lastUseOf, readStoreClockInTime, type OpeningClockQuestion } from './opening-clock';
 import { refundedOrderSelector, splitPageRefunds } from './page-refunds';
 import { closeNeedsApproval, closureVariance } from './register-count.helpers';
 import {
@@ -158,6 +159,8 @@ export interface UseRegisterSessionOptions {
   storeRegister?: RegisterInfo;
   /** The connector's `registerTotals`, asked in the background when `storeRegister` came without running totals (#3335). */
   readStoreTotals?: (registerId: string) => Promise<RegisterInfo['counters'] | undefined>;
+  /** The connector's `storeClock`, asked when a register is opened, for at most 3 seconds. Without it the clock is only compared with the register's last use. */
+  readStoreClock?: () => Promise<StoreClock | undefined>;
   /** The store uses register sessions; `false` turns everything off, as WCPOS's `sessionsOn`. */
   enabled: boolean;
   /** The signed-in cashier, for the facts and `opened_by`/`closed_by`. */
@@ -754,6 +757,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
        * An unknown stored status refuses with `RegisterNeedsUpgradeError`.
        * A register whose store has another currency refuses with `RegisterOtherCurrencyError`.
        * A conflict session refuses with `RegisterSessionConflictError`; superseded and abandoned sessions do not block.
+       * A device clock that can't be right refuses with `RegisterClockRefusedError`; one that looks wrong with
+       * `RegisterClockQuestionError`, which `acceptClock` answers for 10 minutes. Neither writes anything.
        */
       openSession: async (input: {
         expectedFloatMinor: number | null;
@@ -764,6 +769,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         lastCountHeldCashMinor?: number;
         /** The cashier confirmed a count below the held cash, so the float is zero. */
         acceptBelowHeld?: boolean;
+        /** The cashier opens anyway: what the `RegisterClockQuestionError` showed. */
+        acceptClock?: OpeningClockQuestion;
       }) => {
         // A double tap in one database: the second call sees the first's promise, set before its first await.
         const key = registerId ?? '';
@@ -772,6 +779,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           const { sessions, closures, orders, registerId, register } = live();
           const refuseOtherCurrency = () => { if (mismatches.current.get(registerId) === 'other') throw new RegisterOtherCurrencyError(); };
           refuseOtherCurrency();
+          // Asked before the reads below, so a session opened during the wait is still seen.
+          const storeClock = await readStoreClockInTime(options.readStoreClock);
           await sweep(true);
           // The storage, not the rendered snapshot or a cached query, which can lag a new write.
           const rows = await readFresh(sessions, { selector: { register_id: registerId } });
@@ -792,14 +801,19 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
               input.lastCountHeldCashMinor !== lastCountFigures(closureRows, waiting, registerId, options.currency).lastCountHeldCashMinor) {
             throw new RegisterHeldCashChangedError();
           }
-          const { lateRefunds, ...opening } = input;
-          let id: string | undefined;
-          if (lateRefunds !== undefined) {
-            // Run the store's held-cash guard before writing any answers.
+          const { lateRefunds, acceptClock, ...opening } = input;
+          // The store's held-cash guard, run before the clock is judged and before any answer is written.
+          const refuseBelowHeld = () => {
             if (!Number.isSafeInteger(cashMinor) || cashMinor < 0 || (input.acceptBelowHeld
               ? !Number.isSafeInteger(input.countedFloatMinor) || input.countedFloatMinor < 0 : input.countedFloatMinor < cashMinor)) {
               throw new store.RegisterOpeningCountBelowHeldError();
             }
+          };
+          const judgeClock = () => judgeOpeningClock({ now: Date.now(), storeClock, lastUse: lastUseOf(rows, closureRows), accepted: acceptClock });
+          let clock: OpeningClockQuestion | null;
+          let id: string | undefined;
+          if (lateRefunds !== undefined) {
+            refuseBelowHeld();
             const applied = refunds ? await readFresh(refunds, { selector: { registerId, status: 'applied' } }) : [];
             const pending = unlistedRefunds({
               refunds: applied, registerId,
@@ -817,6 +831,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
               throw new RegisterLateRefundsChangedError();
             }
             refuseOtherCurrency(); // Again, right before the first write: the store's row may have changed during the reads.
+            clock = judgeClock();
             id = mintUuid();
             const at = new Date().toISOString();
             // A crash or failed insert leaves answers for a missing session. The next opening finds them again.
@@ -834,13 +849,18 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
                 return { ...stored, lateAnswer, ...(answer === 'not_yet' ? { appliedSessionId: lateAnswer.sessionId } : {}) };
               });
             }
-          } else refuseOtherCurrency();
+          } else {
+            refuseOtherCurrency();
+            refuseBelowHeld();
+            clock = judgeClock();
+          }
           const orderIds = waiting.filter((sale) => heldOrderPayCashMinor([sale], registerId, options.currency) > 0).map((sale) => sale.id);
           // One moment for both: at midnight a second clock read could fall on the next day.
           const openedAt = new Date().toISOString();
           const [year, month, day] = store.businessDayOf(openedAt, timezone).split('-').map(Number);
           const row = await store.openSession(sessions, {
             ...opening, id, held: { cashMinor, orderIds }, registerId, openedBy: actor.id, businessDay: { year, month, day }, openedAt, storeKey: options.storeKey,
+            openingClock: clock && { by: actor.id, shown_at: clock.shown, compared_at: clock.compared, compared_with: clock.comparedWith },
           });
           await bookPageSales(orders, sessions, registerId, row.id, options.currency).catch((error: unknown) => {
             registerFactsLogger.error('Register page sale read failed', { context: { registerId, error: safeErrorString(error) } });
@@ -852,6 +872,10 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
             kind: 'session-opened', actor, sessionId: row.id, registerId: row.register_id,
             amount: row.counted_float_minor, variance: row.opening_variance_minor,
           });
+          if (clock) {
+            const { shown, compared, comparedWith } = clock;
+            recordRegisterFact({ kind: 'opening-clock-accepted', actor, sessionId: row.id, registerId: row.register_id, shown, compared, comparedWith });
+          }
           return row;
         })();
         const remove = setEntry(openingByRegister, key, database, run);

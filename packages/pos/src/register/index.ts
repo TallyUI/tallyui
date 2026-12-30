@@ -46,6 +46,7 @@ export { registerFactsLogger, recordRegisterFact, type Actor, type RegisterFact 
 export type { UnlistedRefund } from './unlisted-refunds';
 export { useRegisterSession, RegisterTenderInProgressError, RegisterSaleSavingError, RegisterSessionAlreadyOpenError, RegisterCloseIncompleteError, RegisterHeldCashChangedError, RegisterLateRefundsChangedError, RegisterApprovalRequiredError } from './use-register-session';
 export type { ApprovalNeeded, UseRegisterSessionOptions } from './use-register-session';
+export { RegisterClockRefusedError, RegisterClockQuestionError, type OpeningClockQuestion } from './opening-clock';
 export { registerCommandSchema, registerCommandCollection, registerCommandsLogger, sessionOpenCommand, sessionTransitionCommand, movementCommand, closureCommand, reconcileRegisterCommands } from './register-commands';
 export {
   adoptRegisterResults, adoptStoreTotals, takeOverSession, abandonSession, dropRegisterCommands, previewRegisterDrop, isLiveAtStore, closureApprovalStatus, reapproveClosure, RegisterReapproveError,
