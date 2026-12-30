@@ -2,7 +2,7 @@ import { useEffect, useId, useRef, useState, type ReactNode } from 'react';
 import { Pressable, ScrollView, Text, View } from 'react-native';
 import { type PosRefund, captureStates, payBackDescriptor, refundPartsOf, terminalRefundOwedMinor } from '@tallyui/pos';
 import { useFormatMoney, useOptionalConnector, knownWarnings, type PaymentMethodDescriptor, type SettleOutcome } from '@tallyui/core';
-import { adminRejected, canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, needsAdminReasonOf, needsAttention, noteDelivery, payBackSessionOf, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal, type TakenOverSession } from '@tallyui/pos';
+import { adminRejected, canCancelOnStore, canPayRestOnStore, canReverseOnStore, captureNotPaid, extrasNotSent, isRequeueableOrder, isTimeRefusal, needsAdminReasonOf, needsAttention, noteDelivery, payBackSessionOf, refundDueOf, REOPENABLE_CODES, settledOnStore, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, UPDATE_UNSENDABLE, type OutboxState, type PosOrder, type ReopenRefusal, type TakenOverSession } from '@tallyui/pos';
 import { orderReference } from './order-reference';
 import { shortTime } from './since-text';
 import { TakenOverEntries } from './taken-over-entry';
@@ -104,6 +104,9 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
       // ADR-107: the store no longer takes a payment marked as taken with no session open.
       : order.error?.code === 'invalid_payload' && order.error.data?.paymentWithoutSession === 1
       ? resend('orders.refusal_no_session', 'orders.refusal_no_session_press', 'orders.refusal_no_session_no_button')
+      // #3593: only the sale's time was refused, and a Retry sends the time of the Retry.
+      : isTimeRefusal(order.error)
+      ? resend('orders.refusal_time', 'orders.refusal_time_press', 'orders.refusal_time_no_button')
       : refusalCode === 'store_configuration'
       ? resend('orders.refusal_store_configuration', 'orders.refusal_store_configuration_press', 'orders.refusal_store_configuration_no_button')
       : t(refusalKey(refusalCode))

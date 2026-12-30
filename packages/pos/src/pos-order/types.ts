@@ -128,6 +128,8 @@ export interface PosOrder {
   /** The store's revision of that order as the reopen left it (ADR-090). */
   baseRevision?: string;
   createdAt: string;
+  /** The time sent to the store in place of `createdAt` after a Retry of a sale refused for its time (#3593, pos_orders v39); `createdAt` never changes. */
+  sendAt?: string;
   currency: string;
   pricesIncludeTax: boolean;
   lines: PosOrderLine[];
