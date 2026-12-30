@@ -96,12 +96,16 @@ export function OrderSyncNotices({ order, stuck, children, retryLabel }: OrderSy
   const leg = typeof order.error?.data?.clientPaymentId === 'string' ? order.payments.find((payment) => payment.id === order.error?.data?.clientPaymentId) : undefined;
   // #1101: the store created this order, so invalid_payload's "a form the store can't read" would be wrong.
   const refusalCode = left && order.error?.code === 'invalid_payload' ? 'platform_error' : order.error?.code;
+  const resend = (retry: string, press: string, noButton: string) => retryLabel === undefined ? t(retry) : retryLabel === null ? t(noButton) : t(press, { label: retryLabel });
   const sentence = order.syncStatus === 'rejected'
     ? order.storeOrderId !== undefined && ['reopen_required', 'revision_conflict'].includes(order.error?.code ?? '')
       ? t('orders.reopen_again') : order.error?.code === 'payment_unverified'
       ? leg ? t('orders.refusal_payment_unverified_amount', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) }) : t('orders.refusal_payment_unverified')
+      // ADR-107: the store no longer takes a payment marked as taken with no session open.
+      : order.error?.code === 'invalid_payload' && order.error.data?.paymentWithoutSession === 1
+      ? resend('orders.refusal_no_session', 'orders.refusal_no_session_press', 'orders.refusal_no_session_no_button')
       : refusalCode === 'store_configuration'
-      ? retryLabel === undefined ? t('orders.refusal_store_configuration') : retryLabel === null ? t('orders.refusal_store_configuration_no_button') : t('orders.refusal_store_configuration_press', { label: retryLabel })
+      ? resend('orders.refusal_store_configuration', 'orders.refusal_store_configuration_press', 'orders.refusal_store_configuration_no_button')
       : t(refusalKey(refusalCode))
     : order.syncStatus === 'pending' && order.error?.code === UPDATE_UNSENDABLE
     ? retryLabel === undefined ? t('pos_sale.update_unsendable_message') : retryLabel === null ? t('orders.update_unsendable_no_button') : t('orders.update_unsendable_press', { label: retryLabel })

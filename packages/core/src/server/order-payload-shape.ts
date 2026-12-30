@@ -52,6 +52,10 @@ export function payloadShapeErrors(payload: unknown): string[] {
         check(typeof item.sessionId === 'string' && item.sessionId.length > 0 && item.sessionId.length <= 36,
           `${path}.sessionId`, 'a string of at most 36 characters')
       }
+      if (!isLines && item.noSession !== undefined) {
+        check(item.noSession === true, `${path}.noSession`, 'true when present')
+        check(item.sessionId === undefined, `${path}.noSession`, 'absent on a payment with a sessionId')
+      }
       if (isLines && item.taxInclusive !== undefined) {
         check(typeof item.taxInclusive === 'boolean', `${path}.taxInclusive`, 'a boolean')
       }

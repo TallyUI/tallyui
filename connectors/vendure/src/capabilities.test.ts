@@ -17,6 +17,11 @@ function stubFetch(info: () => Response, probe: () => Response = () => json({ da
 const read = () => readVendureCapabilities('https://vendure.test', { Authorization: 'Bearer tok' });
 
 describe('readVendureCapabilities', () => {
+  it.each([[{ paymentWithoutSession: 1 }], [{}]])('NS13 reads /info %j as that capability and no other (ADR-107)', async (body) => {
+    stubFetch(() => json(body));
+    await expect(read()).resolves.toStrictEqual({ orderCreate: 1, ...body });
+  });
+
   it('T13 reads a versioned chargeTaxMode and warns once for each malformed advertisement', async () => {
     let body: { chargeTaxMode?: unknown } = {};
     stubFetch(() => json(body));
