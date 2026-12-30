@@ -1131,6 +1131,29 @@ interface OrderCreatePayload {
           - Limit: a sale reopened after its session's close takes the first
             time with it. The store may refuse it for its time once more,
             and a Retry then sends it.
+        - **Amended 2026-12-30 (#3570): the till checks its clock when a
+          register opens.** `actions.openSession` looks at the device's
+          clock once, after every other refusal and before the first write.
+          - Before 2020 on any store, or more than 24 hours ahead of a store
+            that refuses such times (Medusa and Vendure) while that store's
+            time is known: refused, with no way past.
+          - 10 minutes or more away from the store's time, either way: the
+            cashier is asked. On WooCommerce that is also the answer to a
+            clock more than 24 hours ahead, because WooCommerce keeps any
+            readable time.
+          - When the store's time is not known within 3 seconds, the clock
+            is compared with the last use of this register on this till, and
+            a clock more than 24 hours behind it is asked about. It is a
+            question and not a refusal, because the till's own records may
+            have been made with a wrong clock.
+          - "Open anyway" is kept with the session as `opening_clock` (who,
+            the time shown, the time compared, and with what;
+            `register_sessions` schema 4, one-way) and is recorded as the
+            fact `register.opening-clock-accepted`. It is not sent to the
+            store and not printed on the closing report. It counts for 10
+            minutes of the device's clock.
+          - Not covered: a clock that changes while the register is open,
+            and a register whose opening a store has refused already.
         - A byte-only check of a per-sale fact that has its own code
           (`invalid_quantity`, `underpaid`) may instead run after the claim
           and be stored under that code (below). The two answers are

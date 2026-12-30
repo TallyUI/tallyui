@@ -131,6 +131,10 @@ reports no session rather than throwing.
   `(registerId) => connector.registerTotals(context, registerId)`. Leave it out
   when the connector has none. The hook asks in the background and nothing waits
   for it.
+- `readStoreClock` (optional) — the connector's `storeClock`, as
+  `() => connector.storeClock(context)`. Leave it out when the connector has
+  none. Opening a register waits for it for up to 3 seconds. See **The
+  device's clock** below.
 - `drafts` (required) — the sale's `order_drafts` collection, or `null` if
   the app never parks a sale. A parked sale's taken legs count on the Z of
   the session that took them.
@@ -210,6 +214,24 @@ the register to take payment.":
   longer match `unlistedRefunds`; ask again and retry.
 
 ### Refunds from an earlier session
+
+**The device's clock.** `openSession` checks it before it writes anything and
+can reject with two errors. `OpenRegisterCard` handles both. An opening screen
+of your own must do the same, or a cashier with a wrong clock cannot open the
+register:
+
+- `RegisterClockRefusedError` (`shown`): the clock can't be right. Show the time
+  and ask the cashier to set the date and time on the device. There is no way
+  past.
+- `RegisterClockQuestionError` (`shown`, `compared`, `comparedWith`): the clock
+  is off from the store's time (`'store'`) or behind the last use of this
+  register (`'last_use'`). Show both times and let the cashier open the register
+  anyway. Then call `openSession` again with the same input plus
+  `acceptClock: { shown, compared, comparedWith }`. The answer counts for 10
+  minutes and is kept with the session in `opening_clock`.
+
+An app that passes no `readStoreClock` still gets the check against 2020 and
+against the last use.
 
 A refund the store answers while no session is open is on no report. The
 same goes for a refund made in a session that another till took over, or
