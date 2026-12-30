@@ -6486,8 +6486,9 @@ interface OrderCreatePayload {
        the embedded basis. It returns `{ refunds, orphans, unreadable, unscoped, otherCurrency, progress, error,
        complete }`. `unreadable` counts the rows the connector could not read: shown with a count, never summed.
        Refunds are kept once by id across pages, as decision 6 keeps orders.
-       - **Scope.** When the report is scoped by store, cashier or register, a refund counts only when its order
-         matches that scope. Each page's orders are fetched with one `getOrders` call, each order once per read. An
+       - **Scope.** When the report is scoped by store, cashier, register or where the order was made (`createdVia`,
+         #3567), a refund counts only when its order matches that scope. Each
+         page's orders are fetched with one `getOrders` call, each order once per read. An
          order still missing, or one that carries no scope field (for example, an order TallyUI rang, which has no
          register: ADR-090 decision 6), makes the refund `unscoped`: shown with a count, never summed. An order with
          a different value in any set field puts the refund outside the report, even when another set field is
