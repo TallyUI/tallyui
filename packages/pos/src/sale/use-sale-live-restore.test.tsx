@@ -1032,5 +1032,24 @@ describe('useSale live restore', () => {
       expect(await resume(till, order.id)).toBeNull();
       expect(await data(order.id)).toBeUndefined();
     });
+
+    it('RN32 with a session in force the copy moves to that session, as before', async () => {
+      const order = await seed('s1', 'register-2');
+      const till = renderSale({ session: { ...session, id: 's2' } });
+      await expectDemoted(order.id, 's1');
+      await writeOrderDraft(db.pos_drafts, order, undefined, { live: { sessionId: 's1', registerId: 'register-2', at: early } });
+      expect(await resume(till, order.id)).toBeNull();
+      expect(await live(order.id)).toMatchObject({ sessionId: 's2', registerId: 'register-1' });
+    });
+
+    it('RN33 an amount entered but not completed keeps the copy too', async () => {
+      const order = await seed('s1', 'register-1', early, []);
+      const enteredPayment = { paymentId: 'entered', registerId: 'register-1', method: 'external' as const, methodId: 'terminal', amountMinor: 1000, at: early };
+      await writeOrderDraft(db.pos_drafts, order, undefined, { live: { sessionId: 's1', registerId: 'register-1', at: early }, enteredPayment });
+      const till = renderSale(off);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(await live(order.id)).toMatchObject({ sessionId: 's1', registerId: 'register-1' });
+      expect(JSON.parse(await data(order.id)).enteredPayment).toMatchObject({ amountMinor: 1000 });
+    });
   });
 });
