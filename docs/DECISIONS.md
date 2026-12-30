@@ -7764,13 +7764,15 @@ interface OrderCreatePayload {
     Then the rounding is refused, unless the refund takes all the money left on the order. The goods can still be
     refunded without it. An amount counts as put to rows when it is their sum, exact or with each net and tax rounded.
     The rounded sum can leave up to half a minor unit per figure with the customer, as the till's own part refunds can.
-    Two refusals are stricter than needed. A line refunded in parts can come back a cent dearer than it was sold,
+    Three refusals are stricter than needed. A line refunded in parts can come back a cent dearer than it was sold,
     because the tax of each part is rounded; one refund in the store is enough for that when tax is added to the
-    price. So the minor unit the till allows such a line does not count here. And one of two units sold below 0 that
-    was honestly taken back counts as not whole.
+    price. So the minor unit the till allows such a line does not count here. One of two units sold below 0 that
+    was honestly taken back counts as not whole. And a refund that carries a deposit at 0.00 without giving any of it
+    back is refused like one that hides the rounding there.
     Limits: rounding that the merchant put on the shipping, or on a fee that was not refunded in full, looks the same as
     a part refund of it. It is not noticed, so the customer gets the rounding a second time. The same goes for rounding
-    typed onto an item while a deposit taken off was left alone: it looks like a smaller refund of the item. On a sale
+    typed onto an item that was refunded for less than it was sold for, also while a deposit taken off was left alone: it
+    looks like a smaller refund of the item. On a sale
     rounded down, an item, the shipping or a fee refunded short by the rounding is not noticed either, and the customer
     gets the rounding too little. The caller must ask for what is left of the fee, not for what the sale held. Once every item was given
     back without the rounding, or an item was given back by its money alone, the till has no refund left to send the
