@@ -316,6 +316,9 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   const woo = taxContext.rounding?.granularity === 'woocommerce' && taxContext.getTaxRates ? taxContext.rounding : undefined;
   // Row 497: a held item's parked tax lines, while a held leg is captured or moving; a void ends the hold at the next build.
   const retaxedIds = new Set<string>(); // lines whose tax was edited: no longer held, their parked lines are the old tax's
+  // Each shipping charge's inherited class at its first recalculation: a restore adds shipping after every line, so a held charge's
+  // saved rate is that class's, and it holds only while the lines still give that class. Never overwritten: the class can come back.
+  const firstInherited = new Map<string, string | null | undefined>();
   const heldFor = (id: string) => {
     const held = options.heldRates;
     return held?.taxLines.has(id) && !retaxedIds.has(id) && (options.holdFigures || payments.some((p) => held.legIds.includes(p.id) && (countsTowardPaid(p) || isInMotion(p))))
@@ -713,17 +716,20 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       ...(input.exemptMinor !== undefined ? { exemptMinor: input.exemptMinor } : {}),
       ...(input.percent !== undefined ? { percent: input.percent } : {}) };
     if (woo) {
+      const inherits = shipping && (taxContext.shippingTaxClass === undefined || taxContext.shippingTaxClass === 'inherit');
       const taxClass = shipping
-        ? taxContext.shippingTaxClass === undefined || taxContext.shippingTaxClass === 'inherit'
+        ? inherits
           ? woocommerceTax.resolveInheritedShippingTaxClass(lineItems.map((line) => ({
             tax_class: line.taxClass, taxable: line.taxStatus !== 'none',
           })), taxContext.taxClassSlugs ?? [])
           : taxContext.shippingTaxClass
         : input.taxClass;
+      if (inherits && !firstInherited.has(id)) firstInherited.set(id, taxClass);
+      const classMoved = inherits && firstInherited.get(id) !== taxClass;
       // A `none` shipping line is untaxed as WCPOS saves it (its _woocommerce_pos_data meta clears the store's shipping taxes).
       const untaxed = shipping ? taxStatus === 'none' || taxClass === woocommerceTax.NO_SHIPPING_TAX : taxStatus === 'none';
       const line = wooLine(input.amountMinor, taxClass === woocommerceTax.NO_SHIPPING_TAX || (shipping && untaxed) ? undefined : taxClass,
-        inclusive, untaxed, shipping, id);
+        inclusive, untaxed, shipping, classMoved ? undefined : id);
       return { id, name: input.name, amountMinor: input.amountMinor, taxClass: input.taxClass, taxStatus, ...mode,
         ...(input.storeLineId !== undefined ? { storeLineId: input.storeLineId } : {}),
         ...line };

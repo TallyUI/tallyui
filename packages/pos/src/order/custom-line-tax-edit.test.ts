@@ -2,7 +2,7 @@ import { describe, expect, it, vi } from 'vitest';
 import type { woocommerceCoupons } from '@tallyui/core';
 import type { TaxContext, WooRate } from '../tax/types';
 import { createOrderBuilder, type OrderBuilder, type OrderCouponContext } from './order-builder';
-import { restoreOrderDraft } from './order-drafts';
+import { draftKeeps, restoreOrderDraft } from './order-drafts';
 import type { Order } from './types';
 
 // ADR-092, 30 Dec 2026: after a custom line's tax edit the order is what it would have been with the new tax from the start.
@@ -89,6 +89,7 @@ describe.each(contexts)('updateLine on a custom line\'s tax, $context', ({ make 
     expect(whole(edited(row, taxContext))).toStrictEqual(whole(build(row, taxContext, row.to).getSnapshot()));
   });
 
+  // A builder-level case: useSale refuses this edit, since the sale has an unlocked payment (LT7).
   it('LT3 row 12: a name edit keeps the saved rate; a class change then takes today\'s', () => {
     const paid = build({ name: '', ...toReduced }, make(false, 200000, 70000), { taxClass: 'reduced' });
     paid.addPayment({ method: 'cash', amountMinor: 500, reference: 'Cash', status: 'captured' });
@@ -131,4 +132,57 @@ it.each(wooRows)('LT2 row $name, WooCommerce: the whole order is the one built w
   expect(order.taxMinor).toBeLessThan(old.taxMinor);
   if (row.name.startsWith('11')) expect(order.coupons).toMatchObject([{ code: 'ten', discountMinor: 100 }]);
   else expect(order.shipping![0].taxMicros).not.toBe(old.shipping![0].taxMicros);
+});
+
+// A WooCommerce store order with the store's own payment on it, parked and resumed on its saved rates: a product of 20.00 at reduced,
+// custom lines of 10.00 and shipping of 10.00, which keeps its saved rate only while the class it inherits is unchanged.
+interface HeldRow {
+  name: string; product?: false; customs?: Tax[]; taxStatus?: 'none'; shippingTaxClass?: string; after?: TaxContext;
+  act: (builder: OrderBuilder) => void; taxMinor: number; totalMinor: number; shippingPpm: number[];
+}
+const custom = (id: string, tax: Tax = {}) => ({ id, productId: `custom:${id}`, custom: true as const, name: id, ...tax, unitPrice: { amount: 1000, currency: 'EUR' } });
+const reduce = (builder: OrderBuilder) => builder.updateLine('a', { taxClass: 'reduced' });
+const reduceAndBack = (builder: OrderBuilder) => { reduce(builder); builder.updateLine('a', { taxClass: null }); };
+const moved = woo(false, 200000, 70000);
+const heldRows: HeldRow[] = [
+  { name: 'S1 custom to reduced', act: reduce, taxMinor: 200, totalMinor: 4200, shippingPpm: [50000] },
+  { name: 'S2 the custom line removed', act: (builder) => builder.removeItem('a'), taxMinor: 150, totalMinor: 3150, shippingPpm: [50000] },
+  { name: 'S3 a standard custom line added', customs: [], act: (builder) => { builder.addLine(custom('a')); }, taxMinor: 300, totalMinor: 4300, shippingPpm: [100000] },
+  { name: 'S4 to reduced and back', act: reduceAndBack, taxMinor: 300, totalMinor: 4300, shippingPpm: [100000] },
+  { name: 'S5 new rates, to reduced', after: moved, act: reduce, taxMinor: 240, totalMinor: 4240, shippingPpm: [70000] },
+  { name: 'S6 new rates, to reduced and back', after: moved, act: reduceAndBack, taxMinor: 400, totalMinor: 4400, shippingPpm: [100000] },
+  { name: 'S7 new rates, another standard line stays', customs: [{}, {}], after: moved, act: reduce, taxMinor: 370, totalMinor: 5370, shippingPpm: [100000] },
+  { name: 'S8 no tax to standard', product: false, customs: [{ taxStatus: 'none' }], act: (builder) => builder.updateLine('a', { taxStatus: 'taxable' }),
+    taxMinor: 200, totalMinor: 2200, shippingPpm: [100000] },
+  { name: 'S9 new rates, shipping not inherited', shippingTaxClass: 'reduced', after: moved, act: reduce, taxMinor: 220, totalMinor: 4220, shippingPpm: [50000] },
+  { name: 'S10 untaxed shipping', taxStatus: 'none', act: reduce, taxMinor: 150, totalMinor: 4150, shippingPpm: [] },
+];
+/** Parks the sale through JSON and resumes it on its saved rates, which leaves the total as it was. */
+function parkAndResume(builder: OrderBuilder, taxContext: TaxContext) {
+  const saved = JSON.parse(JSON.stringify(builder.getSnapshot())) as Order;
+  const resumed = restoreOrderDraft(saved, { currency: 'EUR', taxContext, ...draftKeeps(saved) });
+  expect(money(resumed.getSnapshot())).toStrictEqual(money(saved));
+  return resumed;
+}
+function heldSale({ product, customs = [{}], taxStatus, shippingTaxClass = 'inherit', after = woo() }: HeldRow) {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: { ...woo(), shippingTaxClass } });
+  if (product !== false) builder.addLine({ id: 'p', productId: '7', name: 'P', taxClass: 'reduced', unitPrice: { amount: 2000, currency: 'EUR' } });
+  customs.forEach((tax, index) => builder.addLine(custom('ab'[index], tax)));
+  builder.addShipping({ name: 'Post', amountMinor: 1000, ...(taxStatus ? { taxStatus } : {}) });
+  builder.addPayment({ method: 'external', amountMinor: 1000, reference: 'Cash', storePaymentId: 'p1', locked: true, status: 'captured' });
+  return parkAndResume(builder, { ...after, shippingTaxClass });
+}
+
+it.each(heldRows)('LT17 $name: shipping\'s rate, the tax and the total are the table\'s', (row) => {
+  const builder = heldSale(row);
+  row.act(builder);
+  const order = builder.getSnapshot();
+  expect(order.shipping![0].taxLines.map((tax) => tax.ratePpm)).toStrictEqual(row.shippingPpm);
+  expect(order).toMatchObject({ taxMinor: row.taxMinor, totalMinor: row.totalMinor });
+});
+
+it('LT18: after S1, a second park and resume keeps the new total', () => {
+  const builder = heldSale(heldRows[0]);
+  reduce(builder);
+  expect(parkAndResume(builder, woo()).getSnapshot()).toMatchObject({ taxMinor: 200, totalMinor: 4200 });
 });

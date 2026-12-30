@@ -5,15 +5,18 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { ServerCapabilities, StoreSettings } from '@tallyui/core';
-import { orderDraftSchema } from '../order';
+import { createOrderBuilder, orderDraftSchema } from '../order';
 import { toOrderCreateEnvelope } from '../pos-order/command';
 import { finalizeOrder } from '../pos-order/finalize';
-import { TaxProvider } from '../tax';
+import { createTaxContext, TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { CUSTOM_FACT_REFUSED, SALE_HAS_PAYMENT, useSale } from './use-sale';
 
 const settings: StoreSettings = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 100000, reduced: 50000 }, taxRates: {},
   taxClassSlugs: ['standard'], shippingTaxClass: 'inherit' };
+const wooRate = { label: 'VAT', priority: 1, compound: false, shipping: true };
+const wooSettings: StoreSettings = { ...settings, taxRounding: { granularity: 'woocommerce', roundAtSubtotal: false }, taxClassSlugs: ['standard', 'reduced'],
+  taxRates: { standard: [{ ...wooRate, id: 1, code: 'VAT-S', rate: '10.0000' }], reduced: [{ ...wooRate, id: 2, code: 'VAT-R', rate: '5.0000' }] } };
 const customLineFacts = { virtual: true, downloadable: true } as const;
 const recording: ServerCapabilities = { orderCreate: 14, customLineFacts };
 type Patch = Parameters<ReturnType<typeof useSale>['updateLine']>[1];
@@ -28,10 +31,10 @@ describe('useSale updateLine on a custom line\'s tax and facts (ADR-092, ADR-099
   afterEach(async () => { cleanup(); await db.remove(); });
 
   /** A till with the custom lines A 10.00 and B 10.00, both at the standard rate. */
-  function till(capabilities: ServerCapabilities) {
-    const { result } = renderHook(() => useSale(settings, { registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities, drafts: db.pos_drafts }),
-      { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(settings)}>{children}</TaxProvider> });
-    for (const name of ['A', 'B']) act(() => { expect(result.current.addCustomLine({ name, priceMinor: 1000 })).toMatchObject({ id: expect.any(String) }); });
+  function till(capabilities: ServerCapabilities, store = settings, names = ['A', 'B']) {
+    const { result } = renderHook(() => useSale(store, { registerId: 'register-1', cashierRef: 'cashier@store.test', capabilities, drafts: db.pos_drafts }),
+      { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(store)}>{children}</TaxProvider> });
+    for (const name of names) act(() => { expect(result.current.addCustomLine({ name, priceMinor: 1000 })).toMatchObject({ id: expect.any(String) }); });
     const update = (patch: Patch, line = 0) => {
       let refusal: string | null | undefined;
       act(() => { refusal = result.current.updateLine(result.current.order.lineItems[line].id, patch); });
@@ -94,5 +97,20 @@ describe('useSale updateLine on a custom line\'s tax and facts (ADR-092, ADR-099
     expect(result.current.order.lineItems).toMatchObject([{ name: 'A', taxClass: 'reduced', ...customLineFacts }, { name: 'B', taxClass: 'reduced', taxStatus: 'none' }]);
     expect(result.current.order.lineItems[0]).not.toHaveProperty('taxStatus');
     expect(result.current.order).toMatchObject({ taxMinor: 50, totalMinor: 2050 });
+  });
+
+  it('LT19: a resumed store order with the store\'s payment takes the edit, and inherited shipping follows', async () => {
+    const { result, update, parkAndResume } = till(recording, wooSettings, []);
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(wooSettings)),
+      storeOrder: { id: '41', revision: 'sha256:e9770195141c0459c5c766e9094d71e66766563f967c134c3a5449243749e298' } });
+    builder.addLine({ productId: '7', name: 'P', storeLineId: '1', taxClass: 'reduced', unitPrice: { amount: 2000, currency: 'EUR' } });
+    builder.addLine({ productId: 'custom:1', custom: true, name: 'A', storeLineId: '2', unitPrice: { amount: 1000, currency: 'EUR' } });
+    builder.addShipping({ name: 'Post', amountMinor: 1000, storeLineId: '3' });
+    builder.addPayment({ method: 'external', amountMinor: 1000, reference: 'Cash', storePaymentId: 'p1', locked: true, status: 'captured' });
+    act(() => { expect(result.current.openStoreOrder(builder.getSnapshot())).toBeNull(); });
+    await parkAndResume();
+    expect(result.current.order).toMatchObject({ storeOrder: { id: '41' }, payments: [{ storePaymentId: 'p1', locked: true }], taxMinor: 300, totalMinor: 4300 });
+    expect(update({ taxClass: 'reduced' }, 1)).toBeNull();
+    expect(result.current.order).toMatchObject({ taxMinor: 200, totalMinor: 4200 });
   });
 });

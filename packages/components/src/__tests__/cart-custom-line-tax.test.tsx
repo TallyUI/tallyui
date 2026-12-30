@@ -3,6 +3,7 @@ import { afterEach, describe, expect, it, vi } from 'vitest';
 import type { ServerCapabilities } from '@tallyui/core';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
+import { LineRecordEditor } from '../sale/line-record-editor';
 import { renderedClasses } from './fiber';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
 
@@ -143,5 +144,45 @@ describe('Cart Edit on a custom line\'s tax and facts', { timeout: 20_000 }, () 
   it('LT16: only the fact the store records has a switch', () => {
     editItem({ orderCreate: 14, customLineFacts: { downloadable: true } });
     expect(shown()).toEqual(['line-record-downloadable']);
+  });
+
+  /** The form alone on a custom line, then the same open form with other props. */
+  function openForm() {
+    const onApply = vi.fn((_patch: object) => null);
+    const form = (props: Partial<Parameters<typeof LineRecordEditor>[0]> = {}) => <><LineRecordEditor line={{ name: 'Item', custom: true }}
+      currency="EUR" canEditPrice lineTax={full.lineTax} taxClasses={[{ id: 'reduced', label: 'Reduced' }]} virtual
+      onApply={onApply} onClose={() => {}} {...props} /><PortalHost /></>;
+    const { rerender } = render(form());
+    return { onApply, change: (props: Parameters<typeof form>[0]) => rerender(form(props)) };
+  }
+
+  it.each([{ taxClass: 'reduced' }, { taxStatus: 'none' as const }])('LT20: the line\'s tax changes to %j while the form is open, and a new name leaves it', (tax) => {
+    const { onApply, change } = openForm();
+    change({ line: { name: 'Item', custom: true, ...tax } });
+    expect(screen.getByTestId('line-record-tax').textContent).toContain(tax.taxClass ? 'Reduced' : 'No tax');
+    rename('Tote');
+    click('Save');
+    expect(onApply.mock.calls).toStrictEqual([[{ name: 'Tote' }]]);
+  });
+
+  it.each([['the tax support', { lineTax: undefined }], ['the classes', { taxClasses: [] }]])('LT21: a class picked before %s went is not saved', (_name, props) => {
+    const { onApply, change } = openForm();
+    press('line-record-tax');
+    press('line-record-tax-class-reduced');
+    change(props);
+    expect(screen.queryByTestId('line-record-tax')).toBeNull();
+    rename('Tote');
+    click('Save');
+    expect(onApply.mock.calls).toStrictEqual([[{ name: 'Tote' }]]);
+  });
+
+  it('LT22: Virtual switched on before its support went is not saved', () => {
+    const { onApply, change } = openForm();
+    press('line-record-virtual');
+    change({ virtual: false });
+    expect(screen.queryByTestId('line-record-virtual')).toBeNull();
+    rename('Tote');
+    click('Save');
+    expect(onApply.mock.calls).toStrictEqual([[{ name: 'Tote' }]]);
   });
 });

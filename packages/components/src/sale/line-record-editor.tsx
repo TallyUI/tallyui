@@ -39,9 +39,15 @@ export function LineRecordEditor({ line, currency, canEditPrice, skuMaxLength, l
   const [price, setPrice] = useState(() => line.regularUnitPriceMinor === undefined ? '' : moneyInputText(line.regularUnitPriceMinor, currency, format));
   const [error, setError] = useState<string | null>(null);
   const lineTaxNow = { none: line.taxStatus === 'none', taxClass: line.taxClass ?? '' };
-  const [taxState, setTax] = useState(lineTaxNow);
-  const tax = canEditTax ? taxState : lineTaxNow;
-  const [facts, setFacts] = useState({ virtual: line.virtual === true, downloadable: line.downloadable === true });
+  // Only what the cashier picked. Until then, or once a pick's control is gone, the form shows and Save keeps the live line's value.
+  const [pickedTax, setPickedTax] = useState<{ none?: boolean; taxClass?: string }>({});
+  const [pickedFacts, setPickedFacts] = useState<{ virtual?: boolean; downloadable?: boolean }>({});
+  const showClasses = Boolean(lineTax?.classes && taxClasses?.length);
+  const noneShown = lineTax?.none || (showClasses && pickedTax.none === false); // a picked class also takes No tax off
+  const tax = { none: (canEditTax && noneShown ? pickedTax.none : undefined) ?? lineTaxNow.none,
+    taxClass: (canEditTax && showClasses ? pickedTax.taxClass : undefined) ?? lineTaxNow.taxClass };
+  const facts = { virtual: (virtual ? pickedFacts.virtual : undefined) ?? line.virtual === true,
+    downloadable: (downloadable ? pickedFacts.downloadable : undefined) ?? line.downloadable === true };
 
   function save() {
     const patch: Parameters<typeof onApply>[0] = {};
@@ -82,14 +88,14 @@ export function LineRecordEditor({ line, currency, canEditPrice, skuMaxLength, l
     <Label nativeID="line-record-sku" className="font-normal text-muted-foreground">{t('common.sku')}</Label>
     <FontTextInput accessibilityLabelledBy="line-record-sku" accessibilityLabel={t('common.sku')} value={sku} onChangeText={setSku} className={input} />
     {line.custom && <>
-      {lineTax?.classes && taxClasses?.length ? <>
+      {showClasses ? <>
         <Label nativeID="line-record-tax-label" className="font-normal text-muted-foreground">{t('common.tax')}</Label>
-        <TaxSelect testID="line-record-tax" labelId="line-record-tax-label" noTax={tax.none} taxClass={tax.taxClass} showNoTax={lineTax.none}
-          taxClasses={taxClasses} disabled={!canEditTax} onChange={(none, taxClass) => setTax({ none, taxClass })} />
-      </> : lineTax?.none ? toggleRow('line-record-no-tax', t('pos_cart.no_tax'), tax.none, () => setTax({ ...tax, none: !tax.none }), !canEditTax) : null}
-      {virtual && toggleRow('line-record-virtual', t('products.virtual'), facts.virtual, () => setFacts({ ...facts, virtual: !facts.virtual }))}
+        <TaxSelect testID="line-record-tax" labelId="line-record-tax-label" noTax={tax.none} taxClass={tax.taxClass} showNoTax={lineTax?.none}
+          taxClasses={taxClasses} disabled={!canEditTax} onChange={(none, taxClass) => setPickedTax(none ? { ...pickedTax, none } : { none, taxClass })} />
+      </> : lineTax?.none ? toggleRow('line-record-no-tax', t('pos_cart.no_tax'), tax.none, () => setPickedTax({ ...pickedTax, none: !tax.none }), !canEditTax) : null}
+      {virtual && toggleRow('line-record-virtual', t('products.virtual'), facts.virtual, () => setPickedFacts({ ...pickedFacts, virtual: !facts.virtual }))}
       {downloadable && toggleRow('line-record-downloadable', t('products.downloadable'), facts.downloadable,
-        () => setFacts({ ...facts, downloadable: !facts.downloadable }))}
+        () => setPickedFacts({ ...pickedFacts, downloadable: !facts.downloadable }))}
     </>}
     {canEditPrice && !line.custom && <>
       <Label nativeID="line-record-price" className="font-normal text-muted-foreground">{t('common.regular_price')}</Label>
