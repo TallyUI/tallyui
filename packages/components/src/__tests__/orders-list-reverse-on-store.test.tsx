@@ -47,8 +47,13 @@ it.each([
   expect(screen.getByText(manager)).toBeTruthy();
 });
 
-it('PW76: a payment first sold in a closed session is not given back in the open one', () => {
-  const sale: PosOrder = { ...order, payments: order.payments.map((leg) => leg.id === 'cash' ? { ...leg, sentWithoutSession: true, soldInSessionId: 'closed' } : leg) };
+it.each([
+  ['PW76: first sold in a closed session', 'open', ['closed']],
+  ['PW87: refused last in a closed session', 'closed', ['open']],
+  ['PW87: sold in a closed session in between', 'open', ['open', 'closed']],
+])('%s: the payment is not given back in the open one', (_, sessionId, soldInSessionIds) => {
+  const sale: PosOrder = { ...order, sessionId, payments: order.payments.map((leg) => leg.id === 'cash'
+    ? { ...leg, sentWithoutSession: true, soldInSessionIds } : { ...leg, sessionId: 'open' }) };
   render(<OrdersList orders={[sale]} openSessionId="open" onRetry={async () => 0} onReverseOnStore={done} />);
   expect(screen.queryByTestId(id)).toBeNull();
   expect(screen.getByText(manager)).toBeTruthy();

@@ -109,8 +109,8 @@ export interface PosOrderPayment {
   noSessionRegisterId?: string;
   /** The till told the store that no session holds this payment (`countedSessionOf`). Written when the sale completes, never later. pos_orders v38. */
   sentWithoutSession?: true;
-  /** The session of the order that first held a payment sent without a session (`Payment.soldInSessionId`), kept through later refusals; never sent to a store. pos_orders v38. */
-  soldInSessionId?: string;
+  /** Every session the sale was completed in while it held this payment, before this order (`Payment.soldInSessionIds`), in order, each once. Its money goes back only when they and this order's are all the open session (`payBackSessionOf`). Never sent to a store. pos_orders v38. */
+  soldInSessionIds?: readonly string[];
   /** 'server' for a leg the store's server captures (desk ruling A, 4 Dec 2026); absent on every other leg. pos_orders v27. */
   captureMode?: string;
   /** A server leg's payment intent from the reader collect, 1 to 255 characters; never sent (desk ruling A). pos_orders v27. */

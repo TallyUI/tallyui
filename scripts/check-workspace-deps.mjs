@@ -71,7 +71,7 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   // Needs attention for reopened sales (ADR-090 W4c): the pure row-aware Retry predicate and unsendable-update message, never a hook or the store.
   'isRequeueableOrder', 'UPDATE_UNSENDABLE', 'UPDATE_UNSENDABLE_MESSAGE',
   // Cancel order on store and give back and cancel (#1101): the pure store-order predicates and payment leg selectors, never a hook or the store.
-  'canCancelOnStore', 'settledOnStore', 'canPayRestOnStore', 'unrecordedLegs', 'canReverseOnStore', 'adminRejected', 'recordedLegs', 'tillPayments',
+  'canCancelOnStore', 'settledOnStore', 'canPayRestOnStore', 'unrecordedLegs', 'canReverseOnStore', 'adminRejected', 'recordedLegs', 'tillPayments', 'payBackSessionOf',
   'TILL_SESSION_CLOSED',
   // the largest price a line's keypad or form writes (KEYPAD-DIGIT-LIMIT): one pure number constant, never a hook or the store.
   'MAX_TENDER_MINOR',

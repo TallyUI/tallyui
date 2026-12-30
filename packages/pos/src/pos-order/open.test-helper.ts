@@ -22,7 +22,7 @@ export function versionThirtySeven(): RxJsonSchema<PosOrder> {
   const schema = structuredClone(posOrderSchema);
   const { properties } = schema.properties.payments.items as { properties: Record<string, unknown> };
   delete properties.sentWithoutSession;
-  delete properties.soldInSessionId;
+  delete properties.soldInSessionIds;
   return { ...schema, version: 37 };
 }
 

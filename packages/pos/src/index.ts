@@ -185,7 +185,7 @@ export { REOPENABLE_CODES, ReopenRefusedOrderError, reopenRefusedOrder, type Reo
 export { captureStates } from './pos-order';
 export { noteDelivery, type NoteDelivery } from './pos-order';
 export { taxExemptReasonDelivery, type TaxExemptReasonDelivery } from './pos-order';
-export { saleFigures, type SaleFigures, settledAwayOnStore, tillPayments } from './pos-order';
+export { payBackSessionOf, saleFigures, type SaleFigures, settledAwayOnStore, tillPayments } from './pos-order';
 export { extrasNotSent, type ExtrasNotSent } from './pos-order';
 export { refundDueOf, terminalRefundOwedMinor } from './pos-order';
 export { lockedRefundDueMinor, tillLegsTheStoreRefuses } from './pos-order/refund-due';

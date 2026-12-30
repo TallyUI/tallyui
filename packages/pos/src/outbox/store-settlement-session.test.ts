@@ -54,14 +54,17 @@ it.each([['s1', 1, { kind: 'done', status: 'cancelled' }], ['s2', 0, { kind: 'no
     expect(reverse).toHaveBeenCalledTimes(calls);
   });
 
-it.each([['reverse', 'none'], ['reverse', 'replay'], ['cancel', 'none'], ['cancel', 'replay']] as const)(
-  'PW75: %s with settlement %s: the order\'s own session is open, but another first sold the payment sent without a session', async (kind, settlement) => {
+it.each([
+  ['PW75', 'reverse', 'none', 's2', ['s1']], ['PW75', 'reverse', 'replay', 's2', ['s1']], ['PW75', 'cancel', 'none', 's2', ['s1']], ['PW75', 'cancel', 'replay', 's2', ['s1']],
+  ['PW86', 'reverse', 'none', 's1', ['s2']], ['PW86', 'cancel', 'none', 's1', ['s2']], ['PW86', 'reverse', 'none', 's2', ['s2', 's1']], ['PW86', 'cancel', 'none', 's2', ['s2', 's1']],
+] as const)(
+  '%s: %s with settlement %s: s2 is open, but the sale of %s, sent without a session and completed before in %j, was also completed in s1', async (_, kind, settlement, sessionId, soldIn) => {
     const id = uuidv7(), at = new Date().toISOString();
     const sending: NonNullable<PosOrder['storeSettlement']> = { kind, state: 'sending', at, attemptId: uuidv7(),
       ...(kind === 'reverse' && { legs: [{ paymentId: cash.id, commandId: uuidv7() }] }) };
-    await orders.insert({ id, sessionId: 's2', commandId: uuidv7(), createdAt: at, updatedAt: at, currency: 'EUR', pricesIncludeTax: false,
+    await orders.insert({ id, sessionId, commandId: uuidv7(), createdAt: at, updatedAt: at, currency: 'EUR', pricesIncludeTax: false,
       lines: [{ id: 'line', productId: 'shirt', name: 'Shirt', sku: 'BLUE', quantity: 1, unitPriceMinor: 2000, discountMinor: 0, netMinor: 2000, taxLines: [] }],
-      payments: [{ ...cash, noSessionRegisterId: 'register', takenAt: at, sentWithoutSession: true, soldInSessionId: 's1' }, { ...cash, id: 'rest' }],
+      payments: [{ ...cash, noSessionRegisterId: 'register', takenAt: at, sentWithoutSession: true, soldInSessionIds: [...soldIn] }, { ...cash, id: 'rest', sessionId: 's2' }],
       customer: null, totalMinor: 2000, subtotalMinor: 2000, discountMinor: 0, taxMinor: 0, syncStatus: 'rejected',
       error: { code: 'invalid_payload', message: 'part paid', data: { orderId: '115', displayId: '1001', ...(kind === 'reverse' && { recorded: 1 }) } },
       taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' }, ...(settlement === 'replay' && { storeSettlement: sending }) });

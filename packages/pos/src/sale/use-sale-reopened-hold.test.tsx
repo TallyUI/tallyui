@@ -33,7 +33,7 @@ async function reopened({ cash = 0, card = 0, gone = false, noIntent = false, af
   if (cash) builder.addPayment({ method: 'cash', amountMinor: cash });
   if (card > 0) builder.addPayment({ method: 'external', amountMinor: card, reference: 'Card' });
   builder.addPayment({ id: legId, method: 'external', captureMode: 'server', amountMinor: 100 - cash - card,
-    ...(soldIn ? { noSessionRegisterId: registerId, takenAt: '2026-12-06T07:00:00.000Z', sentWithoutSession: true as const, soldInSessionId: soldIn } : { sessionId: legSession }),
+    ...(soldIn ? { noSessionRegisterId: registerId, takenAt: '2026-12-06T07:00:00.000Z', sentWithoutSession: true as const, soldInSessionIds: [soldIn] } : { sessionId: legSession }),
     ...(!noIntent && { paymentIntentId: 'pi_hold' }) });
   const doc = await db.pos_orders.insert({ ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId,
     syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
@@ -443,7 +443,7 @@ it('H32: a cancel after a release keeps the release', async () => {
 
 it('PW77: a hold sent without a session is not cancelled when another session first sold it, though its order\'s own is open', async () => {
   const { sale, legId, reverse, cancel, original } = await reopened({ soldIn: 'other' }), before = await original(), draft = sale.current.order;
-  expect(before).toMatchObject({ sessionId, payments: [{ id: legId, sentWithoutSession: true, soldInSessionId: 'other' }] });
+  expect(before).toMatchObject({ sessionId, payments: [{ id: legId, sentWithoutSession: true, soldInSessionIds: ['other'] }] });
   expect(before.payments[0]).not.toHaveProperty('sessionId');
   expect(await cancel()).toEqual({ outcome: 'refused', error: REOPEN_SESSION_CLOSED });
   expect(reverse).not.toHaveBeenCalled();
@@ -456,7 +456,7 @@ it('PW78: nor is it released', async () => {
   await cancelUnknown();
   // The cancel that arms the release asks the same session, so the release's own question needs the other one after it.
   await doc.incrementalModify(data => {
-    data.payments.find(payment => payment.id === legId)!.soldInSessionId = 'other';
+    data.payments.find(payment => payment.id === legId)!.soldInSessionIds = ['other'];
     return data;
   });
   const before = await original();
@@ -466,11 +466,30 @@ it('PW78: nor is it released', async () => {
   expect(await original()).toStrictEqual(before);
 });
 
+it.each([
+  ['PW88: not cancelled', 'cancel', 'the refused order is of another session', 'other', [sessionId]],
+  ['PW88: not cancelled', 'cancel', 'another session completed it in between', sessionId, [sessionId, 'other']],
+  ['PW89: not released', 'release', 'the refused order is of another session', 'other', [sessionId]],
+  ['PW89: not released', 'release', 'another session completed it in between', sessionId, [sessionId, 'other']],
+] as const)('%s (%s): the open session first sold the hold, but %s', async (_, how, _why, orderSession, soldIn) => {
+  const { doc, legId, reverse, cancel, cancelUnknown, release, original } = await reopened({ soldIn: sessionId });
+  if (how === 'release') await cancelUnknown();
+  await doc.incrementalModify(data => {
+    data.sessionId = orderSession;
+    data.payments.find(payment => payment.id === legId)!.soldInSessionIds = [...soldIn];
+    return data;
+  });
+  const before = await original(), asked = reverse.mock.calls.length;
+  expect(await (how === 'release' ? release : cancel)()).toEqual({ outcome: 'refused', error: REOPEN_SESSION_CLOSED });
+  expect(reverse).toHaveBeenCalledTimes(asked);
+  expect(await original()).toStrictEqual(before);
+});
+
 it.each(['cancelled', 'released'] as const)('PW79: a hold sent without a session is %s in the session that first sold it', async how => {
   const { legId, cancel, cancelUnknown, release, original } = await reopened({ soldIn: sessionId });
   if (how === 'released') await cancelUnknown();
   expect(await (how === 'released' ? release : cancel)()).toEqual({ outcome: 'cancelled' });
   const row = await original();
-  expect(row.payments).toMatchObject([{ id: legId, soldInSessionId: sessionId, amountMinor: 0, holdCancelledMinor: 100, holdEndReason: how }]);
+  expect(row.payments).toMatchObject([{ id: legId, soldInSessionIds: [sessionId], amountMinor: 0, holdCancelledMinor: 100, holdEndReason: how }]);
   expect(row.payments[0]).not.toHaveProperty('sessionId');
 });

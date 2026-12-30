@@ -57,7 +57,7 @@ import type { PosOrder } from './types';
  * Version 35 adds optional paymentOutcomes and the optional, indexed captureChangedAt; identity migration, one-way like version 31.
  * Version 36 adds the customer's optional taxIdSource; identity migration, one-way like version 31.
  * Version 37 adds a payment's optional noSessionRegisterId and the order's optional, indexed noSessionTakenAt; identity migration, one-way like version 31.
- * Version 38 adds a payment's optional sentWithoutSession and soldInSessionId; identity migration, one-way like version 31.
+ * Version 38 adds a payment's optional sentWithoutSession and soldInSessionIds; identity migration, one-way like version 31.
  */
 /** A customer's address on an order (#722, OrderAddress): ten optional strings. */
 const orderAddressSchema = { type: 'object', additionalProperties: false, properties: {
@@ -183,7 +183,7 @@ export const posOrderSchema: RxJsonSchema<PosOrder> = {
         paidBackMinor: { type: 'integer', minimum: 1 }, paidBackKind: { type: 'string', enum: ['cash_returned', 'terminal_refund_owed'] },
         holdCancelledMinor: { type: 'integer', minimum: 1 },
         captureMode: { type: 'string', minLength: 1, maxLength: 32 }, paymentIntentId: { type: 'string', minLength: 1, maxLength: 255 },
-        takenAt: { type: 'string', maxLength: 40 }, noSessionRegisterId: { type: 'string' }, sentWithoutSession: { type: 'boolean' }, soldInSessionId: { type: 'string' },
+        takenAt: { type: 'string', maxLength: 40 }, noSessionRegisterId: { type: 'string' }, sentWithoutSession: { type: 'boolean' }, soldInSessionIds: { type: 'array', items: { type: 'string' } },
       }, required: ['id', 'method', 'amountMinor'],
     } },
     taxExempt: { type: 'boolean', enum: [true] },

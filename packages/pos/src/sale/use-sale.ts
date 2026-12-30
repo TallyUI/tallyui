@@ -23,7 +23,7 @@ import { PAYMENT_STATE_UNKNOWN, PaymentStateUnknownError } from '../payment-driv
 import { resolvePartialLeg as resolvePartialLegOf, type ResolvePartialLegResult } from '../payment-driver/resolve-partial-leg';
 import type { PaymentDriver } from '../payment-driver/types';
 import { driverForMethod, type PaymentDriverRegistry } from '../payment-driver/registry';
-import { finalizeOrder, uuidv7, type PosOrder } from '../pos-order';
+import { finalizeOrder, payBackSessionOf, uuidv7, type PosOrder } from '../pos-order';
 import { REOPENABLE_CODES } from '../pos-order/reopen';
 import { isUuid } from '../pos-order/uuidv7';
 import { AFTER_CLOSE_PAYMENTS_CHANGED, afterCloseChanged, changeOverCash, MESSAGE_NAME_MAX, referenceError, referenceReason, withSentForm } from '../pos-order/finalize';
@@ -2482,7 +2482,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           const stored = data.payments.find((payment) => payment.id === legId);
           if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
             || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_CANCEL_NOT_SAVED;
-          if (!sessionAllows(stored.sessionId ?? stored.soldInSessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
+          const openId = await openSessionId();
+          if (!sessionAllows(payBackSessionOf(stored, data, openId), openId)) return REOPEN_SESSION_CLOSED;
           return stored;
         };
         const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
@@ -2547,7 +2548,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           const stored = data.payments.find((payment) => payment.id === legId);
           if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
             || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_RELEASE_NOT_SAVED;
-          if (!sessionAllows(stored.sessionId ?? stored.soldInSessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
+          const openId = await openSessionId();
+          if (!sessionAllows(payBackSessionOf(stored, data, openId), openId)) return REOPEN_SESSION_CLOSED;
           return stored;
         };
         const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
@@ -2735,15 +2737,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       let posOrder: PosOrder;
       const methods = opts.paymentMethods ?? defaultPaymentMethods(), payBack = payBackPlan(snapshot, methods);
       const goneVariant = snapshot.reopenedFor === 'unknown_variant';
-      // A reopened payment without a session is treated as the first order's that held it, else its refused order's, so its cash is a pay-back of that session, never ordinary change here.
+      const session = tenderSession.current?.session ?? opts.session;
+      // A reopened payment without a session is treated as the session's that must be open to pay it back, else its refused order's, so its cash is a pay-back of that session, never ordinary change here.
       const takenIn = goneVariant ? snapshot.payments : snapshot.payments.map((leg) => leg.reopened && leg.sessionId === undefined
-        ? { ...leg, sessionId: leg.soldInSessionId ?? refused?.sessionId ?? refused?.lateSessionId } : leg);
+        ? { ...leg, sessionId: payBackSessionOf(leg, refused ?? {}, session?.id) ?? refused?.lateSessionId } : leg);
       const owed = payBackPlan({ ...snapshot, payments: takenIn }, methods), owedMinor = owed?.owedMinor ?? 0;
       const owedText = formatMoney({ amount: owedMinor, currency: snapshot.currency }) ?? `${owedMinor} ${snapshot.currency}`;
       const sessionClosed = !goneVariant ? overpaidOtherSession(refused, owedText)
         : snapshot.payments.some((leg) => countsTowardPaid(leg) && leg.noSessionRegisterId !== undefined && leg.sessionId === undefined)
           ? REOPEN_PAYMENT_NO_SESSION : REOPEN_SESSION_CLOSED;
-      const session = tenderSession.current?.session ?? opts.session;
       // Only an unknown_variant sale needs a session on each payment: for another code one still without a session in `takenIn` is not checked.
       if (owed && ((goneVariant && !session) || takenIn.some((leg) => countsTowardPaid(leg)
         && (goneVariant || leg.sessionId !== undefined) && leg.sessionId !== session?.id))) {
@@ -3182,8 +3184,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const sessionClosed = (data?: { sessionId?: string; lateSessionId?: string }) => goneVariant ? REOPEN_SESSION_CLOSED
           : overpaidOtherSession(data, formatMoney({ amount: owedMinor, currency }) ?? `${owedMinor} ${currency}`);
         const openId = await openSessionId();
-        const barred = (data: { sessionId?: string; lateSessionId?: string; payments: readonly { sessionId?: string; soldInSessionId?: string }[] }) =>
-          data.payments.some((leg) => !sessionAllows(leg.sessionId ?? leg.soldInSessionId ?? data.sessionId ?? (goneVariant ? undefined : data.lateSessionId), openId));
+        const barred = (data: { sessionId?: string; lateSessionId?: string; payments: readonly { sessionId?: string; soldInSessionIds?: readonly string[] }[] }) =>
+          data.payments.some((leg) => !sessionAllows(payBackSessionOf(leg, data, openId) ?? (goneVariant ? undefined : data.lateSessionId), openId));
         if (openId === undefined) {
           const refused = (await orders.findOne(id).exec())?.toJSON();
           if (goneVariant || (refused && barred(refused))) return sessionClosed(refused);

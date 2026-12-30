@@ -1,9 +1,9 @@
 import type { SettleCancelRequest, SettleOutcome, SettlePayment, SettlePayRequest, SettlePayResult, SettleReverseRequest, SettleReverseResult } from '@tallyui/core';
 import type { RxCollection } from 'rxdb';
 import { outboxLogger } from './logger';
-import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, recordedLegs, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, uuidv7, type PosOrder, type PosOrderStoreSettlement } from '../pos-order';
+import { canCancelOnStore, canPayRestOnStore, canReverseOnStore, payBackSessionOf, recordedLegs, storeOrderLeft, TILL_SESSION_CLOSED, tillPayments, unrecordedLegs, uuidv7, type PosOrder, type PosOrderStoreSettlement } from '../pos-order';
 
-const inOpenSession = (order: PosOrder, open: string | undefined) => open !== undefined && tillPayments(order.payments).every((payment) => (payment.sessionId ?? payment.soldInSessionId ?? order.sessionId) === open);
+const inOpenSession = (order: PosOrder, open: string | undefined) => open !== undefined && tillPayments(order.payments).every((payment) => payBackSessionOf(payment, order, open) === open);
 function markClosed<T extends PosOrder>(data: T, kind: 'cancel' | 'reverse', at: string, attemptId?: string): T {
   const stored = data.storeSettlement;
   if (stored?.kind === kind && stored.state === 'sending' && (attemptId === undefined || stored.attemptId === attemptId)) {

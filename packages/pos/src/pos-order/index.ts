@@ -13,7 +13,7 @@ export { storeOrderLeft } from './store-order-left';
 export { captureNotPaid } from './capture-not-paid';
 export { receiptHold, type ReceiptHold } from './receipt-hold';
 export { adminRejected, TALLY_ADMIN_REJECTED } from './admin-rejected';
-export { saleFigures, type SaleFigures, settledAwayOnStore, tillPayments } from './till-payments';
+export { payBackSessionOf, saleFigures, type SaleFigures, settledAwayOnStore, tillPayments } from './till-payments';
 export { canCancelOnStore, canPayRestOnStore, canReverseOnStore, recordedLegs, settledOnStore, TILL_SESSION_CLOSED, unrecordedLegs } from './store-settlement';
 export { markAttentionHandled } from './attention-handled';
 export { moneyDivergence, type MoneyDivergence } from './money-divergence';

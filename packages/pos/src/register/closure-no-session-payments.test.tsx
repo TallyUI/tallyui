@@ -1,7 +1,7 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { formatMoney, type OrderCreateEnvelope, type ServerCapabilities } from '@tallyui/core';
-import { afterEach, assert, beforeEach, expect, it } from 'vitest';
+import { afterEach, assert, beforeEach, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -9,6 +9,7 @@ import { createOrderBuilder, orderDraftSchema, useParkedSales } from '../order';
 import { couponPricingBasis } from '../order/order-builder';
 import type { Payment } from '../order/types';
 import { applyOrderPayRecord } from '../order-pay/apply-record';
+import { reverseOnStore } from '../outbox/store-settlement';
 import { toOrderCreateEnvelope } from '../pos-order/command';
 import { finalizeOrder } from '../pos-order/finalize';
 import { reopenRefusedOrder } from '../pos-order/reopen';
@@ -670,30 +671,32 @@ it.each([
   expect(cards.map((row) => row?.count ?? 0)).toEqual(listed);
 });
 
-it('PW71 the session that first sold it stays with the payment: saved, restored, stored and reopened again in S3', async () => {
+it('PW71 every session that completed the sale stays with the payment: saved, restored, stored and reopened again in S3', async () => {
   const { s2, id } = await refusedOnce(), result = await register();
   await close(result);
   await next(result);
   const till = sale(sessionId);
   await till.resume(id);
-  expect(till.result.current.order.payments[0]).toMatchObject({ soldInSessionId: s2 });
+  expect(till.result.current.order.payments[0].soldInSessionIds).toEqual([s2]);
   await till.park();
   const again = await finishAgain(id);
-  expect(again).toMatchObject({ sessionId, payments: [{ sentWithoutSession: true, soldInSessionId: s2 }] });
+  expect(again).toMatchObject({ sessionId, payments: [{ sentWithoutSession: true, soldInSessionIds: [s2] }] });
   expect(sessionId).not.toBe(s2);
   await refuse(again, 'total_mismatch', { productId: 'item' });
   const last = sale(sessionId);
   await last.resume(await reopen(again.id));
-  expect(last.result.current.order.payments[0]).toMatchObject({ soldInSessionId: s2 });
+  expect(last.result.current.order.payments[0].soldInSessionIds).toEqual([s2, sessionId]);
 });
 
-/** Completed again in the open session and refused there because its only line is gone, then reopened: the sale whose discard pays all of it back. */
-async function refusedGone(id: string) {
+/** Completed again in the open session and refused there because its only line is gone, then reopened: the sale whose discard pays all of it back. `move` runs before it is resumed. */
+async function refusedGone(id: string, move = async () => {}) {
   const again = await finishAgain(id);
   expect(again).toMatchObject({ sessionId, payments: [{ amountMinor: 1000, sentWithoutSession: true }] });
   await refuse(again, 'unknown_variant', { productId: 'gone', variantId: 'gone' });
+  const back = await reopen(again.id, declared, (productId) => productId === 'gone');
+  await move();
   const { result: till, resume } = sale(sessionId);
-  await resume(await reopen(again.id, declared, (productId) => productId === 'gone'));
+  await resume(back);
   expect(till.current.discardPayBack()).toMatchObject({ totalMinor: 1000 });
   return { till, stored: async (): Promise<PosOrder> => (await db.pos_orders.findOne(again.id).exec()).toMutableJSON() };
 }
@@ -716,4 +719,93 @@ it('PW74 row 5, both refusals and the discard in S2: the 10.00 is paid back, and
   await act(async () => { expect(await till.current.discardAndPayBack()).toBeNull(); });
   expect((await stored()).payments).toMatchObject([{ amountMinor: 0, paidBackMinor: 1000, paidBackKind: 'cash_returned' }]);
   expect((await close(await register())).sales).toBe(0);
+});
+
+/** From T on R2 back to R1 and its session S2, still open. */
+function backTo(s2: string) {
+  cleanup();
+  registerId = 'register';
+  sessionId = s2;
+}
+/** 10.00 completed and refused in S2 on R1, then T opens on R2 while S2 stays open. */
+async function refusedThenT() {
+  const once = await refusedOnce();
+  registerId = 'second';
+  await open();
+  expect(sessionId).not.toBe(once.s2);
+  return once;
+}
+
+it('PW82 row 5, refused in S2 and then in T, whose report sold the 10.00: S2 pays nothing back, and the two reports hold it once', async () => {
+  const { outside, s2, id } = await refusedThenT(), back = await refusedTwice(id), t = await close(await register());
+  expect(t).toMatchObject({ sales: 1000, list: [named(outside, expect.any(String), inSales)] });
+  backTo(s2);
+  await expectRefused(back, outside);
+  cleanup();
+  const two = await close(await register());
+  expect(two.sales).toBe(0);
+  expect(t.sales + two.sales).toBe(1000);
+});
+
+it('PW83 row 6, the same with T still open: S2 pays nothing back', async () => {
+  const { outside, s2, id } = await refusedThenT(), back = await refusedTwice(id), t = sessionId;
+  backTo(s2);
+  await expectRefused(back, outside);
+  expect((await db.sessions.findOne(t).exec()).toJSON().status).toBe('open');
+});
+
+it('PW84 row 7, refused in S2, in T, whose report sold the 10.00, and in S2 again: S2 pays nothing back', async () => {
+  const { outside, s2, id } = await refusedThenT(), inT = await finishAgain(id);
+  await refuse(inT, 'total_mismatch', { productId: 'item' });
+  const back = await reopen(inT.id);
+  expect((await close(await register())).sales).toBe(1000);
+  backTo(s2);
+  await expectRefused(await refusedTwice(back), outside);
+});
+
+it('PW85 row 5, refused in S2 and then in T, whose report sold the 10.00, then discarded in S2: nothing is paid back', async () => {
+  const { outside, s2, id } = await refusedThenT();
+  const { till, stored } = await refusedGone(id, async () => {
+    expect((await close(await register())).sales).toBe(1000);
+    backTo(s2);
+  }), before = await stored();
+  await act(async () => { expect(await till.current.discardAndPayBack()).toBe(REOPEN_SESSION_CLOSED); });
+  expect(till.current.error).toBe(REOPEN_SESSION_CLOSED);
+  expect(await stored()).toStrictEqual(before);
+  expect(before.payments[0]).not.toHaveProperty('paidBackMinor');
+  expect(till.current.order).toMatchObject({ id: before.id, payments: [{ id: outside.id, amountMinor: 1000 }] });
+});
+
+it.each([['in S3, after the report of S2 sold it: not sent', true], ['in S2 as well: sent', false]] as const)(
+  'PW90 the 10.00 given back at the store, refused in S2 and again %s', async (_, later) => {
+    const { outside, s2, id } = await refusedOnce();
+    if (later) {
+      const result = await register();
+      expect((await close(result)).sales).toBe(1000);
+      await next(result);
+    }
+    const again = await finishAgain(id);
+    await refuse(again, 'invalid_payload', { productId: 'item' });
+    await patchOrder(again.id, (data) => ({ ...data, error: { ...data.error!, data: { orderId: '115', displayId: '1001', recorded: 1 } } }));
+    const stored = async (): Promise<PosOrder> => (await db.pos_orders.findOne(again.id).exec()).toMutableJSON(), before = await stored();
+    expect(before).toMatchObject({ sessionId, payments: [{ id: outside.id, soldInSessionIds: [s2] }] });
+    const done = { kind: 'done' as const, status: 'cancelled' }, reverse = vi.fn(async () => ({ outcome: done, voided: [outside.id] }));
+    expect(await reverseOnStore({ orders: db.pos_orders, openSessionId: () => sessionId, reverse }, again.id)).toEqual(later ? { kind: 'not_offered' } : done);
+    expect(reverse).toHaveBeenCalledTimes(later ? 0 : 1);
+    if (later) expect(await stored()).toStrictEqual(before);
+    else expect((await stored()).storeSettlement).toMatchObject({ kind: 'reverse', state: 'done' });
+  });
+
+it('PW92 row 8, completed after S2 closed and refused, then refused in S3 and made 8.00 there: S3 pays nothing back, as on main', async () => {
+  const { id, outside } = await parkedPart('cash', declared, 1000);
+  await open();
+  await close(await register());
+  const s2 = sessionId, late = await finishAgain(id);
+  expect(late).toMatchObject({ lateSessionId: s2, payments: [{ sentWithoutSession: true }] });
+  expect(late).not.toHaveProperty('sessionId');
+  await refuse(late, 'total_mismatch', { productId: 'item' });
+  const back = await reopen(late.id);
+  await open();
+  expect(sessionId).not.toBe(s2);
+  await expectRefused(await refusedTwice(back), outside);
 });
