@@ -7748,6 +7748,34 @@ interface OrderCreatePayload {
     gift card. Some of the items on a sale with a negative fee, or whose total was rounded down, by more than the
     allowance are then refused when the order's limit would lower them; choosing every item works. A returned item, or a
     credit written as an order line, counts as part of the order, so one item can take all that is left on it.
+  - **What a refund leaves open (2026-12-30, #3587 and #3589).** Two cases could give a customer more than the merchant
+    means, with nothing on the till to say so: the merchant gave back a plain amount in the store that names no item,
+    and the till then refunds an item in full; or every item comes back on an order that had an amount taken off, a
+    deposit for instance, and nobody settles that amount. Front desk, 2026-12-30: "the cashier is told first that an
+    amount was already refunded without saying for what, with the amount, and then chooses; no refusal", and "The refund
+    amount stays as it is, and before confirming the cashier is told that an amount taken off the order was not settled,
+    with the amount." So `wooRefundQuote` carries two figures more, and the refund, its request and its refusals stay as
+    they were.
+    `unnamedRefundedMinor`: per earlier refund, its amount less the money of its rows that name an item, a shipping row
+    or a fee of this order, and 0 when they fit within half a minor unit or once each figure is rounded. A row above 0 on
+    something not sold below 0 counts as money given back.
+    `unsettledDeductionMinor`: once no item sold above 0 is left to refund, what the items and fees sold below 0 took off
+    the order, less what refunds took back of each of them, this one included. It is never more than what the customer
+    still has for it: the shipping and fees that no refund took back, less the first figure, and less what the order's rows
+    add up to beyond its total, which a gift card without a row paid. So it is 0 when the order never had shipping or a fee above 0. A cash
+    rounding fee never counts, nor does shipping sold below 0. An exchange counts too: a returned item that is not in the
+    refund took money off the order in the same way.
+    Limits: an item whose money was all given back without a quantity still counts as left to refund, so the second
+    figure is not worked out until that item is taken back. A deposit that the merchant settled by giving less for an
+    item is still told, because the store does not say why an item went back for less. An amount that is missing from the
+    order's total without a row is not told by itself. An answer of the store without the list of shipping or fee rows makes
+    a named refund of them look unnamed. A plain refund that the merchant makes between the quote and
+    the send is not told; the order's limit still holds. An app that does not pass the quote's figures on to the form
+    shows nothing. A plain refund that was for an item is still taken off the second figure, so an open deposit can be told
+    too low or not at all; the first sentence shows then. The second figure is also silent when the money that stays is on no
+    row: the order's total is above its rows, or the store's answer has no shipping or fee rows. It can be one cent per row off
+    when a row with parts of a cent was refunded earlier in whole cents. An order with one shipping row above 0 and another
+    below 0 can be told more than what stays paid for. A reason that the merchant typed with a plain refund is not shown.
   - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
     else refused.
   - **Cash rounding on WooCommerce (2026-12-30, #3584).** A cash-rounded sale holds its rounding as a fee called

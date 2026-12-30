@@ -33,6 +33,10 @@ export interface RefundQuote {
   lines?: RefundQuoteLine[];
   /** With status ready: what the refund charges, shipping, adjustment and cash rounding included. */
   totalMinor?: number;
+  /** With status ready: the money earlier refunds gave back without saying for what. */
+  unnamedRefundedMinor?: number;
+  /** With status ready: money taken off the order, such as a deposit, that this refund leaves unsettled. */
+  unsettledDeductionMinor?: number;
   /** With status ready: the store's tax by rate (ADR-097), sent as the refund's extra.tax. */
   tax?: PosRefundTax;
   /** With status refused: the store's sentence. */
