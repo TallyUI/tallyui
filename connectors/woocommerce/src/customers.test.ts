@@ -769,6 +769,89 @@ describe('WooCommerce customers', () => {
     });
   });
 
+  describe('searchCashiers', () => {
+    const list = `${context.baseUrl}/customers?roles=administrator%2Cshop_manager%2Ccashier&per_page=20&orderby=last_name&order=asc`;
+    const answer = (body: unknown, init?: ResponseInit) => vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(body, init));
+
+    it.each(['', ' \t '])('CS1: no text (%j) lists the staff by last name', async (query) => {
+      const spy = answer([]);
+      await expect(customers.searchCashiers(context, query)).resolves.toStrictEqual({ cashiers: [] });
+      expect(spy).toHaveBeenCalledExactlyOnceWith(list, { method: 'GET', headers: context.headers, signal: context.signal });
+    });
+
+    it('CS2: sends the trimmed text with the same roles and sort', async () => {
+      const spy = answer([]);
+      await customers.searchCashiers(context, '  proof ');
+      expect(spy.mock.calls[0]![0]).toBe(list.replace('?', '?search=proof&'));
+    });
+
+    it('CS3: caps the limit, floors the page and puts it last', async () => {
+      const spy = answer([]);
+      await customers.searchCashiers(context, '', { limit: 500, page: 2.7 });
+      expect(spy.mock.calls[0]![0]).toBe(`${list.replace('per_page=20', 'per_page=50')}&page=2`);
+    });
+
+    it('CS3: sends no page for page 1', async () => {
+      const spy = answer([]);
+      await customers.searchCashiers(context, '', { page: 1 });
+      expect(spy.mock.calls[0]![0]).toBe(list);
+    });
+
+    it.each([
+      ['both names', { first_name: ' Ada ', last_name: 'Till', billing: { first_name: 'Bill', last_name: 'Payer' }, username: 'ada' }, 'Ada Till'],
+      ['only a last name', { first_name: '', last_name: 'Till', billing: { first_name: 'Bill', last_name: 'Payer' } }, 'Till'],
+      ['blank names and a billing name', { first_name: ' ', last_name: null, billing: { first_name: 'Bill', last_name: 'Payer' }, username: 'ada' }, 'Bill Payer'],
+      ['only a username', { first_name: '', last_name: '', billing: { first_name: '', last_name: ' ' }, username: 'ada', email: 'ada@example.invalid' }, 'ada'],
+      ['only an email', { username: ' ', email: 'ada@example.invalid' }, 'ada@example.invalid'],
+      ['nothing', { first_name: '', last_name: '', billing: null, username: null, email: '' }, '7'],
+    ])('CS4: names a row with %s', async (_name, row, name) => {
+      answer([{ id: 7, ...row }]);
+      expect((await customers.searchCashiers(context, '')).cashiers[0]!.name).toBe(name);
+    });
+
+    it('CS5: gives the id, name and account email and nothing else', async () => {
+      answer([
+        { ...addressedRow, id: 7, role: 'cashier', tax_ids: [{ type: 'eu_vat', value: 'DE123456789' }], meta_data: [{ key: 'vat_number', value: 'DE1' }] },
+        { id: 8, first_name: 'Bo', email: ' ', billing: { email: 'home@example.invalid' } },
+      ]);
+      await expect(customers.searchCashiers(context, '')).resolves.toStrictEqual({
+        cashiers: [{ id: '7', name: 'Gee Four', email: input.email }, { id: '8', name: 'Bo' }],
+      });
+    });
+
+    it('CS6: keeps a cashier the store answers as a customer', async () => {
+      answer([{ id: 7, first_name: 'Ada', role: 'customer' }]);
+      await expect(customers.searchCashiers(context, '')).resolves.toStrictEqual({ cashiers: [{ id: '7', name: 'Ada' }] });
+    });
+
+    it('CS7: reads the total, and has no total key without the header', async () => {
+      answer([], { headers: { 'X-WP-Total': '31' } });
+      await expect(customers.searchCashiers(context, '')).resolves.toStrictEqual({ cashiers: [], total: 31 });
+      answer([]);
+      expect('total' in await customers.searchCashiers(context, '')).toBe(false);
+    });
+
+    it('CS8: rejects a body that is not a list', async () => {
+      answer({});
+      const result = customers.searchCashiers(context, '');
+      await expect(result).rejects.toBeInstanceOf(CustomerServiceError);
+      await expect(result).rejects.toMatchObject({ code: 'server', message: 'unexpected response' });
+    });
+
+    it('CS8: a 403 rejects as it does for searchCustomersPage', async () => {
+      answer({}, { status: 403 });
+      const cashierError = await customers.searchCashiers(context, '').catch((error: unknown) => error);
+      answer({}, { status: 403 });
+      const customerError = await customers.searchCustomersPage(context, '').catch((error: unknown) => error);
+      expect(cashierError).toBeInstanceOf(ConnectorUnauthorizedError);
+      expect(cashierError).toStrictEqual(customerError);
+    });
+
+    it('CS9: is on the connector', () => {
+      expect(createWooCommerceConnector().searchCashiers).toBeTypeOf('function');
+    });
+  });
+
   describe.each([
     ['search', () => customers.searchCustomers(context, 'Gee')],
     ['get', () => customers.getCustomer(context, '3')],

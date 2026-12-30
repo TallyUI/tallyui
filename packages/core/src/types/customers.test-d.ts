@@ -1,5 +1,5 @@
 import { describe, expectTypeOf, it } from 'vitest';
-import type { Customer, CustomerAddress, CustomerInput, CustomerPage, CustomerPatch, CustomerSort, CustomerSortField, CustomerTaxId, SyncContext, TallyConnector } from '@tallyui/core';
+import type { Customer, CustomerAddress, CustomerInput, CustomerPage, CustomerPatch, CustomerSort, CustomerSortField, CustomerTaxId, StoreCashier, StoreCashierPage, SyncContext, TallyConnector } from '@tallyui/core';
 
 describe('TallyConnector.updateCustomer', () => {
   it('is optional, takes context, id and patch, and resolves a Customer', () => {
@@ -47,6 +47,19 @@ describe('TallyConnector.searchCustomersPage', () => {
 
   it('a page may carry no total', () => {
     expectTypeOf<CustomerPage['total']>().toEqualTypeOf<number | undefined>();
+  });
+});
+
+describe('TallyConnector.searchCashiers', () => {
+  it('is optional, takes a limit and a 1-based page and resolves a StoreCashierPage', () => {
+    expectTypeOf<Pick<TallyConnector, 'searchCashiers'>>().toEqualTypeOf<{
+      searchCashiers?: (context: SyncContext, query: string, options?: { limit?: number; page?: number }) => Promise<StoreCashierPage>;
+    }>();
+  });
+
+  it('a cashier carries an id, a name and maybe an email, and a page maybe a total', () => {
+    expectTypeOf<StoreCashier>().toEqualTypeOf<{ id: string; name: string; email?: string }>();
+    expectTypeOf<StoreCashierPage>().toEqualTypeOf<{ cashiers: StoreCashier[]; total?: number }>();
   });
 });
 

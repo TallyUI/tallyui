@@ -40,6 +40,15 @@ export interface CustomerPage {
   total?: number;
 }
 
+/** Someone who may work a till, as a cashier filter lists them: no address and no tax number. */
+export interface StoreCashier { id: string; name: string; email?: string }
+
+export interface StoreCashierPage {
+  cashiers: StoreCashier[];
+  /** Every cashier the query matches across all pages; undefined when the store gives no count. */
+  total?: number;
+}
+
 export type CustomerSortField = 'first_name' | 'last_name' | 'email' | 'date_created';
 
 /** The shape `CustomersList` reports from its column heads, so an app can pass it straight to customer search. */
