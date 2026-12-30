@@ -11,7 +11,7 @@ type Sold = [quantity: number, net: string, tax?: string];
 type Fee = Record<string, unknown> | null;
 /** An earlier refund as the store shows it. `lines` is [order line, quantity given back, money given back, its tax at rate 1]. `fees` is
  * [order fee, the total as the store writes it, its tax], or the raw `fee_lines`; 'absent' leaves it out. `shipping` is the shipping given
- * back; without it the list is left out. */
+ * back; without it the list is left out. Money given back on a line sold below 0 is below 0. */
 type Given = { amount: string; shipping?: string; lines?: Array<[number, number, string, string?]>; fees?: Array<[unknown, string, string?]> | 'absent' | { raw: unknown } };
 /** Lines get the ids 41, 42 and so on, fees 70, 71 and so on, refunds 50, 51 and so on. */
 type Shop = { sold: Sold[]; fees?: Fee[]; total: string; given?: Given[]; currency?: string; shipping?: string };
@@ -21,6 +21,7 @@ type SentLine = WooRefundData['body']['line_items'][number];
 /** The fee as our till writes it. */
 const rounding = (total: string, change: Record<string, unknown> = {}): Fee =>
   ({ name: 'Rounding', total, total_tax: '0.000000', tax_status: 'none', tax_class: '', meta_data: [], ...change });
+const minus = (text: string) => text.startsWith('-') ? text.slice(1) : `-${text}`;
 const named = (value: unknown) => [{ key: '_refunded_item_id', value }];
 
 function connect({ sold, fees = [], total, given = [], currency = 'USD', shipping }: Shop) {
@@ -33,7 +34,7 @@ function connect({ sold, fees = [], total, given = [], currency = 'USD', shippin
     line_items: sold.map(([quantity, net, tax], i) => ({ id: 41 + i, name: 'Mug', quantity, subtotal: net, subtotal_tax: tax ?? '0', total: net, total_tax: tax ?? '0',
       taxes: tax ? [{ id: 1, total: tax, subtotal: tax }] : [] })) };
   const refunds = given.map(({ amount, shipping: sent, lines = [], fees: back = [] }, i) => ({ id: 50 + i, parent_id: 11, amount,
-    line_items: lines.map(([line, quantity, net, tax]) => ({ quantity: -quantity, total: `-${net}`, total_tax: tax ? `-${tax}` : '0',
+    line_items: lines.map(([line, quantity, net, tax]) => ({ quantity: -quantity, total: minus(net), total_tax: tax ? `-${tax}` : '0',
       taxes: tax ? [{ id: 1, total: `-${tax}` }] : [], meta_data: named(String(line)) })),
     ...(sent ? { shipping_lines: [{ total: `-${sent}`, total_tax: '0', meta_data: named('60') }] } : {}),
     ...(back === 'absent' ? {} : { fee_lines: Array.isArray(back)
@@ -371,6 +372,56 @@ it('CR49 the first of two units was given back with the rounding on it, no round
   const body = await send(shop, one, 440);
   expect(body.line_items).toStrictEqual([taxedUnit]);
   expect(body.amount).toBe('4.40');
+});
+
+const short: Given = { amount: '1.020000', lines: [[41, 1, '4.000000']], fees: [[71, '2.980000']] };
+
+it('CR50 an earlier refund that did not take back all of a fee sold below 0: refused', async () => {
+  await cannotTell([short], 602, deposit, second);
+});
+
+it('CR51 an earlier refund that did not take back all of an item sold below 0: refused', async () => {
+  await cannotTell([{ amount: '7.020000', lines: [[41, 1, '10.000000'], [43, 1, '-2.980000']] }], 1002,
+    { ...shipped, sold: [[1, '10.000000'], [1, '10.000000'], [1, '-3.000000']], total: '22.020000' }, second);
+});
+
+it('CR52 an earlier refund that took back one of two units sold below 0: refused', async () => {
+  await cannotTell([{ amount: '7.020000', lines: [[41, 1, '10.000000'], [43, 1, '-2.980000']] }], 702,
+    { ...shipped, sold: [[1, '10.000000'], [1, '10.000000'], [2, '-6.000000']], total: '19.020000' }, [[42, 1], [43, 1]]);
+});
+
+it('CR53 an earlier refund that did not take back all of a fee sold below 0, no rounding asked for: as before', async () => {
+  for (const minor of [undefined, 0]) await gives({ ...deposit, given: [short] }, second, minor, [item(42, 1, '6.00')], '6.00');
+});
+
+const inclusive: Shop = { ...shipped, sold: [[1, '3.305785', '0.694215'], [1, '3.305785', '0.694215'], [1, '4.958678', '1.041322']], total: '19.020000' };
+const twoItems = (amount: string): Given => ({ amount, lines: [[41, 1, '3.305785', '0.690000'], [42, 1, '3.305785', '0.690000']] });
+
+it('CR54 an earlier refund of two items for the sum of their rounded figures', async () => {
+  const shop: Shop = { ...inclusive, given: [twoItems('8.000000')] }, third: Chosen = [[43, 1]];
+  expect(await quote(shop, third, 2)).toStrictEqual({ totalMinor: 602, lines: [{ orderLineId: '43', quantity: 1, netMinor: 496, taxMinor: 104, stockOnly: false }] });
+  const body = await send(shop, third, 602, 2);
+  expect(body.line_items).toStrictEqual([{ ...item(43, 1, '4.96'), refund_tax: [{ id: 1, refund_total: '1.04' }] }, fee(70, '0.02')]);
+  expect(body.amount).toBe('6.02');
+});
+
+it.each([['CR55', '8.020000'], ['CR56', '8.010000']])('%s an earlier refund of two items for more than their rounded figures, %s: refused', async (_, amount) => {
+  await cannotTell([twoItems(amount)], 602, inclusive, [[43, 1]]);
+});
+
+it('CR57 an earlier refund for the sum of a net and a tax that were each rounded', async () => {
+  await gives({ ...shipped, sold: [[1, '3.336000', '0.667200'], [1, '6.000000']], total: '15.020000',
+    given: [{ amount: '4.010000', lines: [[41, 1, '3.336000', '0.667200']] }] }, second, 2, [item(42, 1, '6.00'), fee(70, '0.02')], '6.02');
+});
+
+it('CR58 an earlier refund that took back a fee sold below 0, over by less than half a cent', async () => {
+  await gives({ ...deposit, given: [{ amount: '1.000000', lines: [[41, 1, '4.000000']], fees: [[71, '3.004000']] }] }, second, 2,
+    [item(42, 1, '6.00'), fee(70, '0.02')], '6.02');
+});
+
+it('CR59 an earlier refund of three items whose exact figures add up to its amount, their rounded figures do not', async () => {
+  await gives({ ...shipped, sold: [[1, '1.666667'], [1, '1.666667'], [1, '1.666667'], [1, '6.000000']], total: '16.020000',
+    given: [{ amount: '5.000000', lines: [[41, 1, '1.666667'], [42, 1, '1.666667'], [43, 1, '1.666667']] }] }, [[44, 1]], 2, [item(44, 1, '6.00'), fee(70, '0.02')], '6.02');
 });
 
 /** Sends a stored wire to a store that gives 10.00 back in cash. */
