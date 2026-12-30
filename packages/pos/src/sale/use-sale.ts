@@ -1,7 +1,8 @@
-import { type EarlierCash, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NOT_SET_UP, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNKNOWN_SESSION, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SALE_FINISHED, EARLIER_CASH_SETTLE_ONLY } from './earlier-cash';
+import { type EarlierCash, EARLIER_CASH_NEEDS_RECORD, EARLIER_CASH_NOT_SET_UP, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_OTHER_REGISTER, EARLIER_CASH_UNKNOWN_SESSION, EARLIER_CASH_NO_SESSION, EARLIER_CASH_NOT_RECORDED, EARLIER_CASH_ALREADY_RETURNED, EARLIER_CASH_CLOSING, EARLIER_CASH_UNPROVEN, EARLIER_CASH_SALE_FINISHED, EARLIER_CASH_SETTLE_ONLY } from './earlier-cash';
 export * from './earlier-cash';
 import { useEffect, useLayoutEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection, RxDocument } from 'rxdb';
+import { distinctUntilChanged, map, of, switchMap, type Observable } from 'rxjs';
 import type { CustomerAddress, CustomerTaxId, PaymentRounding, ProductTraits, ServerCapabilities, StockLevel, StoreSettings, woocommerceTax } from '@tallyui/core';
 import { defaultPaymentMethods, ORDER_META_KEY_MAX, ORDER_META_MAX, resolvePrice, useFormatMoney, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import { capturedMinor, countsTowardPaid, inMotionMinor, isInMotion, legCaptureMode, legStatus, takenLeg, tillCanVoidLeg } from '../tender/payment-legs';
@@ -37,7 +38,7 @@ import { recordRegisterFact, stampSession, type RegisterSessionCollection } from
 import { isRegisterClosing, REGISTER_CLOSING } from '../register/closing';
 import { readSession, RegisterSessionClosedError, RegisterSessionRequiredError } from '../register/session-store';
 import { cashToReturnMinor } from '../tender/cash-to-return';
-import { readFresh } from '../rxdb';
+import { readFresh, watchFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
@@ -261,7 +262,7 @@ export const CASH_SETTLE_LIMIT = 'Too many rounded cash payments on this sale: t
 /** voidTender's refusal for cashVoidRefusal's 'later_cash_rounding' (ADR-094 item 6); the components translate it as pos_checkout.void_later_cash_first. */
 export const VOID_LATER_CASH_FIRST = 'Void the later cash payment first.';
 /** Why voidTender would refuse a payment now (#1495); sale.voidRefusal returns it, and voidTender maps it to its error. */
-export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding' | 'partial_unresolved' | 'restart_unchecked' | 'restart_lookup_first' | 'earlier_session';
+export type VoidRefusal = 'sale_finished' | 'after_close' | 'leg_locked' | 'saving' | 'not_voidable' | 'later_cash_rounding' | 'partial_unresolved' | 'restart_unchecked' | 'restart_lookup_first' | 'earlier_session' | 'other_register';
 /** On the receipt the finished sale refuses edits and re-tender with this; `add` starts the next sale instead (v2 #2861). */
 export const SALE_FINISHED = 'This sale is finished. Start a new sale to change it.';
 /** startTender and complete() refuse with this while the order's store-priced coupons are stale or being priced again (TallyUI#710). */
@@ -347,6 +348,12 @@ const holdsOwnMoney = (sale: Order, entered?: EnteredPayment) => !!entered || sa
 /** Runs a builder call; an `Error` it throws becomes the refusal message to show, anything else is rethrown. */
 function refusalOf<T>(run: () => T): T | string {
   try { return run(); } catch (error) { if (error instanceof Error) return error.message; throw error; }
+}
+
+type NoSessionAnswer = Awaited<ReturnType<NonNullable<EarlierCash['noSessionCash']>>> | 'unanswered';
+/** Cash this sale holds that was taken while the till knew no session. */
+function takenNoSession(leg: Payment): leg is Payment & { noSessionRegisterId: string } {
+  return leg.method === 'cash' && countsTowardPaid(leg) && !leg.locked && !leg.reopened && !leg.sessionId && leg.noSessionRegisterId !== undefined;
 }
 
 /** Call under a `TaxProvider`: its tax context and the settings' currency price every sale. */
@@ -652,8 +659,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (overCapturedLegOf(paymentId)) return 'server_amount_differs';
   }
   const returningCash = useRef<{ paymentId: string; answer: Promise<boolean> } | null>(null);
+  // What the register last said of each payment taken with no session (#3517), and the question it answered. In memory only.
+  const noSession = useRef<{ asked?: string; sessionId?: string; registerId?: string; answers: Map<string, NoSessionAnswer> }>({ answers: new Map() });
+  /** That answer, only for the session and register it was asked under; undefined when the register has no say in this payment. */
+  function noSessionAnswer(leg: Payment): NoSessionAnswer | undefined {
+    const { session, registerId, earlierCash } = autosaveNow.current.opts, kept = noSession.current;
+    if (!earlierCash?.noSessionCash || earlierCash.sessionsOff() || !takenNoSession(leg)) return;
+    return kept.sessionId === session?.id && kept.registerId === registerId ? kept.answers.get(leg.id) ?? 'unanswered' : 'unanswered';
+  }
+  /** Also cash with no session, unless the register said it may be voided or refused here: with no answer it is asked again, never voided. */
   function earlierCashLeg(leg: Payment) {
-    const now = autosaveNow.current.opts;
+    const now = autosaveNow.current.opts, answer = noSessionAnswer(leg);
+    if (answer) return answer !== 'not_named' && answer !== 'other_register';
     return leg.method === 'cash' && countsTowardPaid(leg) && !leg.locked && !leg.reopened
       && typeof leg.sessionId === 'string' && leg.sessionId.length > 0 && leg.sessionId !== now.session?.id
       && !now.earlierCash?.sessionsOff() && (!!now.earlierCash || leg.sessionId !== tenderSession.current?.session?.id);
@@ -671,7 +688,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (release === 'no_charge_found' || release === 'store_cannot_find') return 'restart_unchecked';
     if (payment && hasUnresolvedPartial(payment)) return 'partial_unresolved';
     if (!payment || (payment.method !== 'cash' && payment.method !== 'external') || (!isReopenedHold(payment) && !tillCanVoidLeg(payment) && !legacyServerLeg(payment))) return 'not_voidable';
-    return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts()) ?? (earlierCashLeg(payment) ? 'earlier_session' : undefined);
+    return cashVoidRefusal(snapshot, paymentId, builderNow.current.getCashRoundingParts()) ?? (earlierCashLeg(payment) ? 'earlier_session' : noSessionAnswer(payment) === 'other_register' ? 'other_register' : undefined);
   }
   function overCapturedLegOf(paymentId: string) {
     if (!opts.restartLookup) return false;
@@ -684,7 +701,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   function showVoidRefusal(refusal: VoidRefusal) {
     const message = { sale_finished: SALE_FINISHED, after_close: AFTER_CLOSE_PAYMENTS_CHANGED, saving: SALE_SAVING,
-      restart_unchecked: RESTART_LEG_UNCHECKED, restart_lookup_first: RESTART_LOOKUP_FIRST, earlier_session: EARLIER_CASH_NEEDS_RECORD,
+      restart_unchecked: RESTART_LEG_UNCHECKED, restart_lookup_first: RESTART_LOOKUP_FIRST, earlier_session: EARLIER_CASH_NEEDS_RECORD, other_register: EARLIER_CASH_OTHER_REGISTER,
       later_cash_rounding: VOID_LATER_CASH_FIRST, partial_unresolved: PARTIAL_UNRESOLVED, leg_locked: null, not_voidable: null }[refusal];
     if (message) setError(message);
   }
@@ -2375,7 +2392,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const order = builder.getSnapshot(), leg = order.payments.find(p => p.id === paymentId)!;
         const amountMinor = cashToReturnMinor(order, leg);
         const outcome = amountMinor === 0 ? 'same_session' : await earlierCash.returnEarlierCash({
-          saleId: order.id, paymentId, takenIn: leg.sessionId!, takenAt: leg.takenAt, amountMinor, reason: `Cash given back, sale ${order.id}`.slice(0, 500),
+          saleId: order.id, paymentId, takenIn: leg.sessionId, noSessionRegisterId: leg.noSessionRegisterId, takenAt: leg.takenAt, amountMinor, reason: `Cash given back, sale ${order.id}`.slice(0, 500),
         });
         if (outcome === 'sale_finished') {
           finishedCopies.add(order.id);
@@ -2385,6 +2402,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (!here()) return false;
         if (outcome === 'recorded' || outcome === 'same_session' || outcome === 'nothing_to_record') return markVoided(paymentId);
         setError(outcome === 'still_open' ? EARLIER_CASH_STILL_OPEN
+          : outcome === 'other_register' ? EARLIER_CASH_OTHER_REGISTER
           : outcome === 'unproven' ? EARLIER_CASH_UNPROVEN
           : outcome === 'sale_finished' ? EARLIER_CASH_SALE_FINISHED
           : settleOnlyNow.current ? EARLIER_CASH_SETTLE_ONLY
@@ -2676,7 +2694,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const legs = builderNow.current.getSnapshot().payments.filter(earlierCashLeg);
         if (legs.length) {
           try {
-            const returned = await Promise.all(legs.map(leg => earlierCash.earlierCashReturned(leg.id)));
+            const returned = await Promise.all(legs.map(leg => earlierCash.earlierCashReturned(leg.id).catch(error => {
+              // With no register here, a sale paid with no session known still completes, as it always did.
+              if (takenNoSession(leg) && error instanceof RegisterSessionRequiredError) return false;
+              throw error;
+            })));
             if (returned.some(Boolean)) {
               legs.filter((_, i) => returned[i]).reverse().forEach(leg => markVoided(leg.id));
               setSaving(false); setError(EARLIER_CASH_ALREADY_RETURNED); return;
@@ -3283,6 +3305,36 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const restoredLapsed = !!restored && !entered && !order.payments.some(stands);
   useEffect(() => { if (restoredLapsed) setRestored(null); }, [restoredLapsed]);
   const checkedSession = useRef<string>(undefined);
+  // Asked again when these payments, the session or its status, the register or the app's member changes; `switchMap` drops a late answer to an older question.
+  const { earlierCash, registerId: askingRegister } = opts, askingSession = opts.session?.id, askingSessions = opts.session?.sessions;
+  const noSessionLegs = JSON.stringify(order.payments.filter(takenNoSession).map(({ id, noSessionRegisterId, takenAt }) => ({ paymentId: id, noSessionRegisterId, takenAt })));
+  useEffect(() => {
+    const legs: { paymentId: string; noSessionRegisterId: string; takenAt?: string }[] = JSON.parse(noSessionLegs);
+    const forget = (asked?: string) => {
+      const had = noSession.current.answers.size > 0;
+      noSession.current = { asked, sessionId: askingSession, registerId: askingRegister, answers: new Map() };
+      if (had) bumpRestart((n) => n + 1);
+    };
+    if (!legs.length || !earlierCash?.noSessionCash || earlierCash.sessionsOff()) return forget();
+    const status$: Observable<string | undefined> = askingSession !== undefined && askingSessions
+      ? watchFresh(askingSessions, { selector: { id: askingSession } }).pipe(map((rows) => rows[0]?.status), distinctUntilChanged()) : of(undefined);
+    const asking = status$.pipe(switchMap((status) => {
+      const asked = JSON.stringify([noSessionLegs, askingSession, status, askingRegister]);
+      if (noSession.current.asked !== asked) forget(asked);
+      return Promise.all(legs.map(async (leg) => {
+        try { return await earlierCash.noSessionCash!(leg); } catch { return 'unanswered' as const; }
+      }));
+    })).subscribe({
+      next: (answers) => {
+        const kept = noSession.current.answers;
+        if (legs.every(({ paymentId }, i) => kept.get(paymentId) === answers[i])) return;
+        noSession.current.answers = new Map(legs.map(({ paymentId }, i) => [paymentId, answers[i]]));
+        bumpRestart((n) => n + 1);
+      },
+      error: () => forget(),
+    });
+    return () => asking.unsubscribe();
+  }, [noSessionLegs, askingSession, askingSessions, askingRegister, earlierCash]);
   const countedSale = useRef<string>(undefined); // the id this till counts in `mountedSales`
   useEffect(() => {
     const id = order.id;

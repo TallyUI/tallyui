@@ -8851,6 +8851,8 @@ interface OrderCreatePayload {
   - When one payment of several is recorded and the next one is refused, the till says that a part is recorded and asks about the rest.
   - No question for a payment that is locked, names no session or is in another currency than the register's, nor for a pre-filled payment
     nobody completed. These are discarded as before (the approval: see decision 2, amended 2026-12-29).
+    **Amended 2026-12-30 (#3517):** cash that names no session but names the register that took it is asked about too; ADR-107 says what giving
+    it back records.
   - An app that does not pass its register to `useParkedSales`, or has register sessions switched off, discards as before, without a question.
 
 ## ADR-104 The refund form's confirm step follows v2's button order on the wide order layout
@@ -9324,6 +9326,18 @@ later drawer gives the cash back, so its expected cash falls by that amount.
   the store rejected the order, or when the order was made after that close. While the orders are still loading, a payment the closure doesn't list stays unproven and is kept.
 - A store that switched register sessions off cancels and completes as before, with no movement, when the app passes `earlierCash`.
 
+**Amended 2026-12-30 (Front desk, #3517): cash taken with no session, once a closing report has named it, is cash of an earlier session.**
+Such a payment carries the register that took it and no session. A closing report of that register names it under "taken without a register
+session", and the next float holds it. The till reads that register's closing reports on this device when the payment is cancelled, or when its
+parked sale is discarded with the cash given back:
+
+- Named: a `paid_out` in the session open here, with the same question and the same movement id. With no session open here, nothing is done.
+- Taken on this register and not named: the payment is voided at once, with no movement.
+- Taken on this register, and a session that closed after the payment has no closing report yet: refused until the report is there.
+- Taken on another register: named by that register's closing report, it is paid out here. Not named, it is refused. Give it back there, or
+  close that register first.
+- A payment with no session and no register (saved by an old version) is voided as before, and a discard does not ask about it.
+
 Limits of this amendment:
 
 - The app passes the register's `actions` to the sale as `earlierCash`. Without it such a payment can't be cancelled, only kept: the sale is
@@ -9336,7 +9350,15 @@ Limits of this amendment:
 - A parked sale that a manager discards asks whether its cash was given back (#3273, ADR-103). In an app that does not pass its register to
   `useParkedSales` it records no `paid_out`, so cash given back then still leaves the drawer short.
 - Cash only. A voided card payment of an earlier session moves no cash, but the closed Z still counts it in that method's takings.
-- A parked cash payment that names no session (saved by an old version) is voided as before, with no movement.
+- A parked cash payment that names no session and no register (saved by an old version) is voided as before, with no movement.
+- The till assumes that cash a closing report named was counted into the next float, as it does for cash of an earlier session. If it had
+  been put aside, the drawer shows a pay-out for money that was never in it.
+- When cash taken with no session is cancelled at the same moment as its register closes, or as a late closing report is written, both can
+  miss it: the closing report names a payment that was given back with no pay-out.
+- Cash taken after a session's closing report and before the next session opens is named only by the next report. Given back during that next
+  session, it is not recorded, although a counted opening float held it (#3582).
+- A closing report names a parked payment only when the app gave the register its drafts. Cash it could not name is given back with no
+  movement on the register that took it, and stays refused on another one.
 - A cash payment saved without its tendered amount (an old build, or an app that adds the payment itself) is counted by a close at the full
   amount handed over, so that session's expected cash is too high by the change, with or without this amendment. The pay-out is less the change.
 
