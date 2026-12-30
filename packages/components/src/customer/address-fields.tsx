@@ -39,9 +39,9 @@ function put(address: CustomerAddress, part: Part, text: string): CustomerAddres
   return text === '' ? rest : { ...address, [part]: text };
 }
 
-/** A new country drops a state its list does not have; a country without a list, or an emptied one, keeps it. */
+/** Another country drops a state its list does not have; the same country, one without a list, or an emptied one keeps it. */
 function withCountry(address: CustomerAddress, next: string, statesFor: AddressFieldsProps['statesFor']): CustomerAddress {
-  const list = next ? statesFor?.(next) : undefined;
+  const list = next && next !== address.country ? statesFor?.(next) : undefined;
   const stale = !!list?.length && !!address.state && !list.some((option) => option.value === address.state);
   return put(stale ? put(address, 'state', '') : address, 'country', next);
 }
