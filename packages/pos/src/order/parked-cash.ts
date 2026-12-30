@@ -2,7 +2,7 @@ import type { RxCollection } from 'rxdb';
 import type { PosOrder } from '../pos-order/types';
 import { RegisterSessionClosedError, RegisterSessionRequiredError } from '../register/session-store';
 import { readFresh } from '../rxdb';
-import { EARLIER_CASH_NO_SESSION, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNPROVEN, type EarlierCash } from '../sale/earlier-cash';
+import { EARLIER_CASH_NO_SESSION, EARLIER_CASH_OTHER_REGISTER, EARLIER_CASH_STILL_OPEN, EARLIER_CASH_UNPROVEN, type EarlierCash } from '../sale/earlier-cash';
 import { cashToReturnMinor } from '../tender/cash-to-return';
 import { parkedCurrency, parkedTakenLegs, savedDraft, type ParkedCashAnswer } from './order-drafts';
 import { heldByStoredOrder } from './own-payments';
@@ -49,7 +49,7 @@ export async function classifyCash(id: string, data: string, options?: ParkedCas
 
 const refusals = {
   sale_finished: PARKED_CASH_CHANGED, still_open: EARLIER_CASH_STILL_OPEN, unknown_session: PARKED_CASH_UNKNOWN_SESSION,
-  closing: PARKED_CASH_CLOSING, unproven: EARLIER_CASH_UNPROVEN,
+  closing: PARKED_CASH_CLOSING, unproven: EARLIER_CASH_UNPROVEN, other_register: EARLIER_CASH_OTHER_REGISTER,
 };
 
 export async function approveCash(id: string, data: string, options?: ParkedCashOptions, cash?: ParkedCashAnswer) {
@@ -73,7 +73,7 @@ export async function approveCash(id: string, data: string, options?: ParkedCash
       let outcome: Awaited<ReturnType<EarlierCash['returnEarlierCash']>>;
       try {
         outcome = await options!.earlierCash.returnEarlierCash({
-          saleId: id, paymentId: leg.id, takenIn: leg.sessionId!, takenAt: leg.takenAt, amountMinor,
+          saleId: id, paymentId: leg.id, takenIn: leg.sessionId, noSessionRegisterId: leg.noSessionRegisterId, takenAt: leg.takenAt, amountMinor,
           reason: `Cash given back, parked sale discarded, sale ${id}`.slice(0, 500),
         });
       } catch (error) {
