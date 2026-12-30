@@ -176,11 +176,11 @@ describe('Cart Edit on a custom line\'s tax and facts', { timeout: 20_000 }, () 
     expect(onApply.mock.calls).toStrictEqual([[{ name: 'Tote' }]]);
   });
 
-  it('LT22: Virtual switched on before its support went is not saved', () => {
+  it.each(['virtual', 'downloadable'] as const)('LT22: %s switched on before its support went is not saved', (fact) => {
     const { onApply, change } = openForm();
-    press('line-record-virtual');
-    change({ virtual: false });
-    expect(screen.queryByTestId('line-record-virtual')).toBeNull();
+    press(`line-record-${fact}`);
+    change({ [fact]: false });
+    expect(screen.queryByTestId(`line-record-${fact}`)).toBeNull();
     rename('Tote');
     click('Save');
     expect(onApply.mock.calls).toStrictEqual([[{ name: 'Tote' }]]);

@@ -316,8 +316,9 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   const woo = taxContext.rounding?.granularity === 'woocommerce' && taxContext.getTaxRates ? taxContext.rounding : undefined;
   // Row 497: a held item's parked tax lines, while a held leg is captured or moving; a void ends the hold at the next build.
   const retaxedIds = new Set<string>(); // lines whose tax was edited: no longer held, their parked lines are the old tax's
-  // Each shipping charge's inherited class at its first recalculation: a restore adds shipping after every line, so a held charge's
-  // saved rate is that class's, and it holds only while the lines still give that class. Never overwritten: the class can come back.
+  // Each shipping charge's inherited class at its first recalculation: a restore adds shipping after every line, so with
+  // unchanged tax settings a held charge's saved rate is that class's. It holds only while the lines still give that class.
+  // Never overwritten: the class can come back.
   const firstInherited = new Map<string, string | null | undefined>();
   const heldFor = (id: string) => {
     const held = options.heldRates;
