@@ -93,3 +93,38 @@ describe('searchProducts searchText', () => {
     expect(searchProducts([product], '0', medusaProductTraits, numeric)).toEqual([product]);
   });
 });
+
+describe('searchProducts ignores accents and matches every word (#2945)', () => {
+  const product = (id: string, title: string, sku: string | null = null, barcode: string | null = null) => ({ id, title, variants: [{ sku, barcode }] });
+  const find = (docs: ReturnType<typeof product>[], term: string, searchText?: () => string[]) =>
+    searchProducts(docs, term, medusaProductTraits, searchText).map((doc) => doc.id);
+  const brulee = product('brulee', 'Crème brûlée');
+  const plain = product('plain', 'Creme');
+  const tee = product('tee', 'Vintage Tee');
+
+  it('(SF1) typed without accents finds the accented name', () => expect(find([brulee, tee], 'creme')).toEqual(['brulee']));
+  it('(SF2) typed with accents finds the plain name', () => expect(find([plain, tee], 'crème')).toEqual(['plain']));
+  it('(SF3) finds the words in any order, and needs them all', () => {
+    expect(find([brulee, tee], 'brulee creme')).toEqual(['brulee']);
+    expect(find([brulee, tee], 'brulee tee')).toEqual([]);
+  });
+  it('(SF4) finds a composed accent by a decomposed one, and the other way round', () => {
+    expect(find([product('nfd', 'Crème'.normalize('NFD'))], 'crème'.normalize('NFC'))).toEqual(['nfd']);
+    expect(find([product('nfc', 'Crème'.normalize('NFC'))], 'crème'.normalize('NFD'))).toEqual(['nfc']);
+  });
+  it.each(['(tee)', 'tee!'])('(SF5) %s finds the word without its punctuation', (term) => expect(find([brulee, tee], term)).toEqual(['tee']));
+  it('(SF6) keeps the punctuation inside a word', () => {
+    expect(find([product('point', 'Bolt 0.4'), product('none', 'Bolt 04')], '0.4')).toEqual(['point']);
+  });
+  it('(SF7) punctuation alone finds nothing', () => expect(find([brulee, tee], '--')).toEqual([]));
+  it.each(['2000001000007', 'MUG-1'])('(SF8) the exact code %s finds only its product', (code) => {
+    expect(find([product('named', `Box for ${code}`), product('coded', 'Mug', 'MUG-1', '2000001000007')], code)).toEqual(['coded']);
+  });
+  it('(SF9) an exact SKU wins over an accented name', () => {
+    expect(find([brulee, product('coded', 'Mug', 'CREME')], 'creme')).toEqual(['coded']);
+  });
+  it('(SF10) an accented SKU is a word match, listed with the names', () => {
+    expect(find([brulee, product('coded', 'Mug', 'CRÈME'), tee], 'creme')).toEqual(['brulee', 'coded']);
+  });
+  it('(SF11) finds an accented word in searchText', () => expect(find([tee], 'ete', () => ["Soldes d'été"])).toEqual(['tee']));
+});
