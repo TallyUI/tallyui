@@ -2,6 +2,7 @@
 import { useState } from 'react';
 import { View } from 'react-native';
 import type { CustomerAddress } from '@tallyui/core';
+import { searchMatcher } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
 import { useT } from '../i18n';
 import { Input } from '../ui/input';
@@ -56,8 +57,8 @@ export function PartPicker({ id, label, placeholder, value, options, onPick, dis
   disabled?: boolean;
 }) {
   const [search, setSearch] = useState('');
-  const needle = search.trim().toLowerCase();
-  const shown = needle ? options.filter((option) => option.label.toLowerCase().includes(needle)) : options;
+  const matches = searchMatcher(search);
+  const shown = options.filter((option) => matches([option.label]));
   const picked = value === undefined ? undefined : { value, label: labelOf([...options], value) };
   return <Combobox value={picked} onValueChange={(next) => onPick(next?.value ?? '')} searchValue={search} onSearchValueChange={setSearch}>
     <ComboboxTrigger testID={id} disabled={disabled} accessibilityState={{ disabled }} className={cn(disabled && 'opacity-50')}><Text className={picked ? 'text-foreground' : 'text-muted-foreground'}>{picked?.label ?? placeholder}</Text></ComboboxTrigger>

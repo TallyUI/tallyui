@@ -1,11 +1,12 @@
 import type { ProductTraits } from '@tallyui/core';
+import { searchMatcher } from './search-text';
 
 /**
  * Filters product documents by a cashier's search term, through traits, so
  * it works the same on every backend.
  *
  * Every word of the term must appear in the product name, SKU or barcode
- * (case-insensitive, any order), or in the app's extra `searchText` for the
+ * (`searchMatcher`: any order, no case or accents), or in the app's extra `searchText` for the
  * product. A term that exactly equals a barcode or SKU returns just those
  * products, so a scanner hit is never buried among name matches; `searchText`
  * joins the word match only, never this exact-code shortcut. An empty term
@@ -27,10 +28,6 @@ export function searchProducts<Doc>(docs: Doc[], term: string, traits: ProductTr
   const exact = docs.filter((doc) => codes(doc).includes(query));
   if (exact.length) return exact;
 
-  const words = query.split(/\s+/);
-  return docs.filter((doc) => {
-    const extra = (searchText?.(doc) ?? []).filter((text) => text != null).map((text) => String(text).toLowerCase());
-    const haystack = [traits.getName(doc).toLowerCase(), ...codes(doc), ...extra].join(' ');
-    return words.every((word) => haystack.includes(word));
-  });
+  const matches = searchMatcher(term);
+  return docs.filter((doc) => matches([traits.getName(doc), ...codes(doc), ...(searchText?.(doc) ?? [])]));
 }
