@@ -7,7 +7,7 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { ServerCapabilities, StoreSettings } from '@tallyui/core';
 import { createOrderBuilder, orderDraftSchema } from '../order';
 import { toOrderCreateEnvelope } from '../pos-order/command';
-import { finalizeOrder } from '../pos-order/finalize';
+import { changeOverCash, finalizeOrder } from '../pos-order/finalize';
 import { createTaxContext, TaxProvider } from '../tax';
 import { taxProviderProps } from '../store-settings';
 import { CUSTOM_FACT_REFUSED, SALE_HAS_PAYMENT, useSale } from './use-sale';
@@ -112,18 +112,42 @@ describe('useSale updateLine on a custom line\'s tax and facts (ADR-092, ADR-099
     expect(result.current.order).toMatchObject({ taxMinor: 50, totalMinor: 2050 });
   });
 
-  it('LT19: a resumed store order with the store\'s payment takes the edit, and inherited shipping follows', async () => {
+  /** A store order of 43.00 (a product, a custom line and shipping) on which the store holds `paidMinor`, parked and resumed. */
+  async function storeOrder(paidMinor: number) {
     const { result, update, parkAndResume } = till(recording, wooSettings, []);
     const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxProviderProps(wooSettings)),
       storeOrder: { id: '41', revision: 'sha256:e9770195141c0459c5c766e9094d71e66766563f967c134c3a5449243749e298' } });
     builder.addLine({ productId: '7', name: 'P', storeLineId: '1', taxClass: 'reduced', unitPrice: { amount: 2000, currency: 'EUR' } });
     builder.addLine({ productId: 'custom:1', custom: true, name: 'A', storeLineId: '2', unitPrice: { amount: 1000, currency: 'EUR' } });
     builder.addShipping({ name: 'Post', amountMinor: 1000, storeLineId: '3' });
-    builder.addPayment({ method: 'external', amountMinor: 1000, reference: 'Cash', storePaymentId: 'p1', locked: true, status: 'captured' });
+    builder.addPayment({ method: 'external', amountMinor: paidMinor, reference: 'Cash', storePaymentId: 'p1', locked: true, status: 'captured' });
     act(() => { expect(result.current.openStoreOrder(builder.getSnapshot())).toBeNull(); });
     await parkAndResume();
+    return { result, update };
+  }
+
+  it('LT19: a resumed store order with the store\'s payment takes the edit, and inherited shipping follows', async () => {
+    const { result, update } = await storeOrder(1000);
     expect(result.current.order).toMatchObject({ storeOrder: { id: '41' }, payments: [{ storePaymentId: 'p1', locked: true }], taxMinor: 300, totalMinor: 4300 });
     expect(update({ taxClass: 'reduced' }, 1)).toBeNull();
     expect(result.current.order).toMatchObject({ taxMinor: 200, totalMinor: 4200 });
+  });
+
+  it('LT25: the store\'s payment stays as it is under the edit, and the balance follows the new total', async () => {
+    const { result, update } = await storeOrder(1000);
+    const [payment] = result.current.order.payments;
+    expect(result.current.order).toMatchObject({ paidMinor: 1000, balanceDueMinor: 3300, changeDueMinor: 0 });
+    expect(update({ taxClass: 'reduced' }, 1)).toBeNull();
+    expect(result.current.order.payments).toEqual([payment]);
+    expect(result.current.order).toMatchObject({ totalMinor: 4200, paidMinor: 1000, balanceDueMinor: 3200, changeDueMinor: 0 });
+  });
+
+  it('LT26: a store order the store holds in full gives no cash back after a cheaper edit', async () => {
+    const { result, update } = await storeOrder(4300);
+    const [payment] = result.current.order.payments;
+    expect(update({ taxClass: 'reduced' }, 1)).toBeNull();
+    expect(result.current.order.payments).toEqual([payment]);
+    expect(result.current.order).toMatchObject({ totalMinor: 4200, paidMinor: 4300, balanceDueMinor: 0 });
+    expect(changeOverCash(result.current.order)).toBe(0);
   });
 });
