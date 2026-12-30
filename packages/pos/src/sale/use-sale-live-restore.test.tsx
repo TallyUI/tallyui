@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
-import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, onTestFinished, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase, type RxDocument } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -65,6 +65,17 @@ describe('useSale live restore', () => {
   }
   const data = async (id: string) => (await db.pos_drafts.findOne(id).exec())?.toJSON().data;
   const summaries = () => firstValueFrom(parkedOrderSummaries$(db.pos_drafts));
+  /** What happens to the stored drafts from now on: a removal, or a write with its live copy's session and register. */
+  function writes(): string[] {
+    const seen: string[] = [];
+    const watch = db.pos_drafts.$.subscribe(({ operation, documentData }) => {
+      const copy = liveRecord(documentData.data);
+      seen.push(operation === 'DELETE' ? operation : `${operation} ${copy?.sessionId} ${copy?.registerId}`);
+    });
+    onTestFinished(() => watch.unsubscribe());
+    return seen;
+  }
+
   function wrapRead(wait?: Promise<void>, onDoc?: (doc: RxDocument) => void) {
     const findOne = db.pos_drafts.findOne.bind(db.pos_drafts);
     vi.spyOn(db.pos_drafts, 'findOne').mockImplementationOnce(((id: string) => {
@@ -1016,10 +1027,12 @@ describe('useSale live restore', () => {
 
     it('RN29 a live copy without a payment is taken out as before', async () => {
       const order = await seed('s1', 'register-1', early, []);
-      const till = renderSale(off);
+      const till = renderSale(off), seen = writes();
       expect(await resume(till, order.id)).toBeNull();
       expect(till.result.current.order.lineItems).toHaveLength(1);
       expect(await data(order.id)).toBeUndefined();
+      // Taken out at once, never written first: a crash in between must not bring an open sale back.
+      expect(seen).toEqual(['DELETE']);
     });
 
     it('RN30 a parked sale that was never live is taken out as before', async () => {
@@ -1042,8 +1055,10 @@ describe('useSale live restore', () => {
       const till = renderSale({ session: { ...session, id: 's2' } });
       await expectDemoted(order.id, 's1');
       await writeOrderDraft(db.pos_drafts, order, undefined, { live: { sessionId: 's1', registerId: 'register-2', at: early } });
+      const seen = writes();
       expect(await resume(till, order.id)).toBeNull();
       expect(await live(order.id)).toMatchObject({ sessionId: 's2', registerId: 'register-1' });
+      expect(new Set(seen)).toEqual(new Set(['UPDATE s2 register-1']));
     });
 
     it('RN33 an amount entered but not completed keeps the copy too', async () => {
