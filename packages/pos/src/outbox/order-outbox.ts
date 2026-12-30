@@ -3,7 +3,7 @@ import { deepEqual, type RxCollection, type RxDocumentData } from 'rxdb';
 import { BehaviorSubject, type Observable, type Subscription } from 'rxjs';
 import { outboxLogger } from './logger';
 import type { LogSyncRecord, SyncRecordOutcome } from '../logging';
-import { toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionError, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, uuidv7, replacedOrderIds, settledOnStore, storeOrderLeft, type PosOrder, type PosOrderServerFailures } from '../pos-order';
+import { isTimeRefusal, toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionError, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, uuidv7, replacedOrderIds, settledOnStore, storeOrderLeft, type PosOrder, type PosOrderServerFailures } from '../pos-order';
 import { adminRejected } from '../pos-order/admin-rejected';
 import { freezeSentForm } from '../pos-order/finalize';
 import { attentionHandled } from '../pos-order/needs-attention';
@@ -113,6 +113,7 @@ export interface OrderOutbox {
   flush(): Promise<void>;
   /** Requeues rejected orders (SAME_COMMAND_CODES keep their commandId and clear the attention mark; others get a new id),
    * or clears a pending update's unsendable mark, then flushes.
+   * A sale refused only for its time goes with the time of this call (`sendAt`); its `createdAt` stays.
    * Orders isRequeueableOrder refuses are left alone. Resolves to the number requeued. */
   requeue(orderIds?: string[]): Promise<number>;
   /** Removes the rejected order `orderId` from the collection, after any running flush ends. Resolves to true when
@@ -787,10 +788,12 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
             return data;
           }
           const keepCommand = SAME_COMMAND_CODES.has(data.error?.code ?? '');
+          const retriedAt = new Date(now()).toISOString();
+          if (isTimeRefusal(data.error)) data.sendAt = retriedAt;
           data.syncStatus = 'pending';
           delete data.error;
           delete data.serverFailures;
-          data.updatedAt = new Date(now()).toISOString();
+          data.updatedAt = retriedAt;
           // Resend the unstored command with its original id and version.
           if (keepCommand) {
             // A kept commandId would keep the order hidden if refused again.

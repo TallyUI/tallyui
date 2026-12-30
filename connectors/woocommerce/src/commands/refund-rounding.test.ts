@@ -63,10 +63,11 @@ const fee = (id: number, refund_total: string) => item(id, 0, refund_total);
 const cents = (text: string) => Number(text.replace('.', ''));
 
 /** The quote and the send agree. `sent` is the whole `line_items`, the chosen items first. */
-async function gives(shop: Shop, chosen: Chosen, minor: number | undefined, sent: SentLine[], amount: string, lowered: Partial<WooRefundQuote['lines'][number]> = {}) {
+async function gives(shop: Shop, chosen: Chosen, minor: number | undefined, sent: SentLine[], amount: string, lowered: Partial<WooRefundQuote['lines'][number]> = {},
+  told: Pick<WooRefundQuote, 'unnamedRefundedMinor' | 'unsettledDeductionMinor'> = {}) {
   expect(sent.reduce((sum, line) => sum + cents(line.refund_total), 0)).toBe(cents(amount));
   expect(await quote(shop, chosen, minor)).toStrictEqual({ totalMinor: cents(amount), lines: chosen.map(([line, quantity], i) =>
-    ({ orderLineId: String(line), quantity, netMinor: cents(sent[i].refund_total), taxMinor: 0, stockOnly: false, ...lowered })) });
+    ({ orderLineId: String(line), quantity, netMinor: cents(sent[i].refund_total), taxMinor: 0, stockOnly: false, ...lowered })), ...told });
   const body = await send(shop, chosen, cents(amount), minor);
   expect(body.line_items).toStrictEqual(sent);
   expect(body.amount).toBe(amount);
@@ -159,7 +160,7 @@ it('CR17 whole yen', async () => {
 });
 
 it('CR18 money given back before for no item comes off the item', async () => {
-  await gives({ ...up, given: [{ amount: '0.020000' }] }, one, 2, [item(41, 1, '10.01'), fee(70, '0.02')], '10.03', byOrder);
+  await gives({ ...up, given: [{ amount: '0.020000' }] }, one, 2, [item(41, 1, '10.01'), fee(70, '0.02')], '10.03', byOrder, { unnamedRefundedMinor: 2 });
 });
 
 it('CR23 more was given back on the fee than it held: refused', async () => {
@@ -184,14 +185,14 @@ it.each<[string, unknown[]]>([
   ['no total', [{ meta_data: named(70) }]],
 ])('an earlier fee row with %s: refused only when rounding is asked for', async (_, raw) => {
   const shop: Shop = { ...up, given: [{ amount: '0.020000', fees: { raw } }] };
-  await gives(shop, one, undefined, [item(41, 1, '10.03')], '10.03');
+  await gives(shop, one, undefined, [item(41, 1, '10.03')], '10.03', {}, { unnamedRefundedMinor: 2 });
   await refuses(shop, one, 2, 'refunds');
 });
 
 it('an earlier refund of another fee does not count, readable or not', async () => {
   const shop: Shop = { ...up, fees: [rounding('0.020000'), rounding('1.000000', { name: 'Service' })], total: '11.050000' };
-  for (const total of ['-1.000000', '?']) {
-    await gives({ ...shop, given: [{ amount: '1.000000', fees: [[71, total]] }] }, one, 2, [item(41, 1, '10.03'), fee(70, '0.02')], '10.05');
+  for (const [total, told] of [['-1.000000', {}], ['?', { unnamedRefundedMinor: 100 }]] as const) {
+    await gives({ ...shop, given: [{ amount: '1.000000', fees: [[71, total]] }] }, one, 2, [item(41, 1, '10.03'), fee(70, '0.02')], '10.05', {}, told);
   }
 });
 
@@ -240,7 +241,7 @@ it('CR25 an earlier refund that names nothing: refused', async () => {
 });
 
 it('CR26 an earlier refund that names nothing, and all the money left is asked for', async () => {
-  await gives({ ...shipped, given: [{ amount: '5.020000' }] }, one, 2, [item(41, 1, '9.98'), fee(70, '0.02')], '10.00', byOrder);
+  await gives({ ...shipped, given: [{ amount: '5.020000' }] }, one, 2, [item(41, 1, '9.98'), fee(70, '0.02')], '10.00', byOrder, { unnamedRefundedMinor: 502 });
 });
 
 it('CR27 an earlier refund that names an item and shipping', async () => {
@@ -258,7 +259,7 @@ it('CR29 an earlier refund of an amount for an item the order does not have: ref
 });
 
 it('CR30 an earlier refund that names nothing, no rounding asked for: as before', async () => {
-  await gives({ ...shipped, given: [plain] }, one, undefined, [item(41, 1, '10.00')], '10.00');
+  await gives({ ...shipped, given: [plain] }, one, undefined, [item(41, 1, '10.00')], '10.00', {}, { unnamedRefundedMinor: 2 });
 });
 
 it('CR31 rounded down with shipping: with the rounding and without', async () => {
@@ -324,7 +325,8 @@ it('CR41 an earlier refund that took back a fee sold below 0', async () => {
 });
 
 it('CR42 an earlier refund that left a fee sold below 0 alone', async () => {
-  await gives({ ...deposit, given: [{ amount: '4.000000', lines: [[41, 1, '4.000000']] }] }, second, 2, [item(42, 1, '6.00'), fee(70, '0.02')], '6.02');
+  await gives({ ...deposit, given: [{ amount: '4.000000', lines: [[41, 1, '4.000000']] }] }, second, 2, [item(42, 1, '6.00'), fee(70, '0.02')], '6.02', {},
+    { unsettledDeductionMinor: 300 });
 });
 
 it('CR43 an earlier refund that is over by less than half a cent, from rounding its tax', async () => {
@@ -391,7 +393,7 @@ it('CR52 an earlier refund that took back one of two units sold below 0: refused
 });
 
 it('CR53 an earlier refund that did not take back all of a fee sold below 0, no rounding asked for: as before', async () => {
-  for (const minor of [undefined, 0]) await gives({ ...deposit, given: [short] }, second, minor, [item(42, 1, '6.00')], '6.00');
+  for (const minor of [undefined, 0]) await gives({ ...deposit, given: [short] }, second, minor, [item(42, 1, '6.00')], '6.00', {}, { unsettledDeductionMinor: 2 });
 });
 
 const inclusive: Shop = { ...shipped, sold: [[1, '3.305785', '0.694215'], [1, '3.305785', '0.694215'], [1, '4.958678', '1.041322']], total: '19.020000' };
@@ -436,7 +438,7 @@ it('CR62 an earlier refund that took back a fee sold below 0 at 0.00: refused', 
 });
 
 it('CR63 an earlier refund that took back an item sold below 0 at 0.00, no rounding asked for: as before', async () => {
-  for (const minor of [undefined, 0]) await gives({ ...returned, given: [atNothing('7.020000')] }, second, minor, [item(42, 1, '10.00')], '10.00');
+  for (const minor of [undefined, 0]) await gives({ ...returned, given: [atNothing('7.020000')] }, second, minor, [item(42, 1, '10.00')], '10.00', {}, { unsettledDeductionMinor: 300 });
 });
 
 it('CR64 an earlier refund that took back an item sold above 0 at 0.00', async () => {

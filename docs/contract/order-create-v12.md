@@ -56,6 +56,8 @@ Lengths are UTF-16 code units, and no string carries a NUL.
 - The tax ids are stored as the order's customer tax ids. A server that copies the customer's own ids when the field is
   absent must not do so for an empty list.
 - The meta becomes the order's custom fields (WooCommerce `meta_data`).
+- An entry with the key `Till clock at sale` comes from the till, not from the app: the sale was refused for its time and
+  sent again, `createdAt` is the time of that Retry, and the entry's value is the till's time at the sale (#3593).
 - A line's `sku` is recorded on the line. WooCommerce line items take their SKU from the product, so it goes in line
   meta.
 - None of them is a tax or money input.

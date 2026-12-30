@@ -76,8 +76,11 @@ async function send(shop: Shop, totalMinor: number, chosen: Chosen = [[41, 1]], 
 type Expected = { net: number; tax: number; sent: [net: string, ...rates: Rates]; by?: 'line' | 'order'; back?: number };
 async function offers(shop: Shop, chosen: Chosen, expected: Expected[], options?: Options) {
   const totalMinor = expected.reduce((sum, { net, tax }) => sum + net + tax, 0);
+  // The money of the refunds that name no item. These shops use two decimals wherever such a refund is given.
+  const loose = (shop.given ?? []).reduce((sum, { line, net, tax = '0' }) => sum + (line === null ? Math.round((Number(net) + Number(tax)) * 100) : 0), 0);
   expect(await quote(shop, chosen, options)).toStrictEqual({ totalMinor, lines: expected.map(({ net, tax, by, back }, i) => ({
-    orderLineId: String(chosen[i][0]), quantity: chosen[i][1], netMinor: net, taxMinor: tax, stockOnly: false, ...(by ? { loweredBy: by, refundedMinor: back } : {}) })) });
+    orderLineId: String(chosen[i][0]), quantity: chosen[i][1], netMinor: net, taxMinor: tax, stockOnly: false, ...(by ? { loweredBy: by, refundedMinor: back } : {}) })),
+    ...(loose ? { unnamedRefundedMinor: loose } : {}) });
   const wire = await send(shop, totalMinor, chosen, options);
   expect(wire.body.line_items).toStrictEqual(expected.map(({ sent: [net, ...rates] }, i) => ({ id: chosen[i][0], quantity: chosen[i][1], refund_total: net,
     refund_tax: rates.map(([rate, total]) => ({ id: rate, refund_total: total })) })));

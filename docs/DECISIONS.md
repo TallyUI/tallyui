@@ -928,7 +928,7 @@ interface CommandEnvelope<P = unknown> {
   type: 'order.create';  // more types later
   version: 1;
   payload: P;
-  createdAt: string;     // ISO 8601, client clock (sale time)
+  createdAt: string;     // ISO 8601, client clock (sale time, or the Retry's: #3593)
   deviceId: string;
   attempt: number;       // 1-based, informational
 }
@@ -1109,6 +1109,28 @@ interface OrderCreatePayload {
         validation" to value refusals. A resend gets the same answer while
         the bytes, or for `createdAt` the clock, disagree; the till's Retry
         mints a new id.
+        - **Amended 2026-12-30 (#3593): Retry of a sale refused for its
+          time.** When the refusal names the sale's time and nothing else,
+          Retry sends the sale with the time of the Retry, in the envelope
+          and the payload, for `order.create` and `order.update`. A second
+          refusal for the time takes the time of the next Retry. A refusal
+          for anything else keeps the time last sent.
+          - The till's own `createdAt` never changes. Receipts, the till's
+            reports, the register close and the order of the list keep the
+            first time.
+          - The time sent is stored on the sale as `sendAt` (orders schema
+            39, one-way), so a resend carries the same bytes.
+          - From `order.create` 12 the first time goes to the store as the
+            order meta entry "Till clock at sale". It comes last: an entry
+            of that name the app gave wins, and a full list of 50 leaves it
+            out. A sale sent below version 12 carries the new time without
+            the entry, and so does a sale with part quantities whose
+            coupons go as codes only.
+          - The accepted effect: the store's reports show the sale on the
+            day of the Retry, not on the day it was taken.
+          - Limit: a sale reopened after its session's close takes the first
+            time with it. The store may refuse it for its time once more,
+            and a Retry then sends it.
         - A byte-only check of a per-sale fact that has its own code
           (`invalid_quantity`, `underpaid`) may instead run after the claim
           and be stored under that code (below). The two answers are
@@ -4405,6 +4427,7 @@ interface OrderCreatePayload {
     - **Amended 2026-12-03 (#1702; Front desk rulings Q-a and Q-e, 3 Dec):** a per-item pick rides on a terminal leg. `collectTerminalLeg` takes `units` and records them on the pending leg through `addTender`, which checks them as it does for a manual leg. The leg holds them while it is pending, authorized or captured, and frees them when it fails or is voided. The tender pane sends the pick. After a decline or a cancel it puts the pick back, re-clamped to what is unpaid, so Try again never sends more than the restored pick and Choose another way shows the same picks (Q-a; v2 clears the picks at the press instead). An under- or over-charged leg stays pending and keeps its units until it is resolved. If a ruling ever lets the till accept a partial reader charge, the accepted leg drops its units and becomes an amount-only leg (Q-e), so a short charge never holds goods it did not pay for.
     - **Amended 2026-12-28 (#3396):** The page tracks a sale by id until both the completion attempt and its save end, even after the till unmounts. A new till waits up to 60 seconds before checking the live draft again and parks a sale still saving. Until the save ends, that parked sale cannot be resumed, completed, reopened or discarded. The till that started the save can still retry it while it is on screen.
     - **Amended 2026-12-28 (#3396):** When autosave applies, the stored copy of a resumed sale becomes its live draft in one write. The till retries failed writes while the sale is open, and tries once more on unmount when a failed write is outstanding. While the session is missing, a sale with a payment of its own, whatever that payment's status, goes on being stored in the live copy it already has, under the session and register that copy carries. Two collections count as the same storage when the names of the database and the collection are the same, so a database closed and opened again in the page holds the same copy, and each store needs a database name of its own (amended 2026-12-29, #3510). A sale that the till has not yet tried to store under a session waits for one, and the live copy of a sale without a payment of its own is removed. A payment taken while the session is missing carries no session, so until the sale is completed it is in no session's expected cash. When a session is in force again, the sale is stored under it. A till that starts waits up to 60 seconds for the last till's writes before it reads the stored copies. The live draft of a sale that is open in a mounted till belongs to that till: another till does not park it at startup, and resuming, discarding or deleting it answers as if there were no copy. If every write fails until the page closes, the stored copy is older than the sale and can bring back a cancelled payment as held.
+    - **Amended 2026-12-30 (#3591):** `resume()` of a live draft while there is no session keeps the stored copy when the sale holds a payment of its own or an amount entered but not completed. The copy stays under the session and register its `live` record names (the till's register when it names none). Before, the draft was removed and the payment was only in memory. A live draft without either, and a parked sale, also one marked `unfinished`, are still taken out when resumed without a session, and so is every draft with `autosave: false`.
     - **Amended 2026-12-28 (#3396):** `newSale()` answers `null` when it left the sale and the refusal sentence when it did not. A sale left this way is remembered for the page until its live draft is gone: restore, resume, delete, discard, reopening a refused order and `holdsStoreOrder` treat that draft as if there were no copy, and the till tries the removal again until it succeeds. The register, its expected cash and the Z report still count it until it is gone. The mark goes by the names of the database and the collection, so it outlives a database that is closed and opened again in the page. Resuming a copy the app parked under the same id ends the mark, and so does opening the same store order again. Limits: a page reload before the removal forgets the mark, so the live draft can be restored beside an app's own copy, or beside the same store order opened again meanwhile; a copy the app stores under an id of its own is unknown to the till; when New sale is pressed after the app has switched `drafts` to another database, or while it passes none, the copy in the first one stays unmarked and in place, so a later till can restore it (#3510 item 10); an unpaid cart that has no copy of its own to keep is not marked (the cashier emptied it, its session went away, or autosave was switched off), so its old copy can come back when that removal failed, with the payments it held then.
   - **`complete()` stays gated on `balanceDueMinor === 0`.**
   - **No schema change for split tender itself:** `PosOrder.payments[]` and the payload already carry several. The
@@ -7748,6 +7771,34 @@ interface OrderCreatePayload {
     gift card. Some of the items on a sale with a negative fee, or whose total was rounded down, by more than the
     allowance are then refused when the order's limit would lower them; choosing every item works. A returned item, or a
     credit written as an order line, counts as part of the order, so one item can take all that is left on it.
+  - **What a refund leaves open (2026-12-30, #3587 and #3589).** Two cases could give a customer more than the merchant
+    means, with nothing on the till to say so: the merchant gave back a plain amount in the store that names no item,
+    and the till then refunds an item in full; or every item comes back on an order that had an amount taken off, a
+    deposit for instance, and nobody settles that amount. Front desk, 2026-12-30: "the cashier is told first that an
+    amount was already refunded without saying for what, with the amount, and then chooses; no refusal", and "The refund
+    amount stays as it is, and before confirming the cashier is told that an amount taken off the order was not settled,
+    with the amount." So `wooRefundQuote` carries two figures more, and the refund, its request and its refusals stay as
+    they were.
+    `unnamedRefundedMinor`: per earlier refund, its amount less the money of its rows that name an item, a shipping row
+    or a fee of this order, and 0 when they fit within half a minor unit or once each figure is rounded. A row above 0 on
+    something not sold below 0 counts as money given back.
+    `unsettledDeductionMinor`: once no item sold above 0 is left to refund, what the items and fees sold below 0 took off
+    the order, less what refunds took back of each of them, this one included. It is never more than what the customer
+    still has for it: the shipping and fees that no refund took back, less the first figure, and less what the order's rows
+    add up to beyond its total, which a gift card without a row paid. So it is 0 when the order never had shipping or a fee above 0. A cash
+    rounding fee never counts, nor does shipping sold below 0. An exchange counts too: a returned item that is not in the
+    refund took money off the order in the same way.
+    Limits: an item whose money was all given back without a quantity still counts as left to refund, so the second
+    figure is not worked out until that item is taken back. A deposit that the merchant settled by giving less for an
+    item is still told, because the store does not say why an item went back for less. An amount that is missing from the
+    order's total without a row is not told by itself. An answer of the store without the list of shipping or fee rows makes
+    a named refund of them look unnamed. A plain refund that the merchant makes between the quote and
+    the send is not told; the order's limit still holds. An app that does not pass the quote's figures on to the form
+    shows nothing. A plain refund that was for an item is still taken off the second figure, so an open deposit can be told
+    too low or not at all; the first sentence shows then. The second figure is also silent when the money that stays is on no
+    row: the order's total is above its rows, or the store's answer has no shipping or fee rows. It can be one cent per row off
+    when a row with parts of a cent was refunded earlier in whole cents. An order with one shipping row above 0 and another
+    below 0 can be told more than what stays paid for. A reason that the merchant typed with a plain refund is not shown.
   - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
     else refused.
   - **Cash rounding on WooCommerce (2026-12-30, #3584).** A cash-rounded sale holds its rounding as a fee called

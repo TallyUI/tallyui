@@ -1272,11 +1272,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     void queueLiveDraft(drafts);
   });
 
-  function liveDraftFor(sale: Order) {
+  function liveDraftFor(sale: Order, record?: ReturnType<typeof liveRecord>) {
     const { opts: now, legSessionId } = autosaveNow.current, sessionId = legSessionId(), { registerId } = now;
     if (now.autosave === false) return;
     const money = holdsOwnMoney(sale, enteredNow.current), home = liveHome.current;
-    // Without a session, a sale with a payment of its own, also a cancelled or failed one, is still written to the live copy it has, under that copy's session and register: the copy is never old.
+    // Without a session, a sale with a payment of its own, also a cancelled or failed one, is still written to the live copy it has, under that copy's session and register: the copy is never old. A sale being resumed has no such copy yet, so resume() passes the `live` record of the draft it opens.
+    if (!sessionId && money && record) return { sessionId: record.sessionId, registerId: record.registerId ?? registerId, cart: false };
     if (!sessionId) return money && home && liveDraftId.current === sale.id && now.drafts && sameDrafts(home.drafts, now.drafts) ? { ...home, cart: false } : undefined;
     if (money) return { sessionId, registerId, cart: false };
     if (now.orders && !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length)) return { sessionId, registerId, cart: true };
@@ -3095,7 +3096,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (latest.toJSON().data === JSON.stringify(expected)) doc = latest;
         }
         const stored = doc.toJSON();
-        const keepLive = liveDraftFor(heldSnapshot);
+        const keepLive = liveDraftFor(heldSnapshot, liveRecord(data));
         if (taken()) {
           resetSale(); lookUp = undefined;
           return 'That parked sale is no longer there';

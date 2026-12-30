@@ -85,6 +85,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'noteDelivery',
   // the sale's extras (ADR-092 condition 1): the one pure test of which tax ids, meta and edited SKUs a downgrade did not send, never a hook or the store.
   'extrasNotSent',
+  // a sale refused for its time (#3593): the one pure test of the refusal the orders list words, never a hook or the store.
+  'isTimeRefusal',
   // ADR-094 item 6 (desk ruling (i), #1292): the one pure refusal string the sale's error is translated from, never a hook or the store.
   'cashToReturnMinor', 'EARLIER_CASH_NEEDS_RECORD', 'EARLIER_CASH_NOT_SET_UP', 'EARLIER_CASH_STILL_OPEN', 'EARLIER_CASH_OTHER_REGISTER', 'EARLIER_CASH_UNKNOWN_SESSION', 'EARLIER_CASH_NO_SESSION', 'EARLIER_CASH_NOT_RECORDED', 'EARLIER_CASH_ALREADY_RETURNED',
   'EARLIER_CASH_CLOSING', 'EARLIER_CASH_UNPROVEN', 'EARLIER_CASH_SALE_FINISHED', 'EARLIER_CASH_SETTLE_ONLY',

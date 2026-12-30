@@ -187,6 +187,7 @@ export { noteDelivery, type NoteDelivery } from './pos-order';
 export { taxExemptReasonDelivery, type TaxExemptReasonDelivery } from './pos-order';
 export { payBackSessionOf, saleFigures, type SaleFigures, settledAwayOnStore, tillPayments } from './pos-order';
 export { extrasNotSent, type ExtrasNotSent } from './pos-order';
+export { isTimeRefusal } from './pos-order';
 export { refundDueOf, terminalRefundOwedMinor } from './pos-order';
 export { lockedRefundDueMinor, tillLegsTheStoreRefuses } from './pos-order/refund-due';
 export { ADDRESS_ZONE_UNKNOWN, addressClearAllowed, addressTenderRefusal } from './sale/address-zone';
