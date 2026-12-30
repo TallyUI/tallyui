@@ -83,6 +83,8 @@ it.each<[name: string, shop: Omit<Shop, 'given'>, given: Given[], unnamed: numbe
   ['UM7 another fee named', { ...sold, fees: [['Gift wrap', '3.000000']], total: '23.000000' }, [{ amount: '3.00', fees: [[70, '-3.000000']] }], undefined],
   ['UM8 a deposit below 0 taken back with an item', { items: [['10.000000'], ['8.000000']], fees: [['Deposit', '-3.000000']], total: '15.000000' },
     [{ amount: '5.00', items: [[42, 1, '-8.000000']], fees: [[70, '3.000000']] }], undefined],
+  ['UM73 a deposit below 0 taken back with an item, and 2.00 for nothing named', { items: [['10.000000'], ['8.000000']], fees: [['Deposit', '-3.000000']], total: '15.000000' },
+    [{ amount: '7.00', items: [[42, 1, '-8.000000']], fees: [[70, '3.000000']] }], 200, 800],
   ['UM9 part named', sold, [{ amount: '8.00', shipping: [[60, '-5.000000']] }], 300],
   ['UM10 two plain amounts', sold, [plain('3.00'), plain('2.00')], 500],
   ['UM11 one named and one plain', sold, [{ amount: '4.00', shipping: [[60, '-4.000000']] }, plain('3.00')], 300],
