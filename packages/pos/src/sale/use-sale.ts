@@ -303,7 +303,7 @@ export const TAX_EXEMPT_REASON_NOT_SENDABLE = "This store needs the exemption re
 export const META_CHANGE_REFUSED = 'Custom fields can only change in the cart. Cancel the payment to change them, or start a new order.';
 /** ADR-092 6d: setMeta's refusal of an empty, too long or `_` key, or of a new key past ORDER_META_MAX. */
 export const META_INVALID = 'A custom field needs a name of at most 255 characters that does not start with "_", and a sale takes at most 50.';
-/** ADR-099: addCustomLine's refusal of a virtual or downloadable fact the store does not list, or below order.create 14. */
+/** ADR-099: addCustomLine's and updateLine's refusal of a virtual or downloadable fact the store does not list, or below order.create 14. */
 export const CUSTOM_FACT_REFUSED = 'This store does not record a custom item as virtual or downloadable.';
 /** ADR-092 6b: updateLine's refusal once the sale left the cart; a line's name, SKU and regular price change only in the cart. */
 export const LINE_EDIT_REFUSED = 'A line can only be edited in the cart. Cancel the payment to edit it, or start a new order.';
@@ -632,6 +632,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const refusal = busy() || moving.current > 0 ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : settleOnlyNow.current ? settleOnlySentence(builderNow.current.getSnapshot()) : enteredSentence() ?? (liveLeg() ? SALE_HAS_PAYMENT : null);
     if (refusal) setError(refusal);
     return refusal;
+  }
+  /** A custom line's `virtual` or `downloadable` needs order.create 14 and the store's `customLineFacts` listing it (ADR-099). */
+  function factRefusal({ virtual, downloadable }: { virtual?: boolean; downloadable?: boolean }): string | null {
+    const facts = opts.capabilities?.customLineFacts;
+    return (virtual || downloadable) && ((opts.capabilities?.orderCreate ?? 1) < CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION
+      || (virtual && facts?.virtual !== true) || (downloadable && facts?.downloadable !== true)) ? CUSTOM_FACT_REFUSED : null;
   }
   // Prefix pool and variant ids so an unrelated variant whose id equals a pool id is never counted in that pool.
   function poolOf(variantId: string, carried?: string): string {
@@ -1691,9 +1697,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     addCustomLine({ virtual, downloadable, ...input }: { name: string; priceMinor: number; quantity?: number; taxClass?: string; taxStatus?: 'taxable' | 'none'; sku?: string;
       virtual?: boolean; downloadable?: boolean }): { id: string } | string {
       const held = editRefusal(); if (held) return held;
-      const facts = opts.capabilities?.customLineFacts;
-      if ((virtual || downloadable) && ((opts.capabilities?.orderCreate ?? 1) < CUSTOM_LINE_FACTS_ORDER_CREATE_VERSION
-        || (virtual && facts?.virtual !== true) || (downloadable && facts?.downloadable !== true))) return CUSTOM_FACT_REFUSED;
+      const unrecorded = factRefusal({ virtual, downloadable }); if (unrecorded) return unrecorded;
       return refusalOf(() => ({ id: builderNow.current.addLine({ ...input, custom: true, productId: `custom:${uuidv7()}`,
         ...(virtual ? { virtual: true as const } : {}), ...(downloadable ? { downloadable: true as const } : {}),
         unitPrice: { amount: input.priceMinor, currency: madeWith.current.currency.toUpperCase() } }) }));
@@ -1714,10 +1718,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
      * ADR-092 6b/6c: edits a cart line's `name`, `sku` or `regularUnitPriceMinor` (`null` removes it); the regular price is
      * the "was" price that receipts print and order.create 6+ sends. Cart only; returns a refusal or null: editRefusal's
      * refusals first (SALE_SAVING, SALE_FINISHED, SALE_HAS_PAYMENT), then LINE_EDIT_REFUSED for any other stage outside the cart.
+     * A custom line also takes `taxStatus`, `taxClass` (`null`: the standard class), `virtual` and `downloadable`; a fact the
+     * store does not record is refused with CUSTOM_FACT_REFUSED, as in `addCustomLine`.
      */
-    updateLine(lineId: string, patch: { name?: string; sku?: string; regularUnitPriceMinor?: number | null }): string | null {
+    updateLine(lineId: string, patch: Parameters<OrderBuilder['updateLine']>[1]): string | null {
       const held = editRefusal(); if (held) return held;
       if (stageNow.current.kind !== 'cart') return LINE_EDIT_REFUSED;
+      const unrecorded = factRefusal(patch); if (unrecorded) return unrecorded;
       try {
         builderNow.current.updateLine(lineId, patch);
         return null;

@@ -7868,6 +7868,13 @@ interface OrderCreatePayload {
   refuse each field below 12; the bounds at their limits and one past them; an identity migration test 17→18; a
   requeued order that comes back into `needsAttention` after it was stamped.
 
+**Amended 2026-12-30: a custom line's tax and facts.** `updateLine` also edits a custom line's `taxClass`, `taxStatus`,
+`virtual` and `downloadable`. The order is then what it would have been with the new values from the start, with one
+exception: on a sale held on its saved rates the edited line takes today's rate and the other lines keep theirs. There a
+shipping charge that inherits its class keeps its saved rate only while that class is unchanged, also when a line is added
+or removed. A patch that leaves the tax as it is never works the rate out again, so a sale on its saved rates keeps them.
+A product line refuses these fields: its tax is the store's, and order.create has no field to say otherwise.
+
 ## ADR-093 Store closures as an optional, online `TallyConnector.closures?` surface
 
 - **Date:** 2026-11-20 · **Status:** Accepted (front desk, 2026-11-20: the tally-woo 24 group declares `Correction`
