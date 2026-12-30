@@ -14,7 +14,7 @@ import { finalizeOrder } from '../pos-order/finalize';
 import { reopenRefusedOrder } from '../pos-order/reopen';
 import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
-import { overpaidSessionClosed, useSale } from '../sale/use-sale';
+import { overpaidSessionClosed, REOPEN_SESSION_CLOSED, useSale } from '../sale/use-sale';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
 import { carryUncheckedCards } from './carry-to-check';
@@ -685,4 +685,35 @@ it('PW71 the session that first sold it stays with the payment: saved, restored,
   const last = sale(sessionId);
   await last.resume(await reopen(again.id));
   expect(last.result.current.order.payments[0]).toMatchObject({ soldInSessionId: s2 });
+});
+
+/** Completed again in the open session and refused there because its only line is gone, then reopened: the sale whose discard pays all of it back. */
+async function refusedGone(id: string) {
+  const again = await finishAgain(id);
+  expect(again).toMatchObject({ sessionId, payments: [{ amountMinor: 1000, sentWithoutSession: true }] });
+  await refuse(again, 'unknown_variant', { productId: 'gone', variantId: 'gone' });
+  const { result: till, resume } = sale(sessionId);
+  await resume(await reopen(again.id, declared, (productId) => productId === 'gone'));
+  expect(till.current.discardPayBack()).toMatchObject({ totalMinor: 1000 });
+  return { till, stored: async (): Promise<PosOrder> => (await db.pos_orders.findOne(again.id).exec()).toMutableJSON() };
+}
+
+it('PW73 row 1, refused in S2 and again in S3, then discarded in S3: nothing is paid back, since the report of S2 sold the 10.00', async () => {
+  const { outside, s2, id } = await refusedOnce(), result = await register();
+  expect((await close(result)).sales).toBe(1000);
+  await next(result);
+  expect(sessionId).not.toBe(s2);
+  const { till, stored } = await refusedGone(id), before = await stored();
+  await act(async () => { expect(await till.current.discardAndPayBack()).toBe(REOPEN_SESSION_CLOSED); });
+  expect(till.current.error).toBe(REOPEN_SESSION_CLOSED);
+  expect(await stored()).toStrictEqual(before);
+  expect(before.payments[0]).not.toHaveProperty('paidBackMinor');
+  expect(till.current.order).toMatchObject({ id: before.id, payments: [{ id: outside.id, amountMinor: 1000 }] });
+});
+
+it('PW74 row 5, both refusals and the discard in S2: the 10.00 is paid back, and S2 sells nothing', async () => {
+  const { id } = await refusedOnce(), { till, stored } = await refusedGone(id);
+  await act(async () => { expect(await till.current.discardAndPayBack()).toBeNull(); });
+  expect((await stored()).payments).toMatchObject([{ amountMinor: 0, paidBackMinor: 1000, paidBackKind: 'cash_returned' }]);
+  expect((await close(await register())).sales).toBe(0);
 });

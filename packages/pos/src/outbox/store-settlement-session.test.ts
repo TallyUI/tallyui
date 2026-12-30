@@ -53,3 +53,25 @@ it.each([['s1', 1, { kind: 'done', status: 'cancelled' }], ['s2', 0, { kind: 'no
     expect(await reverseOnStore({ orders, openSessionId: () => open, reverse }, id)).toEqual(landed);
     expect(reverse).toHaveBeenCalledTimes(calls);
   });
+
+it.each([['reverse', 'none'], ['reverse', 'replay'], ['cancel', 'none'], ['cancel', 'replay']] as const)(
+  'PW75: %s with settlement %s: the order\'s own session is open, but another first sold the payment sent without a session', async (kind, settlement) => {
+    const id = uuidv7(), at = new Date().toISOString();
+    const sending: NonNullable<PosOrder['storeSettlement']> = { kind, state: 'sending', at, attemptId: uuidv7(),
+      ...(kind === 'reverse' && { legs: [{ paymentId: cash.id, commandId: uuidv7() }] }) };
+    await orders.insert({ id, sessionId: 's2', commandId: uuidv7(), createdAt: at, updatedAt: at, currency: 'EUR', pricesIncludeTax: false,
+      lines: [{ id: 'line', productId: 'shirt', name: 'Shirt', sku: 'BLUE', quantity: 1, unitPriceMinor: 2000, discountMinor: 0, netMinor: 2000, taxLines: [] }],
+      payments: [{ ...cash, noSessionRegisterId: 'register', takenAt: at, sentWithoutSession: true, soldInSessionId: 's1' }, { ...cash, id: 'rest' }],
+      customer: null, totalMinor: 2000, subtotalMinor: 2000, discountMinor: 0, taxMinor: 0, syncStatus: 'rejected',
+      error: { code: 'invalid_payload', message: 'part paid', data: { orderId: '115', displayId: '1001', ...(kind === 'reverse' && { recorded: 1 }) } },
+      taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' }, ...(settlement === 'replay' && { storeSettlement: sending }) });
+    const before = await stored(id), deps = { orders, openSessionId: () => 's2' };
+    // Only the session stops it: the order itself could be settled.
+    expect((kind === 'reverse' ? canReverseOnStore : canCancelOnStore)(before)).toBe(true);
+    const cancel = vi.fn(async () => ({ kind: 'done' as const, status: 'cancelled' })), reverse = vi.fn(async () => ({ outcome: await cancel(), voided: [cash.id] }));
+    expect(kind === 'reverse' ? await reverseOnStore({ ...deps, reverse }, id) : await cancelOnStore({ ...deps, cancel }, id)).toEqual({ kind: 'not_offered' });
+    expect(reverse).not.toHaveBeenCalled();
+    expect(cancel).not.toHaveBeenCalled();
+    expect(await stored(id)).toStrictEqual(settlement === 'none' ? before : { ...before, updatedAt: expect.any(String),
+      storeSettlement: { ...sending, state: 'refused', code: TILL_SESSION_CLOSED, at: expect.any(String) } });
+  });

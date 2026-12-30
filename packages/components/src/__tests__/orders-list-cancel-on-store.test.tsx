@@ -58,6 +58,13 @@ describe('Cancel order on store', () => {
     expect(button('o1')).toBeNull();
     expect(screen.getByText("Taken in a session that has closed: a manager must settle this sale in the store's admin.")).toBeTruthy();
   });
+  it('PW76: a sale whose payment was first sold in a closed session is not cancelled in the open one', () => {
+    const order = refused('o1');
+    order.payments = order.payments.map((leg) => ({ ...leg, sentWithoutSession: true, soldInSessionId: 'closed' }));
+    show(<OrdersList openSessionId="open" orders={[order]} onRetry={async () => 0} onCancelOnStore={done} />);
+    expect(button('o1')).toBeNull();
+    expect(screen.getByText(manager)).toBeTruthy();
+  });
   it.each<[string, PosOrder, Handler | undefined, boolean]>([
     ['recorded 0, with the handler', refused('o1', 'invalid_payload', { orderId: '115', recorded: 0 }), done, true],
     ['a total_mismatch refusal with a store order', refused('o1', 'invalid_payload', { orderId: '115', storeCode: 'total_mismatch' }), done, true],

@@ -410,7 +410,7 @@ export function OrdersList({ orders, refunds, paymentMethods, onRetry, formatDat
       });
     }
   }
-  const inOpenSession = (order: PosOrder) => openSessionId !== undefined && tillPayments(order.payments).every((payment) => (payment.sessionId ?? order.sessionId) === openSessionId);
+  const inOpenSession = (order: PosOrder) => openSessionId !== undefined && tillPayments(order.payments).every((payment) => (payment.sessionId ?? payment.soldInSessionId ?? order.sessionId) === openSessionId);
   const [expanded, setExpanded] = useState(new Set<string>());
   useEffect(() => {
     for (const id of retrying.current) {

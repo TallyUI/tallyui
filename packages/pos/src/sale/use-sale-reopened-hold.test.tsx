@@ -26,14 +26,15 @@ beforeEach(async () => {
 });
 afterEach(async () => { cleanup(); await db.remove(); });
 
-async function reopened({ cash = 0, card = 0, gone = false, noIntent = false, afterClose = false, legSession = sessionId } = {}) {
+async function reopened({ cash = 0, card = 0, gone = false, noIntent = false, afterClose = false, legSession = sessionId, soldIn = '' } = {}) {
   const legId = uuidv7(), taxContext = createTaxContext(tax);
   const builder = createOrderBuilder({ currency, taxContext });
   builder.addLine({ productId: 'item', name: 'Item', unitPrice: { amount: 100, currency } });
   if (cash) builder.addPayment({ method: 'cash', amountMinor: cash });
   if (card > 0) builder.addPayment({ method: 'external', amountMinor: card, reference: 'Card' });
   builder.addPayment({ id: legId, method: 'external', captureMode: 'server', amountMinor: 100 - cash - card,
-    sessionId: legSession, ...(!noIntent && { paymentIntentId: 'pi_hold' }) });
+    ...(soldIn ? { noSessionRegisterId: registerId, takenAt: '2026-12-06T07:00:00.000Z', sentWithoutSession: true as const, soldInSessionId: soldIn } : { sessionId: legSession }),
+    ...(!noIntent && { paymentIntentId: 'pi_hold' }) });
   const doc = await db.pos_orders.insert({ ...finalizeOrder(builder.getSnapshot(), { capabilities, registerId }), sessionId,
     syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'gone' } });
   const id = await reopenRefusedOrder(doc.id, { orders: db.pos_orders, drafts: db.drafts, sessions: db.sessions, taxContext, variantGone: () => gone });
@@ -438,4 +439,38 @@ it('H32: a cancel after a release keeps the release', async () => {
   expect(before.payments[0]).toMatchObject({ holdCancelledMinor: 100, holdEndReason: 'released' });
   await cancel();
   expect(await original()).toStrictEqual(before);
+});
+
+it('PW77: a hold sent without a session is not cancelled when another session first sold it, though its order\'s own is open', async () => {
+  const { sale, legId, reverse, cancel, original } = await reopened({ soldIn: 'other' }), before = await original(), draft = sale.current.order;
+  expect(before).toMatchObject({ sessionId, payments: [{ id: legId, sentWithoutSession: true, soldInSessionId: 'other' }] });
+  expect(before.payments[0]).not.toHaveProperty('sessionId');
+  expect(await cancel()).toEqual({ outcome: 'refused', error: REOPEN_SESSION_CLOSED });
+  expect(reverse).not.toHaveBeenCalled();
+  expect(await original()).toStrictEqual(before);
+  expect(sale.current.order).toStrictEqual(draft);
+});
+
+it('PW78: nor is it released', async () => {
+  const { doc, legId, cancelUnknown, release, original } = await reopened({ soldIn: sessionId });
+  await cancelUnknown();
+  // The cancel that arms the release asks the same session, so the release's own question needs the other one after it.
+  await doc.incrementalModify(data => {
+    data.payments.find(payment => payment.id === legId)!.soldInSessionId = 'other';
+    return data;
+  });
+  const before = await original();
+  expect(before.sessionId).toBe(sessionId);
+  expect(before.payments[0]).not.toHaveProperty('sessionId');
+  expect(await release()).toEqual({ outcome: 'refused', error: REOPEN_SESSION_CLOSED });
+  expect(await original()).toStrictEqual(before);
+});
+
+it.each(['cancelled', 'released'] as const)('PW79: a hold sent without a session is %s in the session that first sold it', async how => {
+  const { legId, cancel, cancelUnknown, release, original } = await reopened({ soldIn: sessionId });
+  if (how === 'released') await cancelUnknown();
+  expect(await (how === 'released' ? release : cancel)()).toEqual({ outcome: 'cancelled' });
+  const row = await original();
+  expect(row.payments).toMatchObject([{ id: legId, soldInSessionId: sessionId, amountMinor: 0, holdCancelledMinor: 100, holdEndReason: how }]);
+  expect(row.payments[0]).not.toHaveProperty('sessionId');
 });

@@ -47,6 +47,13 @@ it.each([
   expect(screen.getByText(manager)).toBeTruthy();
 });
 
+it('PW76: a payment first sold in a closed session is not given back in the open one', () => {
+  const sale: PosOrder = { ...order, payments: order.payments.map((leg) => leg.id === 'cash' ? { ...leg, sentWithoutSession: true, soldInSessionId: 'closed' } : leg) };
+  render(<OrdersList orders={[sale]} openSessionId="open" onRetry={async () => 0} onReverseOnStore={done} />);
+  expect(screen.queryByTestId(id)).toBeNull();
+  expect(screen.getByText(manager)).toBeTruthy();
+});
+
 it('row 16: name each physical hand-back and confirm before calling', async () => {
   const reverse = vi.fn(done);
   render(<><OrdersList openSessionId="open" orders={[order]} onRetry={async () => 0} onReverseOnStore={reverse} /><PortalHost /></>);

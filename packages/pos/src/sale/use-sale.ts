@@ -2482,7 +2482,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           const stored = data.payments.find((payment) => payment.id === legId);
           if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
             || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_CANCEL_NOT_SAVED;
-          if (!sessionAllows(stored.sessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
+          if (!sessionAllows(stored.sessionId ?? stored.soldInSessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
           return stored;
         };
         const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
@@ -2547,7 +2547,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           const stored = data.payments.find((payment) => payment.id === legId);
           if (data.syncStatus !== 'rejected' || data.storeOrderId !== undefined || stored?.captureMode !== 'server'
             || stored.paymentIntentId !== paymentIntentId || !(stored.amountMinor > 0 || (stored.holdCancelledMinor ?? 0) > 0)) return HOLD_RELEASE_NOT_SAVED;
-          if (!sessionAllows(stored.sessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
+          if (!sessionAllows(stored.sessionId ?? stored.soldInSessionId ?? data.sessionId, await openSessionId())) return REOPEN_SESSION_CLOSED;
           return stored;
         };
         const [original] = await readFresh(orders, { selector: { id } }), doc = await orders.findOne(id).exec();
@@ -3182,8 +3182,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const sessionClosed = (data?: { sessionId?: string; lateSessionId?: string }) => goneVariant ? REOPEN_SESSION_CLOSED
           : overpaidOtherSession(data, formatMoney({ amount: owedMinor, currency }) ?? `${owedMinor} ${currency}`);
         const openId = await openSessionId();
-        const barred = (data: { sessionId?: string; lateSessionId?: string; payments: readonly { sessionId?: string }[] }) =>
-          data.payments.some((leg) => !sessionAllows(leg.sessionId ?? data.sessionId ?? (goneVariant ? undefined : data.lateSessionId), openId));
+        const barred = (data: { sessionId?: string; lateSessionId?: string; payments: readonly { sessionId?: string; soldInSessionId?: string }[] }) =>
+          data.payments.some((leg) => !sessionAllows(leg.sessionId ?? leg.soldInSessionId ?? data.sessionId ?? (goneVariant ? undefined : data.lateSessionId), openId));
         if (openId === undefined) {
           const refused = (await orders.findOne(id).exec())?.toJSON();
           if (goneVariant || (refused && barred(refused))) return sessionClosed(refused);
