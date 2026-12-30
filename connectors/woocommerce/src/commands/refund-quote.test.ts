@@ -319,7 +319,7 @@ it('Q32 the same figures for cash and for the original method', async () => {
 it.each<[string, Options, string]>([
   ['shipping', { shippingMinor: 1 }, 'Shipping cannot be refunded here.'],
   ['an adjustment', { adjustmentMinor: -1 }, 'Refund adjustments are not supported.'],
-  ['cash rounding', { cashRoundingMinor: 1 }, 'This refund includes unsupported cash rounding.'],
+  ['cash rounding', { cashRoundingMinor: 1 }, 'The cash rounding does not match what is left of it on the order.'],
   ['no lines', { lines: [] }, 'Select at least one item to refund.'],
   ['mixed restocking', { lines: [...linesOf(one), { orderLineId: '42', quantity: 1, restock: false }] }, 'Refund restocked items and items that are not restocked separately.'],
   ['a quantity no longer there', { lines: linesOf([[41, 2]]) }, 'Select each item once and enter a whole quantity still available for refund.'],

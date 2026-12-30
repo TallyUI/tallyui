@@ -7750,6 +7750,33 @@ interface OrderCreatePayload {
     credit written as an order line, counts as part of the order, so one item can take all that is left on it.
   - Without the option, and with an unrounded basis, quantities stay as they were: whole quantities, anything
     else refused.
+  - **Cash rounding on WooCommerce (2026-12-30, #3584).** A cash-rounded sale holds its rounding as a fee called
+    "Rounding". The refund that empties every line may hand it back (`cashRoundingMinor`, ADR-080 amendment 4): the fee
+    goes on the refund as a line of its own, quantity 0 and its signed amount, as WCPOS v2 does. The lines of the items
+    then keep their full amounts, rounded up or down. The amount must be exactly what is left of the fee on the order;
+    any other amount, or one sent while an item stays behind, is refused. A fee counts as rounding when it has no tax and
+    is named "Rounding", or carries WCPOS v2's own mark, which covers translated names. Without the field nothing changes:
+    a sale rounded up keeps its rounding, and a sale rounded down gives back no more than is left on the order, so the
+    items are lowered when nothing else is on it, and not when shipping is.
+    An earlier refund may have held the rounding without naming it: its money is not all put to rows of the order,
+    a row got back more than was sold on it, or a row sold below 0 (a deposit taken off) is on an earlier refund, even with
+    no money, and was not taken back whole. A row sold below 0 that no refund touched is accepted.
+    Then the rounding is refused, unless the refund takes all the money left on the order. The goods can still be
+    refunded without it. An amount counts as put to rows when it is their sum, exact or with each net and tax rounded.
+    The rounded sum can leave up to half a minor unit per figure with the customer, as the till's own part refunds can.
+    Three refusals are stricter than needed. A line refunded in parts can come back a cent dearer than it was sold,
+    because the tax of each part is rounded; one refund in the store is enough for that when tax is added to the
+    price. So the minor unit the till allows such a line does not count here. One of two units sold below 0 that
+    was honestly taken back counts as not whole. And a refund that carries a deposit at 0.00 without giving any of it
+    back is refused like one that hides the rounding there.
+    Limits: rounding that the merchant put on the shipping, or on a fee that was not refunded in full, looks the same as
+    a part refund of it. It is not noticed, so the customer gets the rounding a second time. The same goes for rounding
+    typed onto an item that was refunded for less than it was sold for, also while a deposit taken off was left alone: it
+    looks like a smaller refund of the item. On a sale
+    rounded down, an item, the shipping or a fee refunded short by the rounding is not noticed either, and the customer
+    gets the rounding too little. The caller must ask for what is left of the fee, not for what the sale held. Once every item was given
+    back without the rounding, or an item was given back by its money alone, the till has no refund left to send the
+    rounding with, and the merchant gives it back in the store.
 - **Consequences:** one pos_orders bump and one order.create bump; integer-only sales are unchanged on both. Older
   tills never send a fractional order of their own; a fractional store order read by an older till is refused at
   rebuild, which is safe. The build is about three PRs: pos maths and `isValidQuantity`, storage and wire, and the

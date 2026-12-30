@@ -126,7 +126,7 @@ it('B12 counts an earlier refund even when its line has zero quantity', async ()
 });
 
 it.each([
-  ['shippingMinor', 1], ['adjustmentMinor', -1], ['cashRoundingMinor', 1], ['totalMinor', 0], ['lines', []],
+  ['shippingMinor', 1], ['adjustmentMinor', -1], ['cashRoundingMinor', 0.5], ['totalMinor', 0], ['lines', []],
 ] as const)('B13 refuses %s by field', async (field, value) => {
   await expect(build({ [field]: value }, false)).rejects.toMatchObject({ name: 'WooRefundBuildError', field });
 });

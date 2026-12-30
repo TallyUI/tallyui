@@ -57,13 +57,80 @@ function addRates(back: GivenBack, item: { taxes?: unknown; total_tax?: unknown 
   if (off === undefined || off > allowed || off < -allowed) back.rates = null;
 }
 
-async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuantities: boolean | undefined) {
+const roundingMismatch = () => new WooRefundBuildError('cashRoundingMinor', 'The cash rounding does not match what is left of it on the order.');
+
+/** The order's cash rounding fees, in minor units by id. Our till names the fee; WCPOS v2 marks it and may translate the name. */
+function roundingFees(rows: unknown, currency: string) {
+  const fees = new Map<string, number>();
+  for (const fee of Array.isArray(rows) ? rows : []) {
+    if (!fee || typeof fee !== 'object') throw roundingMismatch();
+    if (!Number.isSafeInteger(fee.id) || fee.id <= 0 || millionths(fee.total_tax) !== 0n) continue;
+    let mark = Array.isArray(fee.meta_data) && fee.meta_data.find((meta: { key: string }) => meta?.key === '_woocommerce_pos_data')?.value;
+    try { if (typeof mark === 'string') mark = JSON.parse(mark); } catch { mark = undefined; }
+    if ((fee.name === 'Rounding' && fee.tax_status === 'none') || mark?.rounding) fees.set(String(fee.id), minor(fee.total, currency));
+  }
+  return fees;
+}
+
+const refundedItemId = (row?: { meta_data?: unknown } | null): unknown =>
+  Array.isArray(row?.meta_data) ? row.meta_data.find((meta: { key: string }) => meta?.key === '_refunded_item_id')?.value : undefined;
+
+/** Whether a refund's rows leave some of its money unexplained. The store writes the rows below 0 and the amount above 0, so they add up to 0. */
+function hasUnnamedMoney(row: { amount?: unknown; line_items?: unknown; shipping_lines?: unknown; fee_lines?: unknown }, digits: number) {
+  const lists = [row.line_items, row.shipping_lines ?? [], row.fee_lines];
+  if (!lists.every(Array.isArray)) return true;
+  const unit = 10n ** BigInt(6 - digits), amount = millionths(String(row.amount).replace('-', ''));
+  if (amount === undefined) return true;
+  let off = amount, offShown = amount;
+  for (const figure of lists.flat().flatMap(item => [item?.total, item?.total_tax]).map(millionths)) {
+    if (figure === undefined) return true;
+    off += figure;
+    offShown += (figure + (figure < 0n ? -unit : unit) / 2n) / unit * unit; // Rounded half away from zero: the division cuts towards 0.
+  }
+  // Half a minor unit is allowed. Or the amount is exactly the sum of the figures, each rounded half away from zero at the currency's own
+  // decimals. The store's refund form does close to that: it rounds in floating point, at the shop's own number of decimals.
+  return 2n * (off < 0n ? -off : off) > unit && offShown !== 0n;
+}
+
+type Row = { id?: unknown; total?: unknown; total_tax?: unknown; meta_data?: unknown } | null;
+/** A row's money with its tax, in millionths. */
+function rowMoney(row: Row) {
+  const net = millionths(row?.total), tax = millionths(row?.total_tax);
+  return net === undefined || tax === undefined ? undefined : net + tax;
+}
+
+/** Whether the rows of all earlier refunds together don't fit what was sold on the order's rows: the cash rounding may be in one of them.
+ * The total of a rounding fee has a check of its own, so only its tax is looked at here. */
+function hasMisplacedMoney(orderRows: Row[], refundRows: Row[], fees: Map<string, number>, digits: number) {
+  const sold = new Map(orderRows.map(row => [String(row?.id), rowMoney(row)]));
+  const back = new Map<string, bigint>();
+  for (const row of refundRows) {
+    const id = String(refundedItemId(row)), money = rowMoney(row);
+    if (money === undefined || (fees.has(id) && millionths(row?.total_tax) !== 0n)) return true;
+    if ((money || (sold.get(id) ?? 0n) < 0n) && !fees.has(id)) back.set(id, (back.get(id) ?? 0n) + money);
+  }
+  return [...back].some(([id, money]) => {
+    const was = sold.get(id);
+    if (was === undefined) return true; // The order does not have this row, or its figures can't be read.
+    const left = was + money; // The store writes a refund's row with the opposite sign.
+    // How far past nothing left, and past all that was sold. A row sold below 0 that an earlier refund touched, even with no money on it,
+    // must have been taken back whole: what is missing may be the cash rounding. One that no refund touched is left alone.
+    // This is strict on purpose: when one of two units sold below 0 was honestly taken back, the refund is refused too.
+    const over = was < 0n ? [left, -left] : [-left, left - was];
+    return over.some(off => 2n * off > 10n ** BigInt(6 - digits)); // Half a minor unit is allowed: the store rounds a refund's tax.
+  });
+}
+
+/** `roundingLeft`: the rounding fees by id, given only when the refund hands cash rounding back. What the earlier refunds gave comes off it,
+ * `unnamed` tells whether one of them does not say what all its money was for, and `rows` has the rows of them all. */
+async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuantities: boolean | undefined, roundingLeft?: Map<string, number>) {
   const unreadable = () => new WooRefundBuildError('refunds', 'The store could not show all earlier refunds for this order.');
   const missing = new Set(order.refunds.map(refund => refund.id));
   if (missing.size !== order.refunds.length) throw unreadable();
   const earlier: EarlierRefund[] = [];
   const given = new Map<string, GivenBack>();
-  let refunded = 0, pages = 1;
+  const rows: Row[] = [];
+  let refunded = 0, pages = 1, unnamed = false;
   for (let page = 1; page <= pages; page++) {
     const { body, headers } = await customerRequest(context, `refunds?parent=${order.id}&per_page=100&dp=6&page=${page}`, { method: 'GET' });
     if (!Array.isArray(body)) throw unreadable();
@@ -78,9 +145,9 @@ async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuant
       const lines = [];
       for (const item of row.line_items) {
         if (!(partQuantities ? Number.isFinite(item?.quantity) : Number.isSafeInteger(item?.quantity)) || item.quantity > 0) throw unreadable();
-        const source = Array.isArray(item.meta_data) && item.meta_data.find((meta: { key: string }) => meta?.key === '_refunded_item_id')?.value;
+        const source = refundedItemId(item);
         if ((typeof source !== 'number' && typeof source !== 'string') || !order.lines.some(line => line.id === String(source))) {
-          if (item.quantity === 0) continue; // An amount alone, and it cannot be put to a line.
+          if (item.quantity === 0) { unnamed = !!roundingLeft; continue; } // An amount alone, and it cannot be put to a line.
           throw unreadable();
         }
         const back = given.get(String(source)) ?? { net: 0, tax: 0, counted: 0, rates: new Map() };
@@ -97,10 +164,21 @@ async function earlierRefunds(context: SyncContext, order: StoreOrder, partQuant
         lines.push({ orderLineId: String(source), quantity: -item.quantity });
       }
       earlier.push({ lines });
+      if (!roundingLeft) continue;
+      if (!Array.isArray(row.fee_lines)) throw unreadable();
+      for (const fee of row.fee_lines) {
+        const source = String(refundedItemId(fee)), left = roundingLeft.get(source);
+        if (!/^[1-9]\d*$/.test(source)) throw unreadable(); // It may be the rounding fee.
+        if (left === undefined) continue; // Another fee.
+        // The store writes it with the opposite sign of the fee.
+        try { roundingLeft.set(source, left + minor(fee.total, order.currency)); } catch { throw unreadable(); }
+      }
+      unnamed ||= hasUnnamedMoney(row, minorUnitDigits(order.currency));
+      rows.push(...[row.line_items, row.shipping_lines, row.fee_lines].filter(Array.isArray).flat());
     }
   }
   if (missing.size) throw unreadable();
-  return { earlier, refunded, given };
+  return { earlier, refunded, given, unnamed, rows };
 }
 
 type Weight = { id: number; weight: bigint };
@@ -164,7 +242,8 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
   if (!/^\d+$/.test(orderId)) throw new WooRefundBuildError('orderId', 'The order number must contain only digits.');
   if (payload.shippingMinor > 0) throw new WooRefundBuildError('shippingMinor', 'Shipping cannot be refunded here.');
   if (payload.adjustmentMinor !== 0) throw new WooRefundBuildError('adjustmentMinor', 'Refund adjustments are not supported.');
-  if (payload.cashRoundingMinor) throw new WooRefundBuildError('cashRoundingMinor', 'This refund includes unsupported cash rounding.');
+  const roundingMinor = payload.cashRoundingMinor ?? 0;
+  if (!Number.isSafeInteger(roundingMinor)) throw roundingMismatch();
   if (totalMinor !== undefined && (!Number.isSafeInteger(totalMinor) || totalMinor <= 0)) throw noMoney();
   if (!lines.length) throw new WooRefundBuildError('lines', 'Select at least one item to refund.');
   const restock = lines[0].restock;
@@ -197,12 +276,21 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
       page: 'capture_mode' in row && (row.capture_mode === 'webview' || row.capture_mode === 'gateway'), ...paymentFacts(row, method) });
   }
 
-  const { earlier, refunded, given } = await earlierRefunds(context, order, partQuantities);
+  const roundingLeft = roundingMinor ? roundingFees(raw.fee_lines, currency) : undefined;
+  const roundingSold = [...roundingLeft ?? []]; // Copied before the earlier refunds come off.
+  const { earlier, refunded, given, unnamed, rows } = await earlierRefunds(context, order, partQuantities, roundingLeft);
   const remaining = order.totalMinor - refunded;
   const badLines = () => new WooRefundBuildError('lines', `Select each item once and enter a ${partQuantities ? '' : 'whole '}quantity still available for refund.`);
   let priced;
   try { priced = priceRefund(order.lines, earlier, lines, undefined, { partQuantities }); } catch { /* Refused below. */ }
   if (!priced || priced.clamped.length || priced.priced.length !== lines.length) throw (totalMinor ?? 1) > remaining ? exceeds() : badLines();
+  // Whether these items are all that is left to refund.
+  const last = refundableLines(order.lines, earlier, { partQuantities }).every(line =>
+    line.refundableQuantity === (lines.find(item => item.orderLineId === line.orderLineId)?.quantity ?? 0));
+  // The cash rounding goes back whole, with the last items (ADR-080 amendment 4).
+  const rounding = roundingSold.map(([feeId, sold]) => ({ id: Number(feeId), sold, left: roundingLeft?.get(feeId) ?? 0 }));
+  if (roundingMinor && (!last || rounding.some(({ sold, left }) => left < Math.min(0, sold) || left > Math.max(0, sold))
+    || rounding.reduce((sum, { left }) => sum + left, 0) !== roundingMinor)) throw roundingMismatch();
 
   const digits = minorUnitDigits(currency);
   let refusal: WooRefundBuildError | undefined; // The sentence of the first line lowered by its own limit.
@@ -217,8 +305,8 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
     // A line that adds no money is not limited.
     const back = given.get(orderLineId) ?? { net: 0, tax: 0, counted: 0, rates: new Map() };
     const backMinor = back.net + back.tax;
-    const figure = { id: line.id as number, orderLineId, quantity, netMinor, taxMinor, rates, backMinor, loweredBy: undefined as 'line' | 'order' | undefined };
     const soldMinor = sold.totalMinor + sold.taxMinor; // totalMinor is without tax.
+    const figure = { id: line.id as number, orderLineId, quantity, netMinor, taxMinor, rates, backMinor, soldMinor, loweredBy: undefined as 'line' | 'order' | undefined };
     if (netMinor + taxMinor > 0 && soldMinor >= 0 && backMinor + netMinor + taxMinor > soldMinor + back.counted * (1 + rates.length)) {
       const name = line.name ? `"${line.name}"` : 'this item';
       const left = soldMinor - backMinor; // Without the allowance for rounding.
@@ -237,17 +325,16 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
     return figure;
   });
 
-  let cut = sumOf(figures) - remaining;
+  const linesLeft = remaining - roundingMinor; // The rounding has fee lines of its own.
+  let cut = sumOf(figures) - linesLeft;
   if (cut > 0) {
     // A gift card can have paid part of the order. What is left may then belong to items that were not chosen.
-    const last = refundableLines(order.lines, earlier, { partQuantities }).every(line =>
-      line.refundableQuantity === (lines.find(item => item.orderLineId === line.orderLineId)?.quantity ?? 0));
     const linesMinor = order.lines.reduce((sum, line) => sum + line.totalMinor + line.taxMinor, 0); // A returned line counts below 0.
     // Shipping and fees come off the order's total with their tax, or they would hide what a gift card paid.
     // A negative fee can be a gift card itself, so it stays in.
     const charges = [...order.shipping, ...order.fees].map(row => row.totalMinor + row.taxMinor).filter(charge => charge > 0);
     const paidMinor = charges.reduce((total, charge) => total - charge, order.totalMinor);
-    if (remaining <= 0 || !(last || paidMinor >= linesMinor - order.lines.length - charges.length)) throw exceeds();
+    if (linesLeft <= 0 || !(last || paidMinor >= linesMinor - order.lines.length - charges.length)) throw exceeds();
     // Nets first, as v2 does: the sale kept its full tax.
     for (const key of ['netMinor', 'taxMinor'] as const) {
       const weights = figures.map((line, id) => ({ id, weight: BigInt(Math.max(0, line[key])) }));
@@ -259,8 +346,17 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
       cut -= part;
     }
   }
-  return { order, storeTime, gateway, payments, remaining, refusal, totalMinor: sumOf(figures),
-    lines: figures.map(({ rates, ...line }) => ({ ...line, refund_tax: refundTax(rates, line.taxMinor, digits) })) };
+  const refundMinor = sumOf(figures) + roundingMinor;
+  if (roundingMinor && refundMinor <= 0) throw noMoney();
+  const taxed = figures.map(({ rates, ...line }) => ({ ...line, refund_tax: refundTax(rates, line.taxMinor, digits) }));
+  // The rounding may have gone back already. A refund of all that is left is right either way.
+  if (roundingLeft && refundMinor !== remaining && (unnamed
+    // An item refunded in parts: what the limit above allows for rounding could be the cash rounding, so nothing is allowed here.
+    || figures.some(({ netMinor, taxMinor, backMinor, soldMinor }) => soldMinor >= 0 && backMinor > 0 && backMinor + netMinor + taxMinor > soldMinor)
+    || hasMisplacedMoney([raw.line_items, raw.shipping_lines, raw.fee_lines].filter(Array.isArray).flat(), rows, roundingLeft, digits))) {
+    throw new WooRefundBuildError('refunds', 'An earlier refund of this order may already have given back the cash rounding. Refund the rest in your store.');
+  }
+  return { order, storeTime, gateway, payments, remaining, refusal, totalMinor: refundMinor, rounding: rounding.filter(({ left }) => left), lines: taxed };
 }
 type WooRefundOptions = Parameters<typeof workOut>[2];
 
@@ -268,6 +364,7 @@ export type WooRefundQuote = {
   /** `loweredBy`: the line gives back less than its share, because the store gave back money for it before or the order has
    * less left. `refundedMinor`: the money already given back for the line, on a lowered line only. */
   lines: Array<{ orderLineId: string; quantity: number; netMinor: number; taxMinor: number; stockOnly: false; loweredBy?: 'line' | 'order'; refundedMinor?: number }>;
+  /** The lines' money and the cash rounding asked for. */
   totalMinor: number;
 };
 
@@ -287,7 +384,8 @@ export async function wooRefundToStore(context: SyncContext, payload: OrderRefun
   if (totalMinor !== figures.totalMinor) {
     throw refusal ?? (totalMinor > remaining ? exceeds() : new WooRefundBuildError('totalMinor', 'The refund amount does not match the selected items.'));
   }
-  const line_items = figures.lines.map(({ id, quantity, netMinor, refund_tax }) => ({ id, quantity, refund_total: wooDecimal(netMinor, digits), refund_tax }));
+  const line_items = [...figures.lines.map(({ id, quantity, netMinor, refund_tax }) => ({ id, quantity, refund_total: wooDecimal(netMinor, digits), refund_tax })),
+    ...figures.rounding.map(({ id, left }) => ({ id, quantity: 0, refund_total: wooDecimal(left, digits), refund_tax: [] }))];
   const meta_data = [{ key: '_wcpos_register', value: payload.registerId }, { key: '_wcpos_session', value: payload.sessionId }]
     .filter(entry => UUID.test(entry.value));
   const wire: WooRefundData = { format: 'woo-refund-1', orderId, currency, totalMinor, payments, gateway,

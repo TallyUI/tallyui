@@ -44,7 +44,10 @@ function storedWire(payload: unknown): WooRefundData | undefined {
     || typeof body.api_restock !== 'boolean' || !Array.isArray(body.line_items) || !body.line_items.length || !Array.isArray(body.meta_data)) return;
   if (!body.meta_data.every(entry => (entry?.key === '_wcpos_register' || entry?.key === '_wcpos_session')
     && typeof entry.value === 'string' && UUID.test(entry.value))) return;
-  if (!body.line_items.every(line => Number.isSafeInteger(line?.id) && line.id > 0 && isWireQuantity(line.quantity)
+  // A cash rounding fee line has quantity 0 and no tax. It never goes alone.
+  if (!body.line_items.some(line => line?.quantity > 0)) return;
+  if (!body.line_items.every(line => Number.isSafeInteger(line?.id) && line.id > 0
+    && (isWireQuantity(line.quantity) || (line.quantity === 0 && line.refund_tax?.length === 0))
     && wooSignedMinor(line.refund_total, wire.currency) !== undefined && Array.isArray(line.refund_tax)
     && line.refund_tax.every(rate => Number.isSafeInteger(rate?.id) && rate.id > 0 && (wooSignedMinor(rate.refund_total, wire.currency) ?? 0) > 0))) return;
   return wire;
