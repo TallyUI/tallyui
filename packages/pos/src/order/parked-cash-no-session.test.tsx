@@ -154,3 +154,52 @@ it('NC45 an app whose earlierCash cannot answer for such cash is not asked about
   expect(await movements()).toEqual([]);
   expect(await statuses()).toEqual(['captured']);
 });
+
+/** Parks the sale with its payment changed as written, for payments the builder does not make itself. */
+async function parkWith(change: Partial<Payment>) {
+  await park(here);
+  const doc = await db.pos_drafts.findOne(id).exec(), saved = JSON.parse(doc.data);
+  await doc.incrementalPatch({ data: JSON.stringify({ ...saved, payments: saved.payments.map((leg: Payment) => ({ ...leg, ...change })) }) });
+}
+
+it('NC46 a payment that names a session and a register is asked about once', async () => {
+  await parkWith({ sessionId: a });
+  await giveBack();
+  expect(await movements()).toEqual([]);
+  await discarded();
+});
+
+it('NC47 a locked payment taken with no session is not asked about', async () => {
+  await parkWith({ locked: true });
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts, { cash: { earlierCash, currency, orders: db.pos_orders } }));
+  expect(await act(() => result.current.discardCash(id))).toBeNull();
+});
+
+it('NC48 cash that no closing report names is given back while no session is open', async () => {
+  await close(a);
+  await park(here);
+  await giveBack();
+  expect(await movements()).toEqual([]);
+  await discarded();
+});
+
+it('NC49 the next closing report names cash that was kept, and not cash that was given back', async () => {
+  const paymentId = await park(here);
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts, { cash: { earlierCash, currency, orders: db.pos_orders } }));
+  await act(() => result.current.discardWithApproval(id, { sessionId: a, approvedBy: 'manager', cash: { answer: 'kept', amountMinor: 400 } }));
+  id = uuidv7();
+  await park(here);
+  await giveBack();
+  expect((await close(a)).breakdowns.taken_outside_session).toMatchObject([{ payment_id: paymentId, amount_minor: 400, discarded: true }]);
+});
+
+it('NC50 a second approval of the same discard pays nothing out again', async () => {
+  await park(here);
+  await close(a);
+  await open();
+  await giveBack();
+  const { result } = renderHook(() => useParkedSales(db.pos_drafts, { cash: { earlierCash, currency, orders: db.pos_orders } }));
+  await act(() => result.current.discardWithApproval(id, { sessionId: a, approvedBy: 'manager', cash: { answer: 'given_back', amountMinor: 400 } }).catch(() => {}));
+  expect(await movements()).toHaveLength(1);
+  await discarded();
+});

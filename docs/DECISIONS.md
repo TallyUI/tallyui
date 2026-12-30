@@ -8824,6 +8824,8 @@ interface OrderCreatePayload {
   - When one payment of several is recorded and the next one is refused, the till says that a part is recorded and asks about the rest.
   - No question for a payment that is locked, names no session or is in another currency than the register's, nor for a pre-filled payment
     nobody completed. These are discarded as before (the approval: see decision 2, amended 2026-12-29).
+    **Amended 2026-12-30 (#3517):** cash that names no session but names the register that took it is asked about too; ADR-107 says what giving
+    it back records.
   - An app that does not pass its register to `useParkedSales`, or has register sessions switched off, discards as before, without a question.
 
 ## ADR-104 The refund form's confirm step follows v2's button order on the wide order layout
@@ -9329,7 +9331,7 @@ Limits of this amendment:
 - Cash taken after a session's closing report and before the next session opens is named only by the next report. Given back during that next
   session, it is not recorded, although a counted opening float held it (#3582).
 - A closing report names a parked payment only when the app gave the register its drafts. Cash it could not name is given back with no
-  movement.
+  movement on the register that took it, and stays refused on another one.
 - A cash payment saved without its tendered amount (an old build, or an app that adds the payment itself) is counted by a close at the full
   amount handed over, so that session's expected cash is too high by the change, with or without this amendment. The pay-out is less the change.
 
