@@ -389,6 +389,8 @@ const card7Owed = { ...stripeResult, totalMinor: 500, byMethod: { stripe: 500 },
 const [oldTwo, backTwo, cardTwo] = changed({ ...cash7, id: 'p5', amount: '3.00' }, 'n5', 'pos_card');
 const [oldLate, backLate, cardLate] = changed({ ...cash7, id: 'p6' }, 'n6', 'pos_card');
 
+const asKept = (kind: string) => ({ kind, provider: null });
+
 it.each<[string, readonly Row[], readonly Row[], unknown]>([
   ['TCO1 the changed payment and its reversal are not owed', [old7, back7, card7, stripeFive],
     [old7, back7, credited(card7), stripeFive], card7Result],
@@ -417,11 +419,21 @@ it.each<[string, readonly Row[], readonly Row[], unknown]>([
     [credited(first), stripeFive, oldLate, backLate, cardLate], stripeOwed],
   ['TCO12 all of it on the new payment', [old12, back12, card12], [old12, back12, credited(card12)],
     { ...cardResult, refunds: [{ ...returned, paymentId: 'n1' }] }],
+  ['TCO17 rows with every field the store writes', [{ ...cash7, ...asKept('cash') }, stripeFive],
+    [{ ...old7, ...asKept('cash') }, { ...back7, ...asKept('cash') }, stripeFive, { ...credited(card7), ...asKept('card') }], card7Result],
   ['TCO16 a reversal that was not kept takes nothing away', [old7, { ...back7, status: 'failed' }, stripeFive],
     [old7, { ...back7, status: 'failed' }, credited(stripeFive)], { ...card7Owed, owed: [{ paymentId: 'p1', methodId: 'pos_cash', totalMinor: 700 }] }],
 ])('%s', async (_title, payments, current, expected) => {
   const { result } = await read(early, { rows: [allocated], payments, order: { meta_data: ledger(current) } });
   expect(result).toStrictEqual({ kind: 'found', refund: expected });
+});
+
+it('TCO18 cash back for a payment changed after the build', async () => {
+  const row = { ...allocated, meta_data: allocated.meta_data.map(meta => meta === destinationMeta ? { ...meta, value: 'cash' } : meta) };
+  const order = { meta_data: ledger([old7, back7, second, credited(card7)]) };
+  const { result } = await read(early, { rows: [row], destination: 'cash', payments: [cash7, second], order });
+  expect(result).toStrictEqual({ kind: 'found', refund: { totalMinor: 1200, byMethod: { external: 700, cash: 500 },
+    refunds: [{ ...seven, paymentId: 'n1' }, { ...five, paymentId: 'cash' }] } });
 });
 
 it('TCO13 two payments could still be owed the rest beside a changed one', async () => {
