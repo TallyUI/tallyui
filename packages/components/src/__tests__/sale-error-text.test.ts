@@ -17,7 +17,7 @@ it('S1 translates the part-quantity coupon refusal with the catalogue key', () =
   expect(saleErrorText(t, pos.PART_QUANTITY_COUPONS)).toBe('T:pos_sale.part_quantity_coupons');
   expect(catalogue['pos_sale.part_quantity_coupons']).toBe(pos.PART_QUANTITY_COUPONS);
 });
-it('translates the five sentences for a copy that another order finished, with their catalogue English', () => {
+it('translates the sentences for a copy that another order finished, with their catalogue English', () => {
   expect(saleErrorText(t, pos.PARKED_SALE_UNCHECKED)).toBe('T:pos_sale.parked_sale_unchecked');
   expect(catalogue['pos_sale.parked_sale_unchecked']).toBe("The till couldn't check whether this sale was already finished, so it was not opened. Try again.");
   expect(saleErrorText(t, pos.SALE_UNCHECKED)).toBe('T:pos_sale.sale_unchecked');
@@ -32,6 +32,8 @@ it('translates the five sentences for a copy that another order finished, with t
   expect(catalogue['pos_sale.finished_elsewhere_in_motion']).toBe("This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.");
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_OPEN)).toBe('T:pos_sale.finished_elsewhere_open');
   expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_NOT_TAKEN)).toBe('T:pos_sale.finished_elsewhere_not_taken');
+  expect(saleErrorText(t, pos.SALE_FINISHED_ELSEWHERE_STORE_ORDER)).toBe('T:pos_sale.sale_finished_elsewhere_store_order');
+  expect(catalogue['pos_sale.sale_finished_elsewhere_store_order']).toBe('This sale was already finished, and it holds a payment the finished order does not have. Ask a manager to discard it and give that payment back.');
   expect(catalogue['pos_sale.finished_elsewhere_open']).toBe('This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.');
 });
 it('B3 B5 B7: translates the manager release refusals, sharing the identical restart sentence', () => {

@@ -174,6 +174,8 @@ export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished
 export const SALE_FINISHED_ELSEWHERE_OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
 /** `addTender()` and `setTender()` refuse with this while `finishedElsewhere` is set: nothing is recorded, so the till gives nothing back by itself. */
 export const SALE_FINISHED_ELSEWHERE_NOT_TAKEN = 'This payment was not taken: this sale was already finished as another order. Hand back any cash, and reverse a card charged on a separate terminal on that terminal.';
+/** `resume()` refuses a finished store order's copy with this when it holds captured money the finished order lacks, and nothing in motion. */
+export const SALE_FINISHED_ELSEWHERE_STORE_ORDER = 'This sale was already finished, and it holds a payment the finished order does not have. Ask a manager to discard it and give that payment back.';
 /** A refused order reopens under its own id, so a reopened sale can have been finished by another copy. So was one the register found finished. Never a store order. */
 function canBeFinishedElsewhere(sale: Order) { return !sale.storeOrder && (sale.payments.some((leg) => leg.reopened === true) || finishedCopies.has(sale.id) || seenFinished.has(sale.id)); }
 function mustAskOrders(sale: Order) { return canBeFinishedElsewhere(sale) || (!sale.storeOrder && resumedSales.has(sale.id)); }
@@ -3086,7 +3088,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return 'The sale changed while it was being resumed; resume it again';
         }
         if (successors.length && !(note && unmatchedEntry(copy, note, successors)) && giveBackSentence(copy, successors) === null) { await doc.remove(); return SALE_FINISHED_ELSEWHERE; }
-        if (copy.storeOrder && successors.length) return PARKED_SALE_UNCHECKED; // complete() would not look for them again
+        if (copy.storeOrder && successors.length) { // complete() would not look for them again
+          // A copy with any payment in motion can't be discarded, also when the finished order holds that payment or the till can't void it.
+          return !copy.payments.some(isInMotion) && giveBackSentence(copy, successors) !== null ? SALE_FINISHED_ELSEWHERE_STORE_ORDER : PARKED_SALE_UNCHECKED;
+        }
         if (builder && !refuse && paidDraftMoved(saved, builder.getSnapshot())) {
           const { totalMinor, taxMinor } = builder.getSnapshot();
           refuse = refusal('a parked sale that holds a payment has other figures under the settings of today',

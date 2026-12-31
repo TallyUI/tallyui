@@ -23,8 +23,9 @@ import type { RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
+import { tillCanVoidLeg } from '../tender/payment-legs';
 import { markLeft, paymentMadeFrom, unmarkLeft } from './mounted-sales';
-import { PARKED_SALE_UNCHECKED, REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, RESTART_REVERSAL_NOT_RECORDED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_PAID, SALE_SAVING, useSale } from './use-sale';
+import { PARKED_SALE_UNCHECKED, REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, RESTART_REVERSAL_NOT_RECORDED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_STORE_ORDER, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -1609,7 +1610,7 @@ describe('useSale live restore', () => {
       const till = renderSale(off);
       await settle();
       expect(await listed()).toEqual([order.id]);
-      expect(await resume(till, order.id)).toBe(PARKED_SALE_UNCHECKED);
+      expect(await resume(till, order.id)).toBe(SALE_FINISHED_ELSEWHERE_STORE_ORDER);
       expect(till.result.current.order.payments).toEqual([]);
       expect(await data(order.id)).toBe(before);
     });
@@ -1776,8 +1777,8 @@ describe('useSale live restore', () => {
     });
 
     /** An open copy with 4.00 on it and an amount entered but never completed, and the order that finished the sale with 4.00 and 6.00. */
-    async function enteredCopy({ id, amountMinor }: Payment) {
-      const order = await openCopy([half]);
+    async function enteredCopy({ id, amountMinor }: Payment, store = false) {
+      const order = await openCopy([half], store);
       const enteredPayment: EnteredPayment = { paymentId: id, registerId: 'register-1', method: 'cash', amountMinor, at: late };
       await writeOrderDraft(db.pos_drafts, order, undefined, { parkedBy, open: { at: early }, enteredPayment });
       await saveOrder(finishedBy(order));
@@ -1817,6 +1818,51 @@ describe('useSale live restore', () => {
       expect(read).toHaveBeenCalledOnce();
       expect(till.result.current.order.payments).toEqual([]);
       expect(await data(order.id)).toBe(before);
+    });
+
+    // #3630 item 3: 2.00 on a card that the order which finished the store order does not hold.
+    const readerTaken = { ...unheld, ...capturedCard, amountMinor: 200 };
+    const readerPending = { ...pendingCard, id: '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a93', amountMinor: 200, sessionId: 's1' };
+    /** A till resumes the open copy of a finished store order that holds these payments: nothing opens, and the copy stays as it was, listed. */
+    async function refusedWith(sentence: string, payments: Payment[], stored?: Payment[]) {
+      const order = await openCopy(payments, true), before = await data(order.id);
+      await saveOrder(finishedBy(order, stored));
+      const till = renderSale(off);
+      await settle();
+      expect(await resume(till, order.id)).toBe(sentence);
+      expect(till.result.current.order.payments).toEqual([]);
+      expect(await data(order.id)).toBe(before);
+      expect(await listed()).toEqual([order.id]);
+    }
+
+    it('RN90 the copy of a finished store order with a reader payment the till can not void says so', async () => {
+      expect(tillCanVoidLeg(readerTaken)).toBe(false);
+      await refusedWith(SALE_FINISHED_ELSEWHERE_STORE_ORDER, [half, readerTaken]);
+    });
+
+    it.each([
+      ['the till can void', readerPending, true],
+      ['the till can not void', { ...readerPending, status: 'authorized' as const }, false],
+    ])('RN91 a payment in motion that %s, not in the finished order, keeps the old answer', async (_label, leg, voidable) => {
+      expect(tillCanVoidLeg(leg)).toBe(voidable);
+      await refusedWith(PARKED_SALE_UNCHECKED, [half, leg]);
+    });
+
+    it('RN92 a captured and a pending payment, neither in the finished order, keep the old answer', async () => {
+      await refusedWith(PARKED_SALE_UNCHECKED, [half, unheld, readerPending]);
+    });
+
+    it('RN93 an entered amount alone, not in the finished order, keeps the old answer', async () => {
+      const { id, before } = await enteredCopy(unheld, true), till = renderSale(off);
+      await settle();
+      expect(await resume(till, id)).toBe(PARKED_SALE_UNCHECKED);
+      expect(till.result.current.order.payments).toEqual([]);
+      expect(await data(id)).toBe(before);
+    });
+
+    it('RN94 a captured payment the finished order lacks and one in motion that it holds keep the old answer', async () => {
+      const moving = { ...readerPending, amountMinor: 600 };
+      await refusedWith(PARKED_SALE_UNCHECKED, [half, unheld, moving], [half, { ...moving, status: 'captured' }]);
     });
   });
 });
