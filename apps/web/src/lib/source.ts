@@ -7,6 +7,8 @@ export const source = loader({
   baseUrl: '/docs',
   source: docs.toFumadocsSource(),
   plugins: [lucideIconsPlugin()],
+  // Otherwise the hidden changelog archive pages are sent in the page tree of every docs page.
+  pageTree: { generateFallback: false },
 });
 
 export function getPageImage(page: InferPageType<typeof source>) {

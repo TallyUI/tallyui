@@ -1,5 +1,6 @@
 import defaultMdxComponents from 'fumadocs-ui/mdx';
 import type { MDXComponents } from 'mdx/types';
+import { ChangelogAnchorRedirect } from '@/components/changelog-anchor-redirect';
 import { DocsTable } from '@/components/docs-table';
 import { ExpoSnack } from '@/components/expo-snack';
 import { SchemaComparison } from '@/components/schema-comparison';
@@ -48,6 +49,7 @@ export function getMDXComponents(components?: MDXComponents): MDXComponents {
   return {
     ...(defaultMdxComponents as MDXComponents),
     table: DocsTable,
+    ChangelogAnchorRedirect,
     ExpoSnack,
     SchemaComparison,
     ProductTitleDemo,
