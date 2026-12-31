@@ -5685,7 +5685,8 @@ coupon passed. Two cases cannot stay:
 - the currency changed: a fixed discount and every coupon go, because their amounts are in the old one. A percentage stays;
 - the new settings do not take it any more: an order discount below `order.create` 2; a coupon when the store or the tax
   settings take no coupons, on an exempt sale without `taxExemptCoupons`, when `apply` throws, or while it still waits
-  for its price after a parked sale was resumed. A coupon carried from a refused sale goes too.
+  for its price after a parked sale was resumed. A coupon carried from a refused sale goes too. A coupon the store
+  prices per line also goes when the change waited for the last product to be removed: its price names that line.
 
 The cashier is told what went, in the front desk's words: "The store's settings changed, so the discount on this sale
 was removed. Check the sale before taking payment." (or the coupon with its code, or both). It is a notice of its own

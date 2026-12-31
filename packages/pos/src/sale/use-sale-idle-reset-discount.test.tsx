@@ -444,4 +444,23 @@ describe('new store settings while a sale with a discount has no products (#3614
     expect(apply).not.toHaveBeenCalled();
     expect(till.result.current.discountsRemoved).toEqual({ discount: false, coupons: ['spring'] });
   });
+
+  it('DK28 a store-priced coupon goes, and is told, when the change waited for the last product to be removed', async () => {
+    const codes = createStorePricedDiscountCodes({ price: async (_codes, sale) => ({
+      priced: new Map([['spring', { couponId: 'promo_1', lines: sale.order.lineItems.map(({ id }) => ({ lineId: id, amountMinor: 100 })) }]]) }) });
+    const till = open({ discountCodes: codes });
+    till.settings(perOrder);
+    till.add();
+    await till.coupon('spring');
+    const { id } = till.result.current.order;
+    till.settings(perOrderNewRates);
+    expect(till.result.current.order).toMatchObject({ id, coupons: [{ code: 'spring', discountMinor: 100 }] }); // the change waits
+    till.empty();
+    expect(till.result.current.order.id).not.toBe(id);
+    // The store's price names the removed line, so it cannot be put on the new sale.
+    expect(till.result.current.discountsRemoved).toEqual({ discount: false, coupons: ['spring'] });
+    till.add();
+    expect(till.result.current.order.coupons ?? []).toEqual([]);
+    expect(till.result.current.order.totalMinor).toBe(1150);
+  });
 });
