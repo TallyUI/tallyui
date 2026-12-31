@@ -156,6 +156,7 @@ describe('at start', () => {
   it('TCW4 nothing waiting, or a sale the store does not have yet: nothing is asked and no look is planned', async () => {
     await sale([cash]);
     await sale(undefined, { syncStatus: 'pending', serverRefs: undefined });
+    await sale(undefined, { serverRefs: undefined });
     await sale(undefined, { syncStatus: 'rejected' });
     const { live, pass } = clock(), { start, correct } = asker();
     start();
@@ -222,6 +223,24 @@ describe('after a change', () => {
     expect(correct).toHaveBeenCalledTimes(2);
   });
 
+  it('TCW23 a change on another sale while a look runs is asked about 10 s later, also when the look had its yes', async () => {
+    const first = await sale();
+    const { pass } = clock(), { answers, answer } = held(), { start, wake, correct } = asker(answer);
+    start();
+    await settle();
+    const other = await sale();
+    wake();
+    answers[0]({ kind: 'done', paymentId: 'store-one', methodId: 'pos_card' });
+    await settle();
+    expect(await recorded(first)).toBe(1);
+    expect(correct).toHaveBeenCalledTimes(1);
+    await pass(10 * second);
+    expect(correct).toHaveBeenCalledTimes(2);
+    answers[1]({ kind: 'done', paymentId: 'store-two', methodId: 'pos_card' });
+    await settle();
+    expect(await recorded(other)).toBe(1);
+  });
+
   it('TCW7 a change older than a day is asked about until it had an answer, and then only at the next start', async () => {
     const old = await sale([{ ...cash, correction: waiting(toCard, 2 * day) }]), { pass, live, forget } = clock();
     let outcome: TenderCorrectionOutcome = noAnswer;
@@ -272,6 +291,16 @@ describe('together with the cashier', () => {
     await settle();
     expect(await stored(id)).toEqual(before);
   });
+});
+
+it('TCW24 stopped while a look is planned: no timer is left', async () => {
+  await sale();
+  const { live } = clock(), { start, stop } = asker(says(absent));
+  start();
+  await settle();
+  expect(live()).toBe(1);
+  stop();
+  expect(live()).toBe(0);
 });
 
 it('TCW10 stopped: an answer that comes later is not written, nothing more is asked, and no warning', async () => {

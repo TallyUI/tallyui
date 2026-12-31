@@ -40,7 +40,7 @@ The list of methods leaves out those with a capture mode other than `manual`, wi
 - **Yes:** the row shows the new method and "Changed from" the old one, once `order` has it.
 - **No:** the dialog stays open and says why. A no to "Check again" is shown under the payments.
 - **Nothing was sent:** the dialog stays open and says that the payment was not changed.
-- **`onChange` failed:** when it rejects before the change is on the sale, the dialog closes and a message says the payment can't be changed now.
+- **`onChange` failed:** when it rejects before the change is on the sale, the dialog closes and a message says the payment can't be changed now. When it rejects because the login was refused, the dialog stays open and says so.
 - **Sent, but no answer:** the row says the store has not confirmed the change. It still counts under the old method. "Check again" calls `onCheck`.
 
 The rows follow the `order` you pass, so give it from a live query.

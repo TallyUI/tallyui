@@ -9634,9 +9634,10 @@ report says that the store may count it under the new one. A written report neve
   and every five minutes; a change or a check by hand starts these waits again. It only reads and records only a yes; it never sends a
   change again and never drops one. A change older than a day is read until the store has answered once in that run.
 - A payment a reader took keeps its capture mode on the stored sale, so it is not "recorded by hand". Two cases have no such mark: a
-  payment stored before this version, and one on a refused sale that was reopened and finished again. The first is told apart only by the
+  payment stored before this version, and one on a refused sale that was reopened and finished again. Both are told apart only by the
   till's list of methods: `SalePayments` gives no button when the payment's own method is listed with a reader. The mode is not carried
-  back on reopening because `useSale` leaves out a draft with a `device` payment, and that draft holds money.
+  back on reopening because `useSale` does not restore a draft with a `device` payment: after a reload the sale would be among the
+  parked sales, with its payments, instead of in the cart.
 - A yes that comes between the count and the report's own read makes the report differ from the count by that payment, as with "Check
   again". The report shows the change and the difference.
 - Another till does not learn of the change.
