@@ -3493,7 +3493,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   useEffect(() => {
     if (!draftsNow || !ordersNow || autosave === false) return;
     let over = false;
-    const waiting = (id: string, data: string) => !!openRecord(data) && !mountedSales.has(id);
+    // A discarded copy keeps its open mark: it is the only record of the approval, and the closing report reads it.
+    const waiting = (id: string, data: string) => !!openRecord(data) && !discardedRecord(data) && !mountedSales.has(id);
     const read = async () => (await readFresh(draftsNow, { selector: {} })).filter(({ id, data }) => waiting(id, data));
     void (async () => {
       const { saveTimeoutMs } = autosaveNow.current.opts, last = runningLastWrites();

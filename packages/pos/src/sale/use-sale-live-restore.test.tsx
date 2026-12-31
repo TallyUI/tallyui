@@ -9,7 +9,7 @@ import { paymentMethodOf } from '@tallyui/core';
 import type { LogEntry } from '../logging';
 import { createOrderBuilder, type Payment } from '../order';
 import { couponPricingBasis } from '../order/order-builder';
-import { demoteLiveDraft, liveRecord, orderDraftSchema, parkedOrderSummaries$, sessionTakenLegs, writeOrderDraft } from '../order/order-drafts';
+import { demoteLiveDraft, liveRecord, orderDraftSchema, parkedOrderSummaries$, sessionTakenLegs, stampDiscarded, writeOrderDraft, type EnteredPayment } from '../order/order-drafts';
 import type { CashRoundingPart } from '../order/types';
 import { PARKED_SALE_GONE } from '../order/parked-cash';
 import { useParkedSales } from '../order/use-parked-sales';
@@ -1744,6 +1744,79 @@ describe('useSale live restore', () => {
       } finally { release(); }
       await act(async () => { await done; });
       await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+    });
+
+    /** A manager approves the discard of the copy; `givenBack` is the payment whose cash the customer got back. Returns the stored data. */
+    async function discardCopy(id: string, givenBack?: Payment) {
+      const doc = await db.pos_drafts.findOne(id).exec();
+      await doc!.incrementalPatch({ data: stampDiscarded(doc!.toJSON().data, { at: late, sessionId: 's1', approvedBy: 'manager', reason: 'Customer left',
+        ...(givenBack ? { cash: { givenBackMinor: givenBack.amountMinor, keptMinor: 0 } } : {}) }, givenBack && new Set([givenBack.id])) });
+      return data(id);
+    }
+
+    it('RN84 the record of an approved discard stays, though an order holds every payment of the copy', async () => {
+      const order = await openCopy([half]);
+      await saveOrder(finishedBy(order));
+      const before = await discardCopy(order.id);
+      expect(JSON.parse(before)).toMatchObject({ open: { at: early }, discarded: { approvedBy: 'manager', reason: 'Customer left' } });
+      renderSale(off);
+      await settle();
+      expect(await data(order.id)).toBe(before);
+    });
+
+    it('RN85 the record of an approved discard stays with the cash that was given back', async () => {
+      const order = await openCopy([half, unheld]);
+      await saveOrder(finishedBy(order));
+      const before = await discardCopy(order.id, unheld);
+      expect(JSON.parse(before)).toMatchObject({ open: { at: early }, discarded: { cash: { givenBackMinor: 200, keptMinor: 0 } },
+        payments: [{ id: half.id, status: 'captured' }, { id: unheld.id, status: 'voided' }] });
+      renderSale(off);
+      await settle();
+      expect(await data(order.id)).toBe(before);
+    });
+
+    /** An open copy with 4.00 on it and an amount entered but never completed, and the order that finished the sale with 4.00 and 6.00. */
+    async function enteredCopy({ id, amountMinor }: Payment) {
+      const order = await openCopy([half]);
+      const enteredPayment: EnteredPayment = { paymentId: id, registerId: 'register-1', method: 'cash', amountMinor, at: late };
+      await writeOrderDraft(db.pos_drafts, order, undefined, { parkedBy, open: { at: early }, enteredPayment });
+      await saveOrder(finishedBy(order));
+      return { id: order.id, before: await data(order.id) };
+    }
+
+    it('RN86 a copy with an entered amount the finished order does not hold stays', async () => {
+      const { id, before } = await enteredCopy(unheld);
+      renderSale(off);
+      await settle();
+      expect(await data(id)).toBe(before);
+      expect(await listed()).toEqual([id]);
+    });
+
+    it('RN87 a copy whose entered amount is a payment of the finished order is removed', async () => {
+      const { id, before } = await enteredCopy(rest);
+      expect(JSON.parse(before).enteredPayment).toMatchObject({ paymentId: rest.id, amountMinor: 600 });
+      renderSale(off);
+      await waitFor(async () => expect(await data(id)).toBeUndefined());
+    });
+
+    it('RN88 a copy this page already left is removed though no order holds its sale', async () => {
+      const order = await openCopy([half]);
+      markLeft(db.pos_drafts, order.id);
+      expect(await listed()).toEqual([]);
+      renderSale(off);
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+      expect(await db.pos_orders.find().exec()).toEqual([]);
+    });
+
+    it('RN89 the open copy of a store order does not open when the orders cannot be read', async () => {
+      const order = await openCopy([half], true), before = await data(order.id), till = renderSale(off);
+      await settle(); // the check has read the orders: the next read is resume()'s
+      await saveOrder(finishedBy(order));
+      const read = vi.spyOn(db.pos_orders.storageInstance, 'query').mockRejectedValueOnce(new Error('disk gone'));
+      expect(await resume(till, order.id)).toBe(PARKED_SALE_UNCHECKED);
+      expect(read).toHaveBeenCalledOnce();
+      expect(till.result.current.order.payments).toEqual([]);
+      expect(await data(order.id)).toBe(before);
     });
   });
 });
