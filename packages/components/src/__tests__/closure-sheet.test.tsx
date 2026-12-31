@@ -21,7 +21,7 @@ import { ClosureSheet } from '../register/closure-sheet';
 import { ownClassName } from './fiber';
 import { createRegisterDb, RegisterHarness, seedSession, type RegisterDb } from './register-harness';
 import { closeSession, closureCommand, recordMovement, registerCommandCollection, writeClosure, type Closure, type PosOrder, type RegisterCommandCollection } from '@tallyui/pos';
-import type { TaxRounding } from '@tallyui/core';
+import { paymentMethodOf, type PaymentMethodDescriptor, type TaxRounding } from '@tallyui/core';
 
 let db: RegisterDb;
 beforeEach(async () => {
@@ -79,10 +79,10 @@ async function renderSideClosure(overrides?: Parameters<typeof RegisterHarness>[
   await screen.findByTestId('closure-sheet');
 }
 
-async function renderClosure(overrides?: Parameters<typeof RegisterHarness>[0]['overrides'], onPrint?: () => void | Promise<void>) {
+async function renderClosure(overrides?: Parameters<typeof RegisterHarness>[0]['overrides'], onPrint?: () => void | Promise<void>, paymentMethods?: PaymentMethodDescriptor[]) {
   render(
     <RegisterHarness db={db} overrides={overrides}>
-      {(register) => <ClosureSheet register={register} currency="EUR" onPrint={onPrint} onDone={() => {}} />}
+      {(register) => <ClosureSheet register={register} currency="EUR" onPrint={onPrint} paymentMethods={paymentMethods} onDone={() => {}} />}
     </RegisterHarness>,
   );
   await waitFor(() => expect(screen.getByTestId('closure-sheet')).toBeTruthy());
@@ -329,6 +329,51 @@ it('DS7: a readable discarded sale with no money on this Z shows its name and ap
   expect(row.textContent).toContain('Approved by mgr');
   expect(screen.queryByTestId('closure-discarded-earlier-amount')).toBeNull();
   expect(screen.queryByTestId('closure-discarded-earlier-note')).toBeNull();
+});
+
+describe('changes of payment method (#3618)', () => {
+  const entry = { order_id: 'order', sale: '1001', payment_id: 'p', amount_minor: 1200, from_method: 'cash', from_method_id: 'pos_cash', to_method: 'external', to_method_id: 'pos_card', by: '7', by_name: 'Pat', at: '2026-12-31T11:00:00.000Z' };
+  const cheque = { ...entry, from_method: 'external', from_method_id: 'pos_card', to_method_id: 'cheque' };
+  const texts = (id: string) => Array.from(screen.getByTestId(id).querySelectorAll('[data-testid^="closure-tender-change-"]')).map((node) => node.textContent);
+  async function show(breakdowns: Record<string, unknown>, blind = false, paymentMethods?: PaymentMethodDescriptor[]) {
+    const closure = await closeWithCount(10000);
+    await closure.incrementalPatch({ breakdowns: { ...closure.breakdowns, ...breakdowns } });
+    await renderClosure({ blind }, undefined, paymentMethods);
+    return closure;
+  }
+
+  it('TCR22: lists confirmed changes with the cashier, and the approver when there was one', async () => {
+    await show({ tender_corrections: [entry, { ...cheque, approved_by: '2', approved_by_name: 'Kim' }, { ...entry, payment_id: 'q', by_name: undefined, amount_minor: 1500, currency: 'JPY' }, { ...entry, amount_minor: '5' }] });
+    const list = screen.getByTestId('closure-tender-changes');
+    expect(list.textContent).toContain('Payment methods changed');
+    expect(texts('closure-tender-changes')).toEqual(['Sale 1001: €12.00, Cash to Card, Pat', 'Sale 1001: €12.00, pos_card to cheque, PatApproved by Kim', 'Sale 1001: ¥1,500, Cash to Card, 7']);
+    expect(list.textContent).not.toContain('counted under the old method');
+    expect(screen.queryByTestId('closure-tender-changes-unconfirmed')).toBeNull();
+  });
+
+  it('TCR23: lists the changes the store has not confirmed, and says how they count', async () => {
+    await show({ tender_corrections_unconfirmed: [entry] });
+    const list = screen.getByTestId('closure-tender-changes-unconfirmed');
+    expect(list.textContent).toContain('Payment changes not confirmed');
+    expect(texts('closure-tender-changes-unconfirmed')).toEqual(['Sale 1001: €12.00, Cash to Card']);
+    expect(list.textContent).toContain('These amounts are counted under the old method. Your store may count them under the new one.');
+    expect(screen.queryByTestId('closure-tender-changes')).toBeNull();
+  });
+
+  it('TCR24: the names come from the shop\'s methods when the app passes them', async () => {
+    await show({ tender_corrections: [cheque] }, false, [
+      { ...paymentMethodOf('external'), id: 'pos_card', title: 'Terminal' }, { ...paymentMethodOf('external'), id: 'cheque', title: 'Cheque' }]);
+    expect(texts('closure-tender-changes')).toEqual(['Sale 1001: €12.00, Terminal to Cheque, Pat']);
+  });
+
+  it('TCR25: shows neither list without a change, nor on a blind close', async () => {
+    const closure = await show({});
+    for (const id of ['closure-tender-changes', 'closure-tender-changes-unconfirmed']) expect(screen.queryByTestId(id)).toBeNull();
+    cleanup();
+    await closure.incrementalPatch({ breakdowns: { ...closure.getLatest().breakdowns, tender_corrections: [entry], tender_corrections_unconfirmed: [entry] } });
+    await renderClosure({ blind: true });
+    for (const id of ['closure-tender-changes', 'closure-tender-changes-unconfirmed']) expect(screen.queryByTestId(id)).toBeNull();
+  });
 });
 
 it('NS19: names payments taken outside a session, counted, not counted and discarded, and drops a bad row', async () => {

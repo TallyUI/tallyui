@@ -89,6 +89,24 @@ it('F1: reads discarded sale details, dropping missing ids and non-integer metho
   expect(closureFigures({ breakdowns: {} }).discardedParkedSales).toEqual([]);
 });
 
+it('TCR16: reads the changes of payment method, confirmed and waiting, dropping a row it cannot name', () => {
+  const entry = { order_id: 'order', sale: '1001', payment_id: 'p', amount_minor: 1200, from_method: 'cash', from_method_id: 'pos_cash', to_method: 'external', to_method_id: 'pos_card', by: '7', by_name: 'Pat', at: '2026-12-31T11:00:00.000Z' };
+  const read = { orderId: 'order', sale: '1001', paymentId: 'p', amountMinor: 1200, from: { method: 'cash', methodId: 'pos_cash' }, to: { method: 'external', methodId: 'pos_card' }, by: '7', byName: 'Pat', at: entry.at };
+  const bare = { order_id: 'order', sale: '1001', payment_id: 'q', amount_minor: 5, from_method: 'external', to_method: 'cash', by: '7', at: entry.at };
+  const rows = [entry, null, {}, 'x', { ...entry, order_id: '' }, { ...entry, sale: 5 }, { ...entry, payment_id: undefined }, { ...entry, amount_minor: 1.5 }, { ...entry, amount_minor: '5' },
+    { ...entry, from_method: null }, { ...entry, to_method: '' }, { ...entry, by: undefined }, { ...entry, at: 'soon' }, bare,
+    { ...entry, currency: 'JPY', approved_by: '2', approved_by_name: 'Kim' }];
+  const wanted = [read, { orderId: 'order', sale: '1001', paymentId: 'q', amountMinor: 5, from: { method: 'external' }, to: { method: 'cash' }, by: '7', at: entry.at },
+    { ...read, currency: 'JPY', approvedBy: '2', approvedByName: 'Kim' }];
+  const both = closureFigures(withBreakdowns({ tender_corrections: rows, tender_corrections_unconfirmed: [entry] }));
+  expect(both.tenderCorrections).toStrictEqual(wanted);
+  expect(both.tenderCorrectionsUnconfirmed).toStrictEqual([read]);
+  const waiting = closureFigures(withBreakdowns({ tender_corrections: entry, tender_corrections_unconfirmed: rows }));
+  expect(waiting.tenderCorrections).toStrictEqual([]);
+  expect(waiting.tenderCorrectionsUnconfirmed).toStrictEqual(wanted);
+  expect(closureFigures(withBreakdowns({})).tenderCorrectionsUnconfirmed).toStrictEqual([]);
+});
+
 it('NS19: reads payments taken outside a session, dropping a row without its payment, sale, method, whole amount or time', () => {
   const entry = { payment_id: 'p', sale_id: 'sale', method: 'cash', amount_minor: 600, taken_at: '2026-12-21T11:00:00.000Z', counted: true };
   const read = { paymentId: 'p', saleId: 'sale', method: 'cash', amountMinor: 600, takenAt: entry.taken_at, counted: true, discarded: false };
