@@ -177,7 +177,7 @@ describe('one change', () => {
     expect(await payment(id)).toEqual(cash);
   });
   it('TCP13: leaves no record when the sign-in was refused, and says so', async () => {
-    const id = await sale(), error = new ConnectorUnauthorizedError('expired');
+    const id = await sale(), error = new ConnectorUnauthorizedError('expired', 401);
     await expect(till(async () => { throw error; }).change(id)).rejects.toBe(error);
     expect(await payment(id)).toEqual(cash);
   });
@@ -252,7 +252,7 @@ describe('Check again', () => {
     expect(await payment(id)).toMatchObject({ method: 'cash', correction: { commandId, ...toCard } });
   });
   it('TCP22: a refused sign-in keeps it waiting', async () => {
-    const id = await waiting(), error = new ConnectorUnauthorizedError('expired');
+    const id = await waiting(), error = new ConnectorUnauthorizedError('expired', 401);
     await expect(till(async () => { throw error; }).check(id)).rejects.toBe(error);
     expect(await payment(id)).toMatchObject({ method: 'cash', correction: toCard });
   });

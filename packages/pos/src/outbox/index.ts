@@ -2,6 +2,7 @@ export { createHttpCommandTransport } from './http-transport';
 export type { HttpTransportOptions } from './http-transport';
 export { createOrderOutbox, isRequeueable, isRequeueableOrder } from './order-outbox';
 export { cancelOnStore, payRestOnStore, reverseOnStore, type CancelOnStoreDeps, type PayRestOnStoreDeps } from './store-settlement';
+export { checkTenderCorrection, correctTender, tenderCorrectionBlock, type CorrectTenderInput, type TenderCorrectionBlock, type TenderCorrectionDeps, type TillSession } from './tender-correction';
 export type { OrderOutboxOptions, OrderOutbox } from './order-outbox';
 export { createRegisterOutbox, isRegisterRequeueable, REGISTER_COMMAND_DROPPED } from './register-outbox';
 export type { RegisterOutboxOptions, RegisterOutbox } from './register-outbox';
