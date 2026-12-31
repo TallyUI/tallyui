@@ -1,6 +1,6 @@
 import type { ReactNode } from 'react';
 import { act, cleanup, renderHook } from '@testing-library/react';
-import { afterEach, beforeEach, expect, it, vi } from 'vitest';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
@@ -753,4 +753,111 @@ it('w13: the till never stores or sends a reason on Woo at cap 13', async () => 
   expect(sent.version).toBeLessThan(13);
   expect(sent.payload).toHaveProperty('taxExempt', true);
   expect(sent.payload).not.toHaveProperty('taxExemptReason');
+});
+
+describe('new store settings while an exempt sale has no products yet (#3611)', () => {
+  const newRates: StoreSettings = { ...settings, taxRateTable: [wooRate(1, 'AU', '15.0000'), wooRate(2, 'NZ', '15.0000')] };
+  const taxFor = (pricing: StoreSettings) => saleTaxContexts(pricing, { orderCreateVersion: 8 });
+  /** An empty sale marked exempt, with or without a reason; `to` gives it other settings and options. */
+  function emptyExempt(overrides: Partial<SaleOptions> = {}, why: typeof reason | null = reason) {
+    let pricing = settings;
+    function Wrapper({ children }: { children: ReactNode }) {
+      return <TaxProvider {...taxProviderProps(pricing)}>{children}</TaxProvider>;
+    }
+    const options: SaleOptions = { registerId: 'register-1', cashierRef: 'cashier@store.test', drafts: db.pos_drafts,
+      capabilities: optionalReason, taxContextFor: taxFor(settings), ...overrides };
+    const { result, rerender } = renderHook((opts: SaleOptions) => useSale(pricing, opts), { wrapper: Wrapper, initialProps: options });
+    toggle(result, true);
+    if (why) setReason(result, why);
+    const id = result.current.order.id;
+    return { result, id, to(next: StoreSettings, changed: Partial<SaleOptions> = {}) {
+      pricing = next;
+      rerender({ ...options, taxContextFor: taxFor(next), ...changed });
+      expect(result.current.order.id).not.toBe(id); // the empty sale was made again
+    } };
+  }
+
+  it('TX1 new tax rates: the mark and its reason stay, and a product added then is not taxed', () => {
+    const { result, to } = emptyExempt();
+    to(newRates);
+    expect(result.current.taxExempt).toBe(true);
+    expect(result.current.taxExemptReason).toEqual(reason);
+    expect(result.current.error).toBeNull();
+    add(result);
+    expect(result.current.order).toMatchObject({ taxExempt: true, taxMinor: 0, totalMinor: 1000 });
+    toggle(result, false);
+    expect(result.current.order).toMatchObject({ taxMinor: 150, totalMinor: 1150 }); // the new rate
+  });
+
+  it('TX2 a new currency: the mark and its reason stay', () => {
+    const { result, to } = emptyExempt();
+    to({ ...settings, currency: 'NZD' });
+    expect(result.current.order).toMatchObject({ currency: 'NZD', taxExempt: true, taxExemptReason: reason });
+    expect(result.current.error).toBeNull();
+  });
+
+  it('TX3 a mark without a reason stays without one', () => {
+    const { result, to } = emptyExempt({}, null);
+    to(newRates);
+    expect(result.current.taxExempt).toBe(true);
+    expect(result.current.taxExemptReason).toBeNull();
+    expect(result.current.error).toBeNull();
+  });
+
+  it('TX4 the mark stays through two changes, with the entered addresses', () => {
+    const { result, to } = emptyExempt();
+    const billing = { country: 'AU', state: 'NSW', city: 'Sydney', postcode: '2000' };
+    act(() => { expect(result.current.setAddresses(billing, undefined)).toBe(true); });
+    to(newRates);
+    to(settings);
+    expect(result.current.order).toMatchObject({ taxExempt: true, taxExemptReason: reason, addresses: { billing }, addressSource: 'entered' });
+  });
+
+  it('TX5 the prices now include tax: the mark goes and the cashier is told', () => {
+    const { result, to } = emptyExempt();
+    to({ ...settings, pricesIncludeTax: true });
+    expect(result.current.taxExempt).toBe(false);
+    expect(result.current.taxExemptReason).toBeNull();
+    expect(result.current.error).toBe(TAX_EXEMPT_REMOVED);
+  });
+
+  it.each([
+    ['TX6 the store takes no exempt sales any more', { orderCreate: 13 }],
+    ['TX7 the store needs a reason the till cannot send', { taxExempt: true, taxExemptReason: 'required', orderCreate: 12 }],
+  ] as const)('%s, with new rates: the mark goes and the cashier is told', (_, capabilities) => {
+    const { result, to } = emptyExempt();
+    to(newRates, { capabilities });
+    expect(result.current.taxExempt).toBe(false);
+    expect(result.current.error).toBe(TAX_EXEMPT_REMOVED);
+  });
+
+  it('TX8 the store takes no reason any more, with new rates: the mark stays, the reason goes and the cashier is told', () => {
+    const { result, to } = emptyExempt();
+    to(newRates, { capabilities: { taxExempt: true, orderCreate: 13 } });
+    expect(result.current.taxExempt).toBe(true);
+    expect(result.current.taxExemptReason).toBeNull();
+    expect(result.current.error).toBe(TAX_EXEMPT_REASON_REMOVED);
+  });
+
+  it('TX9 a new default customer starts a sale without the mark, as before', () => {
+    const { result, to } = emptyExempt();
+    to(newRates, { defaultCustomer: { id: '7', name: 'Walk-in NZ' } });
+    expect(result.current.order).toMatchObject({ customer: { id: '7' } });
+    expect(result.current.taxExempt).toBe(false);
+  });
+
+  it('TX10 a sale that is not exempt stays so, without a word', () => {
+    const { result, to } = emptyExempt({}, null);
+    toggle(result, false);
+    to({ ...settings, pricesIncludeTax: true }, { capabilities: { orderCreate: 13 } });
+    expect(result.current.taxExempt).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('TX11 New sale after the change starts without the mark', () => {
+    const { result, to } = emptyExempt();
+    to(newRates);
+    act(() => { result.current.newSale(); });
+    expect(result.current.taxExempt).toBe(false);
+  });
 });
