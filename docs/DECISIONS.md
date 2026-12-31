@@ -9603,14 +9603,15 @@ It is offered only when all of these hold:
 
 - the store lists the ability (WooCommerce: `tender_correction` in `/status`);
 - the store accepted the sale, and no later sale replaced it;
-- this register took the payment, in the session it has open now, and the drawer is not being counted;
+- the sale is this register's, the payment belongs to the session it has open now, and the drawer is not being counted;
+- no part of the payment was paid back and no hold on it was cancelled;
 - the payment was recorded by hand (cash or an external method), not by a provider, the store's server or its payment page;
 - the sale has no refund, except one the store rejected;
 - no other change of this payment waits for an answer.
 
 The change is written on the stored sale before the store is asked. When no answer comes, the payment stays under its old method and the
-sale keeps the change as not confirmed. Asking again sends the same change while the session is open. After the close it only reads: the
-change is on the store and is recorded, or it is not and is dropped.
+sale keeps the change as not confirmed. Asking again sends the same change while the session is open or being counted. After the close it
+only reads: the change is on the store and is recorded, or it is not and is dropped.
 
 The closing report names both kinds, for information: `breakdowns.tender_corrections` for changes the store confirmed before the close,
 `breakdowns.tender_corrections_unconfirmed` for changes without an answer. The second kind is still counted under the old method, and the
@@ -9623,4 +9624,4 @@ report says that the store may count it under the new one. A written report neve
   the old method and the store the new one. The payment method can be looked up on the order in the store.
 - Another till does not learn of the change.
 - Payments of a closed session, or taken on another register, can't be changed here.
-- The stored payment keeps what it was (`correctedFrom`, oldest first), with who asked, who approved and when. An older build ignores this.
+- The stored payment keeps what it was (`correctedFrom`, oldest first), with who asked, who approved and when.
