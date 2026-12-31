@@ -132,7 +132,7 @@ const KEYS = new Map<string, string>([
   [CUSTOM_FACT_REFUSED, 'pos_sale.custom_fact_refused'],
   [LINE_EDIT_REFUSED, 'pos_sale.line_edit_refused'],
   [INVALID_QUANTITY, 'pos_sale.invalid_quantity'],
-  [SALE_BELOW_ZERO, 'pos_sale.sale_below_zero'],
+  [SALE_BELOW_ZERO, 'pos_sale.sale_total_negative'],
   [RETURN_WITH_COUPON, 'pos_sale.return_with_coupon'],
   [COUPON_WITH_RETURN, 'pos_sale.coupon_with_return'],
   [RETURN_LINES_UNAVAILABLE, 'pos_sale.return_lines_unavailable'],
