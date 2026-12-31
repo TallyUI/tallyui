@@ -133,7 +133,6 @@ describe('cause 1: a resumed sale is stored at every moment', () => {
 
   it.each([
     ['L7 autosave off', 400, { autosave: false }, false],
-    ['L8 no session', 400, { session: undefined }, false],
     ['L9 no payments or orders', 0, { orders: undefined }, false],
     ['L10 reopened payments only', 400, {}, true],
   ] as const)('%s removes the parked copy on resume', async (_, held, options, reopened) => {
@@ -142,6 +141,14 @@ describe('cause 1: a resumed sale is stored at every moment', () => {
     await settle();
     expect(till.result.current.order).toMatchObject({ id, balanceDueMinor: 1000 - held });
     expect(await drafts()).toEqual([]);
+  });
+
+  it('L8 no session: a part-paid sale keeps its copy, marked as open, with what is left to pay (#3606)', async () => {
+    const id = await stored(400), till = mount({ session: undefined });
+    await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
+    await settle();
+    expect(till.result.current.order).toMatchObject({ id, balanceDueMinor: 600 });
+    expect(await drafts()).toMatchObject([{ id, open: { at: expect.any(String) }, balanceDueMinor: 600, payments: [{ amountMinor: 400 }] }]);
   });
 
   it('L11 unmount during the claim restores the original parked form', async () => {
@@ -631,6 +638,22 @@ describe('cause 1: an edit while the session is away', () => {
     act(() => till.result.current.setNote('unpaid'));
     await settle();
     expect(await drafts()).toEqual([]);
+  });
+
+  it('RN83 removes the open copy of a paid sale that is finished, with no edit, after the database was opened again', async () => {
+    const id = await stored(1000), till = mount({ session: undefined });
+    await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
+    await settle();
+    await reopenDatabase();
+    expect(await drafts()).toMatchObject([{ id, open: { at: expect.any(String) }, balanceDueMinor: 0, payments: [{ amountMinor: 1000 }] }]);
+    till.rerender();
+    await settle();
+    expect(await drafts()).toHaveLength(1);
+    await act(async () => { await till.result.current.complete(); });
+    expect(till.result.current.stage.kind).toBe('receipt');
+    await settle(); // shorter than the first retry, which would remove the copy too
+    expect(await drafts()).toEqual([]);
+    expect((await db.pos_orders.find().exec()).map(row => row.toJSON())).toMatchObject([{ saleId: id, payments: [{ amountMinor: 1000 }] }]);
   });
 
   it('U1 stores the edit under the old session, and again once the session is back', async () => {

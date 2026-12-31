@@ -1,7 +1,20 @@
 import { execFileSync } from 'node:child_process';
+import { readFileSync, readdirSync, statSync } from 'node:fs';
 import path from 'node:path';
 import { describe, expect, it } from 'vitest';
-import { buildChangelogMdx, cleanBody, escapeMdx, isRelease, parseChangelog } from './build-changelog.mjs';
+import {
+  PACKAGE_DIRS, PAGE_LIMIT_BYTES, PAGE_TARGET_BYTES, buildChangelogPages, cleanBody, compareVersions, escapeMdx,
+  estimateHtmlBytes, isRelease, parseChangelog, versionAnchors,
+} from './build-changelog.mjs';
+
+type Page = { path: string; mdx: string };
+
+const root = path.resolve(__dirname, '..');
+const docsDir = path.join(root, 'apps/web/content/docs');
+const archiveDir = '(changelog-archive)/changelog';
+const versionsOn = (page: Page) => [...page.mdx.matchAll(/^## (\d+\.\d+\.\d+) \[#[\d-]+\]$/gm)].map(match => match[1]);
+const committedPages = (): Page[] => ['changelog.mdx', ...readdirSync(path.join(docsDir, archiveDir)).map(file => `${archiveDir}/${file}`)]
+  .map(file => ({ path: file, mdx: readFileSync(path.join(docsDir, file), 'utf8') }));
 
 it('parseChangelog splits sections and preserves multiline bodies', () => {
   expect(parseChangelog('# @tallyui/core\n\n## 3.0.0\n\n### Major Changes\n\n- Change\n  continued\n\n## 2.0.0\n- Older\n')).toEqual([
@@ -45,16 +58,19 @@ describe('escapeMdx', () => {
   });
 });
 
-describe('buildChangelogMdx', () => {
+describe('buildChangelogPages', () => {
   it('orders released versions numerically and packages in PACKAGE_DIRS order', () => {
-    const page = buildChangelogMdx([
+    const pages: Page[] = buildChangelogPages([
       { name: '@tallyui/connector-woocommerce', text: '## 3.0.0\n### Minor Changes\n- Connector' },
       { name: '@tallyui/database', text: '## 10.0.0\n- Ten\n## 9.0.0\n- Nine\n## 3.0.0\n- Database' },
       { name: '@tallyui/core', text: '## Unreleased\n- Future\n## 3.0.0-next.2\n- Preview\n## 3.0.0\n### Major Changes\n- { a }\n## 2.0.0\n- Two' },
       { name: '@tallyui/theme', text: '## 3.0.0\n### Patch Changes\n- Updated dependencies [abc1234]\n  - @tallyui/core@3.0.0' },
       { name: '@tallyui/pos', text: '## 3.0.0\n' },
     ]);
-    expect(page.match(/^## .+$/gm)).toEqual(['## 10.0.0', '## 9.0.0', '## 3.0.0', '## 2.0.0']);
+    expect(pages.map(page => page.path)).toEqual(['changelog.mdx']);
+    const page = pages[0].mdx;
+    expect(page).not.toContain('Older versions');
+    expect(page.match(/^## .+$/gm)).toEqual(['## 10.0.0 [#1000]', '## 9.0.0 [#900]', '## 3.0.0 [#300]', '## 2.0.0 [#200]']);
     expect(page.match(/^### .+$/gm)).toEqual([
       '### @tallyui/database', '### @tallyui/database', '### @tallyui/core',
       '### @tallyui/database', '### @tallyui/connector-woocommerce', '### @tallyui/core',
@@ -69,6 +85,99 @@ describe('buildChangelogMdx', () => {
     expect(page.endsWith('\n')).toBe(true);
     expect(page.endsWith('\n\n')).toBe(false);
   });
+
+  // The MDX length that takes a page from empty to the target.
+  const full = 1000 * (PAGE_TARGET_BYTES - estimateHtmlBytes('')) / (estimateHtmlBytes('x'.repeat(1000)) - estimateHtmlBytes(''));
+  const build = (sizes: [version: string, share: number][]): Page[] => buildChangelogPages([{
+    name: '@tallyui/core',
+    text: sizes.map(([version, share]) => `## ${version}\n- ${'x'.repeat(Math.round(full * share))}\n`).join(''),
+  }]);
+  // 18 versions, 4.2.1 to 2.0.0, three or four to a page.
+  const many = [4, 3, 2].flatMap(major => [2, 1, 0].flatMap(minor => [1, 0].map(
+    (patch): [string, number] => [`${major}.${minor}.${patch}`, 0.22 + 0.03 * minor],
+  )));
+
+  it('splits by size and links every archived version to its block', () => {
+    const pages = build(many);
+    const [main, ...archive] = pages;
+    expect(archive.length).toBeGreaterThan(2);
+    for (const page of pages) expect(estimateHtmlBytes(page.mdx)).toBeLessThanOrEqual(PAGE_TARGET_BYTES);
+    expect(pages.flatMap(versionsOn)).toEqual(many.map(([version]) => version));
+    expect(versionsOn(main).length).toBeGreaterThan(1);
+    const links = [...main.mdx.matchAll(/<a id="([^"]+)" href="\/docs\/changelog\/([^"#]+)#([^"]+)">([^<]+)<\/a>/g)];
+    expect(links.map(link => link[4])).toEqual(archive.flatMap(versionsOn));
+    for (const [, id, slug, anchor, version] of links) {
+      expect(id).toBe(anchor);
+      expect(archive.find(page => page.path === `${archiveDir}/${slug}.mdx`)?.mdx).toContain(`\n## ${version} [#${anchor}]\n`);
+    }
+    for (const page of archive) {
+      const held = versionsOn(page);
+      expect(page.path).toBe(`${archiveDir}/${held.at(-1)!.replaceAll('.', '-')}.mdx`);
+      expect(page.mdx).toContain(`title: Changelog ${held.at(-1)} to ${held[0]}\n`);
+    }
+    expect(main.mdx.match(/^##+ (Older versions|\d+\.x)$/gm)).toEqual(['## Older versions', '### 4.x', '### 3.x', '### 2.x']);
+    expect(main.mdx.endsWith('\n\n<ChangelogAnchorRedirect />\n')).toBe(true);
+  });
+
+  it('keeps every archive page except the newest one when a release is added', () => {
+    let sizes = many;
+    for (const version of ['4.3.0', '4.4.0', '5.0.0']) {
+      const fullPages = build(sizes).slice(2);
+      sizes = [[version, 0.3], ...sizes];
+      const after = build(sizes);
+      expect(fullPages.length).toBeGreaterThan(1);
+      for (const page of fullPages) expect(after).toContainEqual(page);
+    }
+  });
+
+  it('gives a version that is too big for the target its own archive page', () => {
+    const newest = build([['3.0.0', 1.2], ['2.1.0', 0.1], ['2.0.0', 0.1]]);
+    expect(newest.map(versionsOn)).toEqual([[], ['3.0.0'], ['2.1.0', '2.0.0']]);
+    expect(newest[0].mdx).toContain('## Older versions');
+    expect(newest[1].path).toBe(`${archiveDir}/3-0-0.mdx`);
+    expect(newest[1].mdx).toContain('title: Changelog 3.0.0\ndescription: Released changes to the @tallyui packages in version 3.0.0.\n');
+    const middle = build([['3.0.0', 0.1], ['2.2.0', 0.1], ['2.1.0', 1.2], ['2.0.1', 0.1], ['2.0.0', 0.1]]);
+    expect(middle.map(versionsOn)).toEqual([['3.0.0', '2.2.0'], ['2.1.0'], ['2.0.1', '2.0.0']]);
+  });
+
+  it.each([
+    ['headings', '#', '### Fix\n- text\n'.repeat(40)],
+    ['code spans', '`', `- ${'`a` '.repeat(500)}\n`],
+  ])('counts %s: they split into more pages than the same number of characters without them', (_, mark, marked) => {
+    const pagesFor = (body: string) => buildChangelogPages([{
+      name: '@tallyui/core',
+      text: Array.from({ length: 10 }, (_, minor) => `## 1.${minor}.0\n${body}`).join(''),
+    }]).length;
+    expect(pagesFor(marked.replaceAll(mark, 'x'))).toBe(1);
+    expect(pagesFor(marked)).toBeGreaterThan(1);
+  });
+});
+
+it('versionAnchors keeps the older version\'s anchor when two collide', () => {
+  expect([...versionAnchors(['7.11.0', '7.1.10'])]).toEqual([['7.1.10', '7110'], ['7.11.0', '7110-1']]);
+});
+
+it('the committed pages hold every released version exactly once', () => {
+  const released = new Set<string>(PACKAGE_DIRS.flatMap(dir => parseChangelog(readFileSync(path.join(root, dir, 'CHANGELOG.md'), 'utf8'))
+    .map(section => section.version).filter(isRelease)));
+  expect(PACKAGE_DIRS).toHaveLength(11);
+  expect(committedPages().flatMap(versionsOn).sort(compareVersions)).toEqual([...released].sort(compareVersions));
+});
+
+it('the committed main page is estimated under the size limit', () => {
+  expect(estimateHtmlBytes(committedPages()[0].mdx)).toBeLessThanOrEqual(PAGE_LIMIT_BYTES);
+});
+
+// CI builds the site before the tests; a local .next may be old or missing.
+it.runIf(process.env.CI)('the built changelog pages are under the size limit', () => {
+  const pages = committedPages().map(page => {
+    const url = page.path.replace('(changelog-archive)/', '').replace('.mdx', '.html');
+    const bytes = statSync(path.join(root, 'apps/web/.next/server/app/docs', url)).size;
+    // A version is never split, so an archive page that holds one version may be over the limit.
+    return { line: `${url} ${bytes}`, bytes, exempt: page.path !== 'changelog.mdx' && versionsOn(page).length === 1 };
+  });
+  console.info(`Changelog page bytes: ${pages.map(page => page.line).join(', ')}`);
+  expect(pages.filter(page => !page.exempt && page.bytes > PAGE_LIMIT_BYTES).map(page => page.line)).toEqual([]);
 });
 
 it('freshness: the committed changelog page is current', () => {

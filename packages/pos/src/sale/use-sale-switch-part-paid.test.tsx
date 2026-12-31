@@ -229,6 +229,7 @@ describe('switchSale from a part-paid sale', () => {
     cash(result, 50);
     expect(result.current.order.balanceDueMinor).toBeGreaterThan(0);
     expect(result.current.stage.kind).toBe(stage);
+    await settle(); // a resumed sale with money keeps its copy, which follows the change (#3606)
     await stays(result, COUPONS_REPRICING);
   });
 

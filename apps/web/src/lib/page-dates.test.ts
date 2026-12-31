@@ -1,6 +1,4 @@
 import { execFileSync } from 'node:child_process';
-import { readdirSync } from 'node:fs';
-import { resolve } from 'node:path';
 import { describe, expect, it } from 'vitest';
 import { pageLastModified } from './page-dates';
 
@@ -17,11 +15,13 @@ describe('pageLastModified', () => {
 
   // It shells out to git log once per docs page; under full-suite load that has passed 5000 ms (row 495).
   it('dates the home page and every docs page, not all on one date', () => {
+    // Committed pages only: a release can write a new changelog archive page, which has no date before its commit.
+    const committed = execFileSync('git', ['ls-tree', '-r', '--full-tree', '--name-only', 'HEAD', 'apps/web/content/docs'], {
+      encoding: 'utf8',
+    });
     const files = [
       'apps/web/src/app/(home)/page.tsx',
-      ...readdirSync(resolve(import.meta.dirname, '../../content/docs'), { recursive: true, encoding: 'utf8' })
-        .filter((name) => name.endsWith('.mdx'))
-        .map((name) => `apps/web/content/docs/${name}`),
+      ...committed.split('\n').filter((name) => name.endsWith('.mdx')),
     ];
     const result = files.map(pageLastModified);
 
