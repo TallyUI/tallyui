@@ -12,7 +12,7 @@ const answering = (body: unknown, status = 200) =>
 it('MSC1 gives the time the store names, and says the store refuses a time too far ahead', async () => {
   const fetch = answering({ storeTime: at, contract: {} }), ctx = context(fetch);
   expect(await medusaStoreClock(ctx)).toStrictEqual({ at, refusesAhead: true });
-  expect(fetch).toHaveBeenCalledExactlyOnceWith('https://medusa.test/tally/v1/info', { method: 'GET', headers: ctx.headers, signal: ctx.signal });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('https://medusa.test/tally/v1/info', { method: 'GET', cache: 'no-store', headers: ctx.headers, signal: ctx.signal });
 });
 
 it.each<[string, unknown, number?]>([

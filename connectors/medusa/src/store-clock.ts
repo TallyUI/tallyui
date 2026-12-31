@@ -13,7 +13,7 @@ function isStoreTime(value: unknown): value is string {
 export async function medusaStoreClock(context: SyncContext): Promise<StoreClock | undefined> {
   try {
     const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}${CAPABILITIES_PATH}`, {
-      method: 'GET', headers: context.headers, signal: context.signal,
+      method: 'GET', cache: 'no-store', headers: context.headers, signal: context.signal,
     });
     if (!response.ok) return undefined;
     const at: unknown = (await response.json())?.storeTime;
