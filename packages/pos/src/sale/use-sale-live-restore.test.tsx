@@ -1332,7 +1332,8 @@ describe('useSale live restore', () => {
     function failRemovals() {
       const findOne = db.pos_drafts.findOne.bind(db.pos_drafts), removal = vi.fn(), restores: (() => void)[] = [];
       const spy = vi.spyOn(db.pos_drafts, 'findOne').mockImplementation(((id: string) => {
-        const query = findOne(id), exec = query.exec.bind(query);
+        const query = findOne(id), own = query.exec, exec = own.bind(query);
+      restores.push(() => { query.exec = own; }); // RxDB hands out the same query again
         query.exec = (async () => {
           const doc = await exec();
           if (doc) {
@@ -1343,7 +1344,7 @@ describe('useSale live restore', () => {
         }) as typeof query.exec;
         return query;
       }) as typeof findOne);
-      return { removal, end: () => { spy.mockRestore(); restores.forEach(restore => restore()); } };
+      return { removal, end: () => { spy.mockRestore(); restores.reverse().forEach(restore => restore()); } };
     }
 
     it('RN55 a finished sale whose copy could not be removed stays off the parked list after New sale and after the till left', async () => {

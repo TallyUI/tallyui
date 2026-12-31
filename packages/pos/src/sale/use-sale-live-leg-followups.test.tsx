@@ -534,17 +534,20 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
     expect(amounts(result)).toEqual([['a', 300]]);
   });
 
+  const storedRows = async () => (await db.pos_drafts.find().exec()).map((doc) => doc.toJSON());
+
   it('T20: park refuses a stale sale that holds a live leg; nothing is written and the sale is unchanged', async () => {
     const { result, parked } = await voidedOffline();
     act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).toEqual(expect.any(String)); });
     await settle();
     expect(result.current.order.couponPricesStale).toBe(true);
     expect(result.current.order.totalMinor).toBe(1200);
+    const drafts = await storedRows();
+    expect(drafts.map(({ id }) => id)).toEqual([parked.id]); // resumed with money: its copy stays (#3606)
     let refusal: unknown;
     await act(async () => { refusal = await result.current.park(); });
     expect(refusal).toBe(COUPONS_REPRICING);
-    expect(await db.pos_drafts.findOne(parked.id).exec()).toBeNull();
-    expect(await db.pos_drafts.count().exec()).toBe(0);
+    expect(await storedRows()).toEqual(drafts);
     expect(result.current.order.id).toBe(parked.id);
     expect(result.current.order.totalMinor).toBe(1200);
     expect(result.current.order.paidMinor).toBe(500);
@@ -567,10 +570,12 @@ describe('useSale live-leg follow-ups (#1059 review)', () => {
     await settle();
     expect(result.current.order.balanceDueMinor).toBe(0);
     const before = result.current.order;
+    const drafts = await storedRows();
+    expect(drafts.map(({ id }) => id)).toEqual([parked.id]); // resumed with money: its copy stays (#3606)
     let refusal: unknown;
     await act(async () => { refusal = await result.current.switchSale(null); });
     expect(refusal).toBe(COUPONS_REPRICING);
-    expect(await db.pos_drafts.count().exec()).toBe(0);
+    expect(await storedRows()).toEqual(drafts);
     expect(result.current.order.id).toBe(parked.id);
     expect(result.current.order).toEqual(before);
   });

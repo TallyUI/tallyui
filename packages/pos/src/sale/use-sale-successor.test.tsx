@@ -20,7 +20,7 @@ import { defaultPaymentMethods } from '@tallyui/core';
 import { createSimulatedDriver, type CollectResult } from '../payment-driver';
 import { createTaxContext, TaxProvider } from '../tax';
 import { COUPONS_UNSUPPORTED } from './discount-codes';
-import { paymentMadeFrom } from './mounted-sales';
+import { paymentMadeFrom, unmarkLeft } from './mounted-sales';
 import { DISCARD_PAY_BACK_DONE, enteredNotCompleted, HOLD_CANCEL_NOT_SAVED, HOLD_RELEASE_NOT_SAVED, PARKED_SALE_UNCHECKED, REGISTER_CLOSING, SALE_FINISHED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_FINISHED_ELSEWHERE_NOT_TAKEN, SALE_FINISHED_ELSEWHERE_OPEN, SALE_FINISHED_ELSEWHERE_PAID, SALE_FINISHED_ELSEWHERE_READER, SALE_SAVING, useSale } from './use-sale';
 
 // A restarted page remembers no save of the page before it, so the sale can be reopened while that save still runs.
@@ -738,6 +738,7 @@ describe('a payment the copy took itself (part 2)', () => {
     failing.mockRestore();
     stuck.mockRestore();
     expect(await savedPayments(id)).toMatchObject([{ method: 'cash', amountMinor: 360, takenAt: expect.any(String) }]);
+    unmarkLeft(db.order_drafts, id); // the list is in the page's memory
     const again = await restart();
     expect(again.result.current.order).toMatchObject({ id, payments: [{ id: payments[0].id, method: 'cash', amountMinor: 360 }] });
     expect(again.result.current.finishedElsewhere).toBe(SALE_FINISHED_ELSEWHERE_PAID);

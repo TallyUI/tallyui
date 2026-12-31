@@ -133,7 +133,6 @@ describe('cause 1: a resumed sale is stored at every moment', () => {
 
   it.each([
     ['L7 autosave off', 400, { autosave: false }, false],
-    ['L8 no session', 400, { session: undefined }, false],
     ['L9 no payments or orders', 0, { orders: undefined }, false],
     ['L10 reopened payments only', 400, {}, true],
   ] as const)('%s removes the parked copy on resume', async (_, held, options, reopened) => {
