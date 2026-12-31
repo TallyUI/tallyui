@@ -21,8 +21,9 @@ const sources = [root, join(repoRoot, 'apps/demo/app'), join(repoRoot, 'apps/dem
 }));
 
 const docsRoot = join(repoRoot, 'apps/web/content/docs');
-// changelog.mdx is generated from the package CHANGELOGs and quotes removed tokens as history.
-const docs = readdirSync(docsRoot, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.mdx') && file !== 'changelog.mdx').map((file) => ({
+// changelog.mdx and its archive pages are generated from the package CHANGELOGs and quote removed tokens as history.
+const isChangelog = (file: string) => file === 'changelog.mdx' || file.startsWith('(changelog-archive)/changelog/');
+const docs = readdirSync(docsRoot, { recursive: true, encoding: 'utf8' }).filter((file) => file.endsWith('.mdx') && !isChangelog(file)).map((file) => ({
   file: relative(repoRoot, join(docsRoot, file)),
   source: readFileSync(join(docsRoot, file), 'utf8'),
 }));

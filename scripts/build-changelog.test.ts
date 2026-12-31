@@ -139,6 +139,16 @@ describe('buildChangelogPages', () => {
     const middle = build([['3.0.0', 0.1], ['2.2.0', 0.1], ['2.1.0', 1.2], ['2.0.1', 0.1], ['2.0.0', 0.1]]);
     expect(middle.map(versionsOn)).toEqual([['3.0.0', '2.2.0'], ['2.1.0'], ['2.0.1', '2.0.0']]);
   });
+
+  it('counts headings: they split into more pages than the same number of characters without them', () => {
+    const headings = '### Fix\n- text\n'.repeat(40);
+    const pagesFor = (body: string) => buildChangelogPages([{
+      name: '@tallyui/core',
+      text: Array.from({ length: 10 }, (_, minor) => `## 1.${minor}.0\n${body}`).join(''),
+    }]).length;
+    expect(pagesFor(headings.replaceAll('#', 'x'))).toBe(1);
+    expect(pagesFor(headings)).toBeGreaterThan(1);
+  });
 });
 
 it('versionAnchors keeps the older version\'s anchor when two collide', () => {
@@ -158,11 +168,14 @@ it('the committed main page is estimated under the size limit', () => {
 
 // CI builds the site before the tests; a local .next may be old or missing.
 it.runIf(process.env.CI)('the built changelog pages are under the size limit', () => {
-  for (const page of committedPages()) {
-    if (page.path !== 'changelog.mdx' && versionsOn(page).length < 2) continue;
+  const pages = committedPages().map(page => {
     const url = page.path.replace('(changelog-archive)/', '').replace('.mdx', '.html');
-    expect(statSync(path.join(root, 'apps/web/.next/server/app/docs', url)).size, url).toBeLessThanOrEqual(PAGE_LIMIT_BYTES);
-  }
+    const bytes = statSync(path.join(root, 'apps/web/.next/server/app/docs', url)).size;
+    // A version is never split, so an archive page that holds one version may be over the limit.
+    return { line: `${url} ${bytes}`, bytes, exempt: page.path !== 'changelog.mdx' && versionsOn(page).length === 1 };
+  });
+  console.info(`Changelog page bytes: ${pages.map(page => page.line).join(', ')}`);
+  expect(pages.filter(page => !page.exempt && page.bytes > PAGE_LIMIT_BYTES).map(page => page.line)).toEqual([]);
 });
 
 it('freshness: the committed changelog page is current', () => {

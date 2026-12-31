@@ -12,9 +12,10 @@ export const PACKAGE_DIRS = [
 export const PAGE_LIMIT_BYTES = 500_000;
 // The budget a page is filled to; lower than the limit because the size is estimated from the MDX.
 export const PAGE_TARGET_BYTES = 450_000;
-// Measured on the site's production build: the HTML carries each entry twice, as markup and in the React payload.
+// Fitted to two measured pages on 31 Dec 2026; the CI size test in build-changelog.test.ts is the real check.
 const HTML_BASE_BYTES = 30_000;
-const HTML_BYTES_PER_MDX_CHAR = 6.2;
+const HTML_BYTES_PER_MDX_CHAR = 2.4;
+const HTML_BYTES_PER_HEADING = 2_400;
 
 const DOCS_DIR = 'apps/web/content/docs';
 // Fumadocs leaves a folder in parentheses out of the URL: these pages are /docs/changelog/<slug>.
@@ -89,7 +90,8 @@ export function compareVersions(a, b) {
 }
 
 export function estimateHtmlBytes(mdx) {
-  return Math.ceil(HTML_BASE_BYTES + HTML_BYTES_PER_MDX_CHAR * mdx.length);
+  const headings = mdx.replace(/^---\n[^]*?\n---\n/, '').match(/^#{1,6} /gm)?.length ?? 0;
+  return Math.ceil(HTML_BASE_BYTES + HTML_BYTES_PER_MDX_CHAR * mdx.length + HTML_BYTES_PER_HEADING * headings);
 }
 
 // Oldest version first, so a published link never changes its meaning when a later version collides (7.1.10, 7.11.0).
