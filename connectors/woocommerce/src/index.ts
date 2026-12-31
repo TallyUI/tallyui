@@ -19,6 +19,7 @@ import { wooPaymentMethods } from './payment-methods';
 import { wooShippingMethods } from './shipping-methods';
 import { wooReceiptTemplates } from './receipt-templates';
 import { wooSettleRefusedOrder } from './commands/settle';
+import { wooTenderCorrection } from './commands/tender-correction';
 import { wooOrderEdit } from './order-edit';
 import { wooProductEdit } from './product-edit';
 import { version } from '../package.json';
@@ -102,6 +103,8 @@ const wooConnectorParts = {
   receiptTemplates: wooReceiptTemplates,
   // WCPOS wcpos/v2/push/orders: cancels an order the store refused, only when its own record shows nothing paid.
   settleRefusedOrder: wooSettleRefusedOrder,
+  // WCPOS wcpos/v2/orders/<id>/payments/<id>/correct, on a store whose /status lists `tender_correction`.
+  tenderCorrection: wooTenderCorrection,
   // WCPOS 2.0.7+ order-pay page: GETs only; the link's order key never leaves the page object.
   orderPay: wooOrderPay,
   // WCPOS wcpos/v2/push/orders update, one field per call (ADR-100).

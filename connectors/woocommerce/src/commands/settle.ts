@@ -21,7 +21,7 @@ export const isConflict = (answer: Answer) => answer.status === 409 && isRow(ans
 type Ledger = { current: Row; status: string; currency: string; revision: string; rows: Row[]; capturedMinor: number };
 
 /** The store's current record and ledger rows, from a 409 conflict body, or why it cannot be trusted. */
-function readLedger(body: Row, storeOrderId: string | undefined): Ledger | SettleOutcome {
+export function readLedger(body: Row, storeOrderId: string | undefined): Ledger | SettleOutcome {
   const current = body.current;
   const revision = text(body.currentRevision);
   if (!isRow(current) || !revision || !text(current.status) || !text(current.currency) || !Array.isArray(current.meta_data)) {
