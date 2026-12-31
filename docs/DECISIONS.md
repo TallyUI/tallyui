@@ -9609,8 +9609,9 @@ It is offered only when all of these hold:
 - the sale has no refund, except one the store rejected;
 - no other change of this payment waits for an answer.
 
-The change is written on the stored sale before the store is asked. When no answer comes, the payment stays under its old method and the
-sale keeps the change as not confirmed. Asking again sends the same change while the session is open or being counted. After the close it
+The change is written on the stored sale before the store is asked. When the first request ends before anything was sent, or with a no,
+the change is dropped. When it was sent and no answer comes, the payment stays under its old method and the sale keeps the change as not
+confirmed. Asking again sends the same change while the session is open or being counted. After the close it
 only reads. A change found on the store is recorded. When the store refuses, no longer has the sale, or answers that the change is not
 there, the change is dropped. When the store's payments could not be read (no answer, a refused login, a refused read), the change keeps
 waiting, because the first request may have landed. Asking again does not look again for a refund or a later sale; the store judges those.
@@ -9627,6 +9628,8 @@ report says that the store may count it under the new one. A written report neve
 - A change confirmed after the close moves the sale's payment and is on no report: not on the one already written, nor on the next.
 - After the close, a request still on its way can reach the store after the till has read that the change is not there. The till then shows
   the old method and the store the new one. The payment method can be looked up on the order in the store.
+- A change waits for as long as the store's payments can't be read, and nothing on the till dismisses it. The register can still close;
+  the amount counts under the old method, and a further change of that payment is refused until then.
 - Another till does not learn of the change.
 - Payments of a closed session, or taken on another register, can't be changed here.
 - The stored payment keeps what it was (`correctedFrom`, oldest first), with who asked, who approved and when.

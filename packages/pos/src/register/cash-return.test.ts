@@ -194,7 +194,7 @@ describe('listed cash from an older draft', () => {
     expect(await record({ paymentId: legacyId, takenAt: at })).toBe('sale_finished');
     expect(await rows()).toEqual([]);
   });
-  it('G10 hands back cash of the time a card was taken, though the finished sale names that card as cash since', async () => {
+  it('G10 does not take cash for the card of the same time that the finished sale names as cash since', async () => {
     const order = await storeOrder(saleId, 'other');
     await order.incrementalPatch({ payments: order.toMutableJSON().payments.map((payment) =>
       ({ ...payment, correctedFrom: [{ method: 'external' as const, methodId: 'card', by: '7', at: later, storePaymentId: 'store-one' }] })) });

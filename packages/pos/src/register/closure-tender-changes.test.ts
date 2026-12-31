@@ -80,7 +80,7 @@ describe('the closing report names the changes of payment method (#3618)', () =>
   it('TCR2: a confirmed change is named, and counts under the new method', async () => {
     const s1 = await open(), id = await sale(s1);
     await till(s1).change(id);
-    expect(await close(s1)).toMatchObject({ expected: { cash: 10000, external: 1200 }, sales: 1200, done: [row(id)], waiting: undefined });
+    expect(await close(s1)).toEqual({ expected: { cash: 10000, external: 1200 }, sales: 1200, done: [row(id)], waiting: undefined });
   });
 
   it('TCR3: with a manager\'s approval the row names the approver', async () => {
@@ -92,14 +92,14 @@ describe('the closing report names the changes of payment method (#3618)', () =>
   it('TCR4: a change without an answer is named as waiting, and counts under the old method', async () => {
     const s1 = await open(), id = await sale(s1);
     await till(s1, silent).change(id);
-    expect(await close(s1, 11200)).toMatchObject({ expected: { cash: 11200 }, sales: 1200, done: undefined, waiting: [row(id)] });
+    expect(await close(s1, 11200)).toEqual({ expected: { cash: 11200 }, sales: 1200, done: undefined, waiting: [row(id)] });
   });
 
   it('TCR5: checked before the close and done, it is confirmed and no longer waiting', async () => {
     const s1 = await open(), id = await sale(s1);
     await till(s1, silent).change(id);
     await till(s1).check(id);
-    expect(await close(s1)).toMatchObject({ expected: { cash: 10000, external: 1200 }, sales: 1200, done: [row(id)], waiting: undefined });
+    expect(await close(s1)).toEqual({ expected: { cash: 10000, external: 1200 }, sales: 1200, done: [row(id)], waiting: undefined });
   });
 
   it('TCR6: checked after the close and done, the written report stays and the next one does not name it', async () => {
@@ -110,7 +110,7 @@ describe('the closing report names the changes of payment method (#3618)', () =>
     expect(await till(s2).check(id)).toMatchObject({ kind: 'done' });
     expect((await orders.findOne(id).exec())!.payments[0]).toMatchObject({ method: 'external', methodId: 'pos_card' });
     expect(await stored(s1)).toEqual(written);
-    expect(await close(s2)).toMatchObject({ expected: { cash: 10000 }, sales: 0, done: undefined, waiting: undefined });
+    expect(await close(s2)).toEqual({ expected: { cash: 10000 }, sales: 0, done: undefined, waiting: undefined });
   });
 
   it('TCR7: changed twice and back: each step is a row, in order, and the drawer has it', async () => {
@@ -120,21 +120,21 @@ describe('the closing report names the changes of payment method (#3618)', () =>
     await change(id, cash);
     const step = (from: typeof card | typeof cash, to: typeof card | typeof cash) =>
       row(id, { from_method: from.method, from_method_id: from.methodId, to_method: to.method, to_method_id: to.methodId });
-    expect(await close(s1, 11200)).toMatchObject({ expected: { cash: 11200 }, sales: 1200, done: [step(cash, card), step(card, cheque as never), step(cheque as never, cash)] });
+    expect(await close(s1, 11200)).toEqual({ expected: { cash: 11200 }, sales: 1200, done: [step(cash, card), step(card, cheque as never), step(cheque as never, cash)] });
   });
 
   it('TCR8: a done change and a later one without an answer: one row on each list', async () => {
     const s1 = await open(), id = await sale(s1);
     await till(s1).change(id);
     await till(s1, silent).change(id, cheque);
-    expect(await close(s1)).toMatchObject({ expected: { cash: 10000, external: 1200 }, sales: 1200, done: [row(id)],
+    expect(await close(s1)).toEqual({ expected: { cash: 10000, external: 1200 }, sales: 1200, done: [row(id)],
       waiting: [row(id, { from_method: 'external', from_method_id: 'pos_card', to_method_id: 'cheque' })] });
   });
 
   it('TCR9: a refused change is on neither list', async () => {
     const s1 = await open(), id = await sale(s1);
     await till(s1, async () => ({ kind: 'refused', code: 'wcpos_payment_not_correctable', message: 'No.' })).change(id);
-    expect(await close(s1, 11200)).toMatchObject({ expected: { cash: 11200 }, sales: 1200, done: undefined, waiting: undefined });
+    expect(await close(s1, 11200)).toEqual({ expected: { cash: 11200 }, sales: 1200, done: undefined, waiting: undefined });
   });
 
   it('TCR10: two sales and two payments: only what was changed, each with its own sale and amount', async () => {
@@ -200,12 +200,16 @@ describe('the closing report names the changes of payment method (#3618)', () =>
     it.each(cases)('TCR26: parked, %s: the payment is counted once', async (_name, over, to, counted, expected) => {
       const { s1, leg } = await changed(over, to);
       const drafts = [{ id: saleId, data: JSON.stringify({ currency: 'EUR', payments: [leg] }) }];
-      expect(await close(s1, counted, { drafts, liveLegs: [], liveRoundings: [] })).toMatchObject({ expected, sales: 1200 });
+      const report = await close(s1, counted, { drafts, liveLegs: [], liveRoundings: [] });
+      expect(report.expected).toEqual(expected);
+      expect(report.sales).toBe(1200);
       expect((await closures.findOne(s1).exec())!.perpetual_sales_total_minor).toBe(1200);
     });
     it.each(cases)('TCR27: open in the cart, %s: the payment is counted once', async (_name, over, to, counted, expected) => {
       const { s1, leg } = await changed(over, to);
-      expect(await close(s1, counted, { drafts: [], liveSaleId: saleId, liveLegs: [leg], liveRoundings: [] })).toMatchObject({ expected, sales: 1200 });
+      const report = await close(s1, counted, { drafts: [], liveSaleId: saleId, liveLegs: [leg], liveRoundings: [] });
+      expect(report.expected).toEqual(expected);
+      expect(report.sales).toBe(1200);
     });
     it('TCR28: a payment the finished sale never had is still counted', async () => {
       const { s1, leg } = await changed({}, card);
