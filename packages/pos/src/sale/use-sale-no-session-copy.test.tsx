@@ -90,13 +90,13 @@ describe('useSale: a new sale with a payment and no session (#2898)', () => {
       await waitFor(() => expect(till.result.current.demoted).toEqual([{ id, reason }]));
     });
 
-  it('NSC5 the copy is an open parked copy that names no session', async () => {
+  it('NSC5 the copy is an open parked copy that names its cashier, as a parked sale does, and no session', async () => {
     const first = renderSale(off);
     await pay(first);
     const [copy] = await stored();
     expect(openRecord(copy)).toEqual({ at: expect.any(String) });
     expect(liveRecord(copy)).toBeUndefined();
-    expect(JSON.parse(copy!)).not.toHaveProperty('parkedBy');
+    expect(JSON.parse(copy!)).toMatchObject({ parkedBy: 'cashier@store.test' }); // without it every cashier's list shows the sale
     expect(await summaries()).toEqual([]); // open in this till: not on its own parked list
   });
 
@@ -218,7 +218,7 @@ describe('useSale: a new sale with a payment and no session (#2898)', () => {
     expect(await stored()).toEqual([]);
   });
 
-  it('NSC16 the notice shows once per page load, and again after the next one', async () => {
+  it('NSC16 the notice does not come back within one page load', async () => {
     const first = renderSale(off), id = await pay(first);
     let till = await reload(first);
     await waitFor(() => expect(till.result.current.demoted).toEqual([{ id, reason: 'not-restored' }]));
@@ -253,15 +253,14 @@ describe('useSale: a new sale with a payment and no session (#2898)', () => {
     const first = renderSale(off), id = await pay(first);
     await act(async () => { first.unmount(); });
     await pause();
-    const find = db.pos_orders.find.bind(db.pos_orders);
-    let go = () => {};
+    // The check reads past the RxDB query cache (readFresh), so its storage read is the one to hold.
+    const store = db.pos_orders.storageInstance, query = store.query.bind(store);
+    let go = () => {}, held = 0;
     const wait = new Promise<void>(done => { go = done; });
-    vi.spyOn(db.pos_orders, 'find').mockImplementationOnce(((query: never) => {
-      const real = find(query), exec = real.exec.bind(real);
-      return Object.assign(Object.create(real), { exec: async () => { await wait; return exec(); } });
-    }) as never);
+    vi.spyOn(store, 'query').mockImplementationOnce(async (asked) => { held += 1; await wait; return query(asked); });
     const till = renderSale(off);
     await pause();
+    expect(held).toBe(1);
     const answer = resume(till, id);
     go();
     expect(await answer).toBeNull();
@@ -269,5 +268,14 @@ describe('useSale: a new sale with a payment and no session (#2898)', () => {
     expect(till.result.current.order.id).toBe(id);
     expect(till.result.current.demoted).toEqual([]);
     vi.restoreAllMocks();
+  });
+
+  it('NSC20 a payment taken while `orders` is still loading is kept once it is there', async () => {
+    const till = renderSale({ ...off, orders: null }), id = await pay(till);
+    expect(await stored()).toEqual([]);
+    await act(async () => { till.rerender(off); });
+    await pause();
+    await reload(till);
+    expect(await summaries()).toMatchObject([{ id, paidMinor: 1000 }]);
   });
 });

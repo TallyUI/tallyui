@@ -68,6 +68,9 @@ export const paymentMadeFrom = new Map<string, string>();
 // Sale ids put in the cart by resume() in this run of the app.
 export const resumedSales = new Set<string>();
 
+// Open copies a till's start-up check has named, by sale id and the copy's `open.at`: each once per page load (#2898).
+export const toldCopies = new Set<string>();
+
 // Sales a stored order finished while a copy stayed open.
 export const seenFinished = new Set<string>();
 

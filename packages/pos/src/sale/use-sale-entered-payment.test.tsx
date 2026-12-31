@@ -129,10 +129,13 @@ describe('saving a pre-filled tender', () => {
     expect(restart.result.current.order.id).not.toBe(id);
   });
 
-  it('(A4) saves nothing without a session', async () => {
+  it('(A4) saves an entered payment without a session as an open copy (#2898)', async () => {
     const { result } = line(1000, { session: undefined });
-    await act(async () => result.current.startTender('external'));
     expect(await db.pos_drafts.find().exec()).toEqual([]);
+    await act(async () => result.current.startTender('external'));
+    const saved = await data(result.current.order.id);
+    expect(saved).toMatchObject({ open: { at: expect.any(String) }, enteredPayment: { method: 'external' }, payments: [] });
+    expect(saved).not.toHaveProperty('live');
   });
 
   it.each([['A5', 1002, 1000], ['A6', 800, 1000], ['A7', 1000, 0]] as const)('(%s) unpaid cash on %i, entered %i', async (_, total, amountMinor) => {
