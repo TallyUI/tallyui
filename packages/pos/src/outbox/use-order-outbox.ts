@@ -50,7 +50,8 @@ export interface UseOrderOutboxOptions {
   } | undefined;
   /** What changing the payment method of a finished sale needs for `storeKey`: the connector's `tenderCorrection` as `correct`, the
    * till's refunds and its session. Read on each call, for the open store. The hook looks for waiting changes at start and after
-   * each change, reads only, and records only a yes. */
+   * each change or check, reads only, and records only a yes. It must be there when the outbox opens: one added later gets
+   * `correctTender`, but no look until the outbox opens again. */
   tenderCorrection?(storeKey: string): Pick<TenderCorrectionDeps, 'correct' | 'refunds' | 'till'> | undefined;
 }
 
@@ -267,8 +268,13 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
       }
     },
     async checkTenderCorrection(input) {
-      const deps = correctionDeps();
-      return deps ? checkCorrection(deps, input) : { kind: 'not_offered' };
+      const deps = correctionDeps(), asker = current.current?.correctionAsker;
+      if (!deps) return { kind: 'not_offered' };
+      try {
+        return await checkCorrection(deps, input);
+      } finally {
+        asker?.wake(); // The check may have sent the change again, and its answer may be lost.
+      }
     },
     savesInFlight: savesInFlightCount,
     stuckCommandIds,

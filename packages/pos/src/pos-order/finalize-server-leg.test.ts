@@ -26,11 +26,11 @@ it('SF1 keeps the collected server id and intent but gives cash a fresh id', () 
   expect(cash).not.toHaveProperty('paymentIntentId');
 });
 
-it('SF2 gives a device leg a fresh id without storing its mode or intent', () => {
+it('SF2 gives a device leg a fresh id, storing its mode but never its intent', () => {
   const { newId, finalize } = sale({ captureMode: 'device', paymentIntentId: 'pi_device' });
   const [device] = finalize().payments;
   expect(newId).toHaveReturnedWith(device.id);
-  expect(device).not.toHaveProperty('captureMode');
+  expect(device).toHaveProperty('captureMode', 'device');
   expect(device).not.toHaveProperty('paymentIntentId');
 });
 
@@ -60,4 +60,26 @@ it('N4 keeps the server leg without its NUL intent and produces a valid payload'
   expect(server).toMatchObject({ id: legId, captureMode: 'server' });
   expect(server).not.toHaveProperty('paymentIntentId');
   expect(payloadShapeErrors(toOrderCreateEnvelope(finalized, 'device-1').payload)).toEqual([]);
+});
+
+it.each<[string, unknown, string | undefined]>([
+  ['no mode', undefined, undefined], ['null', null, undefined], ['by hand', 'manual', undefined], ['a reader', 'device', 'device'],
+  ['a mode the till does not know', 'gateway', 'gateway'], ['a mode that is no text', 12, 'unknown'], ['a mode that is too long', 'x'.repeat(33), 'unknown'],
+])('SF6 %s: only a mode other than by hand is stored, without an intent', (_name, captureMode, kept) => {
+  const [leg] = sale({ captureMode: captureMode as string, paymentIntentId: 'pi_1' }).finalize().payments;
+  if (kept === undefined) expect(leg).not.toHaveProperty('captureMode');
+  else expect(leg).toHaveProperty('captureMode', kept);
+  expect(leg).not.toHaveProperty('paymentIntentId');
+});
+
+it('SF7 payments of different modes in one sale each keep their own', () => {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+  builder.addLine({ productId: 'p', name: 'Item', unitPrice: { amount: 1000, currency: 'EUR' } });
+  const id = builder.addPayment({ id: uuidv7(), method: 'external', captureMode: 'server', paymentIntentId: 'pi_1', amountMinor: 400 });
+  builder.addPayment({ method: 'external', captureMode: 'device', amountMinor: 300 });
+  builder.addPayment({ method: 'external', captureMode: 'manual', amountMinor: 200 });
+  builder.addPayment({ method: 'cash', amountMinor: 100 });
+  const { payments } = finalizeOrder(builder.getSnapshot(), { capabilities: { orderCreate: 12 } });
+  expect(payments[0]).toMatchObject({ id, captureMode: 'server', paymentIntentId: 'pi_1' });
+  expect(payments.map(({ captureMode }) => captureMode)).toEqual(['server', 'device', undefined, undefined]);
 });

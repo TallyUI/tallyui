@@ -48,15 +48,15 @@ export function changeText(t: T, answer: ChangeAnswer, facts: AnswerFacts): stri
   }
 }
 
-/** The sentence after a check. `waiting`: the change is still not confirmed, so the sentence holds only while it waits. */
-export function checkText(t: T, answer: CheckAnswer, facts: AnswerFacts): { text: string; waiting?: true } | undefined {
+/** The sentence after a check. `holds`: only while the change still waits, or only while no change was recorded since. */
+export function checkText(t: T, answer: CheckAnswer, facts: AnswerFacts): { text: string; holds?: 'waiting' | 'unchanged' } | undefined {
   switch (answer.kind) {
     case 'done': return { text: t('sale_payments.done', { method: facts.to }) };
-    case 'absent': return { text: t('sale_payments.absent', { method: facts.from }) };
+    case 'absent': return { text: t('sale_payments.absent', { method: facts.from }), holds: 'unchanged' };
     case 'gone': return { text: t('sale_payments.check_gone', { method: facts.from }) };
     case 'not_offered': return { text: t('sale_payments.unavailable') };
-    case 'refused': return answer.unread ? { text: t('sale_payments.check_unread'), waiting: true } : { text: refusedText(t, answer, facts) };
-    case 'retry': return { text: t('sale_payments.check_retry'), waiting: true };
+    case 'refused': return answer.unread ? { text: t('sale_payments.check_unread'), holds: 'waiting' } : { text: refusedText(t, answer, facts) };
+    case 'retry': return { text: t('sale_payments.check_retry'), holds: 'waiting' };
     default: return undefined;
   }
 }

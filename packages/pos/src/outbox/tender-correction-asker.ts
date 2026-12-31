@@ -24,7 +24,8 @@ export function createTenderCorrectionAsker({ orders, deps, now = Date.now }: {
 
   /** The changes to ask about now; `ids`: only on these sales. */
   async function waiting(ids?: string[]) {
-    const rows = ids ? await orders.storageInstance.findDocumentsById(ids, false) : await readFresh(orders, { selector: { syncStatus: 'applied' } });
+    const rows = ids ? await orders.storageInstance.findDocumentsById(ids, false) : await readFresh(orders,
+      { selector: { syncStatus: 'applied', payments: { $elemMatch: { correction: { $exists: true } } } } });
     return rows.filter((order) => order.syncStatus === 'applied' && order.serverRefs?.orderId)
       .flatMap((order) => order.payments.flatMap(({ id, correction }) => (correction
         && (now() - Date.parse(correction.at) < maxAge || !answered.has(correction.commandId))
@@ -47,14 +48,14 @@ export function createTenderCorrectionAsker({ orders, deps, now = Date.now }: {
 
   /** Asks about each waiting change; true when a later look has something to ask. */
   async function look(): Promise<boolean> {
+    const given = deps();
+    if (!given) return true; // Nothing can be asked, so the stored sales are not read.
     const changes = await waiting();
     if (!active || !changes.length) return false;
-    const given = deps();
-    if (!given) return true;
     for (const { orderId, paymentId, commandId } of changes) {
       try {
         const { kind } = await readTenderCorrection({ ...given, correct: bounded(given) }, { orderId, paymentId });
-        if (kind !== 'retry') answered.add(commandId);
+        if (kind !== 'retry' && !woken) answered.add(commandId); // Woken since: this answer may be from before the request.
       } catch (cause) {
         if (!active) return false;
         outboxLogger.warn('Failed to look for a change of a payment\'s method', { orderId, cause });
@@ -92,10 +93,11 @@ export function createTenderCorrectionAsker({ orders, deps, now = Date.now }: {
       active = true;
       void run();
     },
-    /** A change was just asked for: the times begin again. */
+    /** A change was just asked for, maybe again: the times begin again, and an old change is looked at until it has a new answer. */
     wake() {
       if (!active) return;
       looks = 0;
+      answered.clear();
       woken = true;
       if (!running) plan();
     },

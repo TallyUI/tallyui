@@ -440,3 +440,18 @@ describe('reading only: the look the till makes by itself', () => {
     expect(correct).not.toHaveBeenCalled();
   });
 });
+
+describe('a payment a reader took', () => {
+  it.each<[string | undefined, string | undefined]>([[undefined, undefined], ['manual', undefined], ['device', 'not_by_hand'], ['server', 'not_by_hand'], ['unknown', 'not_by_hand'], ['gateway', 'not_by_hand']])(
+    'TCP45: stored with mode %s: %s', async (captureMode, reason) => {
+      const order = await stored(await sale([{ ...card, ...(captureMode && { captureMode }) }]));
+      expect(tenderCorrectionBlock(order, order.payments[0], { till: open, refunded: false, replaced: false })).toBe(reason);
+    });
+  it('TCP46: is never turned into cash: nothing is asked and nothing is written', async () => {
+    const id = await sale([{ ...card, captureMode: 'device' }]), before = await stored(id), { change, correct } = till();
+    expect(await change(id, toCash)).toEqual({ kind: 'blocked', reason: 'not_by_hand' });
+    expect(correct).not.toHaveBeenCalled();
+    expect(await stored(id)).toEqual(before);
+    expect(await figures(id)).toMatchObject({ cash: 10000, card: 1200 });
+  });
+});

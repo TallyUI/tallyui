@@ -301,3 +301,56 @@ it('TCW11 the store is not known to offer it yet: nothing is asked, and it is on
   expect(correct).toHaveBeenCalledTimes(1);
   expect(await recorded(id)).toBe(1);
 });
+
+it('TCW16 while the store is not known to offer it the stored sales are not read; once it is, a later look finds the change', async () => {
+  const id = await sale(), query = vi.spyOn(orders.storageInstance, 'query'), { pass } = clock(), { start, state, correct } = asker();
+  state.offered = false;
+  start();
+  await settle();
+  await pass(10 * second);
+  expect(query).not.toHaveBeenCalled();
+  state.offered = true;
+  await pass(minute);
+  expect(correct).toHaveBeenCalledTimes(1);
+  expect(await recorded(id)).toBe(1);
+});
+
+it('TCW17 the storage is asked only for the sales with a change', async () => {
+  for (let i = 0; i < 3; i++) await sale([cash]);
+  const id = await sale([card, { ...cash, id: 'pay-2', correction: waiting() }]), query = vi.spyOn(orders.storageInstance, 'query'), { start, correct } = asker(says(absent));
+  start();
+  await vi.waitFor(() => expect(correct).toHaveBeenCalledTimes(1));
+  expect(query.mock.calls[0][0].query.selector).toMatchObject({ payments: { $elemMatch: { correction: { $exists: true } } } });
+  expect((await query.mock.results[0].value).documents.map((order: { id: string }) => order.id)).toEqual([id]);
+});
+
+describe('asked for again', () => {
+  it('TCW18 an old change that had its answer is looked at until the store has answered once more', async () => {
+    await sale([{ ...cash, correction: waiting(toCard, 2 * day) }]);
+    const { pass } = clock(), { start, wake, correct } = asker(says(absent));
+    start();
+    await settle();
+    await pass(10 * minute);
+    expect(correct).toHaveBeenCalledTimes(1);
+    wake();
+    await pass(10 * second);
+    expect(correct).toHaveBeenCalledTimes(2);
+    await pass(10 * minute);
+    expect(correct).toHaveBeenCalledTimes(2);
+  });
+  it('TCW19 an answer to a look that began before does not count as the new one', async () => {
+    await sale([{ ...cash, correction: waiting(toCard, 2 * day) }]);
+    const { pass } = clock(), { answers, answer } = held(), { start, wake, correct } = asker(answer);
+    start();
+    await settle();
+    wake();
+    answers[0](absent);
+    await settle();
+    await pass(10 * second);
+    expect(correct).toHaveBeenCalledTimes(2);
+    answers[1](absent);
+    await settle();
+    await pass(10 * minute);
+    expect(correct).toHaveBeenCalledTimes(2);
+  });
+});

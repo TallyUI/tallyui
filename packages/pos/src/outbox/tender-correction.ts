@@ -31,7 +31,7 @@ type Asked = { request: TenderCorrectionRequest; correction: PosOrderTenderCorre
 export function tenderCorrectionBlock(order: PosOrder, payment: PosOrderPayment, { till, refunded, replaced }: Facts): TenderCorrectionBlock | undefined {
   if (order.syncStatus !== 'applied' || !order.serverRefs?.orderId || replaced || !till
     || payment.paidBackMinor || payment.holdCancelledMinor) return 'unavailable';
-  if (payment.storePaymentId || payment.orderPayAttemptId || payment.captureMode === 'server') return 'not_by_hand';
+  if (payment.storePaymentId || payment.orderPayAttemptId || (payment.captureMode ?? 'manual') !== 'manual') return 'not_by_hand';
   const counted = countedSessionOf(order, payment), session = till.session;
   if (counted === undefined) return 'unavailable';
   if (order.registerId !== till.registerId) return 'other_register';

@@ -59,6 +59,10 @@ it.each(['no answer', 'a rejected sign-in'])('TCW13: a change made here that end
   if (end !== 'no answer') {
     expect(await payment()).toEqual(cash);
     expect(correct).toHaveBeenCalledTimes(1);
+    expect(planned()).toHaveLength(1);
+    await act(async () => { (planned()[0][0] as () => void)(); });
+    await settle();
+    expect(correct).toHaveBeenCalledTimes(1);
     return;
   }
   expect(planned()).toHaveLength(1);
@@ -91,4 +95,34 @@ it.each([['no option', undefined], ['a store that does not offer it', () => unde
   await settle();
   expect(correct).not.toHaveBeenCalled();
   expect(await payment()).toEqual(before);
+});
+
+it.each<[string, () => Promise<TenderCorrectionOutcome>]>([
+  ['an answer', async () => noAnswer], ['a sign-in failure', async () => { throw new ConnectorUnauthorizedError('sign in', 401); }], ['a plain error', async () => { throw new Error('down'); }],
+])('TCW20: a check by hand that ends with %s plans a look', async (_name, end) => {
+  const { id, options, correct, payment } = await store(true);
+  correct.mockResolvedValueOnce(noAnswer);
+  const { result } = renderHook(() => useOrderOutbox(options));
+  await waitFor(() => expect(correct).toHaveBeenCalledTimes(1));
+  await settle();
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  onTestFinished(() => { timers.mockRestore(); });
+  correct.mockImplementationOnce(end);
+  await act(async () => { await result.current.checkTenderCorrection({ orderId: id, paymentId: 'pay-1' }).catch(() => {}); });
+  expect(correct).toHaveBeenCalledTimes(2);
+  expect(timers.mock.calls.filter(([, ms]) => ms === 10_000)).toHaveLength(1);
+  expect(await payment()).toMatchObject({ method: 'cash', correction: toCard });
+});
+
+it('TCW21: a change that fails with a plain error stays on record and plans a look', async () => {
+  const { id, options, correct, payment } = await store(false);
+  const { result } = renderHook(() => useOrderOutbox(options));
+  await waitFor(() => expect(result.current.recent).toHaveLength(1));
+  await settle();
+  const timers = vi.spyOn(globalThis, 'setTimeout');
+  onTestFinished(() => { timers.mockRestore(); });
+  correct.mockRejectedValueOnce(new Error('down'));
+  await act(async () => { await expect(result.current.correctTender({ orderId: id, paymentId: 'pay-1', to: toCard, by: '7' })).rejects.toThrow('down'); });
+  expect(timers.mock.calls.filter(([, ms]) => ms === 10_000)).toHaveLength(1);
+  expect(await payment()).toMatchObject({ method: 'cash', correction: toCard });
 });

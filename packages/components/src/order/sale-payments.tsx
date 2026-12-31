@@ -38,6 +38,9 @@ export interface SalePaymentsProps {
   approve?: (payment: { orderId: string; paymentId: string }) => Promise<{ approvedBy: string; approvedByName?: string } | null>;
 }
 type Method = { method: PaymentMethodKind; methodId?: string };
+/** `holds`: shown only while it is true of this payment as the order has it now. */
+type Message = { text: string; about?: { paymentId: string; holds: (payment: PosOrderPayment) => boolean } };
+const changesOf = (payment?: PosOrderPayment) => payment?.correctedFrom?.length ?? 0;
 
 /** The payments of a finished sale. One recorded by hand can be recorded under another method; the record changes, no money moves. */
 export function SalePayments(props: SalePaymentsProps): JSX.Element {
@@ -54,7 +57,7 @@ function Payments({ order, paymentMethods, offered, online = true, till, refunde
   const [picked, setPicked] = useState<PosOrderPayment>();
   const [choice, setChoice] = useState('');
   const [error, setError] = useState<string>();
-  const [message, setMessage] = useState<{ text: string; whileWaiting?: string }>();
+  const [message, setMessage] = useState<Message>();
   const [busy, setBusy] = useState(false);
   const running = useRef(false); // Synchronous: two presses before a render ask once.
   const mounted = useRef(false);
@@ -65,10 +68,11 @@ function Payments({ order, paymentMethods, offered, online = true, till, refunde
 
   const money = (amount: number) => formatMoney({ amount, currency: order.currency }) ?? '';
   // A method named like its kind is stored without an id (`tenderOf`).
-  const descriptorOf = ({ method, methodId = method }: Method) => paymentMethods.find(({ id }) => id === methodId);
+  const descriptorOf = ({ method, methodId }: Method) => paymentMethods.find((descriptor) => (methodId === undefined
+    ? descriptor.id === method && wireMethodOf(descriptor) === method : descriptor.id === methodId));
   const nameOf = (method: Method) => descriptorOf(method)?.title ?? tenderText(method.method, t);
   const choicesFor = (payment: PosOrderPayment) => paymentMethods.filter((descriptor) => descriptor.capture.mode === 'manual' && !descriptor.unavailable
-    && descriptor.kind !== 'stored_value' && descriptor.id !== (payment.methodId ?? payment.method)
+    && descriptor.kind !== 'stored_value' && descriptor !== descriptorOf(payment)
     && !(payment.method === 'cash' && payment.methodId === undefined && wireMethodOf(descriptor) === 'cash'));
   const factsOf = (payment: PosOrderPayment, to: Method, step = descriptorOf(to)?.defaults.rounding?.incrementMinor): AnswerFacts => ({
     from: nameOf(payment), to: nameOf(to), amount: money(payment.amountMinor), ...(step && { increment: money(step) }), registerName,
@@ -94,7 +98,7 @@ function Payments({ order, paymentMethods, offered, online = true, till, refunde
   const step = chosen && wireMethodOf(chosen) === 'cash' ? chosen.defaults.rounding?.incrementMinor : undefined;
   const offStep = picked && chosen && step && picked.amountMinor % step !== 0
     ? multiplesText(t, money(picked.amountMinor), chosen.title, money(step)) : undefined;
-  const canSend = !!picked && !!chosen && !offStep && !!onChange && !!cashier;
+  const canSend = !!picked && !!chosen && !offStep && !!onChange && !!cashier?.id && online && !!offered;
   const alert = offStep ?? error;
 
   const change = () => run(async () => {
@@ -102,6 +106,7 @@ function Payments({ order, paymentMethods, offered, online = true, till, refunde
     const target = { orderId: order.id, paymentId: picked.id };
     const to = { method: wireMethodOf(chosen), methodId: chosen.id };
     const facts = factsOf(picked, to);
+    const before = changesOf(order.payments.find(({ id }) => id === picked.id));
     let approval: Awaited<ReturnType<NonNullable<typeof approve>>> = null;
     if (approve) {
       try { approval = await approve(target); } catch { return; }
@@ -114,7 +119,9 @@ function Payments({ order, paymentMethods, offered, online = true, till, refunde
     } catch (failure) {
       if (!isShown(picked.id)) return;
       if (failure instanceof ConnectorUnauthorizedError) return setError(t('sale_payments.unauthorized'));
-      return setOpen(false); // The change may have been made: the row says it is not confirmed.
+      setOpen(false);
+      // The change may be on record: then the row says it is not confirmed, or changed, and this sentence is not shown.
+      return setMessage({ text: t('sale_payments.unavailable'), about: { paymentId: picked.id, holds: (now) => !now.correction && changesOf(now) === before } });
     }
     if (!isShown(picked.id)) return;
     const sentence = changeText(t, answer, facts);
@@ -129,21 +136,25 @@ function Payments({ order, paymentMethods, offered, online = true, till, refunde
     try {
       said = checkText(t, await onCheck({ orderId: order.id, paymentId: payment.id }), factsOf(payment, correction));
     } catch (failure) {
-      said = { text: failure instanceof ConnectorUnauthorizedError ? t('sale_payments.check_unauthorized') : t('sale_payments.check_retry'), waiting: true };
+      said = { text: failure instanceof ConnectorUnauthorizedError ? t('sale_payments.check_unauthorized') : t('sale_payments.check_retry'), holds: 'waiting' };
     }
-    if (said && isShown(payment.id)) setMessage({ text: said.text, ...(said.waiting && { whileWaiting: correction.commandId }) });
+    if (!said || !isShown(payment.id)) return;
+    const { text, holds } = said;
+    setMessage({ text, ...(holds && { about: { paymentId: payment.id, holds: (now) => (holds === 'waiting'
+      ? now.correction?.commandId === correction.commandId : changesOf(now) === changesOf(payment)) } }) });
   });
 
   const choose = (id: string) => { if (!running.current) { setChoice(id); setError(undefined); } };
-  // "Still not confirmed" goes when the change no longer waits, whoever settled it.
-  const shownMessage = message && (message.whileWaiting === undefined || order.payments.some(({ correction }) => correction?.commandId === message.whileWaiting))
-    ? message.text : undefined;
+  // A sentence goes when the order says otherwise, whoever settled the change.
+  const about = message?.about;
+  const shownMessage = !about || order.payments.some((payment) => payment.id === about.paymentId && about.holds(payment)) ? message?.text : undefined;
   const maxHeight = Math.max(320, windowHeight - 64);
   return (
     <View testID="sale-payments" className="gap-1">
       {order.payments.map((payment) => {
         const { id, correction } = payment, before = payment.correctedFrom?.at(-1);
-        const canChange = offered && online && onChange && cashier && choicesFor(payment).length > 0
+        const canChange = offered && online && onChange && cashier?.id && choicesFor(payment).length > 0
+          && (descriptorOf(payment)?.capture.mode ?? 'manual') === 'manual'
           && !tenderCorrectionBlock(order, payment, { till, refunded, replaced });
         return (
           <View key={id} testID={`sale-payment-${id}`} className="gap-1 border-b border-border py-2">
@@ -189,8 +200,8 @@ function Payments({ order, paymentMethods, offered, online = true, till, refunde
                 ))}
               </RadioGroup>
               <Text className="text-sm text-muted-foreground">{t('sale_payments.record_only')}</Text>
-              {alert ? <Text role="alert" className="text-sm text-destructive">{alert}</Text> : null}
             </DialogBody>
+            {alert ? <Text role="alert" className="text-sm text-destructive">{alert}</Text> : null}
             <Button testID="tender-change-confirm" disabled={busy || !canSend} onPress={change}>
               <Text>{chosen ? t('sale_payments.confirm', { method: chosen.title }) : t('sale_payments.change')}</Text>
             </Button>

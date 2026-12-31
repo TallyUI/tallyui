@@ -400,3 +400,104 @@ describe('another sale is shown', () => {
     expect(message()).toBeUndefined();
   });
 });
+
+describe('a payment a reader took', () => {
+  const byDevice = { capture: { mode: 'device', provider: 'reader', hardware: null } } as const;
+  const listings: Array<[string, PaymentMethodDescriptor[]]> = [['manual', [cash, card, cheque]], ['device', [{ ...cash, ...byDevice }, { ...card, ...byDevice }, cheque]], ['not listed', [cheque]]];
+  const rows: Array<[string, PosOrderPayment, boolean]> = [['1 cash', paidCash, true], ['2 card by hand', { ...paidCard, captureMode: 'manual' }, true],
+    ...['device', 'server', 'unknown', 'gateway'].map((captureMode): [string, PosOrderPayment, boolean] => [`3 to 5 ${captureMode}`, { ...paidCard, captureMode }, false])];
+  it.each(rows.flatMap(([row, payment, byHand]) => listings.map(([listed, paymentMethods]) => [row, listed, byHand && listed !== 'device', payment, paymentMethods] as const)))(
+    'SPM24: row %s, method %s: button %s', (_row, _listed, button, payment, paymentMethods) => {
+      show({ order: sale([{ ...payment, id: 'pay-1' }]), paymentMethods });
+      expect(screen.getByTestId('sale-payment-pay-1')).toBeTruthy();
+      expect(!!buttonOf()).toBe(button);
+    });
+});
+
+describe('a sentence holds only while the order agrees', () => {
+  const entry = { by: '7', at, method: 'cash' as const, methodId: 'pos_cash', storePaymentId: 'store-1' };
+  const once: PosOrderPayment = { ...paidCash, correctedFrom: [entry] }, twice: PosOrderPayment = { ...paidCard, id: 'pay-1', correctedFrom: [entry, { ...entry, storePaymentId: 'store-2' }] };
+  const fails: Change = async () => { throw new Error('storage'); };
+  const unavailable = "This payment can't be changed now.";
+
+  it('SPM25: the call failed and no change is on record: the sheet closes and the sale says so', async () => {
+    const { update } = show({ order: sale([once]), onChange: fails });
+    await change();
+    await waitFor(() => expect(sheet()).toBeNull());
+    expect(message()).toBe(unavailable);
+    update({ order: sale([{ ...once }]) });
+    expect(message()).toBe(unavailable);
+  });
+  it('SPM26: the call failed and the change is on record: only the row says it is not confirmed', async () => {
+    const { update } = show({ onChange: fails });
+    await change();
+    expect(message()).toBe(unavailable);
+    update({ order: sale([waiting]) });
+    expect(message()).toBeUndefined();
+    expect(screen.getByTestId('sale-payment-waiting-pay-1')).toBeTruthy();
+  });
+  it('SPM27: the call failed and the change was recorded meanwhile: neither is said', async () => {
+    const { update } = show({ order: sale([once]), onChange: fails });
+    await change();
+    update({ order: sale([twice]) });
+    expect(message()).toBeUndefined();
+    expect(screen.queryByTestId('sale-payment-waiting-pay-1')).toBeNull();
+    expect(screen.getByTestId('sale-payment-changed-pay-1')).toBeTruthy();
+  });
+
+  it('SPM28: "did not make this change" stays when the change leaves the order, and goes when it turns out recorded', async () => {
+    const { update } = show({ order: sale([{ ...waiting, correctedFrom: [entry] }]), onCheck: async () => ({ kind: 'absent' }) });
+    await press('sale-payment-check-pay-1');
+    const sentence = 'Your store did not make this change. The payment is still Cash.';
+    expect(message()).toBe(sentence);
+    update({ order: sale([once]) });
+    expect(message()).toBe(sentence);
+    update({ order: sale([twice]) });
+    expect(message()).toBeUndefined();
+  });
+  it('SPM29: "still not confirmed" goes when the change is settled', async () => {
+    const { update } = show({ order: sale([waiting]), onCheck: async () => ({ kind: 'retry', reason: 'network', sent: true }) });
+    await press('sale-payment-check-pay-1');
+    expect(message()).toBe('Your store could not be reached. The change is still not confirmed.');
+    update({ order: sale([twice]) });
+    expect(message()).toBeUndefined();
+  });
+});
+
+describe('what can be sent', () => {
+  it.each<[string, Partial<SalePaymentsProps>]>([['offline', { online: false }], ['no longer offered', { offered: false }]])('SPM30: %s with the sheet open: nothing is asked', async (_name, over) => {
+    const approve = vi.fn(async () => ({ approvedBy: '2' })), { onChange, update } = show({ approve });
+    await pick('Card machine');
+    expect(disabled(confirm())).toBe(false);
+    update(over);
+    expect(disabled(confirm())).toBe(true);
+    await press('tender-change-confirm');
+    expect(approve).not.toHaveBeenCalled();
+    expect(onChange).not.toHaveBeenCalled();
+  });
+  it('SPM31: the reason stands directly above the confirm button, outside the part that scrolls', async () => {
+    show({ onChange: async () => ({ kind: 'gone' }) });
+    await change();
+    expect(within(sheet()!).getByRole('alert').nextElementSibling?.contains(confirm())).toBe(true);
+  });
+  it('SPM32: cash without a method id is not named after a card method with the id "cash", which can be chosen', async () => {
+    show({ order: sale([{ ...paidCash, methodId: undefined }]), paymentMethods: [method('external', 'cash', 'Card desk'), cheque] });
+    expect(screen.getByTestId('sale-payment-pay-1').textContent).toContain('Cash');
+    expect(screen.getByTestId('sale-payment-pay-1').textContent).not.toContain('Card desk');
+    await press('sale-payment-change-pay-1');
+    expect(within(sheet()!).getAllByRole('radio').map((radio) => radio.getAttribute('aria-label'))).toEqual(['Card desk', 'Cheque']);
+  });
+  it('SPM33: a cashier with an empty id is no cashier: no button', () => {
+    show({ cashier: { id: '' } });
+    expect(buttonOf()).toBeNull();
+  });
+  it('SPM34: the rounding step of a card method stops nothing: it counts for cash only', async () => {
+    const stepped = { ...card, defaults: { ...card.defaults, rounding: { incrementMinor: 10, mode: 'nearest' as const } } };
+    const { onChange } = show({ paymentMethods: [cash, stepped], order: sale([{ ...paidCash, amountMinor: 1203 }]) });
+    await pick('Card machine');
+    expect(alert()).toBeUndefined();
+    expect(disabled(confirm())).toBe(false);
+    await press('tender-change-confirm');
+    expect(onChange).toHaveBeenCalledTimes(1);
+  });
+});
