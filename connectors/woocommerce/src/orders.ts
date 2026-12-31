@@ -70,14 +70,21 @@ export function paymentLedger(metaData: unknown): { present: boolean; payments: 
   return { present: true, payments: isRow(value) && value.schema === 1 && Array.isArray(value.payments) ? value.payments : null };
 }
 
+/** The rows of a changed payment method that no longer stand: a captured reversal and the payment it names (#3613). */
+export function reversedPayments(payments: Row[]): Set<Row> {
+  const reversals = new Set(payments.filter((row) => row.status === 'captured' && nonEmpty(row.reverses)));
+  const reversed = new Set([...reversals].map((row) => nonEmpty(row.reverses)?.toLowerCase()));
+  return new Set(payments.filter((row) => reversals.has(row) || reversed.has(nonEmpty(row.id)?.toLowerCase())));
+}
+
 /** Captured rows are the store's counting rule; with none, its paid state decides, as its balance and reopen adoption do. */
 function storePayments(raw: Row, currency: string, totalMinor: number): StoreOrder['payments'] {
   const { payments } = paymentLedger(raw.meta_data);
   const captured = payments ? rows(payments).filter((row) => row.status === 'captured') : [];
   if (captured.length) {
     // "Change tender" keeps the old payment and adds its reversal; neither stands, so list neither, as WCPOS does.
-    const reversed = new Set(captured.map((row) => nonEmpty(row.reverses)?.toLowerCase()).filter(Boolean));
-    const standing = captured.filter((row) => !nonEmpty(row.reverses) && !reversed.has(nonEmpty(row.id)?.toLowerCase()));
+    const reversed = reversedPayments(captured);
+    const standing = captured.filter((row) => !reversed.has(row));
     const title = standing.every((row) => row.method_id === raw.payment_method) ? nonEmpty(raw.payment_method_title) : undefined;
     return standing.map((row) => {
       const method = nonEmpty(row.method_id);
