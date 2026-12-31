@@ -91,9 +91,9 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
   }
   const stored = async (id: string) => (await db.pos_drafts.findOne(id).exec())?.toJSON();
   /** A sale that holds money keeps its stored copy, marked as open in a till (#3606). */
-  async function expectKept(order: Order) {
+  async function expectKept(order: Order, shown: Order) {
     const kept = JSON.parse((await stored(order.id))!.data);
-    expect(kept).toMatchObject({ id: order.id, open: { at: expect.any(String) } });
+    expect(kept).toMatchObject({ id: order.id, open: { at: expect.any(String) }, totalMinor: shown.totalMinor, taxMinor: shown.taxMinor });
     expect(kept.payments).toEqual(JSON.parse(JSON.stringify(order.payments)));
   }
   const resume = (result: Sale, id: string) => act(async () => result.current.resume(id));
@@ -146,7 +146,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     expect(figures(result.current.order)).toEqual(figures(order));
     expect(result.current.order.payments).toEqual(order.payments);
     expect(result.current.error).toBeNull();
-    await expectKept(order);
+    await expectKept(order, result.current.order);
     expect(errors).toEqual([]);
   }
 
@@ -228,7 +228,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     const { result } = renderSale(GROSS);
     expect(await resume(result, order.id)).toBeNull();
     expect(result.current.order).toMatchObject({ id: order.id, totalMinor: 2190, taxMinor: 350, paidMinor: 0 });
-    if (leg) await expectKept(order); // a cancelled payment is on record too
+    if (leg) await expectKept(order, result.current.order); // a cancelled payment is on record too
     else expect(await stored(order.id)).toBeUndefined();
     expect(errors).toEqual([]);
   });
@@ -322,7 +322,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     async function expectMovedOpen(result: Sale, order: Order, [totalMinor, taxMinor]: readonly [number, number]) {
       expect(result.current.order).toMatchObject({ id: order.id, totalMinor, taxMinor });
       expect(result.current.order.payments).toEqual(order.payments);
-      await expectKept(order);
+      await expectKept(order, result.current.order);
       expect(errors).toEqual([]);
     }
     /** Parks `sale` in `from` and resumes it in `to`: it opens, its [total, tax] of `parked` now `today`. */
