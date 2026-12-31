@@ -417,6 +417,8 @@ it.each<[string, readonly Row[], readonly Row[], unknown]>([
     [credited(first), stripeFive, oldLate, backLate, cardLate], stripeOwed],
   ['TCO12 all of it on the new payment', [old12, back12, card12], [old12, back12, credited(card12)],
     { ...cardResult, refunds: [{ ...returned, paymentId: 'n1' }] }],
+  ['TCO16 a reversal that was not kept takes nothing away', [old7, { ...back7, status: 'failed' }, stripeFive],
+    [old7, { ...back7, status: 'failed' }, credited(stripeFive)], { ...card7Owed, owed: [{ paymentId: 'p1', methodId: 'pos_cash', totalMinor: 700 }] }],
 ])('%s', async (_title, payments, current, expected) => {
   const { result } = await read(early, { rows: [allocated], payments, order: { meta_data: ledger(current) } });
   expect(result).toStrictEqual({ kind: 'found', refund: expected });

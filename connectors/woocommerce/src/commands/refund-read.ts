@@ -1,7 +1,7 @@
 import { minorUnitDigits, parseCommandResult, type OrderRefundEnvelope, type OrderRefundReading, type OrderRefundResult, type OrderRefundedSince } from '@tallyui/core';
-import { minor, paymentLedger } from '../orders';
+import { minor, paymentLedger, reversedPayments } from '../orders';
 import type { Answer, createWooCall } from './http';
-import { paymentFacts, type WooRefundData } from './refund-wire';
+import { paymentFacts, wirePayment, type WooRefundData } from './refund-wire';
 import { wooDecimal } from './register-transport';
 
 const REFUND_KEY = '_pos_refund_idempotency_key';
@@ -19,6 +19,16 @@ function timestamp(value: unknown) {
   const day = value.slice(0, 10);
   if (!Number.isFinite(Date.parse(day)) || new Date(day).toISOString().slice(0, 10) !== day) return NaN;
   return /(Z|[+-]\d{2}:?\d{2})$/.test(value) ? Date.parse(value) : NaN;
+}
+
+/** The payments the refund was built on, and those that replaced one of them since (#3613). A replacement comes later in the record. */
+function knownPayments(wire: WooRefundData, current: Record<string, unknown>[]) {
+  const known = [...wire.payments];
+  for (const row of current) {
+    const old = idText(row.corrects).toLowerCase();
+    if (known.some(payment => payment.id.toLowerCase() === old) && !known.some(payment => payment.id === row.id)) known.push(wirePayment(row, wire.gateway));
+  }
+  return known;
 }
 
 export async function readWooRefund(
@@ -132,15 +142,17 @@ export async function readWooRefund(
     if (own) {
       if (allocations.length && allocations.every(leg => leg.status === 'failed')) return unknown('failed_refund');
       if (original && !allocations.length && own.hasAllocations) return unknown('owed_payment');
+      const current = (payments ?? []).filter(isRow), known = knownPayments(wire, current);
       if (original && allocations.length && allocated < totalMinor) {
-        const missing = wire.payments.filter(payment => (payment.held || heldNow.has(payment.id))
+        const reversed = new Set([...reversedPayments(current)].map(row => row.id));
+        const missing = known.filter(payment => (payment.held || heldNow.has(payment.id)) && !reversed.has(payment.id)
           && !allocations.some(leg => leg.payment_id === payment.id));
         if (missing.length !== 1) return unknown('owed_payment');
         allocations.push({ payment_id: missing[0].id, method_id: missing[0].methodId,
           amount: wooDecimal(totalMinor - allocated, minorUnitDigits(currency)), status: 'failed' });
       }
       const { id, order_id, amount, destination, gateway_id } = own;
-      const refund = readResult(wire, { id, order_id, amount, refund_result: { destination, gateway_id, allocations } });
+      const refund = readResult({ ...wire, payments: known }, { id, order_id, amount, refund_result: { destination, gateway_id, allocations } });
       if (!refund) return unknown('bad_result');
       const result = parseCommandResult({ id: envelope.id, status: 'applied', refund });
       if (result.status !== 'applied' || !result.refund) return unknown('bad_result');
