@@ -155,7 +155,8 @@ describe('wooTenderCorrection', () => {
     ['no payment', json(200, { order: { id: 16 } })], ['not JSON', new Response('<html>', { status: 200 })],
     ['another method', yes(changed('pos_cheque'))], ['another payment changed', yes(changed('pos_card', { corrects: againId }))],
     ['no corrects', yes(changed('pos_card', { corrects: undefined }))], ['no id', yes(changed('pos_card', { id: '' }))],
-    ['another amount', yes(changed('pos_card', { amount: '1.20' }))], ['not captured', yes(changed('pos_card', { status: 'pending' }))],
+    ['another amount', yes(changed('pos_card', { amount: '1.20' }))], ['already changed again', yes(changed('pos_card', { corrected_by: againId }))],
+    ['not captured', yes(changed('pos_card', { status: 'pending' }))],
   ])('TCC11 a yes that does not show the change is not taken as one: %s', async (_name, reply) => {
     expect(await store([read(), reply]).correct()).toStrictEqual({ kind: 'retry', reason: 'bad_result', sent: true });
   });
@@ -195,5 +196,21 @@ describe('wooTenderCorrection', () => {
     const shop = store([read([cash({ currency, amount })], { currency }), yes(changed('pos_card', { currency, amount }))]);
     expect(await shop.correct({ currency, amountMinor })).toStrictEqual(done);
     expect((await store([read([cash({ currency, amount })], { currency })]).correct({ currency, amountMinor: amountMinor + 1 })).kind).toBe('refused');
+  });
+
+  it.each<[string, unknown, Row]>([
+    ['shows the change', { payment: changed() }, done],
+    ['does not show it', { payment: null }, { kind: 'retry', reason: 'timeout', sent: true }],
+  ])('TCC18 a yes that comes after the till stopped waiting counts only when it %s', async (_name, body, outcome) => {
+    vi.useFakeTimers();
+    try {
+      const { readable, writable } = new TransformStream<Uint8Array, Uint8Array>();
+      const result = store([read(), new Response(readable, { status: 200 })]).correct();
+      await vi.runAllTimersAsync();
+      const writer = writable.getWriter();
+      await writer.write(new TextEncoder().encode(JSON.stringify(body)));
+      await writer.close();
+      expect(await result).toStrictEqual(outcome);
+    } finally { vi.useRealTimers(); }
   });
 });
