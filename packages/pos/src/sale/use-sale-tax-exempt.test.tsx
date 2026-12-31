@@ -844,6 +844,7 @@ describe('new store settings while an exempt sale has no products yet (#3611)', 
     to(newRates, { defaultCustomer: { id: '7', name: 'Walk-in NZ' } });
     expect(result.current.order).toMatchObject({ customer: { id: '7' } });
     expect(result.current.taxExempt).toBe(false);
+    expect(result.current.error).toBeNull();
   });
 
   it('TX10 a sale that is not exempt stays so, without a word', () => {
@@ -873,6 +874,43 @@ describe('new store settings while an exempt sale has no products yet (#3611)', 
     to({ ...settings, pricesIncludeTax: true });
     to(newRates, { defaultCustomer: { id: '7', name: 'Walk-in NZ' } });
     expect(result.current.error).toBeNull();
+  });
+
+  it('TX15 a sale marked exempt again after the mark was removed no longer says that tax is charged', () => {
+    const { result, to } = emptyExempt();
+    to({ ...settings, pricesIncludeTax: true });
+    to(newRates);
+    expect(result.current.error).toBe(TAX_EXEMPT_REMOVED);
+    toggle(result, true);
+    expect(result.current.taxExempt).toBe(true);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('TX16 a reason entered again after it was removed takes the message away', () => {
+    const { result, to } = emptyExempt();
+    to(newRates, { capabilities: { taxExempt: true, orderCreate: 13 } });
+    to({ ...newRates, currency: 'NZD' });
+    expect(result.current.error).toBe(TAX_EXEMPT_REASON_REMOVED);
+    setReason(result, reason);
+    expect(result.current.taxExemptReason).toEqual(reason);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('TX17 the mark taken off after its reason was removed takes the message away', () => {
+    const { result, to } = emptyExempt();
+    to(newRates, { capabilities: { taxExempt: true, orderCreate: 13 } });
+    toggle(result, false);
+    expect(result.current.taxExempt).toBe(false);
+    expect(result.current.error).toBeNull();
+  });
+
+  it('TX18 the sale of a chosen customer keeps the customer and the mark, and a fee added then is not taxed', () => {
+    const { result, to } = emptyExempt();
+    act(() => { result.current.setCustomer({ id: '9', name: 'Charity shop' }); });
+    to(newRates);
+    expect(result.current.order).toMatchObject({ customer: { id: '9' }, taxExempt: true, taxExemptReason: reason });
+    act(() => { result.current.addFee({ name: 'Delivery', amountMinor: 500 }); });
+    expect(result.current.order).toMatchObject({ taxMinor: 0, totalMinor: 500 });
   });
 
   it('TX11 New sale after the change starts without the mark', () => {
