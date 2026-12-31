@@ -82,7 +82,7 @@ describe('new store settings while a sale with a discount has no products (#3614
     till.discount(tenPercent);
     till.settings(newRates);
     expect(till.result.current.order.id).not.toBe(id); // the empty sale was made again
-    expect(till.result.current.error).toBeNull();
+    expect(till.result.current.discountsRemoved).toBeNull();
     till.add();
     expect(till.result.current.order).toMatchObject({ discountMinor: 100, taxMinor: 135, totalMinor: 1035 });
     expect(till.result.current.order.discounts).toMatchObject([{ ...tenPercent, amountMinor: 100 }]);
@@ -94,7 +94,7 @@ describe('new store settings while a sale with a discount has no products (#3614
     till.discount(threeOff);
     till.empty();
     till.settings(newRates);
-    expect(till.result.current.error).toBeNull();
+    expect(till.result.current.discountsRemoved).toBeNull();
     till.add();
     expect(till.result.current.order).toMatchObject({ discountMinor: 300, totalMinor: 805 });
   });
@@ -117,7 +117,7 @@ describe('new store settings while a sale with a discount has no products (#3614
     await till.coupon('spring');
     till.empty();
     till.settings(newRates);
-    expect(till.result.current.error).toBeNull();
+    expect(till.result.current.discountsRemoved).toBeNull();
     till.add();
     expect(till.result.current.order).toMatchObject({ discountMinor: 100, totalMinor: 1035 });
     act(() => { expect(till.result.current.removeCoupon('spring')).toBeNull(); });
@@ -136,7 +136,7 @@ describe('new store settings while a sale with a discount has no products (#3614
     till.discount(tenPercent);
     till.settings(newCurrency);
     expect(till.result.current.order).toMatchObject({ currency: 'NZD', discounts: [{ ...tenPercent }] });
-    expect(till.result.current.error).toBeNull();
+    expect(till.result.current.discountsRemoved).toBeNull();
   });
 
   it('DK7 a new currency takes a fixed discount off, and says so', () => {
@@ -146,14 +146,14 @@ describe('new store settings while a sale with a discount has no products (#3614
     till.empty();
     till.settings(newCurrency);
     expect(till.result.current.order).toMatchObject({ currency: 'NZD', discounts: [] });
-    expect(till.result.current.error).not.toBeNull();
+    expect(till.result.current.discountsRemoved).toEqual({ discount: true, coupons: [] });
   });
 
   it('DK8 a sale without a discount says nothing', () => {
     const till = open();
     till.settings(newCurrency);
     expect(till.result.current.order).toMatchObject({ currency: 'NZD', discounts: [], note: '' });
-    expect(till.result.current.error).toBeNull();
+    expect(till.result.current.discountsRemoved).toBeNull();
   });
 
   it('DK9 a new default customer starts another sale, without the discount and the note', () => {
