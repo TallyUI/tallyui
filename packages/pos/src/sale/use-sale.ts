@@ -771,7 +771,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function clearLiveDraft() {
     stopRetry();
     waitingCart.current = undefined; // a later add needs its own write after the removal
-    const id = liveDraftId.current, drafts = liveDraftIn.current;
+    // A database closed and opened again has new collection objects, and the one kept here can no longer remove anything.
+    const id = liveDraftId.current, kept = liveDraftIn.current, passed = autosaveNow.current.opts.drafts;
+    const drafts = kept && passed && sameDrafts(kept, passed) ? passed : kept;
     liveDraftId.current = undefined;
     if (liveHome.current?.open) liveHome.current = undefined; // openStoreOrder() sets liveDraftId itself: that order is no parked copy
     if (id && drafts) void queueRemoval(drafts, id);
@@ -3496,6 +3498,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     void (async () => {
       const { saveTimeoutMs } = autosaveNow.current.opts, last = runningLastWrites();
       if (last.length) await ended(last, saveTimeoutMs);
+      await null; // always: the check for live copies above reads the drafts first
       if (over) return;
       let copies = await read();
       const running = copies.flatMap(({ id }) => runningCompletions(id));
