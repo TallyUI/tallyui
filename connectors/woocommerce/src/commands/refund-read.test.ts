@@ -331,7 +331,7 @@ const stripeFive = { ...stripe, id: 'p2', amount: '5.00' }, older = { ...stripe,
 const stripeResult = { totalMinor: 1200, byMethod: { stripe: 1200 }, refunds: [returned],
   pageMethods: { stripe: { methodId: 'stripe', name: 'stripe', cash: false } } };
 const stripeOwed = { ...owed, owed: [{ paymentId: 'p2', methodId: 'stripe', totalMinor: 500 }] };
-const credited = (p: Payment, status = 'succeeded') => ({ ...p, refunds: [{ ...entry, amount: p.amount, status }] });
+const credited = <P extends Payment>(p: P, status = 'succeeded') => ({ ...p, refunds: [{ ...entry, amount: p.amount, status }] });
 const leg = (p: Payment, status = 'succeeded') => ({ payment_id: p.id, method_id: p.method_id, amount: p.amount, status });
 const partCod = { ...cod, amount: '7.00' };
 const gatewayResult = { ...cardResult, refunds: [{ ...returned, paymentId: 'pos_card' }] };
@@ -369,6 +369,75 @@ it.each([
   const transport = createWooRefundTransport({ baseUrl, getHeaders: () => ({}), fetch: async () => Response.json(body, { status: 201 }) });
   const sent = await transport.send([{ ...envelope, payload: envelope.wire } as unknown as OrderRefundEnvelope]);
   expect(sent).toStrictEqual({ kind: 'results', results: [{ id, status: 'applied', refund: result.kind === 'found' && result.refund }] });
+});
+
+// The rows WCPOS 2.0.12 keeps when a payment's method is changed: the old payment, its reversal and the new payment (#3613).
+type Row = Payment & { corrected_by?: string; entry?: string; reverses?: string; corrects?: string };
+const changed = (old: Row, newId: string, method_id: string): [Row, Row, Row] => [
+  { ...old, corrected_by: newId },
+  { ...old, id: `${newId}-back`, amount: `-${old.amount}`, entry: 'tender_correction', reverses: old.id },
+  { ...payment, id: newId, method_id, amount: old.amount, entry: 'tender_correction', corrects: old.id },
+];
+const cash7: Row = { ...payment, method_id: 'pos_cash', amount: '7.00' }, cash12: Row = { ...cash7, amount: '12.00' };
+const [old7, back7, card7] = changed(cash7, 'n1', 'pos_card');
+const [old12, back12, card12] = changed(cash12, 'n1', 'pos_card');
+const [mid7, midBack7, cashAgain7] = changed(card7, 'n2', 'pos_cash');
+const card7Result = { ...stripeOwed, refunds: [{ ...seven, paymentId: 'n1' }] };
+const cash7Result = { ...stripeOwed, byMethod: { cash: 700 }, refunds: [{ ...seven, paymentId: 'n2' }] };
+const card7Owed = { ...stripeResult, totalMinor: 500, byMethod: { stripe: 500 }, refunds: [five],
+  owed: [{ paymentId: 'n1', methodId: 'pos_card', totalMinor: 700 }] };
+const [oldTwo, backTwo, cardTwo] = changed({ ...cash7, id: 'p5', amount: '3.00' }, 'n5', 'pos_card');
+const [oldLate, backLate, cardLate] = changed({ ...cash7, id: 'p6' }, 'n6', 'pos_card');
+
+it.each<[string, readonly Row[], readonly Row[], unknown]>([
+  ['TCO1 the changed payment and its reversal are not owed', [old7, back7, card7, stripeFive],
+    [old7, back7, credited(card7), stripeFive], card7Result],
+  ['TCO2 a payment changed twice', [old7, back7, mid7, midBack7, cashAgain7, stripeFive],
+    [old7, back7, mid7, midBack7, credited(cashAgain7), stripeFive], cash7Result],
+  ['TCO3 references in capitals', [old7, { ...back7, reverses: 'P1' }, card7, stripeFive],
+    [old7, { ...back7, reverses: 'P1' }, credited(card7), stripeFive], card7Result],
+  ['TCO4 changed after the build', [cash12], [old12, back12, credited(card12)],
+    { ...cardResult, refunds: [{ ...returned, paymentId: 'n1' }] }],
+  ['TCO5 changed after the build, the provider part owed', [cash7, stripeFive],
+    [old7, back7, stripeFive, credited(card7)], card7Result],
+  ['TCO6 changed twice after the build', [cash7, stripeFive],
+    [old7, back7, mid7, midBack7, stripeFive, credited(cashAgain7)], cash7Result],
+  ['TCO7 changed after the build, references in capitals', [cash7, stripeFive],
+    [old7, { ...back7, reverses: 'P1' }, stripeFive, { ...credited(card7), corrects: 'P1' }], card7Result],
+  ['TCO8 the new payment is the one owed', [old7, back7, card7, stripeFive],
+    [old7, back7, card7, credited(stripeFive)], card7Owed],
+  ['TCO9 the new payment is the one owed, changed after the build', [cash7, stripeFive],
+    [old7, back7, card7, credited(stripeFive)], card7Owed],
+  ['TCO10 two changed payments', [{ ...old7, amount: '4.00' }, { ...back7, amount: '-4.00' }, { ...card7, amount: '4.00' },
+    oldTwo, backTwo, cardTwo, stripeFive],
+    [{ ...old7, amount: '4.00' }, { ...back7, amount: '-4.00' }, credited({ ...card7, amount: '4.00' }),
+      oldTwo, backTwo, credited(cardTwo), stripeFive],
+    { ...stripeOwed, refunds: [{ ...seven, paymentId: 'n1', totalMinor: 400 }, { ...seven, paymentId: 'n5', totalMinor: 300 }] }],
+  ['TCO11 a payment added after the build and then changed is not owed', [first, stripeFive],
+    [credited(first), stripeFive, oldLate, backLate, cardLate], stripeOwed],
+  ['TCO12 all of it on the new payment', [old12, back12, card12], [old12, back12, credited(card12)],
+    { ...cardResult, refunds: [{ ...returned, paymentId: 'n1' }] }],
+])('%s', async (_title, payments, current, expected) => {
+  const { result } = await read(early, { rows: [allocated], payments, order: { meta_data: ledger(current) } });
+  expect(result).toStrictEqual({ kind: 'found', refund: expected });
+});
+
+it('TCO13 two payments could still be owed the rest beside a changed one', async () => {
+  const two = { ...stripeFive, amount: '2.00' }, three = { ...stripeFive, id: 'p3', amount: '3.00' };
+  const order = { meta_data: ledger([old7, back7, credited(card7), two, three]) };
+  expect((await read(early, { rows: [allocated], payments: [old7, back7, card7, two, three], order })).result)
+    .toEqual({ kind: 'unknown', reason: 'owed_payment' });
+});
+
+it('TCO14 a refund of a payment the till never knew stays unread', async () => {
+  const order = { meta_data: ledger([cash12, credited({ ...card12, corrects: 'p9' })]) };
+  expect((await read(early, { rows: [allocated], payments: [cash12], order })).result)
+    .toEqual({ kind: 'unknown', reason: 'bad_result' });
+});
+
+it('TCO15 a refund that never arrived may be sent again after the change', async () => {
+  const order = { meta_data: ledger([old12, back12, card12]) };
+  expect((await read(early, { payments: [cash12], order })).result).toEqual(absent);
 });
 
 it('F2 pending counts as returned', async () => {
