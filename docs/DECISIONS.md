@@ -9611,7 +9611,12 @@ It is offered only when all of these hold:
 
 The change is written on the stored sale before the store is asked. When no answer comes, the payment stays under its old method and the
 sale keeps the change as not confirmed. Asking again sends the same change while the session is open or being counted. After the close it
-only reads: the change is on the store and is recorded, or it is not and is dropped.
+only reads. A change found on the store is recorded. When the store refuses, no longer has the sale, or answers that the change is not
+there, the change is dropped. When the store's payments could not be read (no answer, a refused login, a refused read), the change keeps
+waiting, because the first request may have landed. Asking again does not look again for a refund or a later sale; the store judges those.
+
+A copy of the sale that the till still holds (parked, in the cart, or cash to give back) knows its payment by the method it was taken
+with, not by the one it has now. Otherwise the same payment would be counted, or handed back, a second time.
 
 The closing report names both kinds, for information: `breakdowns.tender_corrections` for changes the store confirmed before the close,
 `breakdowns.tender_corrections_unconfirmed` for changes without an answer. The second kind is still counted under the old method, and the

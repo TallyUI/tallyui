@@ -419,7 +419,7 @@ The till asks when the outbox opens, and every 15 minutes about sales from the l
 `useOrderOutbox().correctTender` records a payment under another method: on the store first, and on the till only when the store says yes. Give `useOrderOutbox` the `tenderCorrection` option, with the connector's `tenderCorrection` as `correct`, the till's `refunds` and its register and session as `till`. Without it both calls resolve to `not_offered`.
 
 - `tenderCorrectionBlock` says why a payment can't be changed: `unavailable`, `not_by_hand`, `other_register`, `session_closed`, `counting`, `refunded` or `waiting`. `correctTender` applies the same rules and resolves to `blocked`. Offer it only when the store's capabilities list `tenderCorrection`.
-- When no answer comes, the payment has a `correction` and still counts under its old method. `checkTenderCorrection` asks again; after the session's close it only reads the store.
+- When no answer comes, the payment has a `correction` and still counts under its old method. `checkTenderCorrection` asks again; after the session's close it only reads the store. The change keeps waiting on a `retry` and on a `refused` with `unread: true`.
 - The closing report names the session's confirmed and unconfirmed changes. A change confirmed after the close is on no report.
 
 There is no component for it yet.
