@@ -854,6 +854,27 @@ describe('new store settings while an exempt sale has no products yet (#3611)', 
     expect(result.current.error).toBeNull();
   });
 
+  it.each([
+    ['TX12 the mark', { ...settings, pricesIncludeTax: true }, {}, TAX_EXEMPT_REMOVED],
+    ['TX13 the reason', newRates, { capabilities: { taxExempt: true, orderCreate: 13 } }, TAX_EXEMPT_REASON_REMOVED],
+  ] as const)('%s was removed: the message stays when the settings change again, and New sale takes it away', (_, next, changed, sentence) => {
+    const { result, to } = emptyExempt();
+    to(next, changed);
+    const first = result.current.order.id;
+    to({ ...next, currency: 'NZD' }, changed);
+    expect(result.current.order.id).not.toBe(first);
+    expect(result.current.error).toBe(sentence);
+    act(() => { result.current.newSale(); });
+    expect(result.current.error).toBeNull();
+  });
+
+  it('TX14 a new default customer after the mark was removed takes the message away: it is another sale', () => {
+    const { result, to } = emptyExempt();
+    to({ ...settings, pricesIncludeTax: true });
+    to(newRates, { defaultCustomer: { id: '7', name: 'Walk-in NZ' } });
+    expect(result.current.error).toBeNull();
+  });
+
   it('TX11 New sale after the change starts without the mark', () => {
     const { result, to } = emptyExempt();
     to(newRates);
