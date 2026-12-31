@@ -31,8 +31,9 @@ afterEach(async () => {
   for (const stop of stops.splice(0)) stop();
   // RxDB queues its idle waits for all databases in one chain: a wait left on the replaced timers would hold every later one.
   if (vi.isFakeTimers()) for (let i = 0; i < 5; i++) { await vi.advanceTimersByTimeAsync(second); await settle(); }
-  vi.useRealTimers();
+  // `clock()` spies on the replaced `setTimeout`: restored after `useRealTimers()`, the spy would put the replaced one back.
   vi.restoreAllMocks();
+  vi.useRealTimers();
   await db.remove();
 });
 
