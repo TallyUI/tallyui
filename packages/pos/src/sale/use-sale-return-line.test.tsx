@@ -6,9 +6,10 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
 import { paymentMethodOf } from '@tallyui/core';
-import { orderDraftSchema, writeOrderDraft } from '../order';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
+import { couponPricingBasis } from '../order/order-builder';
 import { posOrderCollection, type PosOrder } from '../pos-order';
-import { TaxProvider } from '../tax';
+import { createTaxContext, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import type { SaleCoupon } from './woocommerce/coupons';
 import { createDiscountCodes } from './woocommerce/discount-codes';
@@ -125,6 +126,23 @@ describe('RLS2 a returned line and a coupon', () => {
     act(() => { t.sale().removeCoupon('ten'); });
     expect(t.set(id, -1)).toBeNull();
     expect(t.quantities()).toEqual([-1]);
+  });
+
+  it('refuses the return on a parked sale that carries its coupon', async () => {
+    const plain = { pricesIncludeTax: false, ratesPpm: { default: 0 } };
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(plain) });
+    const id = builder.addLine({ productId: '10', name: 'Shirt', unitPrice: { amount: 1200, currency: 'EUR', taxInclusive: false } });
+    builder.setCoupons(['ten'], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([['ten', { couponId: '101', lines: [{ lineId: id, amountMinor: 100 }] }]]) });
+    const saved = builder.getSnapshot();
+    await writeOrderDraft(db.pos_drafts, saved);
+    const { result } = renderHook(() => useSale({ currency: 'EUR' }, { registerId: 'r', cashierRef: '7', capabilities: on, drafts: db.pos_drafts, autosave: false }),
+      { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...plain}>{children}</TaxProvider> });
+    await act(async () => { expect(await result.current.resume(saved.id)).toBeNull(); });
+    expect(result.current.order).toMatchObject({ totalMinor: 1100, coupons: [{ code: 'ten', carried: true }] });
+    act(() => { expect(result.current.setQuantity(id, -1)).toBe(RETURN_WITH_COUPON); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1]);
+    expect(result.current.order.totalMinor).toBe(1100);
   });
 
   it('does not put a removed returned line back beside a coupon', async () => {
