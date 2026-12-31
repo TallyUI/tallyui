@@ -16,6 +16,7 @@ import { catalogueEntries } from './catalogue';
 import type { SaleDiscountCodes } from './discount-codes';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
 import { META_INVALID, TAX_EXEMPT_REASON_REMOVED, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
+import { createDiscountCodes } from './woocommerce/discount-codes';
 
 const entries = catalogueEntries([{ id: 10, name: 'Shirt', price: '10.00' }], traits, { currency: 'AUD' });
 const wooRate = (rate: string): woocommerceTax.WooTaxRate => ({
@@ -462,5 +463,34 @@ describe('new store settings while a sale with a discount has no products (#3614
     till.add();
     expect(till.result.current.order.coupons ?? []).toEqual([]);
     expect(till.result.current.order.totalMinor).toBe(1150);
+  });
+
+  it('DK29 a WooCommerce coupon with a minimum spend stays when the change waited for the last product to be removed', async () => {
+    const till = open({ discountCodes: createDiscountCodes({ productCategories: async () => new Map(),
+      find: async (code) => ({ id: 101, code, discount_type: 'percent', amount: '10', minimum_amount: '5.00' }) }) });
+    till.add();
+    await till.coupon('spring');
+    const { id, totalMinor } = till.result.current.order;
+    expect(totalMinor).toBe(990);
+    till.settings(newRates);
+    expect(till.result.current.order.id).toBe(id); // the change waits
+    till.empty();
+    expect(till.result.current.order.id).not.toBe(id);
+    expect(till.result.current.discountsRemoved).toBeNull();
+    till.add();
+    expect(till.result.current.order).toMatchObject({ taxMinor: 135, totalMinor: 1035, coupons: [{ code: 'spring', discountMinor: 100 }] });
+    act(() => { till.result.current.removeCoupon('spring'); });
+    expect(till.result.current.order.totalMinor).toBe(1150);
+  });
+
+  it('DK30 one new currency that removes a fixed discount and a coupon names both', async () => {
+    const till = open({ discountCodes: tenPercentCodes() });
+    till.add();
+    till.discount(threeOff);
+    await till.coupon('spring');
+    till.empty();
+    till.settings(newCurrency);
+    expect(till.result.current.order).toMatchObject({ currency: 'NZD', discounts: [] });
+    expect(till.result.current.discountsRemoved).toEqual({ discount: true, coupons: ['spring'] });
   });
 });
