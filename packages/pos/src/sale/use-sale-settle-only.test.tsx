@@ -84,7 +84,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expect(result.current.settleOnly).toBe(true);
     expect(own(result.current.order)).toEqual(own(order));
   }
-  /** Parks `order`, resumes it under `settings` and expects it settle only at its own figures, with the one sentence and its draft kept, for it holds money. */
+  /** Parks `order`, resumes it under `settings` and expects it settle only at its own figures, with the one sentence. Its draft is kept, for it holds money; with autosave off it is removed. */
   async function settling(order: Order, settings = NEW, options: Options = {}, sentence = SALE_SETTLE_ONLY) {
     await writeOrderDraft(db.pos_drafts, order);
     const hook = open(settings, options);
@@ -92,9 +92,12 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expectOwn(hook.result, order);
     expect(hook.result.current.order.payments).toEqual(order.payments);
     expect(hook.result.current.error).toBe(sentence);
-    const kept = JSON.parse((await draft(order.id))!.data);
-    expect(kept).toMatchObject({ id: order.id, open: { at: expect.any(String) } }); // it holds money: the copy stays (#3606)
-    expect(kept.payments).toEqual(JSON.parse(JSON.stringify(order.payments)));
+    if (options.autosave === false) expect(await draft(order.id)).toBeUndefined();
+    else {
+      const kept = JSON.parse((await draft(order.id))!.data);
+      expect(kept).toMatchObject({ id: order.id, open: { at: expect.any(String) }, totalMinor: order.totalMinor, taxMinor: order.taxMinor }); // it holds money: the copy stays (#3606)
+      expect(kept.payments).toEqual(JSON.parse(JSON.stringify(order.payments)));
+    }
     expect(errors).toEqual([]);
     return { ...hook, order };
   }

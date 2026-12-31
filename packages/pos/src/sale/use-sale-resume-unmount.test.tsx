@@ -262,7 +262,7 @@ describe('useSale resume draft ownership', () => {
     ];
     for (const [name, call, refusal, draftId = id] of actions) {
       const before = (await db.pos_drafts.findOne(draftId).exec()).toJSON();
-      const disk = new Error('disk'), move = await holdRemove(result, draftId, disk), held = result.current.order;
+      const disk = new Error('disk'), move = await holdRemove(result, draftId, disk, draftId === paid ? 'patch' : 'remove'), held = result.current.order;
       try {
         let value: unknown;
         await act(async () => { value = await call(result.current); });
