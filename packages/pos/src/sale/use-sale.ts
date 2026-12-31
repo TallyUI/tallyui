@@ -914,7 +914,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return sentence;
   }
   /** What an idle reset carries from the empty sale to the new one. */
-  type KeptSale = Pick<Order, 'addresses' | 'addressSource' | 'taxExempt' | 'taxExemptReason' | 'currency' | 'discounts' | 'note' | 'meta'>;
+  type KeptSale = Pick<Order, 'addresses' | 'addressSource' | 'taxExempt' | 'taxExemptReason' | 'currency' | 'discounts' | 'note' | 'meta' | 'storeOrder' | 'coupons'>;
   // newSale()'s body (see its doc comment for the guards): `newSale()` is `resetSale()` after newSale's guard, on the default customer.
   function resetSale(customer: CustomerSummary | null = defaulted(), restored?: OrderBuilder, restoredTax?: SaleTax,
     kept?: KeptSale): string | null {
@@ -955,7 +955,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     // #3614: the note and the custom fields stay, and the discounts and coupons as far as the new settings allow them. What went is told.
     const codes = appliedWith.current;
     let accepted = new Map<string, unknown>(), discountGone = false;
-    if (!restored && kept) {
+    // The sale made after a store order is another sale: nothing of that order goes on it.
+    if (!restored && kept?.storeOrder) discountGone = kept.discounts.some(({ couponCode }) => couponCode === undefined);
+    else if (!restored && kept) {
       if (kept.note) next.setNote(kept.note);
       if (kept.meta) next.setMeta(kept.meta);
       const sameCurrency = kept.currency === next.getSnapshot().currency; // a fixed amount and a coupon are in the old one
@@ -977,7 +979,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         }
       }
     }
-    const removed = { discount: discountGone, coupons: [...applied.current.keys()].filter((code) => !accepted.has(code)) };
+    // A carried coupon is on the order only, a kept one that waits for its price in `applied` only.
+    const codeKey = (code: string) => code.trim().toLowerCase();
+    const gone = new Map([...applied.current.keys(), ...(kept?.coupons ?? []).map(({ code }) => code)].map((code) => [codeKey(code), code]));
+    for (const code of accepted.keys()) gone.delete(codeKey(code));
+    const removed = { discount: discountGone, coupons: [...gone.values()] };
     if (restored) for (const leg of restored.getSnapshot().payments) {
       if (leg.status === 'pending' && lateTaken.has(lateTakenKey(restored.getSnapshot().id, leg.id))) restored.noteProviderTaken(leg.id);
     }

@@ -7,11 +7,14 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import type { StoreSettings, woocommerceTax } from '@tallyui/core';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
-import { orderDraftSchema, type Discount } from '../order';
+import { couponPricingBasis, createOrderBuilder, orderDraftSchema, type Discount } from '../order';
+import { finalizeOrder, posOrderCollection, reopenRefusedOrder } from '../pos-order';
+import { registerSessionCreator } from '../register/schemas';
 import { taxProviderProps } from '../store-settings';
-import { saleTaxContexts, TaxProvider } from '../tax';
+import { createTaxContext, saleTaxContexts, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import type { SaleDiscountCodes } from './discount-codes';
+import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
 import { META_INVALID, TAX_EXEMPT_REASON_REMOVED, TAX_EXEMPT_REMOVED, useSale } from './use-sale';
 
 const entries = catalogueEntries([{ id: 10, name: 'Shirt', price: '10.00' }], traits, { currency: 'AUD' });
@@ -28,6 +31,9 @@ const settings: StoreSettings = {
 };
 const newRates: StoreSettings = { ...settings, taxRateTable: [wooRate('15.0000')] };
 const newCurrency: StoreSettings = { ...settings, currency: 'NZD' };
+/** A store that prices its own coupons does not round as WooCommerce does. */
+const perOrder: StoreSettings = { ...settings, taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' } };
+const perOrderNewRates: StoreSettings = { ...perOrder, taxRateTable: newRates.taxRateTable };
 const tenPercent: Discount = { type: 'percentage', value: 10, label: 'Staff' };
 const threeOff: Discount = { type: 'fixed', value: 300, label: 'Three off' };
 type SaleOptions = Parameters<typeof useSale>[1];
@@ -336,5 +342,106 @@ describe('new store settings while a sale with a discount has no products (#3614
     await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
     expect(till.result.current.order.id).toBe(id);
     expect(till.result.current.discountsRemoved).toBeNull();
+  });
+
+  /** A till that edits the store order 41, which has one shirt on it. */
+  function openOrder(overrides: Partial<SaleOptions> = {}) {
+    const till = open(overrides);
+    till.add();
+    const { order } = till.result.current;
+    act(() => {
+      expect(till.result.current.newSale()).toBeNull();
+      expect(till.result.current.openStoreOrder({ ...order, storeOrder: { id: '41', revision: '1' } })).toBeNull();
+    });
+    expect(till.result.current.order).toMatchObject({ storeOrder: { id: '41' }, totalMinor: 1100 });
+    return till;
+  }
+
+  it('DK23 the discount of an emptied store order does not go on the sale made then, and is told', () => {
+    const till = openOrder();
+    till.discount(threeOff);
+    till.empty();
+    expect(till.result.current.order.discounts).toHaveLength(1);
+    till.settings(newRates);
+    expect(till.result.current.order.storeOrder).toBeUndefined();
+    expect(till.result.current.order.discounts).toEqual([]);
+    expect(till.result.current.discountsRemoved).toEqual({ discount: true, coupons: [] });
+    till.add();
+    expect(till.result.current.order).toMatchObject({ discountMinor: 0, totalMinor: 1150 });
+  });
+
+  it('DK24 the coupon of an emptied store order does not go on the sale made then, and is told', async () => {
+    const codes = tenPercentCodes(), till = openOrder({ discountCodes: codes });
+    await till.coupon('spring');
+    till.empty();
+    codes.apply.mockClear();
+    till.settings(newRates);
+    expect(codes.apply).not.toHaveBeenCalled();
+    expect(till.result.current.order.storeOrder).toBeUndefined();
+    expect(till.result.current.order.discounts).toEqual([]);
+    expect(till.result.current.discountsRemoved).toEqual({ discount: false, coupons: ['spring'] });
+  });
+
+  it('DK25 the note and the custom fields of an emptied store order go without a notice', () => {
+    const till = openOrder();
+    act(() => { till.result.current.setNote('Call when ready'); expect(till.result.current.setMeta('table', '7')).toBe(true); });
+    till.empty();
+    till.settings(newRates);
+    expect(till.result.current.order.storeOrder).toBeUndefined();
+    expect(till.result.current.order.note).toBe('');
+    expect(till.result.current.order.meta).toBeUndefined();
+    expect(till.result.current.discountsRemoved).toBeNull();
+  });
+
+  it('DK26 the coupon a reopened refused sale carries goes with it, and is told', async () => {
+    // The coupon covers the whole sale: a payment that came with a refused sale stays on it, and the reset would wait for it.
+    const taxContext = createTaxContext({ pricesIncludeTax: false, ratesPpm: { default: 100000 } });
+    const capabilities = { orderCreate: 13, coupons: true } as const;
+    const builder = createOrderBuilder({ currency: 'AUD', taxContext });
+    const lineId = builder.addLine({ productId: '10', name: 'Shirt', taxClass: 'standard', unitPrice: { amount: 1000, currency: 'AUD' } });
+    builder.setCoupons(['gift'], { kind: 'store-priced', basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([['gift', { couponId: 'promo_1', lines: [{ lineId, amountMinor: 1000 }] }]]) });
+    const refused = finalizeOrder(builder.getSnapshot(), { capabilities });
+    await db.addCollections({ pos_orders: posOrderCollection(), register_sessions: registerSessionCreator() });
+    await db.pos_orders.insert({ ...refused, syncStatus: 'rejected', error: { code: 'coupon_invalid', message: 'x' } });
+    const id = await reopenRefusedOrder(refused.id, { orders: db.pos_orders, drafts: db.pos_drafts, sessions: db.register_sessions, taxContext, capabilities });
+
+    const till = open();
+    till.settings(perOrder);
+    await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
+    expect(till.result.current.order).toMatchObject({ id, totalMinor: 0, coupons: [{ code: 'gift', carried: true }] });
+    till.empty();
+    till.settings(perOrderNewRates);
+    expect(till.result.current.order.id).not.toBe(id);
+    expect(till.result.current.order.coupons).toBeUndefined();
+    expect(till.result.current.discountsRemoved).toEqual({ discount: false, coupons: ['gift'] });
+  });
+
+  it('DK27 a coupon still waiting for its price after a paid resume is not put on again, and is told', async () => {
+    const settle = () => act(async () => { for (let k = 0; k < 4; k++) await new Promise((resolve) => setTimeout(resolve, 0)); });
+    const codes = createStorePricedDiscountCodes({ price: async (_codes, sale) => ({
+      priced: new Map([['spring', { couponId: 'promo_1', lines: [{ lineId: sale.order.lineItems[0].id, amountMinor: 100 }] }]]) }) });
+    const find = vi.spyOn(codes, 'find'), apply = vi.spyOn(codes, 'apply');
+    const till = open({ discountCodes: codes });
+    till.settings(perOrder);
+    till.add();
+    await till.coupon('spring');
+    act(() => { expect(till.result.current.addTender({ method: 'cash', amountMinor: 500 })).toEqual(expect.any(String)); });
+    const { id, payments: [leg] } = till.result.current.order;
+    await act(async () => { expect(await till.result.current.park()).toBeNull(); });
+    await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
+    find.mockClear();
+    find.mockResolvedValue({ refusal: 'No connection', transient: true });
+    act(() => { expect(till.result.current.voidTender(leg.id)).toBe(true); });
+    await settle();
+    expect(find).toHaveBeenCalled(); // the price was asked for, and the coupon still waits for it
+    expect(till.result.current.error).toContain('No connection');
+    till.empty();
+    await settle();
+    apply.mockClear();
+    till.settings(perOrderNewRates);
+    expect(till.result.current.order.id).not.toBe(id);
+    expect(apply).not.toHaveBeenCalled();
+    expect(till.result.current.discountsRemoved).toEqual({ discount: false, coupons: ['spring'] });
   });
 });

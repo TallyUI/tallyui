@@ -5677,6 +5677,25 @@ interface OrderCreatePayload {
     - **Tests.** 7 new tests use a non-WooCommerce fake. The reviewer applied 23 mutations: 21 were killed and 2 are
       equivalent. They are listed in the PR. #556 adds an eighth, for the copied `accepted`.
 
+**Amended 2026-12-31 (Front desk, #3614): new store settings do not empty a sale that has no products.** New tax settings
+or a new currency wait until the cart has no products, and the sale is then made again. It keeps its order discount,
+its coupons, its note and its custom fields, as it already kept its customer, addresses and exempt mark. The coupons are
+put on again by the implementation that found them, without `check`: an empty cart would fail a minimum spend that the
+coupon passed. Two cases cannot stay:
+- the currency changed: a fixed discount and every coupon go, because their amounts are in the old one. A percentage stays;
+- the new settings do not take it any more: an order discount below `order.create` 2; a coupon when the store or the tax
+  settings take no coupons, on an exempt sale without `taxExemptCoupons`, when `apply` throws, or while it still waits
+  for its price after a parked sale was resumed. A coupon carried from a refused sale goes too.
+
+The cashier is told what went, in the front desk's words: "The store's settings changed, so the discount on this sale
+was removed. Check the sale before taking payment." (or the coupon with its code, or both). It is a notice of its own
+(`discountsRemoved`), not the sale's error, so nothing the cashier does next clears it: only dismissing it, another sale
+or the receipt. A host can't turn it off in `Cart`. The note and custom fields are never named.
+
+A store order opened for editing gives nothing to the sale made after it was emptied: that is another sale. Its discount
+and coupons are named, its note and custom fields go without a word, as before. A new default customer still starts
+another sale without any of these.
+
 ## ADR-078 Register v2: take over a register, supersede its session, resume on the same device
 
 - **Date:** 2026-10-06 · **Status:** Accepted (TallyUI's ruling on the medusapos proposal, #371; confirmed by
