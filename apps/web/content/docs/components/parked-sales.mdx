@@ -45,6 +45,21 @@ A sale with a payment still in progress is different, because nobody can discard
 
 A reopened store order is different when the store took every payment on it. It opens at the figures of today. When its total is not the one it was parked with, the sale's message says both amounts: "The total of this sale was €23.80 when it was parked. It is now €21.90." The cashier then finishes it with a refund due or takes the rest. The message is hidden while the sale has another total, and goes when an item is added or a payment is started. One till payment on such an order, taken or in progress, puts it under the first rule.
 
+## When a sale was left open without a register session
+
+A sale that takes a payment while no register session is open is kept on the parked list when the page is loaded again before it is finished. This needs `drafts` and `orders` on `useSale`. A sale where the cashier filled in an amount and then went back is kept too, and so is a store order that holds only the store's own payment. The cart's notice says that the sale was moved to Parked.
+
+The notice counts every such sale on the device, also one another cashier left. If your list shows each cashier only their own sales, show the others' somewhere too, or the notice points at a sale the cashier cannot find.
+
+The cashier can do one of two things. Neither needs an open session, except where noted:
+
+- Resume the sale and finish it.
+- Resume the sale, cancel the cash and start a new sale. Cash that a closing report has already named is cancelled in an open session. While that report is still being written, the till refuses and says to try again. It also refuses cash another register took, and says to give it back there or close that register first.
+
+Discarding such a sale from the list needs a manager approval and an open register session. A till that never opens a session can't discard it, so use one of the two ways above.
+
+Until the sale is finished or its cash is cancelled, the closing report of the register's next session names the payment as taken without a register session. It is in no takings and not in the expected cash.
+
 ## When a discarded sale holds cash
 
 With `discardCash`, Discard asks "This sale holds €4.00 in cash. Was it given back to the customer?" Nothing is picked at first, and the sale can't be discarded until the manager picks one:

@@ -1101,7 +1101,9 @@ describe('cause 1: an edit while the session is away', () => {
     act(() => till.result.current.startTender('cash'));
     act(() => { expect(till.result.current.addTender({ method: 'cash', amountMinor: 400 })).toEqual(expect.any(String)); });
     await settle();
-    expect(await drafts()).toEqual([]);
+    const [open] = await drafts(); // #2898: an open copy until a session returns
+    expect(open).toMatchObject({ id, open: { at: expect.any(String) }, payments: [{ method: 'cash', amountMinor: 400 }] });
+    expect(open).not.toHaveProperty('live');
     options.session = session();
     till.rerender();
     await settle();

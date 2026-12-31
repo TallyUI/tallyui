@@ -586,6 +586,24 @@ it('NS14: the close names a stored payment and the live one that were taken with
   ]));
 });
 
+it('NS21: the next close names cash of a sale left open with no session, still on the parked list, and counts it nowhere (#2898)', async () => {
+  const off = { registerId, cashierRef: 'cashier', capabilities, drafts: db.drafts, orders: db.pos_orders };
+  const till = renderHook(() => useSale(settings, off),
+    { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...taxProviderProps(settings)}>{children}</TaxProvider> });
+  act(() => { expect(till.result.current.addCustomLine({ name: 'Item', priceMinor: 1000 })).toHaveProperty('id'); });
+  act(() => { expect(till.result.current.addTender({ method: 'cash', amountMinor: 1000 })).toEqual(expect.any(String)); });
+  const { id } = till.result.current.order, [leg] = till.result.current.order.payments;
+  await vi.waitFor(async () => expect(await db.drafts.find().exec()).toHaveLength(1));
+  await act(async () => { till.unmount(); }); // the page is gone, the copy is all that is left of the sale
+  const payload = await close(await register(), { counted: { cash: 1100 } });
+  expect(payload).toMatchObject({ tillExpected: { cash: 1100 }, heldPayments: [], orderIds: [] });
+  const closure = (await db.closures.findOne(payload.sessionId).exec()).toJSON();
+  expect(closure.breakdowns.taken_outside_session).toEqual([
+    { payment_id: leg.id, sale_id: id, method: 'cash', amount_minor: 1000, taken_at: leg.takenAt, counted: false }]);
+  expect(closure).toMatchObject({ expected: { cash: 1100 }, variance: { cash: 0 }, period_sales_total_minor: 0, breakdowns: { payment_methods: {}, transaction_count: 0 } });
+  expect(await db.drafts.findOne(id).exec()).not.toBeNull();
+});
+
 it('NS18: the close reaches back to a session that was taken over', async () => {
   const ended = await openSession(db.sessions, { registerId, storeKey, expectedFloatMinor: 1100, countedFloatMinor: 1100,
     openedBy: '7', businessDay: { year: 2026, month: 12, day: 24 }, openedAt: '2026-12-24T09:00:00.000Z' });
