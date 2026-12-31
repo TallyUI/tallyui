@@ -76,6 +76,8 @@ export interface ServerCapabilities {
   multiplePayments?: boolean;
   /** The store can record a finished sale's payment under another method (`TallyConnector.tenderCorrection`). Present only when the store says it can. */
   tenderCorrection?: true;
+  /** The store takes an order with a returned item in it: a line with a whole quantity of -1 or less, which takes money off. Absent means it does not, and the till makes no such line. */
+  returnLines?: true;
   /**
    * What the store accepts for a fee's, a shipping charge's or a custom line's tax (order.create 5, ADR-075):
    * `none` is `taxStatus: 'none'`, `classes` is a `taxClass`. Absent means neither; the UI hides what is false.

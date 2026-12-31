@@ -6,7 +6,7 @@ import { customerRefusal } from '../pos-order/command';
 import { tillPayments } from '../pos-order/till-payments';
 import { finishedCopies, isLeft, lastWriteRuns, lateTaken, lateTakenKey, mountedSales, mountedSalesChanged } from '../sale/mounted-sales';
 import { capturedMinor, countsTowardPaid, isInMotion, legCaptureMode } from '../tender/payment-legs';
-import { couponPricingBasis, createOrderBuilder, isLiveLeg, type OrderBuilder } from './order-builder';
+import { couponPricingBasis, createOrderBuilder, DisplayFiguresError, isLiveLeg, type OrderBuilder, type OrderBuilderOptions } from './order-builder';
 import { addressPersonName, saleAddresses } from './sale-addresses';
 import { isTakenAt } from './taken-at';
 import type { CashRounding, CashRoundingPart, LineItem, Order, Payment } from './types';
@@ -341,8 +341,9 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
  * coupons back as parked, figures and all, while an unlocked leg is live (ADR-077 d3, amended 2026-11-19); otherwise none.
  * Carried coupons always restore their priced amounts against the saved basis, keeping stale figures stale;
  * once such a sale holds money, a total or a tax that is not the parked one makes them stale too (#3188).
+ * Throws a DisplayFiguresError for a sale with a returned line unless `allowReturnLines` is on.
  */
-export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }, options: { currency: string; taxContext: TaxContext; keepTaxRates?: boolean; keepCoupons?: boolean; holdFigures?: boolean }): OrderBuilder {
+export function restoreOrderDraft(saved: Order & { cashRoundingParts?: unknown }, options: { currency: string; taxContext: TaxContext; keepTaxRates?: boolean; keepCoupons?: boolean; holdFigures?: boolean; allowReturnLines?: OrderBuilderOptions['allowReturnLines'] }): OrderBuilder {
   const builder = rebuildDraft(saved, options), order = builder.getSnapshot();
   const moved = order.totalMinor !== saved.totalMinor || order.taxMinor !== saved.taxMinor;
   if (!moved || order.couponPricesStale || !order.coupons?.some((c) => c.carried) || !saved.payments.some(holdsMoney)) return builder;
@@ -374,12 +375,12 @@ export const storePaidTotalMoved = ({ payments = [], totalMinor }: Order, order:
  * The parked sale at its own figures, under its own price mode and rounding, whatever today's settings say; they stay held once its payments
  * are voided. Null when it does not come out at the parked total and tax.
  */
-export function restoreSettleOnly(saved: Order, currency: string, { rounding: _today, ...today }: TaxContext): OrderBuilder | null {
+export function restoreSettleOnly(saved: Order, currency: string, { rounding: _today, ...today }: TaxContext, allowReturnLines?: OrderBuilderOptions['allowReturnLines']): OrderBuilder | null {
   const rounding = saved.taxRounding;
   const taxContext: TaxContext = { ...today, pricesIncludeTax: saved.pricesIncludeTax, ...(rounding ? { rounding } : {}),
     ...(rounding?.granularity === 'woocommerce' && !today.getTaxRates ? { getTaxRates: () => [] } : {}) };
   try {
-    const builder = restoreOrderDraft(saved, { currency, taxContext, ...draftKeeps(saved), holdFigures: true });
+    const builder = restoreOrderDraft(saved, { currency, taxContext, ...draftKeeps(saved), holdFigures: true, allowReturnLines });
     return paidDraftMoved(saved, builder.getSnapshot()) ? null : builder;
   } catch { return null; }
 }
@@ -392,7 +393,9 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
     if (saved.taxExemptReason) builder.setTaxExemptReason(saved.taxExemptReason);
     return builder;
   }
-  const { currency, taxContext } = options;
+  const { currency, taxContext, allowReturnLines } = options;
+  if (saved.lineItems.some((li) => li.quantity < 0) && !(typeof allowReturnLines === 'function' ? allowReturnLines() : allowReturnLines))
+    throw new DisplayFiguresError('restoreOrderDraft: this store takes no returned line in a sale');
   const wooNow = taxContext.rounding?.granularity === 'woocommerce' && !!taxContext.getTaxRates;
   const items = [...saved.lineItems, ...saved.fees ?? [], ...saved.shipping ?? []];
   const heldRates = options.keepTaxRates && wooNow === (saved.taxRounding?.granularity === 'woocommerce') ? {
@@ -402,6 +405,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
   const builder = createOrderBuilder({
     currency,
     taxContext,
+    allowReturnLines,
     ...(heldRates ? { heldRates } : {}),
     ...(options.holdFigures ? { holdFigures: true } : {}),
     id: saved.id,

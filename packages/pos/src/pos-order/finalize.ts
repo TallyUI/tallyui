@@ -1,7 +1,7 @@
 import { minorUnitDigits, ORDER_LINE_SKU_MAX, ORDER_META_KEY_MAX, ORDER_NAME_MAX, ORDER_NOTE_MAX, ORDER_TAX_ID_TYPE_MAX, ORDER_TAX_ID_VALUE_MAX, type CustomerAddress, type OrderAddress, type ServerCapabilities, type TaxRounding,
   ORDER_TAX_EXEMPT_REASON_MAX, ORDER_TAX_EXEMPT_CERTIFICATE_MAX, defaultPaymentMethods, type PaymentMethodDescriptor, type woocommerceTax } from '@tallyui/core';
-import { chargeOrderModeMinor } from '../order/order-builder';
-import { isWireQuantity } from '../order/quantity';
+import { chargeOrderModeMinor, holdsCoupon } from '../order/order-builder';
+import { isReturnQuantity, isWireQuantity } from '../order/quantity';
 import { saleAddresses } from '../order/sale-addresses';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { isTakenAt } from '../order/taken-at';
@@ -261,6 +261,14 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   }
   if (order.cashRoundings?.length && options.capabilities?.cashRounding !== true) {
     throw new Error('finalize: cash rounding needs a store whose connector declares the cashRounding capability');
+  }
+  const returned = order.lineItems.filter((line) => line.quantity < 0);
+  if (returned.length) {
+    if (options.capabilities?.returnLines !== true) throw new Error('finalize: a returned item needs a store whose connector declares the returnLines capability');
+    if (returned.some((line) => !isReturnQuantity(line.quantity))) throw new Error('finalize: a returned item needs a whole quantity');
+    if (returned.some((line) => line.unitPriceMinor < 0)) throw new Error('finalize: a returned item cannot have a negative price');
+    if (holdsCoupon(order)) throw new Error('finalize: a sale cannot hold both a returned item and a coupon');
+    if (order.totalMinor < 0) throw new Error('finalize: a sale with a returned item cannot total less than zero');
   }
   if (order.lineItems.some((line) => !Number.isInteger(line.quantity))) {
     const supported = options.capabilities?.orderCreate ?? 1;
