@@ -6,8 +6,9 @@ import type { StoreClock, SyncContext } from '@tallyui/core';
  */
 export async function wooStoreClock(context: SyncContext): Promise<StoreClock | undefined> {
   try {
-    const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/status`, {
-      method: 'GET', headers: context.headers, signal: context.signal,
+    // A CDN or page cache may ignore no-store but keeps another address apart; WordPress ignores the unknown query.
+    const response = await (context.fetch ?? globalThis.fetch)(`${context.baseUrl}/status?_=${Date.now()}`, {
+      method: 'GET', cache: 'no-store', headers: context.headers, signal: context.signal,
     });
     const at = response.ok ? Date.parse(response.headers.get('Date') ?? '') : NaN;
     return Number.isNaN(at) ? undefined : { at: new Date(at).toISOString() };

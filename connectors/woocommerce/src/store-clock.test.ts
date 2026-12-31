@@ -12,9 +12,26 @@ const answering = (headers: Record<string, string>, status = 200) =>
   vi.fn<typeof globalThis.fetch>(async () => new Response('{}', { status, headers }));
 
 it('WSC1 gives the time of the answer, and does not say the store refuses a time too far ahead', async () => {
+  const now = vi.spyOn(Date, 'now').mockReturnValue(1798644600000);
   const fetch = answering({ Date: date }), ctx = context(fetch);
   expect(await wooStoreClock(ctx)).toStrictEqual({ at: '2026-12-30T15:30:00.000Z' });
-  expect(fetch).toHaveBeenCalledExactlyOnceWith('https://woo.test/wp-json/wcpos/v2/status', { method: 'GET', headers: ctx.headers, signal: ctx.signal });
+  expect(fetch).toHaveBeenCalledExactlyOnceWith('https://woo.test/wp-json/wcpos/v2/status?_=1798644600000',
+    { method: 'GET', cache: 'no-store', headers: ctx.headers, signal: ctx.signal });
+  now.mockRestore();
+});
+
+// A page cache or CDN that keeps an answer keeps its old `Date` with it, whatever the browser is told.
+it('WSC9 asks at a new address each time, so an answer kept on the way is not read as the time', async () => {
+  const kept = new Map<string, string>(), times = ['Wed, 30 Dec 2026 15:30:00 GMT', 'Wed, 30 Dec 2026 16:30:00 GMT'];
+  const ctx = context(vi.fn(async (url) => {
+    const at = kept.get(String(url)) ?? times.shift()!;
+    kept.set(String(url), at);
+    return new Response('{}', { headers: { Date: at } });
+  }));
+  const now = vi.spyOn(Date, 'now').mockReturnValueOnce(1).mockReturnValueOnce(2);
+  expect(await wooStoreClock(ctx)).toStrictEqual({ at: '2026-12-30T15:30:00.000Z' });
+  expect(await wooStoreClock(ctx)).toStrictEqual({ at: '2026-12-30T16:30:00.000Z' });
+  now.mockRestore();
 });
 
 it.each<[string, Record<string, string>, number?]>([
