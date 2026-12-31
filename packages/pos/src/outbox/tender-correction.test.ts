@@ -246,6 +246,28 @@ describe('Check again', () => {
     expect(await payment(id)).toEqual(cash);
     expect(await till().change(id)).toMatchObject({ kind: 'done' });
   });
+  const unread: TenderCorrectionOutcome = { kind: 'refused', code: 'rest_forbidden', message: 'No.', unread: true };
+  it.each<[string, Till]>([['open', open], ['closed', closed], ['gone', noSession]])(
+    'TCP39: with the session %s, a store that could not read its payments settles nothing: the change keeps waiting', async (_name, here) => {
+      const id = await waiting(), { commandId } = (await payment(id)).correction!;
+      expect(await till(says(unread), here).check(id)).toEqual(unread);
+      expect(await payment(id)).toMatchObject({ method: 'cash', correction: { commandId, ...toCard } });
+      await till(says({ kind: 'done', paymentId: 'store-one', methodId: 'pos_card' }), here).check(id);
+      expect(await payment(id)).toMatchObject({ method: 'external', methodId: 'pos_card', correctedFrom: [{ method: 'cash', storePaymentId: 'store-one' }] });
+    });
+  it('TCP40: the same answer to the first request: nothing was sent, so nothing waits', async () => {
+    const id = await sale();
+    expect(await till(says(unread)).change(id)).toEqual(unread);
+    expect(await payment(id)).toEqual(cash);
+  });
+  it('TCP41: what the customer gave in cash stays on record, through later changes too', async () => {
+    const id = await sale(), bench = till();
+    await bench.change(id);
+    await bench.change(id, toCash);
+    const { correctedFrom } = await payment(id);
+    expect(correctedFrom?.map((entry) => entry.tenderedMinor)).toEqual([2000, undefined]);
+    expect('tenderedMinor' in correctedFrom![1]).toBe(false);
+  });
   it.each([['sent', true], ['not sent', false]])('TCP21: again no answer (%s): it keeps waiting, the first request may have landed', async (_name, sent) => {
     const id = await waiting(), { commandId } = (await payment(id)).correction!;
     expect(await till(says({ kind: 'retry', reason: 'network', sent })).check(id)).toEqual({ kind: 'retry', reason: 'network', sent });

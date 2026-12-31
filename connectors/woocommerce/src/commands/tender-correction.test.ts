@@ -213,4 +213,23 @@ describe('wooTenderCorrection', () => {
       expect(await result).toStrictEqual(outcome);
     } finally { vi.useRealTimers(); }
   });
+
+  // The till keeps a change it asked for earlier: such an answer says nothing about it.
+  it.each<[string, () => Response]>([
+    ['the login may not read the order', () => no(403, 'rest_forbidden', 'Sorry, you are not allowed to do that.')],
+    ['the order holds two lists of payments', () => read([cash()], { meta_data: [{ id: 45, key: '_wcpos_payments', value: { schema: 1, payments: [cash()] } }, { ...{ id: 45, key: '_wcpos_payments', value: { schema: 1, payments: [cash()] } }, id: 46 }] })],
+    ['the store took the read as a write', () => json(200, {})],
+    ['the store answered with another order', () => read([cash()], { id: 17 })],
+  ])('TCC19 refused before the payments could be read, and marked so: %s', async (_name, reply) => {
+    for (const over of [{}, { only: 'read' as const }]) {
+      const bench = store([reply()]);
+      expect(await bench.correct(over)).toStrictEqual({ kind: 'refused', code: expect.any(String), message: expect.any(String), unread: true });
+      expect(bench.calls).toEqual([readCall]);
+    }
+  });
+
+  it('TCC20 a refusal of the change itself carries no mark', async () => {
+    const bench = store([read(), no(403, 'wcpos_tender_correction_unavailable', 'Not here.')]);
+    expect(await bench.correct()).toStrictEqual({ kind: 'refused', code: 'wcpos_tender_correction_unavailable', message: 'Not here.' });
+  });
 });

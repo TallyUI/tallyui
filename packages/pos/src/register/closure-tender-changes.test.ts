@@ -183,4 +183,34 @@ describe('the closing report names the changes of payment method (#3618)', () =>
     await sale(s1, undefined, { saleId: id, serverRefs: { orderId: '117', displayId: '1003', totalMinor: 1200 } });
     expect((await close(s1, 11200)).done).toBeUndefined();
   });
+
+  describe('the till still holds its own copy of the sale', () => {
+    const saleId = 'sale-1';
+    const cases: [string, Partial<PosOrderPayment>, { method: 'cash' | 'external'; methodId: string }, number, Record<string, number>][] = [
+      ['cash to card', {}, card, 10000, { cash: 10000, external: 1200 }],
+      ['card to cash', { ...card, tenderedMinor: undefined, changeMinor: undefined }, cash, 11200, { cash: 11200 }],
+    ];
+    // What a copy keeps of a payment: the method it was taken with, and its own id.
+    const kept = ({ method, methodId, amountMinor, takenAt, sessionId }: PosOrderPayment) => ({ id: '1798156818096-7', method, methodId, amountMinor, takenAt, sessionId });
+    const changed = async (over: Partial<PosOrderPayment>, to: { method: 'cash' | 'external'; methodId: string }) => {
+      const s1 = await open(), payment = JSON.parse(JSON.stringify(paid(s1, over))) as PosOrderPayment;
+      await till(s1).change(await sale(s1, [payment], { saleId }), to);
+      return { s1, leg: kept(payment) };
+    };
+    it.each(cases)('TCR26: parked, %s: the payment is counted once', async (_name, over, to, counted, expected) => {
+      const { s1, leg } = await changed(over, to);
+      const drafts = [{ id: saleId, data: JSON.stringify({ currency: 'EUR', payments: [leg] }) }];
+      expect(await close(s1, counted, { drafts, liveLegs: [], liveRoundings: [] })).toMatchObject({ expected, sales: 1200 });
+      expect((await closures.findOne(s1).exec())!.perpetual_sales_total_minor).toBe(1200);
+    });
+    it.each(cases)('TCR27: open in the cart, %s: the payment is counted once', async (_name, over, to, counted, expected) => {
+      const { s1, leg } = await changed(over, to);
+      expect(await close(s1, counted, { drafts: [], liveSaleId: saleId, liveLegs: [leg], liveRoundings: [] })).toMatchObject({ expected, sales: 1200 });
+    });
+    it('TCR28: a payment the finished sale never had is still counted', async () => {
+      const { s1, leg } = await changed({}, card);
+      const drafts = [{ id: saleId, data: JSON.stringify({ currency: 'EUR', payments: [leg, { ...leg, id: 'more', amountMinor: 300, takenAt: eleven }] }) }];
+      expect((await close(s1, 10300, { drafts, liveLegs: [], liveRoundings: [] })).expected).toEqual({ cash: 10300, external: 1200 });
+    });
+  });
 });
