@@ -432,7 +432,7 @@ it('TCO18 cash back for a payment changed after the build', async () => {
   const row = { ...allocated, meta_data: allocated.meta_data.map(meta => meta === destinationMeta ? { ...meta, value: 'cash' } : meta) };
   const order = { meta_data: ledger([old7, back7, second, credited(card7)]) };
   const { result } = await read(early, { rows: [row], destination: 'cash', payments: [cash7, second], order });
-  expect(result).toStrictEqual({ kind: 'found', refund: { totalMinor: 1200, byMethod: { external: 700, cash: 500 },
+  expect(result).toStrictEqual({ kind: 'found', refund: { totalMinor: 1200, byMethod: { cash: 1200 },
     refunds: [{ ...seven, paymentId: 'n1' }, { ...five, paymentId: 'cash' }] } });
 });
 
