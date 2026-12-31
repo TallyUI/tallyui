@@ -42,7 +42,7 @@ import { readFresh, watchFresh } from '../rxdb';
 import { createLogger } from '../logging';
 import type { CatalogueEntry } from './catalogue';
 import { addEntryToCart, assertForSale, CartError, entryLineName } from './cart';
-import { endCompletionHold, finishedCopies, isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales, mountedSalesChanged, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, sameDrafts, seenFinished, unmarkLeft } from './mounted-sales';
+import { endCompletionHold, finishedCopies, isLeft, lateTaken, lateTakenKey, leftSalesOf, markLeft, mountedSales, mountedSalesChanged, paymentMadeFrom, registerCompletion, registerLastWrite, resumedSales, runningCompletions, runningLastWrites, sameDrafts, seenFinished, toldCopies, unmarkLeft } from './mounted-sales';
 import { heldByStoredOrder, paymentsToGiveBack, unheldPayments } from '../order/own-payments';
 import { useSuccessors } from './use-finished-elsewhere';
 import { stockRefusal, stockWarning } from './stock-guard';
@@ -356,6 +356,9 @@ type ParkedMarks = { parkedBy?: string; unfinished?: UnfinishedRecord };
 type CopyHome = { sessionId: string; registerId: string; open?: undefined } | { open: ParkedMarks; sessionId?: undefined };
 // Reopened legs are already in the stored order; a draft under that id would block reopen.
 const holdsOwnMoney = (sale: Order, entered?: EnteredPayment) => !!entered || sale.payments.some(leg => leg.reopened !== true);
+/** Whether the till can restore every payment in this copy. */
+const eligibleLegs = (data: string): boolean => (JSON.parse(data).payments ?? []).every((leg: Payment) =>
+  leg.captureMode === undefined || leg.captureMode === 'manual' || (leg.captureMode === 'server' && !leg.partial));
 
 /** Runs a builder call; an `Error` it throws becomes the refusal message to show, anything else is rethrown. */
 function refusalOf<T>(run: () => T): T | string {
@@ -403,8 +406,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    * On by default. Pass `false` to turn it off. A failed write logs a `sale-autosave-failed` register fact once
    * per sale and never stops the sale. A failed write is tried again while the sale is open.
    * Without a session, a sale with a payment of its own, also a cancelled or failed one, is still saved to the live
-   * copy it already has, under that copy's session and register. Nothing else is saved, and the live copy of a sale
-   * without one is removed.
+   * copy it already has, under that copy's session and register. One that has no copy is saved as an open parked copy
+   * when `orders` is passed (#2898). Nothing else is saved, and the live copy of a sale without one is removed.
    */
   autosave?: boolean;
   /** The till's pos_orders. Pass null while the collection is not ready. Undefined means the app does not supply orders.
@@ -1333,8 +1336,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   useEffect(() => {
     if (retry.current && (!opts.drafts || opts.autosave === false)) stopRetry();
     // This guard stands in for a deps array, following this file's effect pattern.
-    // A sale with payments asks only whether there is a session: its return stores the sale at once, and a change to another one writes nothing.
-    const inputs = [order, stage, saving, switching, entered, ...(order.payments.length ? [!!opts.session?.id] : [opts.drafts, opts.orders, opts.session?.id])];
+    // A sale with payments asks only whether there is a session: its return stores the sale at once, and a change to another one writes nothing. Without one, also whether `orders` is ready (#2898).
+    const inputs = [order, stage, saving, switching, entered, ...(order.payments.length ? [!!opts.session?.id, !opts.session?.id && !!opts.orders] : [opts.drafts, opts.orders, opts.session?.id])];
     if (lastAutosaveInputs.current?.every((value, index) => value === inputs[index])) return;
     lastAutosaveInputs.current = inputs;
     const drafts = opts.drafts;
@@ -1348,6 +1351,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const money = holdsOwnMoney(sale, enteredNow.current), home = liveHome.current;
     // Without a session, a sale with a payment of its own, also a cancelled or failed one, is still written to the copy it has, a live one under its own session and register, an open one also after its last payment is gone: the copy is never old. A sale being resumed has no such copy yet, so resume() passes the `live` record of the draft it opens, or what a parked one keeps.
     if (!sessionId && money && from) return 'sessionId' in from ? { sessionId: from.sessionId, registerId: from.registerId ?? registerId, cart: false } : { open: from, cart: false };
+    // #2898: a new sale has no copy yet. Only with `orders`: without it the till cannot see that a stored order already finished the sale, and a leftover copy could be saved as a second order.
+    if (!sessionId && !from && money && now.drafts && now.orders && !(home && liveDraftId.current === sale.id)) return { open: { parkedBy: now.cashierRef }, cart: false };
     if (!sessionId) return home && (money || home.open) && liveDraftId.current === sale.id && now.drafts && sameDrafts(home.drafts, now.drafts) ? { ...home, cart: false } : undefined;
     if (money) return { sessionId, registerId, cart: false };
     if (now.orders && !sale.payments.length && (sale.lineItems.length || sale.fees?.length || sale.shipping?.length)) return { sessionId, registerId, cart: true };
@@ -1630,7 +1635,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     restartLegs: restartLegsOf(order.payments, restart.current, canLookUp),
     /** Dismiss the notice that this sale was restored after restart. */
     dismissRestored() { setRestored(null); },
-    /** #2497: the live drafts this sale's mount scan moved to Unfinished (parked), each with why it was not brought back; empty when none. The scan waits for a session id, so with no session it stays empty until one opens. Cleared only by dismissDemoted(). */
+    /** #2497: the live drafts this sale's mount scan moved to Unfinished (parked), each with why it was not brought back; empty when none. The scan waits for a session id. Also, with or without a session, each open copy still stored after the start-up check, once per page load (#2898). Cleared only by dismissDemoted(). */
     demoted,
     /** Dismiss the notice that the mount scan moved drafts to Unfinished. */
     dismissDemoted() { setDemoted([]); },
@@ -3505,8 +3510,6 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         record(id, 'stored');
       }
       let newest: (typeof liveDrafts)[number] | undefined;
-      const eligibleLegs = (data: string): boolean => (JSON.parse(data).payments ?? []).every((leg: Payment) =>
-        leg.captureMode === undefined || leg.captureMode === 'manual' || (leg.captureMode === 'server' && !leg.partial));
       for (const draft of remaining) {
         if (!draft.park && draft.live.sessionId === sessionId && draft.live.registerId === registerId &&
           eligibleLegs(draft.data) &&
@@ -3560,11 +3563,26 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (isLeft(draftsNow, id)) { void autosaveNow.current.queueRemoval(draftsNow, id); continue; }
         try {
           const stored = await successorsOf(ordersNow, id), sale: Order = JSON.parse(data), note = enteredPaymentOf(data);
-          if (!stored.length || (note && unmatchedEntry(sale, note, stored)) || unheldPayments(sale.payments, stored.flatMap(row => row.payments), paymentMadeFrom).length) continue;
-          const doc = await draftsNow.findOne(id).exec(), now = doc?.toJSON().data;
-          // The very copy that was judged: a till may have opened it, or changed its payments, since.
-          if (!over && now === data && waiting(id, now)) await doc!.remove();
+          if (stored.length && !(note && unmatchedEntry(sale, note, stored)) && !unheldPayments(sale.payments, stored.flatMap(row => row.payments), paymentMadeFrom).length) {
+            const doc = await draftsNow.findOne(id).exec(), now = doc?.toJSON().data;
+            // The very copy that was judged: a till may have opened it, or changed its payments, since.
+            if (!over && now === data && waiting(id, now)) await doc!.remove();
+          }
         } catch { /* The copy stays, and resume() refuses it. */ }
+        try {
+          // #2898: still stored, so the cashier is told. A resume in flight may be opening this very copy: its end decides.
+          let kept = (await draftsNow.findOne(id).exec())?.toJSON().data;
+          while (!over && moving.current > 0) {
+            await new Promise(resolve => { setTimeout(resolve, 50); });
+            kept = (await draftsNow.findOne(id).exec())?.toJSON().data;
+          }
+          if (over) return;
+          if (!kept || !waiting(id, kept) || builderNow.current.getSnapshot().id === id || runningCompletions(id).length || isLeft(draftsNow, id)) continue;
+          const reason = eligibleLegs(kept) ? 'not-restored' : 'card-payment', told = JSON.stringify([id, openRecord(kept)!.at]);
+          if (toldCopies.has(told)) continue;
+          toldCopies.add(told);
+          setDemoted((previous) => previous.some((entry) => entry.id === id) ? previous : [...previous, { id, reason }]);
+        } catch { /* Unreadable: it stays on the parked list, and the next start asks again. */ }
       }
     })().catch(() => { /* Unreadable drafts: every copy stays, and resume() asks again. */ });
     return () => { over = true; };
