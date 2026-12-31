@@ -526,6 +526,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [stage, setStage] = useState<SaleStage>({ kind: 'cart' });
   const [restored, setRestored] = useState<{ at: string } | null>(null);
   const [demoted, setDemoted] = useState<readonly { id: string; reason: 'other-session' | 'other-register' | 'card-payment' | 'not-restored' }[]>([]);
+  // #3614: what idle resets took off this sale. Apart from the error, so nothing the cashier does next clears it.
+  const [discountsRemoved, setDiscountsRemoved] = useState<{ discount: boolean; coupons: readonly string[] } | null>(null);
   const [storedError, setError] = useState<string | null>(null);
   // #3203: the last resume message that ends in `parkedTotalChanged`, what it says without it, and the total it names.
   const [toldTotal, setToldTotal] = useState<{ message: string; others: string | null; totalMinor: number } | null>(null);
@@ -914,7 +916,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return sentence;
   }
   /** What an idle reset carries from the empty sale to the new one. */
-  type KeptSale = Pick<Order, 'addresses' | 'addressSource' | 'taxExempt' | 'taxExemptReason'>;
+  type KeptSale = Pick<Order, 'addresses' | 'addressSource' | 'taxExempt' | 'taxExemptReason' | 'currency' | 'discounts' | 'note' | 'meta' | 'storeOrder' | 'coupons'>;
   // newSale()'s body (see its doc comment for the guards): `newSale()` is `resetSale()` after newSale's guard, on the default customer.
   function resetSale(customer: CustomerSummary | null = defaulted(), restored?: OrderBuilder, restoredTax?: SaleTax,
     kept?: KeptSale): string | null {
@@ -940,7 +942,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setSaving(false);
     madeWith.current = { taxContext, currency: settings.currency, taxContextFor: opts.taxContextFor };
     const tax = restoredTax ?? contextFor(taxInput(customer, kept?.addresses));
-    const next = restored ?? createOrderBuilder({ currency: settings.currency, taxContext: tax.taxContext });
+    let next = restored ?? createOrderBuilder({ currency: settings.currency, taxContext: tax.taxContext });
     if (customer !== null) next.setCustomer(customer);
     if (!restored && kept?.addresses) next.setAddresses(kept.addresses, kept.addressSource ?? 'entered');
     let exemptTold: string | null = null;
@@ -952,16 +954,48 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         else if (kept.taxExemptReason) exemptTold = TAX_EXEMPT_REASON_REMOVED;
       } else exemptTold = TAX_EXEMPT_REMOVED;
     }
+    // #3614: the note and the custom fields stay, and the discounts and coupons as far as the new settings allow them. What went is told.
+    const codes = appliedWith.current;
+    let accepted = new Map<string, unknown>(), discountGone = false;
+    // The sale made after a store order is another sale: nothing of that order goes on it.
+    if (!restored && kept?.storeOrder) discountGone = kept.discounts.some(({ couponCode }) => couponCode === undefined);
+    else if (!restored && kept) {
+      if (kept.note) next.setNote(kept.note);
+      if (kept.meta) next.setMeta(kept.meta);
+      const sameCurrency = kept.currency === next.getSnapshot().currency; // a fixed amount and a coupon are in the old one
+      for (const { amountMinor: _amount, couponCode, ...discount } of kept.discounts) {
+        if (couponCode !== undefined) continue; // its coupon puts it back
+        if ((opts.capabilities?.orderCreate ?? 1) < 2 || (discount.type === 'fixed' && !sameCurrency)) discountGone = true;
+        else next.applyOrderDiscount(discount);
+      }
+      if (applied.current.size && codes && sameCurrency && codesFor() && (!next.getSnapshot().taxExempt || opts.capabilities?.taxExemptCoupons === true)) {
+        accepted = new Map([...applied.current].filter(([, found]) => found !== KEPT));
+      }
+      if (accepted.size) {
+        const bare = next.getSnapshot();
+        // Not checked again, as retax() does: an empty cart would fail a minimum spend the coupon passed.
+        try { codes!.apply(next, discountState(bare, accepted)); }
+        catch { // it may have put a part of a coupon on: back to the sale without any
+          next = restoreOrderDraft(bare, { currency: settings.currency, taxContext: tax.taxContext });
+          accepted = new Map();
+        }
+      }
+    }
+    // A carried coupon is on the order only, a kept one that waits for its price in `applied` only.
+    const codeKey = (code: string) => code.trim().toLowerCase();
+    const gone = new Map([...applied.current.keys(), ...(kept?.coupons ?? []).map(({ code }) => code)].map((code) => [codeKey(code), code]));
+    for (const code of accepted.keys()) gone.delete(codeKey(code));
+    const removed = { discount: discountGone, coupons: [...gone.values()] };
     if (restored) for (const leg of restored.getSnapshot().payments) {
       if (leg.status === 'pending' && lateTaken.has(lateTakenKey(restored.getSnapshot().id, leg.id))) restored.noteProviderTaken(leg.id);
     }
     builderNow.current = next;
     resets.current++;
     taxNow.current = tax;
-    applied.current.clear();
+    applied.current = accepted;
     keptCoupons.current = undefined; keptLegIds.current = []; resumedLegIds.current = []; resumedTakenIds.current = [];
     parkedHold.current = null; setHoldEnded(null); markSettleOnly(false);
-    appliedWith.current = null;
+    appliedWith.current = accepted.size ? codes : null;
     generation.current++;
     removalEpoch.current++;
     setBuilder(next);
@@ -971,6 +1005,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setStage(stageNow.current);
     // #3611: a second settings change leaves the message of the first, which nobody may have read yet.
     setError((told) => exemptTold ?? (kept && (told === TAX_EXEMPT_REMOVED || told === TAX_EXEMPT_REASON_REMOVED) ? told : null));
+    setDiscountsRemoved((told) => !kept ? null : !removed.discount && !removed.coupons.length ? told
+      : { discount: removed.discount || !!told?.discount, coupons: [...new Set([...told?.coupons ?? [], ...removed.coupons])] });
     return null;
   }
   useEffect(() => {
@@ -1027,7 +1063,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     keptCoupons.current = undefined; keptLegIds.current = [];
     setError(COUPONS_UNSUPPORTED);
   }
-  // New tax settings or currency wait until the sale is idle (an empty cart), then start a new sale keeping its customer, addresses and exempt mark:
+  // New tax settings or currency wait until the sale is idle (an empty cart), then start a new sale keeping its customer, addresses, exempt mark, note, custom fields, discounts and coupons:
   // a sale in progress (lines, tender or receipt) finishes on the settings it started with (a money rule), and an empty
   // sale holding a taken payment waits too, refused with SALE_PARTLY_PAID (row 516).
   const idle = stage.kind === 'cart' && !order.lineItems.length && !order.fees?.length && !order.shipping?.length;
@@ -1258,6 +1294,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       confirm(null);
       setSaving(false);
       setHoldEnded(null);
+      setDiscountsRemoved(null);
       setError(null); // every error goes, SALE_HAS_PAYMENT too: it is never shown on the receipt (#1059 review)
       stageNow.current = { kind: 'receipt', order: withSentForm(completion.order, completion.posOrder), posOrder: completion.posOrder };
       if (retry.current || liveHome.current?.open) { // an open parked copy would be on the parked list once this till is gone
@@ -1597,6 +1634,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     demoted,
     /** Dismiss the notice that the mount scan moved drafts to Unfinished. */
     dismissDemoted() { setDemoted([]); },
+    /** #3614: what new store settings took off this sale while it had no products: `discount` when an order discount went, and the codes of the coupons that went, in the order they were put on. Null when nothing did. It stays until dismissDiscountsRemoved(), another sale or the receipt; no other action clears it. */
+    discountsRemoved,
+    /** Dismiss the notice that new store settings removed a discount or a coupon. */
+    dismissDiscountsRemoved() { setDiscountsRemoved(null); },
     addresses, addressSource: order.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' as const : undefined),
     /** Last backorder warning after an add or quantity raise past stock on a notify product with preventOverselling on. Never cleared; compare seq for the host-placed toast (A2). */
     warning,

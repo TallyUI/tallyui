@@ -445,7 +445,7 @@ describe('a parked sale with a payment in progress whose figures moved opens set
   type Call = (sale: Sale['current'], order: Order) => unknown;
   /** Payments, leaving the sale, and reads: today's rules. */
   const ALLOWED = ['settleEnteredPayment', 'startTender', 'cancelTender', 'settleTerminalLeg', 'voidTender', 'removeTender', 'releaseUncheckedLeg', 'releaseUncheckableLeg', 'cancelReopenedHold', 'releaseReopenedHold', 'markPartialTender', 'tenderPartial', 'resolvePartialTender',
-    'resolvePartialLeg', 'setTenderStatus', 'setTenderIntent', 'barTenderCapture', 'noteTenderTaken', 'park', 'resume', 'openStoreOrder', 'newSale', 'closeSale', 'switchSale', 'continueSale', 'discardPayBack', 'discardAndPayBack', 'dismissRestored', 'dismissDemoted',
+    'resolvePartialLeg', 'setTenderStatus', 'setTenderIntent', 'barTenderCapture', 'noteTenderTaken', 'park', 'resume', 'openStoreOrder', 'newSale', 'closeSale', 'switchSale', 'continueSale', 'discardPayBack', 'discardAndPayBack', 'dismissRestored', 'dismissDemoted', 'dismissDiscountsRemoved',
     'isEarlierCash', 'voidEarlierCash', 'removal', 'cashRoundingParts', 'voidRefusal', 'restartRelease', 'restartAmountChange', 'tenderHeld', 'tenderAmount', 'registerView', 'holdsStoreOrder', 'readerPaymentTaken'];
   it.each([['SW1', 'pending', SALE_SETTLE_ONLY], ['SW2', 'cancelled', SALE_SETTLE_ONLY_PARK]] as const)('%s STL every way to change the sale is refused, payment %s', async (_row, state, SAID) => {
     /** Each entry that would change the sale: its call and the refusal in its own shape. */
