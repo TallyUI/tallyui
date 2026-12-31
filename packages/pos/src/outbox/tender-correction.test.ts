@@ -8,7 +8,7 @@ import { posOrderCollection, uuidv7, type PosOrder, type PosOrderPayment } from 
 import { sameSale } from '../pos-order/same-sale';
 import { posRefundCreator, type PosRefund } from '../refund/pos-refund';
 import { deriveDrawerTerms, paymentLedgerRows, takingsByMethod } from '../register/expected';
-import { checkTenderCorrection, correctTender, tenderCorrectionBlock, type TenderCorrectionDeps } from './tender-correction';
+import { checkTenderCorrection, correctTender, readTenderCorrection, tenderCorrectionBlock, type TenderCorrectionDeps } from './tender-correction';
 
 type Till = ReturnType<TenderCorrectionDeps['till']>;
 const at = '2026-12-31T09:00:00.000Z', later = '2026-12-31T10:00:00.000Z';
@@ -412,4 +412,46 @@ it('TCP34: a sale handed in again after a change is still the same sale; another
   await change(id);
   expect(sameSale(await stored(id), before)).toBe(true);
   expect(sameSale(after, { ...before, payments: [card] })).toBe(false);
+});
+
+describe('reading only: the look the till makes by itself', () => {
+  it('TCP42: asks with a read also while the session is open, and records a yes', async () => {
+    const id = await sale();
+    await till(says(noAnswer)).change(id);
+    const { deps, correct } = till(), { commandId } = (await payment(id)).correction!;
+    expect(await readTenderCorrection(deps, { orderId: id, paymentId: 'pay-1' })).toMatchObject({ kind: 'done' });
+    expect(correct.mock.calls).toEqual([[{ storeOrderId: '115', clientOrderId: id, paymentId: 'pay-1', commandId, methodId: 'pos_card', amountMinor: 1200, currency: 'USD', only: 'read' }]]);
+    expect(await figures(id)).toEqual({ cash: 10000, card: 1200, cashTakings: 0, sales: 1200 });
+  });
+  it('TCP43: a second change of the same payment is read under the store\'s id of the first', async () => {
+    const id = await sale(), first = till(async () => ({ kind: 'done', paymentId: 'store-first', methodId: 'pos_card' }));
+    await first.change(id);
+    await till(says(noAnswer)).change(id, toCash);
+    const { deps, correct } = till();
+    await readTenderCorrection(deps, { orderId: id, paymentId: 'pay-1' });
+    expect(correct.mock.calls[0][0]).toMatchObject({ paymentId: 'store-first', methodId: 'pos_cash', only: 'read' });
+    expect((await payment(id)).correctedFrom).toHaveLength(2);
+  });
+  it('TCP44: no change on record, or no such sale or payment: nothing is asked', async () => {
+    const id = await sale(), { deps, correct } = till();
+    for (const input of [{ orderId: id, paymentId: 'pay-1' }, { orderId: id, paymentId: 'pay-9' }, { orderId: uuidv7(), paymentId: 'pay-1' }]) {
+      expect(await readTenderCorrection(deps, input)).toEqual({ kind: 'none' });
+    }
+    expect(correct).not.toHaveBeenCalled();
+  });
+});
+
+describe('a payment a reader took', () => {
+  it.each<[string | undefined, string | undefined]>([[undefined, undefined], ['manual', undefined], ['device', 'not_by_hand'], ['server', 'not_by_hand'], ['unknown', 'not_by_hand'], ['gateway', 'not_by_hand']])(
+    'TCP45: stored with mode %s: %s', async (captureMode, reason) => {
+      const order = await stored(await sale([{ ...card, ...(captureMode && { captureMode }) }]));
+      expect(tenderCorrectionBlock(order, order.payments[0], { till: open, refunded: false, replaced: false })).toBe(reason);
+    });
+  it('TCP46: is never turned into cash: nothing is asked and nothing is written', async () => {
+    const id = await sale([{ ...card, captureMode: 'device' }]), before = await stored(id), { change, correct } = till();
+    expect(await change(id, toCash)).toEqual({ kind: 'blocked', reason: 'not_by_hand' });
+    expect(correct).not.toHaveBeenCalled();
+    expect(await stored(id)).toEqual(before);
+    expect(await figures(id)).toMatchObject({ cash: 10000, card: 1200 });
+  });
 });

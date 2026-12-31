@@ -8,6 +8,7 @@ import { createOrderOutbox, refreshOutboxState, type OrderOutboxOptions } from '
 import { createPaymentOutcomesAsker } from './payment-outcomes';
 import { cancelOnStore as cancelStoreOrder, payRestOnStore as payStoreRest, reverseOnStore } from './store-settlement';
 import { checkTenderCorrection as checkCorrection, correctTender as correctStoredTender, type CorrectTenderInput, type TenderCorrectionBlock, type TenderCorrectionDeps } from './tender-correction';
+import { createTenderCorrectionAsker } from './tender-correction-asker';
 import type { CommandTransport, OutboxState } from './types';
 
 const idle: OutboxState = { pending: 0, sending: false };
@@ -48,7 +49,9 @@ export interface UseOrderOutboxOptions {
     reverse?(request: SettleReverseRequest): Promise<SettleReverseResult>;
   } | undefined;
   /** What changing the payment method of a finished sale needs for `storeKey`: the connector's `tenderCorrection` as `correct`, the
-   * till's refunds and its session. Read on each call, for the open store. */
+   * till's refunds and its session. Read on each call, for the open store. The hook looks for waiting changes at start and after
+   * each change or check, reads only, and records only a yes. It must be there when the outbox opens: one added later gets
+   * `correctTender`, but no look until the outbox opens again. */
   tenderCorrection?(storeKey: string): Pick<TenderCorrectionDeps, 'correct' | 'refunds' | 'till'> | undefined;
 }
 
@@ -121,6 +124,8 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
   latest.current = options;
   const current = useRef<{
     asker: ReturnType<typeof createPaymentOutcomesAsker>;
+    correctionDeps: () => TenderCorrectionDeps | undefined;
+    correctionAsker: ReturnType<typeof createTenderCorrectionAsker> | undefined;
     storeKey: string; orders: RxCollection<PosOrder>; outbox: ReturnType<typeof createOrderOutbox>;
   } | null>(null);
   const openingError = useRef<unknown>(null);
@@ -148,18 +153,25 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
         getCustomLineFacts: latest.current.getCustomLineFacts ? () => latest.current.getCustomLineFacts?.() : undefined,
         refreshCapabilities: latest.current.refreshCapabilities ? async () => { await latest.current.refreshCapabilities?.(); } : undefined });
       const asker = createPaymentOutcomesAsker({ collection: store.orders, ask: () => latest.current.paymentOutcomes?.(storeKey) });
-      current.current = { storeKey, orders: store.orders, outbox, asker };
+      const correctionDeps = (): TenderCorrectionDeps | undefined => {
+        const offered = latest.current.tenderCorrection?.(storeKey);
+        return offered && { orders: store.orders, refunds: offered.refunds, correct: (request) => offered.correct(request), till: () => offered.till() };
+      };
+      const correctionAsker = latest.current.tenderCorrection && createTenderCorrectionAsker({ orders: store.orders, deps: correctionDeps });
+      current.current = { storeKey, orders: store.orders, outbox, asker, correctionDeps, correctionAsker };
       const status = outbox.state$.subscribe(setState);
       // watchFresh: find().$ can leave this stale forever, hiding a new order (RxDB 16.21.1 bug 4).
       const history = watchFresh(store.orders, { sort: [{ createdAt: 'desc' }], limit: 50 }).subscribe(setRecent);
       dispose = () => {
         asker.stop();
+        correctionAsker?.stop();
         outbox.stop(); status.unsubscribe(); history.unsubscribe();
         void store.close();
       };
       setOrders(store.orders);
       outbox.start();
       asker.start();
+      correctionAsker?.start();
     }).catch((error: unknown) => {
       if (active) openingError.current = error;
       latest.current.onOpenError?.(error);
@@ -178,9 +190,7 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
   const stuckCommandIds = useMemo(() => (stuckKey ? stuckKey.split(',') : noneStuck), [stuckKey]);
   const correctionDeps = (): TenderCorrectionDeps | undefined => {
     const opened = current.current;
-    if (!opened || opened.storeKey !== storeKey) return undefined;
-    const offered = latest.current.tenderCorrection?.(opened.storeKey);
-    return offered && { orders: opened.orders, refunds: offered.refunds, correct: (request) => offered.correct(request), till: () => offered.till() };
+    return opened && opened.storeKey === storeKey ? opened.correctionDeps() : undefined;
   };
   return { orders: ready ? orders : null, state: ready ? state : idle, recent: ready ? recent : [],
     async askPaymentOutcomes() {
@@ -249,12 +259,22 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
       }
     },
     async correctTender(input) {
-      const deps = correctionDeps();
-      return deps ? correctStoredTender(deps, input) : { kind: 'not_offered' };
+      const deps = correctionDeps(), asker = current.current?.correctionAsker;
+      if (!deps) return { kind: 'not_offered' };
+      try {
+        return await correctStoredTender(deps, input);
+      } finally {
+        asker?.wake();
+      }
     },
     async checkTenderCorrection(input) {
-      const deps = correctionDeps();
-      return deps ? checkCorrection(deps, input) : { kind: 'not_offered' };
+      const deps = correctionDeps(), asker = current.current?.correctionAsker;
+      if (!deps) return { kind: 'not_offered' };
+      try {
+        return await checkCorrection(deps, input);
+      } finally {
+        asker?.wake(); // The check may have sent the change again, and its answer may be lost.
+      }
     },
     savesInFlight: savesInFlightCount,
     stuckCommandIds,

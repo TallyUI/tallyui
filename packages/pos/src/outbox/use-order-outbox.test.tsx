@@ -675,6 +675,20 @@ describe('useOrderOutbox options', () => {
       expect(await outbox.isStored(order)).toBe(true);
     });
 
+    it('OWC8 is true after a confirmed change of its payment method, and recording it again is no mismatch', async () => {
+      const order = sale();
+      renderOptions({ storeKey: session.baseUrl, deviceId: 'register-1', open: openStore, transport: fakeTransport(retryLater) });
+      await waitFor(() => expect(outbox.orders).not.toBeNull());
+      await act(async () => { await outbox.record(order); });
+      const doc = await outbox.orders!.findOne(order.id).exec();
+      await act(async () => { await doc!.incrementalModify((row) => ({ ...row, payments: row.payments.map((payment) => ({ ...payment,
+        method: 'external' as const, methodId: 'pos_card',
+        correctedFrom: [{ method: payment.method, methodId: 'pos_cash', by: '7', at: row.createdAt, storePaymentId: 'store-1' }] })) })); });
+      await act(async () => { await outbox.record(order); });
+      expect(await outbox.isStored(order)).toBe(true);
+      expect((await outbox.orders!.findOne(order.id).exec())!.payments).toMatchObject([{ method: 'external', methodId: 'pos_card' }]);
+    });
+
     it('is false, logged at error, for a content mismatch; false for a missing order and a deleted one', async () => {
       const logged: LogEntry[] = [];
       outboxLogger.addSink({ id: 'mismatch-capture', levels: ['error'], write: (entry) => logged.push(entry) });

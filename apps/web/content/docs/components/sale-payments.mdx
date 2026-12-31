@@ -1,0 +1,63 @@
+---
+title: SalePayments
+description: The payments of a finished sale, with a button to change a payment's method
+---
+
+Lists the payments the till stored on a finished sale. A payment recorded by hand, such as cash rung up for a card payment, gets a "Change payment method" button. It opens a dialog with the store's other methods recorded by hand. Only the record changes; no money is taken or given back.
+
+Place it in the `paymentSlot` of [OrderDetail](/docs/components/order-detail) or on your own sale screen. It shows the till's own `PosOrder`, not the store's order. The dialog needs a mounted `PortalHost`, like every dialog.
+
+## Usage
+
+```tsx
+import { SalePayments } from '@tallyui/components';
+
+<SalePayments
+  order={sale}
+  paymentMethods={paymentMethods}
+  offered={capabilities.tenderCorrection === true}
+  online={online}
+  till={{ registerId, session }}
+  refunded={hasRefund}
+  replaced={wasReplaced}
+  registerName={registerName}
+  cashier={{ id: cashier.id, name: cashier.name }}
+  onChange={outbox.correctTender}
+  onCheck={outbox.checkTenderCorrection}
+/>
+```
+
+Both calls come from `useOrderOutbox` with its `tenderCorrection` option; see [Changing the payment method of a finished sale](/docs/pos#changing-the-payment-method-of-a-finished-sale).
+
+## When there is a button
+
+The button shows when `offered`, `online`, `onChange` and `cashier` are all there, the store has another method recorded by hand, and `tenderCorrectionBlock` gives no reason against it. Such a reason is another register, a closed session, a refund on the sale or a payment that was not recorded by hand. A payment whose own method is listed with a capture mode other than `manual` has no button either.
+
+The list of methods leaves out those with a capture mode other than `manual`, with an `unavailable` message, or for stored value.
+
+## The store's answer
+
+- **Yes:** the row shows the new method and "Changed from" the old one, once `order` has it.
+- **No:** the dialog stays open and says why. A no to "Check again" is shown under the payments.
+- **Nothing was sent:** the dialog stays open and says that the payment was not changed.
+- **`onChange` failed:** when it rejects before the change is on the sale, the dialog closes and a message says the payment can't be changed now. When it rejects because the login was refused, the dialog stays open and says so.
+- **Sent, but no answer:** the row says the store has not confirmed the change. It still counts under the old method. "Check again" calls `onCheck`.
+
+The rows follow the `order` you pass, so give it from a live query.
+
+## Props
+
+| Prop | Type | Default | Description |
+|------|------|---------|-------------|
+| `order` | `PosOrder` | --- | Required stored sale |
+| `paymentMethods` | `readonly PaymentMethodDescriptor[]` | --- | Required store payment methods, in the order the choices are listed |
+| `offered` | `boolean` | --- | The store's capabilities list `tenderCorrection` |
+| `online` | `boolean` | `true` | Offline there is no button, and "Check again" is disabled |
+| `till` | `TillSession` | --- | This till's register and session |
+| `refunded` | `boolean` | `false` | The sale has a refund the store did not refuse |
+| `replaced` | `boolean` | `false` | A later stored sale took this one's place |
+| `registerName` | `string` | --- | Register the sale was taken on, named when the change has to be made there |
+| `cashier` | `{ id: string; name?: string }` | --- | Who makes the change |
+| `onChange` | `(input: CorrectTenderInput) => Promise<…>` | --- | `correctTender` of `useOrderOutbox` |
+| `onCheck` | `(input: { orderId: string; paymentId: string }) => Promise<…>` | --- | `checkTenderCorrection` of `useOrderOutbox` |
+| `approve` | `(payment) => Promise<{ approvedBy: string; approvedByName?: string } \| null>` | --- | Asked before a change is sent. `null` or a rejection sends nothing. It must always settle: the dialog stays open until it does. Leave it out for a store without manager approval |

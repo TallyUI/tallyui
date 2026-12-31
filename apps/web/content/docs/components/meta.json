@@ -122,6 +122,7 @@
     "refund-form",
     "refund-modal",
     "refund-needs-admin-notice",
+    "sale-payments",
     "refund-not-sent-notice",
     "---Record---",
     "json-tree",

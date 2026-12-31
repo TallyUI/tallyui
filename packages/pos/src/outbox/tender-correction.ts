@@ -31,7 +31,7 @@ type Asked = { request: TenderCorrectionRequest; correction: PosOrderTenderCorre
 export function tenderCorrectionBlock(order: PosOrder, payment: PosOrderPayment, { till, refunded, replaced }: Facts): TenderCorrectionBlock | undefined {
   if (order.syncStatus !== 'applied' || !order.serverRefs?.orderId || replaced || !till
     || payment.paidBackMinor || payment.holdCancelledMinor) return 'unavailable';
-  if (payment.storePaymentId || payment.orderPayAttemptId || payment.captureMode === 'server') return 'not_by_hand';
+  if (payment.storePaymentId || payment.orderPayAttemptId || (payment.captureMode ?? 'manual') !== 'manual') return 'not_by_hand';
   const counted = countedSessionOf(order, payment), session = till.session;
   if (counted === undefined) return 'unavailable';
   if (order.registerId !== till.registerId) return 'other_register';
@@ -166,5 +166,18 @@ export async function checkTenderCorrection(deps: TenderCorrectionDeps, { orderI
   if (answer.kind === 'done') await recordDone(deps, orderId, paymentId, correction, answer.paymentId);
   // `unread`: the store's payments could not be read, and the first request may have landed, so the change keeps waiting.
   else if (answer.kind !== 'retry' && !(answer.kind === 'refused' && answer.unread)) await dropCorrection(deps, orderId, paymentId, correction.commandId, false);
+  return answer;
+}
+
+/**
+ * Looks on the store for a change it has not confirmed. It only reads, and only a yes is written: any other answer leaves the
+ * stored sale as it was. `none`: no change is on record, so nothing was asked. Rejects with the error of a rejected `correct`.
+ */
+export async function readTenderCorrection(deps: TenderCorrectionDeps, { orderId, paymentId }: { orderId: string; paymentId: string }): Promise<TenderCorrectionOutcome | { kind: 'none' }> {
+  const [order] = await readFresh(deps.orders, { selector: { id: orderId } });
+  const payment = order?.payments.find(({ id }) => id === paymentId), correction = payment?.correction;
+  if (!payment || !correction) return { kind: 'none' };
+  const answer = await deps.correct({ ...requestOf(order, payment, correction), only: 'read' });
+  if (answer.kind === 'done') await recordDone(deps, orderId, paymentId, correction, answer.paymentId);
   return answer;
 }
