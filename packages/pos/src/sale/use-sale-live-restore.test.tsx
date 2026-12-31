@@ -1331,20 +1331,26 @@ describe('useSale live restore', () => {
     /** Every removal of a draft fails until the returned function is called. */
     function failRemovals() {
       const findOne = db.pos_drafts.findOne.bind(db.pos_drafts), removal = vi.fn(), restores: (() => void)[] = [];
+      let failing = true;
       const spy = vi.spyOn(db.pos_drafts, 'findOne').mockImplementation(((id: string) => {
         const query = findOne(id), own = query.exec, exec = own.bind(query);
-      restores.push(() => { query.exec = own; }); // RxDB hands out the same query again
+        restores.push(() => { query.exec = own; }); // RxDB hands out the same query again
         query.exec = (async () => {
           const doc = await exec();
           if (doc) {
-            const remove = vi.spyOn(doc, 'remove').mockImplementation(async () => { removal(); throw new Error('disk full'); });
-            restores.push(() => remove.mockRestore()); // RxDB hands out the same document again
+            // Not a spy: a document binds its methods when they are read, and a restored spy calls them without the document.
+            const remove = doc.remove;
+            Object.defineProperty(doc, 'remove', { configurable: true, value: async () => {
+              if (!failing) return remove(); // RxDB hands out the same document again
+              removal();
+              throw new Error('disk full');
+            } });
           }
           return doc;
         }) as typeof query.exec;
         return query;
       }) as typeof findOne);
-      return { removal, end: () => { spy.mockRestore(); restores.reverse().forEach(restore => restore()); } };
+      return { removal, end: () => { failing = false; spy.mockRestore(); restores.reverse().forEach(restore => restore()); } };
     }
 
     it('RN55 a finished sale whose copy could not be removed stays off the parked list after New sale and after the till left', async () => {

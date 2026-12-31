@@ -318,7 +318,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
   });
 
   describe('when every payment that counts is the store\'s (locked)', () => {
-    /** The sale opened at `today`'s [total, tax] with its payments as parked, and its draft is gone. */
+    /** The sale opened at `today`'s [total, tax] with its payments as parked; its stored copy stays. */
     async function expectMovedOpen(result: Sale, order: Order, [totalMinor, taxMinor]: readonly [number, number]) {
       expect(result.current.order).toMatchObject({ id: order.id, totalMinor, taxMinor });
       expect(result.current.order.payments).toEqual(order.payments);
