@@ -324,6 +324,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const count = sale.demoted.length;
   const reason = sale.demoted.every(entry => entry.reason === sale.demoted[0]?.reason) ? sale.demoted[0]?.reason : undefined;
   const dismissDemoted = { label: t('pos_cart.demoted_dismiss'), onPress: () => sale.dismissDemoted(), testID: 'cart-demoted-dismiss' };
+  const gone = sale.discountsRemoved, codes = gone?.coupons.join(', ') ?? '';
   return <View dataSet={{ print: 'hide' }} className="flex-1 min-h-0" onLayout={(event) => setCartWidth(event.nativeEvent.layout.width)}>
     {checkoutTitle && checkoutLike ? <CheckoutTitle order={order} hour12={typeof checkoutTitle === 'object' ? checkoutTitle.hour12 : undefined} testID="cart-checkout-title" /> : null}
     {sale.restored ? <Notice tone="info" testID="cart-restored" title={t('pos_cart.restored_title')}
@@ -334,6 +335,10 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       : reason === 'other-session' ? t('pos_cart.demoted_other_session', { count })
       : reason === 'card-payment' ? t('pos_cart.demoted_card_payment', { count }) : t('pos_cart.demoted_unfinished', { count })}
       actions={onOpenParked ? [{ label: t('pos_cart.demoted_open'), onPress: onOpenParked, testID: 'cart-demoted-open' }, dismissDemoted] : [dismissDemoted]} /> : null}
+    {gone ? <Notice tone="info" testID="cart-discounts-removed" title={!gone.coupons.length ? t('pos_cart.discounts_removed_discount')
+      : gone.coupons.length === 1 ? t(gone.discount ? 'pos_cart.discounts_removed_discount_coupon' : 'pos_cart.discounts_removed_coupon', { code: codes })
+      : t(gone.discount ? 'pos_cart.discounts_removed_discount_coupons' : 'pos_cart.discounts_removed_coupons', { codes })}
+      actions={[{ label: t('pos_cart.demoted_dismiss'), onPress: () => sale.dismissDiscountsRemoved(), testID: 'cart-discounts-removed-dismiss' }]} /> : null}
     {sale.restartLegs.unknown.length || sale.restartLegs.recheck.length || restartAmounts.length ? <Notice tone="warning" testID="cart-restart-legs" title={t('pos_cart.restart_title')}>
       {order.payments.filter((leg) => sale.restartLegs.unknown.includes(leg.id)).map((leg) => <Text key={leg.id} testID={`cart-restart-unknown-${leg.id}`}>{t('pos_cart.restart_unknown_line', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) ?? '' })}</Text>)}
       {order.payments.filter((leg) => sale.restartLegs.recheck.includes(leg.id)).map((leg) => <Text key={leg.id} testID={`cart-restart-recheck-${leg.id}`}>{t('pos_cart.restart_recheck_line', { amount: formatMoney({ amount: leg.amountMinor, currency: order.currency }) ?? '' })}</Text>)}
