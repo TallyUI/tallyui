@@ -1,5 +1,85 @@
 # @tallyui/pos
 
+## 6.63.0
+
+### Minor Changes
+
+- 9ae7373: Cash taken while no register session was open can now be given back later without leaving the drawer short. Once a closing report has named that cash, cancelling the payment, or discarding its parked sale with the cash given back, asks first and records a pay-out in the open session, so the count adds up. Discarding a parked sale now asks whether such cash was given back or kept, as it does for other cash. Cash that no closing report has named yet is cancelled as before on the register that took it. On another register the till refuses: "This cash was taken on another register. Give it back there, or close that register first."
+
+  For apps: `EarlierCash` has a new optional member `noSessionCash`, which the register's `actions` provide. `returnEarlierCash` takes `noSessionRegisterId` in place of `takenIn`, and can answer `'other_register'`. `voidRefusal` has the new reason `'other_register'`, and `EARLIER_CASH_OTHER_REGISTER` is exported. For such cash `voidTender` returns `false` until the register has answered, so ask through `voidEarlierCash` when `isEarlierCash` says so. `discardCash` now gives an amount for it, and `discardWithApproval` then needs the answer.
+
+- 6a15b38: When a parked sale's cash is recorded as given back and the discard is then refused, the till now says the cash is already recorded and not to refund the order before a manager has checked it. Before, it said to refund the order, which counted the same cash out of the drawer twice.
+- eaccdf2: The till checks the device's clock when a register is opened, because a wrong clock puts the wrong time on every sale and report.
+
+  - A clock set before 2020, or more than 24 hours ahead of a Medusa or Vendure store, is refused: the cashier sets the date and time first. Those stores would refuse the opening and every sale.
+  - A clock 10 minutes or more away from the store's time is asked about, and so is one more than a day behind the last use of the register when the store can't be reached. The cashier can open the register anyway. Who did that, and which times were shown, is kept with the session. A record of the register that is dated in the future is asked about once, not at every opening.
+  - **For apps:** pass `readStoreClock` to `useRegisterSession`, from the connector's new `storeClock`. `OpenRegisterCard` shows the refusal and the question. An opening screen of your own must handle `RegisterClockRefusedError` and `RegisterClockQuestionError`, and answer the question with `acceptClock`.
+  - The Medusa and Vendure plugins must send `storeTime` in `GET /tally/v1/info`. With an older plugin the till only compares with the register's last use.
+  - The register sessions schema is now version 4. This is one-way: an app rolled back to an earlier version can't read the register sessions.
+
+- 7e72d21: The closing sheet says when the store has not received the closing: that it still waits to be sent, or that the store refused it or something before it, and that it is saved on this device. `useRegisterSession` returns this as `lastClosureSending` (`'waiting'`, `'refused'` or `undefined`). A till that sends no register commands shows nothing new.
+- 37d82ce: A cashier can now change the tax of a custom item already in the cart, and mark it virtual or downloadable, in the line's Edit form. The tax can only be read there when `canEditTax` is off, as in Add charge. Product lines are unchanged. On a WooCommerce sale that holds its saved tax rates (one resumed with a payment on it, or one the store refused and the till reopened), shipping that takes its tax class from the items now follows a change of that class when an item is added, removed or edited; before, it kept the old rate, so the total can differ from the one shown before this version, and so can the amount given back when an item the store no longer sells is taken off a reopened sale.
+- fff3b14: The till can leave a payment that was taken while it knew no open register session out of the expected cash and the takings of the session that completes its sale. It does so only at a store that declares `paymentWithoutSession`, and no connector declares it yet, so expected cash and takings stay as they were. At such a store the sale stays in the sales total, and the closing report names the payment with "Not counted in this session; In the sales total", so takings plus those lines equal the sales total.
+
+  WooCommerce does not declare it, because WCPOS 2.0.12 would then leave the payment out of its sales total and its running total too. Its expected cash stays too high by such a payment, and the closing report goes on naming it (#3554).
+
+  New: the `paymentWithoutSession` store capability, `noSession` on an `order.create` payment, `in_sales` on a closure's `taken_outside_session` rows, `payBackSessionOf`, which names the session that must be open to hand a payment back, and `REOPEN_PAYMENT_NO_SESSION`, the sentence shown when a reopened sale with such a payment can't be paid back.
+
+  The order database moves to schema version 38 and does not go back: an older build does not show orders stored by this one.
+
+- dff2f79: `useStoreRefundsInRange` can count only the refunds of orders made in one place: its `scope` takes `createdVia`, next to `storeId`, `cashierId` and `registerId`. With `createdVia: 'woocommerce-pos'`, a report of a WooCommerce shop's till sales leaves out refunds of online orders. A refund whose order does not say where it was made is in `unscoped`. Without `createdVia` in the `scope`, nothing changes.
+- 6ece56b: A sale the store refused because of its time can be sent. When the store's only complaint is the sale's time (before 2020, or more than 24 hours ahead of the store), Retry now sends the sale with the time of the Retry. Before, every Retry sent the first time again and the sale stayed refused. Sales refused before this version are sent the same way.
+
+  - The till keeps the first time: receipts, its own reports and the closing report don't change. **The store's reports show the sale on the day of the Retry, not on the day it was taken.**
+  - A sale sent as `order.create` 12 or later normally also carries the first time, as the order meta entry "Till clock at sale". It goes without it when the sale already has 50 entries or its own entry of that name, and when it has part quantities and coupons that are sent as codes only.
+  - The orders list names the cause and asks the cashier to set the date and time on the device first.
+  - `isTimeRefusal(error)` is new and tells such a refusal from any other.
+  - The orders schema is now version 39. This is one-way: an app rolled back to an earlier version can't read the orders.
+
+- f2e508a: Search now ignores accents and matches every typed word in any order, as WCPOS v2 does. A cashier who types `creme`, `brulee creme` or `(crème)` finds "Crème brûlée". This covers the product search, the coupon list, the searchable filter chips, and the country and state lists; a coupon is also found by a word of its code together with a word of its detail. A scanned or typed barcode or SKU still opens only its own product, and a typed coupon code is applied as before. `searchMatcher` is exported from `@tallyui/pos`, so your own lists can search the same way.
+- 77b515b: New component `SalePayments`: the payments of a finished sale, with a "Change payment method" button on each one that was recorded by hand and may still be changed. It says why a change was refused, and shows a change the store has not confirmed with "Check again". Place it in the `paymentSlot` of `OrderDetail`, or on your own sale screen.
+
+  The order outbox now looks by itself for a change of payment method that waits for the store's answer: when it opens, then after 10 seconds, a minute and every five minutes. A change or a "Check again" starts these waits from 10 seconds. It only reads, and records only a yes. It needs the `tenderCorrection` option to be there when the outbox opens: one given later gets no look until the outbox opens again.
+
+  A finished sale now stores the `captureMode` of a payment a card reader took, so its method is not changed by hand. Payments stored before this version do not have it.
+
+- c641214: The till can record a payment of a finished sale under another method, for example 12.00 rung up as cash that was paid by card. The store is asked first, and nothing moves on the till until it says yes; then the amount counts under the new method in expected cash and takings. The sales total, running total, tax and balance never move.
+
+  It works for payments recorded by hand, on the register and in the open session that took them, on a sale without a refund, at a WooCommerce store whose WCPOS lists `tender_correction`.
+
+  The closing report names the session's changed payment methods under "Payment methods changed", and those the store had not confirmed under "Payment changes not confirmed". The second list still counts under the old method. The closing sheet shows both; a printed report shows them when its template prints `tender_corrections` and `tender_corrections_unconfirmed`. A change confirmed after the close is on no report.
+
+  New: the `tenderCorrection` connector call and store capability; `correctTender`, `checkTenderCorrection` and the `tenderCorrection` option of `useOrderOutbox`; `tenderCorrectionBlock`; `closureFigures().tenderCorrections` and `.tenderCorrectionsUnconfirmed`; the `paymentMethods` prop of `ClosureSheet`.
+
+- dcafe0b: A price the cashier typed on a catalogue line now stays when the sale is parked or switched away from and comes back; before, it went back to the catalogue's price. Lines nobody typed a price on still move to today's price, and the message counts only those. Sales parked before this update behave as before.
+- c803b5b: A price the cashier typed now also stays on a sale the store refused and the till reopened. Before, it went back to the catalogue's price once the sale was switched away from and back. Sales completed before this update still go back to it. `useSale().setUnitPrice` takes a new option, `{ typed: false }`, for an app that sets a price nobody typed: that price moves to today's price when the sale comes back, unless the cashier typed one on that line before.
+- 532778d: Refunding a WooCommerce order now tells the cashier, before confirming, about money the refund does not explain. If the merchant already gave back an amount in the store without saying for what, the till names that amount. If every item comes back while an amount was taken off the order, such as a deposit, the till says how much of it is not settled; when the order has no shipping or fee, it says nothing. The cashier then chooses "Refund anyway" or "Cancel"; the refund amount does not change. `wooRefundQuote` returns the figures as `unnamedRefundedMinor` and `unsettledDeductionMinor`, and `RefundForm` shows them when the app passes them on in its `quote`.
+
+### Patch Changes
+
+- 466b5c3: A sale marked tax exempt before its first product keeps the mark and its reason when the store's tax settings or currency change. Before, the empty sale was made again without them and nothing was said, so the products added next were taxed. Where the new settings do not allow the mark or the reason (prices now include tax, the store takes no exempt sales or no reason any more, or it needs a reason this till cannot send), it is removed and the cashier sees the same message as for a resumed parked sale. The message about the mark goes when the sale is marked exempt again. The message about the reason goes when a reason is entered or cleared, or the mark is taken off.
+- 1b54ae5: The stored copy of a finished sale no longer comes back on the parked list for good after a restart, when the app passes `orders` with `drafts`. A till that starts now looks for parked copies that were open in a till when the app stopped, and removes those whose sale a stored order has finished. It does this with and without a register session, and not with `autosave: false`. A copy that holds a payment the finished order does not hold stays, and so does the record of a discard a manager approved.
+
+  - `resume()` now also looks for the finished order of a reopened store order whose copy was open when the app stopped. Before, it opened and could be paid again. When that copy holds a payment the finished order does not hold, `resume()` refuses it with `PARKED_SALE_UNCHECKED`, and so it does while `orders` is `null`.
+  - When the app passes another `drafts` collection, or none, while a sale is open, finishing the sale or pressing New sale now removes the copy from the collection it was stored in. Before, that copy stayed. If that one removal fails, the copy is removed by the next till that starts with that collection and `orders`, without `autosave: false`; a copy stored under a session needs a till with a session.
+
+- 6ac4c7a: A parked sale that holds a payment, or an amount entered but not completed, no longer loses its stored copy when `resume()` opens it while there is no register session. Before, the copy was removed and the next reload lost the sale with its payment. The copy now stays until the sale is finished, parked again or a session opens, and every change reaches it, also when its last payment is cancelled and another one is taken. `parkedOrderSummaries$`, `useParkedSales()` and `OrderManager` leave it out while a till holds the sale open, and it is back on the parked list after a reload. An app that reads the drafts collection with its own list must do the same: the `data` of such a draft has an `open` mark, which also stays after a reload, so leave the draft out only while the sale is open in a till.
+
+  When the stored copy of a finished sale cannot be removed (the device's storage refuses the write), the till now remembers that sale as finished until the page is reloaded (not when its last write fails after finishing):
+
+  - The till tries the removal again once the receipt is left, as long as the till screen stays open. A till screen closed from the receipt does not try again. If the leftover copy is the live draft of a register session, closing the till screen and opening it again in the same page, with a session and `orders`, removes it too. Before, the finished sale was put back in the cart. A card payment in progress that the leftover copy still names, because its cancelling was never saved, is then no longer shown.
+  - Without a session, and for a parked copy that was opened without one, the leftover copy then stays stored and is left out of the parked list in that page, until a till that starts with `orders`, and without `autosave: false`, removes it. An app that passes no `orders` has no such check: after a reload the finished sale is on the parked list again, opens, and could be paid again.
+
+- 5eeaebe: A cashier no longer sees "Sale brought back", which says payments were already taken, on a sale whose only payments were cancelled or failed. The notice also goes away when the last payment on the sale is cancelled, and a new payment does not bring it back.
+- d5abd0b: A sale that holds a payment no longer loses its stored copy when `resume()` opens it while there is no register session, for example after register sessions were switched off. Before, resuming such a live draft removed it, and the next reload lost the sale with its payment. The copy now stays under the session and register it was saved with, and every later change reaches it. With a session open nothing changes. Apps need no change.
+- 2a11e46: A sale the store refused twice, and that was completed on another register in between, was counted twice in the first session's closing report and register panel. It is now counted once. A refused sale also keeps its cash in the report of the session that took it when its later order, completed on another register, is only passed to that session for a card check. Before, that cash was in no report.
+- Updated dependencies [eaccdf2]
+- Updated dependencies [17f5162]
+- Updated dependencies [fff3b14]
+- Updated dependencies [c641214]
+- Updated dependencies [d8ad043]
+  - @tallyui/core@6.63.0
+
 ## 6.62.0
 
 ### Minor Changes
