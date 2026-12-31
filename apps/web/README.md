@@ -48,6 +48,7 @@ resources:
 
 `pnpm changelog:docs`, run from the repo root, writes the main page `content/docs/changelog.mdx` and the archive pages in `content/docs/(changelog-archive)/changelog/` from the published packages' `CHANGELOG.md` files, released versions only.
 Size decides the split: the main page takes the newest versions that fit the budget in `scripts/build-changelog.mjs` and links every older one, which is on an archive page. An archive page is named after its oldest version: `3-0-1.mdx` is `/docs/changelog/3-0-1`.
+Changing the size budget or the estimate's constants moves the cuts and so renames archive pages that are already published: add redirects for the old addresses in the same PR. Links of the form `/docs/changelog#301` keep working either way.
 Run it in the version PR after `pnpm changeset version`; never edit any of these pages by hand.
 A test fails when a generated page is stale.
 
