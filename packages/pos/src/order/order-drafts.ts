@@ -97,7 +97,7 @@ export function liveRecord(data: unknown): LiveRecord | undefined {
   } catch { return undefined; }
 }
 /** #3606: the mark on a parked sale's copy while a till without a session has it open, a top-level `open` key; never beside `live`. */
-function openRecord(data: unknown): { at: string } | undefined {
+export function openRecord(data: unknown): { at: string } | undefined {
   try {
     const { open } = savedDraft(data) as { open?: { at: string } };
     if (open && typeof open === 'object' && typeof open.at === 'string' && open.at) return open;

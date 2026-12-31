@@ -23,8 +23,8 @@ import type { RegisterSessionCollection } from '../register/session-store';
 import { readFresh } from '../rxdb';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { markLeft } from './mounted-sales';
-import { REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, RESTART_REVERSAL_NOT_RECORDED, SALE_SAVING, useSale } from './use-sale';
+import { markLeft, paymentMadeFrom, unmarkLeft } from './mounted-sales';
+import { PARKED_SALE_UNCHECKED, REGISTER_CLOSING, RESTART_LEG_UNCHECKED, RESTART_PAYMENT_UNCHECKED, RESTART_RELEASE_NOT_RECORDED, RESTART_REVERSAL_NOT_RECORDED, SALE_FINISHED_ELSEWHERE, SALE_FINISHED_ELSEWHERE_PAID, SALE_SAVING, useSale } from './use-sale';
 
 const pricing = { currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: 0 } };
 const taxContext = createTaxContext(taxProviderProps(pricing));
@@ -1488,6 +1488,262 @@ describe('useSale live restore', () => {
       await act(async () => { till.unmount(); });
       expect(await listed()).toEqual([]);
       expect(await data(stored.id)).toBeUndefined();
+    });
+
+    // #3627: the sale is finished, but its open copy is still stored when the app starts again. The copy holds 4.00 of a sale of 10.00.
+    const half = { ...cash, id: '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a90', amountMinor: 400, sessionId: 's1', takenAt: early };
+    const rest = { ...half, id: '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a91', amountMinor: 600, takenAt: late };
+    const unheld = { ...half, id: '0190b3f5-7c1e-7a10-8a2b-3c4d5e6f7a92', amountMinor: 200, takenAt: '2026-12-17T12:00:00.000Z' };
+    const locked = { id: 'store-leg', method: 'external', status: 'captured', amountMinor: 600, storePaymentId: 'p1', locked: true, reopened: true } as const;
+    const settle = () => act(async () => { await new Promise(resolve => setTimeout(resolve, 100)); });
+    const saveOrder = async (stored: PosOrder) => { await db.pos_orders.insert(stored); };
+    /** What a till that stopped before the removal leaves behind; `store` makes it a reopened store order. */
+    async function openCopy(payments: Payment[], store = false) {
+      const builder = createOrderBuilder({ currency: 'EUR', taxContext, ...(store ? { storeOrder: { id: '41', revision: '1' } } : {}) });
+      builder.addLine({ custom: true, productId: 'custom:item', name: 'Item', taxStatus: 'none', unitPrice: { amount: 1000, currency: 'EUR' } });
+      const order = { ...builder.getSnapshot(), payments };
+      await writeOrderDraft(db.pos_drafts, order, undefined, { parkedBy, open: { at: early } });
+      return order;
+    }
+    /** The order that finished the sale, holding these payments, under a new id of its own. */
+    const finishedBy = (order: Awaited<ReturnType<typeof openCopy>>, payments: Payment[] = [half, rest]) =>
+      finalizeOrder({ ...order, payments, paidMinor: 1000, balanceDueMinor: 0 }, { capabilities });
+    /** The till resumes the 4.00, takes the other 6.00 and stores the order, but every removal of the copy fails; then the page is gone. */
+    async function strandedCopy() {
+      const order = await parked([half]);
+      const till = renderSale({ ...off, onSaleCompleted: saveOrder });
+      expect(await resume(till, order.id)).toBeNull();
+      act(() => { expect(till.result.current.addTender({ method: 'cash', amountMinor: 600 })).toEqual(expect.any(String)); });
+      const { removal, end } = failRemovals();
+      await act(async () => { await till.result.current.complete(); });
+      expect(till.result.current.stage.kind).toBe('receipt');
+      await waitFor(() => expect(removal).toHaveBeenCalled());
+      await act(async () => { till.unmount(); });
+      const restart = () => { unmarkLeft(db.pos_drafts, order.id); paymentMadeFrom.clear(); };
+      return { order, removal, end, restart };
+    }
+
+    it.each([['RN64', 'without a session', off], ['RN65', 'with a session', {}]])('%s after a restart the copy of a finished sale is removed, %s', async (_row, _label, props) => {
+      const { order, end, restart } = await strandedCopy();
+      end();
+      restart();
+      expect(await listed()).toEqual([order.id]);
+      const next = renderSale(props);
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+      expect(await listed()).toEqual([]);
+      expect(await db.pos_orders.find().exec()).toHaveLength(1);
+      expect(next.result.current.order.payments).toEqual([]);
+    });
+
+    it('RN66 when that removal fails too the sale stays listed, and it never opens with its payment', async () => {
+      const { order, removal, end, restart } = await strandedCopy();
+      restart();
+      removal.mockClear();
+      const next = renderSale(off);
+      try {
+        await waitFor(() => expect(removal).toHaveBeenCalled());
+        expect(await listed()).toEqual([order.id]);
+        const refused = async () => { await resume(next, order.id); };
+        await expect(refused()).rejects.toThrow('disk full');
+        expect(next.result.current.order.payments).toEqual([]);
+      } finally { end(); }
+      expect(await resume(next, order.id)).toBe(SALE_FINISHED_ELSEWHERE);
+      expect(next.result.current.order.payments).toEqual([]);
+      expect(await data(order.id)).toBeUndefined();
+      expect(await db.pos_orders.find().exec()).toHaveLength(1);
+    });
+
+    it.each([
+      ['RN67', 'with 4.00 of the till', [half], [half, rest]],
+      ['RN69', 'with a payment the store holds and 4.00 of the till', [locked, half], [locked, half]],
+    ])('%s the copy of a finished store order is removed at the start, %s', async (_row, _label, payments, stored) => {
+      const order = await openCopy(payments, true);
+      await saveOrder(finishedBy(order, stored));
+      expect(await listed()).toEqual([order.id]);
+      renderSale(off);
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+      expect(await listed()).toEqual([]);
+    });
+
+    it.each(['the check has not seen its order', 'the check could not remove it'])('RN68 a finished store order does not open from its copy when %s', async when => {
+      const order = await openCopy([half], true), seen = when === 'the check could not remove it';
+      let till: ReturnType<typeof renderSale>;
+      if (seen) {
+        await saveOrder(finishedBy(order));
+        const { removal, end } = failRemovals();
+        till = renderSale(off);
+        try { await waitFor(() => expect(removal).toHaveBeenCalled()); } finally { end(); }
+      } else {
+        till = renderSale(off);
+        await settle();
+        await saveOrder(finishedBy(order));
+      }
+      expect(await listed()).toEqual([order.id]);
+      expect(await resume(till, order.id)).toBe(SALE_FINISHED_ELSEWHERE);
+      expect(till.result.current.order.payments).toEqual([]);
+      expect(await data(order.id)).toBeUndefined();
+    });
+
+    it('RN70 a copy no order finished stays listed and resumes with its payment', async () => {
+      const order = await openCopy([half]), till = renderSale(off);
+      await settle();
+      expect(await listed()).toEqual([order.id]);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(till.result.current.order).toMatchObject({ payments: [{ id: half.id, amountMinor: 400 }], balanceDueMinor: 600 });
+    });
+
+    it('RN71 a copy with a payment the finished order does not hold stays listed, opens, and the cashier is told', async () => {
+      const order = await openCopy([half, unheld]);
+      await saveOrder(finishedBy(order));
+      const till = renderSale(off);
+      await settle();
+      expect(await listed()).toEqual([order.id]);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(till.result.current.order.payments).toMatchObject([{ id: half.id }, { id: unheld.id, amountMinor: 200 }]);
+      expect(till.result.current.error).toBe(SALE_FINISHED_ELSEWHERE_PAID);
+    });
+
+    it('RN72 the same copy of a store order stays listed and does not open', async () => {
+      const order = await openCopy([half, unheld], true), before = await data(order.id);
+      await saveOrder(finishedBy(order));
+      const till = renderSale(off);
+      await settle();
+      expect(await listed()).toEqual([order.id]);
+      expect(await resume(till, order.id)).toBe(PARKED_SALE_UNCHECKED);
+      expect(till.result.current.order.payments).toEqual([]);
+      expect(await data(order.id)).toBe(before);
+    });
+
+    it('RN73 the order a copy was reopened from does not finish it', async () => {
+      const order = await openCopy([half]);
+      await saveOrder({ ...finishedBy(order), id: order.id });
+      const till = renderSale(off);
+      await settle();
+      expect(await listed()).toEqual([order.id]);
+      expect(await resume(till, order.id)).toBeNull();
+      expect(till.result.current.order.payments).toMatchObject([{ id: half.id, amountMinor: 400 }]);
+    });
+
+    it.each([['no order stored', false], ['its order stored', true]])('RN74 a copy another till holds open is not touched, %s', async (_label, stored) => {
+      const order = await parked([half]), first = renderSale(off);
+      expect(await resume(first, order.id)).toBeNull();
+      if (stored) await saveOrder(finishedBy(order));
+      const seen = writes();
+      renderSale(off);
+      await settle();
+      expect(seen).not.toContain('DELETE');
+      expect(JSON.parse(await data(order.id))).toMatchObject({ open: { at: expect.any(String) }, payments: [{ id: half.id, amountMinor: 400 }] });
+      expect(first.result.current.order.payments).toMatchObject([{ id: half.id, amountMinor: 400 }]);
+    });
+
+    it('RN75 a copy another till opens while the check reads the orders is not touched', async () => {
+      const order = await openCopy([half]);
+      await saveOrder(finishedBy(order));
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      const { storageInstance } = db.pos_orders, query = storageInstance.query.bind(storageInstance);
+      const read = vi.spyOn(storageInstance, 'query').mockImplementationOnce(async prepared => { await gate; return query(prepared); });
+      renderSale(off);
+      await waitFor(() => expect(read).toHaveBeenCalledOnce());
+      const opener = renderSale({ ...off, orders: undefined });
+      expect(await resume(opener, order.id)).toBeNull();
+      release();
+      await settle();
+      expect(JSON.parse(await data(order.id)).payments).toMatchObject([{ id: half.id, amountMinor: 400 }]);
+    });
+
+    it('RN76 an app that does not pass its orders keeps the copy listed', async () => {
+      const order = await openCopy([half]);
+      await saveOrder(finishedBy(order));
+      renderSale({ ...off, orders: undefined });
+      await settle();
+      expect(await listed()).toEqual([order.id]);
+    });
+
+    it('RN77 the open copy of a store order does not open while the orders are not ready', async () => {
+      const order = await openCopy([half], true), before = await data(order.id);
+      const till = renderSale({ ...off, orders: null });
+      expect(await resume(till, order.id)).toBe(PARKED_SALE_UNCHECKED);
+      expect(till.result.current.order.payments).toEqual([]);
+      expect(await data(order.id)).toBe(before);
+    });
+
+    /** Resumed from `pos_drafts`; then the app passes no drafts, or another collection, and the other 6.00 is taken. */
+    async function draftsSwapped(to: 'none' | 'another') {
+      const order = await parked([half]), props: Options = { ...off, onSaleCompleted: saveOrder }, till = renderSale(props);
+      expect(await resume(till, order.id)).toBeNull();
+      const { other_drafts: other } = await db.addCollections({ other_drafts: { schema: orderDraftSchema } });
+      const events: string[] = [], watch = other.$.subscribe(({ operation }) => { events.push(operation); });
+      onTestFinished(() => watch.unsubscribe());
+      till.rerender({ ...props, drafts: to === 'none' ? undefined : other });
+      act(() => { expect(till.result.current.addTender({ method: 'cash', amountMinor: 600 })).toEqual(expect.any(String)); });
+      await settle();
+      expect(JSON.parse(await data(order.id)).payments).toMatchObject([{ id: half.id, amountMinor: 400 }]); // the sale is not finished yet
+      return { order, till, events };
+    }
+    it.each([['RN78', 'no drafts', 'none'], ['RN79', 'another collection', 'another']] as const)('%s finished while the app passes %s, the copy is removed from where it was', async (_row, _label, to) => {
+      const { order, till, events } = await draftsSwapped(to);
+      await act(async () => { await till.result.current.complete(); });
+      expect(till.result.current.stage.kind).toBe('receipt');
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+      expect(await db.pos_orders.find().exec()).toHaveLength(1);
+      expect(events).toEqual([]);
+    });
+
+    it.each(['none', 'another'] as const)('RN80 finished like that (%s) with a removal that fails, the copy is off the list, and the next till removes it', async to => {
+      const { order, till } = await draftsSwapped(to), { removal, end } = failRemovals();
+      try {
+        await act(async () => { await till.result.current.complete(); });
+        await waitFor(() => expect(removal).toHaveBeenCalled());
+        await act(async () => { till.unmount(); });
+      } finally { end(); }
+      expect(await data(order.id)).toBeDefined();
+      expect(await listed()).toEqual([]);
+      renderSale(off);
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+    });
+
+    it.each([['is removed', false], ['is off the list when its removal fails', true]])('RN81 left with New sale while the app passes no drafts, the copy %s', async (_label, fails) => {
+      const { order, till } = await lastPaymentGone();
+      till.rerender({ ...off, drafts: undefined });
+      if (!fails) {
+        act(() => { expect(till.result.current.newSale()).toBeNull(); });
+        await waitFor(async () => expect(await data(order.id)).toBeUndefined());
+        return;
+      }
+      const { removal, end } = failRemovals();
+      try {
+        act(() => { expect(till.result.current.newSale()).toBeNull(); });
+        await waitFor(() => expect(removal).toHaveBeenCalled());
+        await act(async () => { till.unmount(); });
+      } finally { end(); }
+      expect(await data(order.id)).toBeDefined();
+      expect(await listed()).toEqual([]);
+    });
+
+    it('RN82 the check waits for a completion an earlier till still runs, and removes the copy after it', async () => {
+      const order = await parked([half]);
+      let release!: () => void;
+      const gate = new Promise<void>(resolve => { release = resolve; });
+      // The save fails after the order is stored, so the till that left never removes the copy itself.
+      const first = renderSale({ ...off, orders: undefined, onSaleCompleted: async stored => { await saveOrder(stored); await gate; throw new Error('printer gone'); } });
+      expect(await resume(first, order.id)).toBeNull();
+      act(() => { expect(first.result.current.addTender({ method: 'cash', amountMinor: 600 })).toEqual(expect.any(String)); });
+      let done!: Promise<void>;
+      act(() => { done = first.result.current.complete(); });
+      await waitFor(async () => expect(await db.pos_orders.find().exec()).toHaveLength(1));
+      await act(async () => { first.unmount(); });
+      try {
+        const impatient = renderSale({ ...off, saveTimeoutMs: 10 }); // its wait ends first: it leaves the copy alone
+        await settle();
+        expect(await data(order.id)).toBeDefined();
+        impatient.unmount();
+        renderSale(off);
+        await settle();
+        expect(await data(order.id)).toBeDefined();
+      } finally { release(); }
+      await act(async () => { await done; });
+      await waitFor(async () => expect(await data(order.id)).toBeUndefined());
     });
   });
 });
