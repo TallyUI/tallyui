@@ -31,7 +31,7 @@ Both calls come from `useOrderOutbox` with its `tenderCorrection` option; see [C
 
 ## When there is a button
 
-The button shows when `offered`, `online`, `onChange` and `cashier` are all there, the store has another method recorded by hand, and `tenderCorrectionBlock` gives no reason against it. Such a reason is another register, a closed session, a refund on the sale or a payment that was not recorded by hand.
+The button shows when `offered`, `online`, `onChange` and `cashier` are all there, the store has another method recorded by hand, and `tenderCorrectionBlock` gives no reason against it. Such a reason is another register, a closed session, a refund on the sale or a payment that was not recorded by hand. A payment whose own method is listed with a capture mode other than `manual` has no button either.
 
 The list of methods leaves out those with a capture mode other than `manual`, with an `unavailable` message, or for stored value.
 
@@ -39,6 +39,7 @@ The list of methods leaves out those with a capture mode other than `manual`, wi
 
 - **Yes:** the row shows the new method and "Changed from" the old one, once `order` has it.
 - **No:** the dialog stays open and says why.
+- **Nothing was asked:** when `onChange` rejects before the change is on the sale, the dialog closes and a message says the payment can't be changed now.
 - **No answer:** the row says the store has not confirmed the change. It still counts under the old method. "Check again" calls `onCheck`.
 
 The rows follow the `order` you pass, so give it from a live query.
@@ -58,4 +59,4 @@ The rows follow the `order` you pass, so give it from a live query.
 | `cashier` | `{ id: string; name?: string }` | --- | Who makes the change |
 | `onChange` | `(input: CorrectTenderInput) => Promise<…>` | --- | `correctTender` of `useOrderOutbox` |
 | `onCheck` | `(input: { orderId: string; paymentId: string }) => Promise<…>` | --- | `checkTenderCorrection` of `useOrderOutbox` |
-| `approve` | `(payment) => Promise<{ approvedBy: string; approvedByName?: string } \| null>` | --- | Asked before a change is sent. `null` or a rejection sends nothing. Leave it out for a store without manager approval |
+| `approve` | `(payment) => Promise<{ approvedBy: string; approvedByName?: string } \| null>` | --- | Asked before a change is sent. `null` or a rejection sends nothing. It must always settle: the dialog stays open until it does. Leave it out for a store without manager approval |

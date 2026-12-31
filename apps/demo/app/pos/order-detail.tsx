@@ -145,7 +145,7 @@ export default function OrderDetailScreen() {
   const [actionNote, setActionNote] = useState('');
   const [copied, setCopied] = useState(false);
   const [tillSale, setTillSale] = useState(TILL_SALE);
-  // A fake answer that always says yes: it writes the change on the till's sale as the outbox does.
+  // A fake answer that always says yes: it writes the change on the till's sale, much as the outbox does.
   const changeMethod = async ({ paymentId, to, by }: CorrectTenderInput) => {
     await wait();
     setTillSale((sale) => ({ ...sale, payments: sale.payments.map((payment) => (payment.id !== paymentId ? payment : {

@@ -34,7 +34,7 @@ for (const size of [{ width: 1280, height: 720 }, { width: 360, height: 640 }]) 
     await expect(row).toContainText('Card terminal');
     await expect(page.getByTestId('sale-payment-changed-payment-1')).toHaveText('Changed from Cash');
 
-    // And back, from the keyboard: Escape closes the sheet without a change.
+    // Escape closes the sheet without a change.
     await change.click();
     await expect(sheet).toBeVisible();
     await page.keyboard.press('Escape');
