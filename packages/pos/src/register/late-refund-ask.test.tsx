@@ -70,14 +70,15 @@ afterEach(async () => {
 function view(...rows: PosRefund[]) {
   return viewRegister(registerId, ...rows);
 }
+const registerProps = (registerId: string): Parameters<typeof useRegisterSession>[0] => ({
+  sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders,
+  register: db.register_sessions, refunds: db.pos_refunds, capabilities: { orderCreate: 1, register: 7 },
+  storeKey: 'store', registerId, enabled: true, actor: { id: '7', name: 'Pat' },
+  timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
+});
 async function viewRegister(registerId: string, ...rows: PosRefund[]) {
   for (const row of rows) await db.pos_refunds.insert(row);
-  const { result } = renderHook(() => useRegisterSession({
-    sessions: db.register_sessions, movements: db.cash_movements, closures: db.closures, orders: db.pos_orders,
-    register: db.register_sessions, refunds: db.pos_refunds, capabilities: { orderCreate: 1, register: 7 },
-    storeKey: 'store', registerId, enabled: true, actor: { id: '7', name: 'Pat' },
-    timezone: 'UTC', softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
-  }));
+  const { result } = renderHook(() => useRegisterSession(registerProps(registerId)));
   await waitFor(() => expect(result.current.loading).toBe(false));
   expect(result.current.unlistedRefunds.map(row => row.refundId)).toEqual(rows.filter(row => row.status === 'applied').map(row => row.id));
   return result;
@@ -274,6 +275,29 @@ it('E17 requires all three answers for closed A, superseded B and abandoned B2 b
   for (const row of rows) expect(await stored(row.id)).toEqual(row);
   const id = await open(result, answers);
   for (const { refundId, answer } of answers) expect((await stored(refundId)).lateAnswer).toMatchObject({ sessionId: id, answer });
+});
+
+it('E19 a clock refusal and a clock question write no answer; "Open anyway" writes the answer and the clock (#3570 (i))', async () => {
+  const row = refund();
+  const store = Date.now() + 2 * 60 * 60_000;
+  let refusesAhead = true, clock = store - 3 * 24 * 60 * 60_000;
+  await db.pos_refunds.insert(row);
+  const { result } = renderHook(() => useRegisterSession({ ...registerProps(registerId),
+    readStoreClock: async () => ({ at: new Date(clock).toISOString(), ...(refusesAhead && { refusesAhead: true as const }) }) }));
+  await waitFor(() => expect(result.current.unlistedRefunds).toHaveLength(1));
+  const press = (input: object = {}) => result.current.actions.openSession({ ...opening, lateRefunds: [paid], ...input });
+  await expect(press()).rejects.toMatchObject({ name: 'RegisterClockRefusedError' });
+  expect(await stored('r')).toEqual(row);
+  [refusesAhead, clock] = [false, store];
+  const question = await press().catch((error: { shown: string; compared: string; comparedWith: 'store' }) => error);
+  expect(question).toMatchObject({ name: 'RegisterClockQuestionError', comparedWith: 'store' });
+  expect(await stored('r')).toEqual(row);
+  expect(await db.register_sessions.find().exec()).toHaveLength(0);
+  const { shown, compared, comparedWith } = question as { shown: string; compared: string; comparedWith: 'store' };
+  await press({ acceptClock: { shown, compared, comparedWith } });
+  const [session] = await db.register_sessions.find().exec();
+  expect(session.opening_clock).toMatchObject({ shown_at: shown, compared_at: compared, compared_with: 'store' });
+  expect((await stored('r')).lateAnswer).toMatchObject({ sessionId: session.id, answer: 'paid_out' });
 });
 
 it('E18 an open B refund appears when B becomes superseded while mounted', async () => {

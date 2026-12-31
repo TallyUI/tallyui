@@ -26,6 +26,7 @@ import { amountRefusal, amountRefusalText } from './amount-refusal';
 const AMOUNT_LABEL_ID = 'open-register-amount-label';
 const CONFIRM_PRESS_GUARD_MS = 500;
 type RefundAnswer = 'paid_out' | 'not_yet';
+type ClockQuestion = NonNullable<Parameters<ReturnType<typeof useRegisterSession>['actions']['openSession']>[0]['acceptClock']>;
 
 export interface OpenRegisterCardProps {
   /** `useRegisterSession`'s return value: opens the session through `register.actions.openSession`. */
@@ -90,9 +91,13 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
     text?: string;
     refundsChanged?: boolean;
     recount?: boolean;
-    refusal?: { countedMinor: number; heldCashMinor: number; label: string; at: number };
+    /** The figures the message is about: when either changes, the message and its answers go. */
+    figures?: { countedMinor: number; heldCashMinor: number };
+    /** The next press answers yes to `belowHeld`, `clock` or both. */
+    question?: { label: string; at: number; belowHeld?: boolean; clock?: ClockQuestion };
   } | null>(null);
-  const refusal = error?.refusal;
+  const figures = error?.figures;
+  const question = error?.question;
   if (previousHeld !== heldCashMinor) {
     setPreviousHeld(heldCashMinor);
     setFromChip(false);
@@ -101,7 +106,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       setError({ text: t('register.held_cash_changed'), recount: true });
     } else {
       setEnteredAmount(null);
-      if (refusal) setError(null);
+      if (figures) setError(null);
     }
   }
   const canonical = readMoneyText(amount, format);
@@ -110,18 +115,21 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
   const countedMinor = valid ? parseMinor(canonical, digits) : NaN;
   const floatMinor = Math.max(0, countedMinor - heldCashMinor);
   // The figures can change while the opening request is in flight.
-  if (previousHeld === heldCashMinor && refusal && (refusal.countedMinor !== countedMinor || refusal.heldCashMinor !== heldCashMinor)) {
+  if (previousHeld === heldCashMinor && figures && (figures.countedMinor !== countedMinor || figures.heldCashMinor !== heldCashMinor)) {
     setError(null);
   }
+  /** In the device's own zone, as its own clock shows it. */
+  const clockTime = (time: string) => new Date(time).toLocaleString(locale, { dateStyle: 'medium', timeStyle: 'short' });
   const open = async () => {
     if (opening.current || !valid || missing) return;
-    if (refusal && monotonicNow() - refusal.at < CONFIRM_PRESS_GUARD_MS) return;
+    if (question && monotonicNow() - question.at < CONFIRM_PRESS_GUARD_MS) return;
     opening.current = true;
     setBusy(true);
     setError(null);
     try {
       await register.actions.openSession({
-        expectedFloatMinor, countedFloatMinor: countedMinor, heldCashMinor, ...(refusal && { acceptBelowHeld: true }),
+        expectedFloatMinor, countedFloatMinor: countedMinor, heldCashMinor, ...(question?.belowHeld && { acceptBelowHeld: true }),
+        ...(question?.clock && { acceptClock: question.clock }),
         ...(configuredFloatMinor == null && lastCountedMinor !== null && { lastCountHeldCashMinor }),
         ...(refunds.length > 0 && { lateRefunds: asked.map(({ refundId, cashMinor }) => ({
           refundId, cashMinor, answer: current.get(refundId)!.answer,
@@ -141,7 +149,20 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         const short = formatMoney({ amount: heldCashMinor - countedMinor, currency });
         setError({
           text: t('register.held_cash_recount', { counted, amount: heldAmount, short }), recount: true,
-          refusal: { countedMinor, heldCashMinor, label: t('register.open_short', { short }), at: monotonicNow() },
+          figures: { countedMinor, heldCashMinor },
+          question: { label: t('register.open_short', { short }), at: monotonicNow(), belowHeld: true, clock: question?.clock },
+        });
+      } else if (e instanceof Error && e.name === 'RegisterClockRefusedError') {
+        const { shown } = e as Error & ClockQuestion;
+        setError({ text: t('register.clock_refused', { shown: clockTime(shown) }), recount: true, figures: { countedMinor, heldCashMinor } });
+      } else if (e instanceof Error && e.name === 'RegisterClockQuestionError') {
+        const { shown, compared, comparedWith } = e as Error & ClockQuestion;
+        setError({
+          text: comparedWith === 'store'
+            ? t('register.clock_off_store', { shown: clockTime(shown), store: clockTime(compared) })
+            : t('register.clock_off_last_use', { shown: clockTime(shown), last: clockTime(compared) }),
+          recount: true, figures: { countedMinor, heldCashMinor },
+          question: { label: t('register.open_anyway'), at: monotonicNow(), belowHeld: question?.belowHeld, clock: { shown, compared, comparedWith } },
         });
       } else {
         setError({ text: errorText(t, e) });
@@ -289,7 +310,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
         <Text testID="open-register-totals-unused" className="text-muted-foreground">{t('register.store_totals_unused')}</Text>
       )}
       <Button testID="open-register-button" size="lg" disabled={busy || !valid || missing} onPress={open} {...ignoreHeldEnterProps()}>
-        <Text>{busy ? t('register.opening') : refusal?.label ?? t('register.open_register')}</Text>
+        <Text>{busy ? t('register.opening') : question?.label ?? t('register.open_register')}</Text>
       </Button>
       {closureRow}
     </View>

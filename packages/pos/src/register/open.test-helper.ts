@@ -9,10 +9,12 @@ import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { addRegisterSessionCollection, RegisterSessionOpenClosedError } from './open';
 import { bindRegister, ensureRegister, mintUuid, nextSaleCounter, readRegister } from './register-document';
 import { registerSessionSchema, type RegisterSession } from './schemas';
+import { closeSession, startCounting } from './session-store';
 
 addRxPlugin(RxDBLocalDocumentsPlugin);
 
-type VersionTwoSession = Omit<RegisterSession, 'opening_counted_minor' | 'opening_held_minor' | 'opening_held_order_ids' | 'closed_without'>;
+type VersionThreeSession = Omit<RegisterSession, 'opening_clock'>;
+type VersionTwoSession = Omit<VersionThreeSession, 'opening_counted_minor' | 'opening_held_minor' | 'opening_held_order_ids' | 'closed_without'>;
 type VersionZeroSession = Omit<VersionTwoSession, 'status' | 'server_session_id' | 'count_note'> & { status: 'open' | 'counting' | 'closed' };
 type VersionOneSession = Omit<VersionTwoSession, 'count_note'>;
 
@@ -95,11 +97,49 @@ function versionTwo(): RxJsonSchema<VersionTwoSession> {
     indexes: [['register_id', 'status']],
   };
 }
+/** The shipped version-3 schema (6.62.0), a literal copy that does not follow the current schema. */
+function versionThree(): RxJsonSchema<VersionThreeSession> {
+  return {
+    title: 'Register sessions', version: 3, primaryKey: 'id', type: 'object', additionalProperties: false,
+    properties: {
+      id: { type: 'string', maxLength: 36 }, register_id: { type: 'string', maxLength: 36 }, store_key: { type: ['string', 'null'] },
+      status: { type: 'string', maxLength: 20 },
+      server_session_id: { type: ['string', 'null'], default: null },
+      business_day: { type: 'string', maxLength: 10 },
+      opened_at_gmt: { type: 'string' }, opened_by: { type: ['string', 'null'] },
+      expected_float_minor: { type: ['integer', 'null'] }, counted_float_minor: { type: 'integer' }, opening_variance_minor: { type: ['integer', 'null'] },
+      opening_counted_minor: { type: ['integer', 'null'], default: null }, opening_held_minor: { type: ['integer', 'null'], default: null },
+      opening_held_order_ids: { type: ['array', 'null'], items: { type: 'string' }, default: null },
+      closed_without: { type: ['array', 'null'], default: null, items: {
+        type: 'object', additionalProperties: false,
+        properties: { sale_id: { type: 'string' }, store_order_id: { type: ['string', 'null'] }, amount_minor: { type: 'integer' }, cash_minor: { type: 'integer' }, currency: { type: 'string' } },
+        required: ['sale_id', 'store_order_id', 'amount_minor', 'cash_minor', 'currency'],
+      } },
+      counting_started_at_gmt: { type: ['string', 'null'] }, closed_at_gmt: { type: ['string', 'null'] }, closed_by: { type: ['string', 'null'] },
+      approval_required: { type: 'boolean', default: false }, approved_by: { type: ['string', 'null'] },
+      counted: { type: ['object', 'null'], additionalProperties: { type: 'integer' } },
+      closure_id: { type: ['string', 'null'] },
+      pending_status: { type: ['string', 'null'], default: null },
+      server_status: { type: ['string', 'null'], default: null },
+      status_at: { type: ['string', 'null'], default: null },
+      approver_token: { type: ['string', 'null'], default: null },
+      server_expected: { type: ['object', 'null'], additionalProperties: { type: 'integer' }, default: null },
+      server_sales_count: { type: ['integer', 'null'], default: null },
+      count_note: { type: ['string', 'null'], default: null },
+    },
+    required: ['id', 'register_id', 'status', 'opened_at_gmt', 'counted_float_minor'],
+    indexes: [['register_id', 'status']],
+  };
+}
 
 const olderCollection = () => ({ schema: versionZero(), localDocuments: true });
 const versionOneCollection = () => ({ schema: versionOne(), localDocuments: true, migrationStrategies: { 1: (doc: object) => doc } });
 const versionTwoCollection = () => ({ schema: versionTwo(), localDocuments: true, migrationStrategies: { 1: (doc: object) => doc, 2: (doc: object) => doc } });
-const STATUS_ID = getPrimaryKeyOfInternalDocument('register_sessions-v-3', INTERNAL_CONTEXT_MIGRATION_STATUS);
+/** What version 3 added to a row that had none of it. */
+const V3 = { opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null };
+const versionThreeCollection = () => ({ schema: versionThree(), localDocuments: true, migrationStrategies: {
+  1: (doc: object) => doc, 2: (doc: object) => doc, 3: (doc: object) => doc } });
+const STATUS_ID = getPrimaryKeyOfInternalDocument('register_sessions-v-4', INTERNAL_CONTEXT_MIGRATION_STATUS);
 
 /** The older app is unvalidated; the upgraded app validates over the same storage. */
 function store(storage: RxStorage<any, any>) {
@@ -124,9 +164,15 @@ function store(storage: RxStorage<any, any>) {
       await step((await db.addCollections({ register_sessions: versionTwoCollection() })).register_sessions);
     } finally { await db.close(); }
   };
+  const versionThreeApp = async (step: (sessions: RxCollection<VersionThreeSession>) => Promise<unknown>) => {
+    const db = await open(false);
+    try {
+      await step((await db.addCollections({ register_sessions: versionThreeCollection() })).register_sessions);
+    } finally { await db.close(); }
+  };
   /** Strip storage metadata and sort by id, including when the old version has been removed. */
   const stored = async () => {
-    const [v0, v1, v2, v3] = await Promise.all([versionZero(), versionOne(), versionTwo(), registerSessionSchema].map(async (schema: RxJsonSchema<any>) => {
+    const [v0, v1, v2, v3, v4] = await Promise.all([versionZero(), versionOne(), versionTwo(), versionThree(), registerSessionSchema].map(async (schema: RxJsonSchema<any>) => {
       const raw = await storage.createStorageInstance<any>({ databaseName: name, collectionName: 'register_sessions',
         schema: fillWithDefaultSettings(schema), options: {}, multiInstance: false, devMode: false, databaseInstanceToken: 'check' });
       try {
@@ -135,9 +181,9 @@ function store(storage: RxStorage<any, any>) {
         return documents.map(({ _rev, _meta, _attachments, _deleted, ...doc }) => doc);
       } finally { await raw.close(); }
     }));
-    return { v0, v1, v2, v3 };
+    return { v0, v1, v2, v3, v4 };
   };
-  return { open, olderApp, versionOneApp, versionTwoApp, stored };
+  return { open, olderApp, versionOneApp, versionTwoApp, versionThreeApp, stored };
 }
 
 const openSession: VersionZeroSession = {
@@ -155,8 +201,8 @@ const closed: VersionZeroSession = {
   status_at: '2026-10-06T10:05:00Z', approver_token: 'approval-1', server_expected: { cash: 18100, card: 25000 }, server_sales_count: 7,
 };
 
-/** A version-0 row as version 3 stores it. */
-const migrated = (row: object) => ({ ...row, server_session_id: null, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null });
+/** A version-0 row as version 4 stores it. */
+const migrated = (row: object) => ({ ...row, server_session_id: null, count_note: null, ...V3, opening_clock: null });
 const conflict: VersionOneSession = { ...counting, id: 'session-4', status: 'conflict', server_session_id: 'store-session-4' };
 
 export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<any, any>) {
@@ -174,10 +220,10 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     const db = await open();
     try {
       const sessions = await addRegisterSessionCollection(db);
-      expect(sessions.schema.version).toBe(3);
+      expect(sessions.schema.version).toBe(4);
       for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual(migrated(row));
       expect(await readRegister(sessions)).toStrictEqual(register);
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map(migrated) });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: [], v4: storedRows.map(migrated) });
     } finally { await db.close(); }
   });
 
@@ -202,7 +248,7 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     try {
       const sessions = await addRegisterSessionCollection(reopened);
       for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual(migrated(row));
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map(migrated) });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: [], v4: storedRows.map(migrated) });
     } finally { await reopened.close(); }
   });
 
@@ -224,7 +270,7 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     try {
       const sessions = await addRegisterSessionCollection(reopened);
       for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual(migrated(row));
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map(migrated) });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: [], v4: storedRows.map(migrated) });
     } finally { await reopened.close(); }
   });
 
@@ -244,10 +290,10 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     const db = await open();
     try {
       const sessions = await addRegisterSessionCollection(db);
-      expect(sessions.schema.version).toBe(3);
-      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null });
+      expect(sessions.schema.version).toBe(4);
+      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, count_note: null, ...V3, opening_clock: null });
       expect(await readRegister(sessions)).toStrictEqual(register);
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null })) });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: [], v4: storedRows.map((row) => ({ ...row, count_note: null, ...V3, opening_clock: null })) });
     } finally { await db.close(); }
   });
 
@@ -268,8 +314,8 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     const reopened = await open();
     try {
       const sessions = await addRegisterSessionCollection(reopened);
-      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null });
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, count_note: null, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null })) });
+      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, count_note: null, ...V3, opening_clock: null });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: [], v4: storedRows.map((row) => ({ ...row, count_note: null, ...V3, opening_clock: null })) });
     } finally { await reopened.close(); }
   });
 
@@ -290,10 +336,10 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     const db = await open();
     try {
       const sessions = await addRegisterSessionCollection(db);
-      expect(sessions.schema.version).toBe(3);
-      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null });
+      expect(sessions.schema.version).toBe(4);
+      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, ...V3, opening_clock: null });
       expect(await readRegister(sessions)).toStrictEqual(register);
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null })) });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: [], v4: storedRows.map((row) => ({ ...row, ...V3, opening_clock: null })) });
     } finally { await db.close(); }
   });
 
@@ -314,9 +360,55 @@ export function addRegisterSessionCollectionTests(makeStorage: () => RxStorage<a
     const reopened = await open();
     try {
       const sessions = await addRegisterSessionCollection(reopened);
-      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null });
-      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: storedRows.map((row) => ({ ...row, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null, closed_without: null })) });
+      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, ...V3, opening_clock: null });
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: [], v4: storedRows.map((row) => ({ ...row, ...V3, opening_clock: null })) });
     } finally { await reopened.close(); }
+  });
+
+  it('CKM1 migrates every version-3 session byte for byte, open and closed, and keeps the register document', async () => {
+    const { open, versionThreeApp, stored } = store(makeStorage());
+    let register: unknown;
+    await versionThreeApp(async (sessions) => {
+      const rows: VersionThreeSession[] = [
+        { ...closed, ...V3, count_note: 'checked', server_session_id: 'store-session-1',
+          closed_without: [{ sale_id: 'sale-1', store_order_id: null, amount_minor: 1200, cash_minor: 1200, currency: 'EUR' }] },
+        { ...counting, ...V3 },
+        { ...openSession, ...V3, opening_counted_minor: 10600, opening_held_minor: 600, opening_held_order_ids: ['sale-2'] },
+        { ...conflict, ...V3 },
+      ];
+      expect((await sessions.bulkInsert(rows)).error).toEqual([]);
+      await ensureRegister(sessions, 'web');
+      await bindRegister(sessions, 'store-1', { id: openSession.register_id, name: 'Till 1' });
+      await nextSaleCounter(sessions, 'store-1');
+      register = await readRegister(sessions);
+    });
+    const { v3: storedRows } = await stored();
+    expect(storedRows.map((row) => row.status)).toStrictEqual(['closed', 'counting', 'open', 'conflict']);
+    expect(storedRows[2]).toMatchObject({ opening_counted_minor: 10600, opening_held_minor: 600, opening_held_order_ids: ['sale-2'] });
+    const db = await open();
+    try {
+      const sessions = await addRegisterSessionCollection(db);
+      expect(sessions.schema.version).toBe(4);
+      for (const row of storedRows) expect((await sessions.findOne(row.id).exec())?.toJSON()).toStrictEqual({ ...row, opening_clock: null });
+      expect(await readRegister(sessions)).toStrictEqual(register);
+      expect(await stored()).toStrictEqual({ v0: [], v1: [], v2: [], v3: [], v4: storedRows.map((row) => ({ ...row, opening_clock: null })) });
+    } finally { await db.close(); }
+  });
+
+  it('CKM2 a session opened on version 3 is counted and closed after the upgrade as before', async () => {
+    const { open, versionThreeApp } = store(makeStorage());
+    await versionThreeApp(async (sessions) => {
+      expect((await sessions.bulkInsert([{ ...openSession, ...V3 }])).error).toEqual([]);
+    });
+    const db = await open();
+    try {
+      const sessions = await addRegisterSessionCollection(db);
+      await startCounting(sessions, openSession.id);
+      await closeSession(sessions, openSession.id, { counted: { cash: 10000 }, closedBy: 'cashier-1' });
+      expect((await sessions.findOne(openSession.id).exec())?.toJSON()).toMatchObject({
+        status: 'closed', opened_at_gmt: openSession.opened_at_gmt, counted: { cash: 10000 }, closed_by: 'cashier-1', opening_clock: null,
+      });
+    } finally { await db.close(); }
   });
 
   it("opens a new database without migrating, and stores a status outside today's set, a superseded session and a resumed session's server_session_id", async () => {

@@ -32,6 +32,13 @@ export function paymentFacts(row: Record<string, unknown>, method: string): Paym
   return { cash, provider: named || (!cash && row.capture_mode !== 'manual'), held: !LEDGER_NO_MONEY_STATUSES.has(row.status as string) };
 }
 
+/** One `payments` entry from a payment record row. The caller has checked that `id` and `method_id` are text. */
+export function wirePayment(row: Record<string, unknown>, gateway: Gateway): WooRefundData['payments'][number] {
+  const methodId = row.method_id as string;
+  return { id: row.id as string, methodId, name: methodId === gateway.methodId ? gateway.name : methodId,
+    page: row.capture_mode === 'webview' || row.capture_mode === 'gateway', ...paymentFacts(row, methodId) };
+}
+
 /** What the earlier refunds gave back for one order line, in minor units. `counted`: how many refund lines had a quantity.
  * `rates`: the tax per rate id in millionths, or null when a refund's rates can't be read or don't add up to its tax. */
 type GivenBack = { net: number; tax: number; counted: number; rates: Map<string, bigint> | null };
@@ -325,9 +332,7 @@ async function workOut(context: SyncContext, payload: Selection & { totalMinor?:
   for (const row of ledger.payments ?? []) {
     if (!row || typeof row !== 'object' || !('id' in row) || typeof row.id !== 'string' || !row.id
       || !('method_id' in row) || typeof row.method_id !== 'string' || !row.method_id || payments.some(p => p.id === row.id)) throw badLedger();
-    const method = row.method_id;
-    payments.push({ id: row.id, methodId: method, name: method === methodId ? gateway.name : method,
-      page: 'capture_mode' in row && (row.capture_mode === 'webview' || row.capture_mode === 'gateway'), ...paymentFacts(row, method) });
+    payments.push(wirePayment(row, gateway));
   }
 
   const roundingLeft = roundingMinor ? roundingFees(raw.fee_lines, currency) : undefined;

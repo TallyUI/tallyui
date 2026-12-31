@@ -43,9 +43,9 @@ it('O1 a register opened at the store midnight gets the day of its own opening t
     timezone: zone, softwareVersion: '1.0.0', tenderInProgress: false, drafts: null, liveSale: null,
   }));
   await waitFor(() => expect(result.current.loading).toBe(false));
-  // The clock passes midnight once the opening has read it as ISO text.
+  // The clock check reads the clock first, then the opening does. The clock passes midnight right after that.
   let reads = 0;
-  vi.spyOn(Date.prototype, 'toISOString').mockImplementation(() => (reads++ === 0 ? before : after));
+  vi.spyOn(Date.prototype, 'toISOString').mockImplementation(() => (reads++ < 2 ? before : after));
   await act(() => result.current.actions.openSession({ expectedFloatMinor: 10000, countedFloatMinor: 10000 }));
   vi.restoreAllMocks();
   const [row] = await db.register_sessions.find({ selector: { status: 'open' } }).exec();

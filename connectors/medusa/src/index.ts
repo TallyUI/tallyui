@@ -1,6 +1,7 @@
 import { combinePullAdapters, createReconcileFeed, SignInError, type ConnectorAuth, type CustomerInput, type CustomerPatch, type ServerCapabilities, type SyncContext, type TallyConnector } from '@tallyui/core';
 
 import { readCapabilities } from './capabilities';
+import { medusaStoreClock } from './store-clock';
 import { searchMedusaCustomers, searchMedusaCustomersPage, createMedusaCustomer, getMedusaCustomer, updateMedusaCustomer } from './customers';
 import { medusaProductSchema } from './schemas/products';
 import { createMedusaProductTraits } from './traits/product';
@@ -182,7 +183,7 @@ const medusaConnectorParts = {
 
 /** Medusa connector using an admin user's Bearer JWT; like createMedusaConnector(), one per store session with its own feed. */
 export const createMedusaAdminUserConnector = (options: { stockLocationId?: string } = {}): TallyConnector => ({
-  ...createMedusaConnector(options), auth: medusaAdminUserAuth, capabilities: medusaCapabilities,
+  ...createMedusaConnector(options), auth: medusaAdminUserAuth, capabilities: medusaCapabilities, storeClock: medusaStoreClock,
   productEdit: medusaProductEdit,
   orderEdit: medusaOrderEdit,
   paymentOutcomes: medusaPaymentOutcomes,

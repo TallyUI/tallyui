@@ -311,6 +311,8 @@ export function openSession(
     held?: { cashMinor: number; orderIds: readonly string[] };
     /** The cashier confirmed a count below the held cash, so the float is zero. */
     acceptBelowHeld?: boolean;
+    /** The clock question the cashier opened past. */
+    openingClock?: RegisterSession['opening_clock'];
     openedBy: string;
     /** The store's day, not the device's UTC day. */
     businessDay: { year: number; month: number; day: number };
@@ -357,6 +359,7 @@ export function openSession(
     opening_counted_minor: heldCashMinor > 0 ? countedFloatMinor : null,
     opening_held_minor: heldCashMinor > 0 ? heldCashMinor : null,
     opening_held_order_ids: held && heldCashMinor > 0 ? [...held.orderIds] : null,
+    opening_clock: input.openingClock ?? null,
     opening_variance_minor:
       input.expectedFloatMinor === null ? null : countVariance(float, input.expectedFloatMinor),
   });

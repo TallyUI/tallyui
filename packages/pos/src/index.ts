@@ -243,6 +243,7 @@ import { minorToDecimal as registerMinorToDecimal } from './register';
 /** @deprecated Use `minorToMajor(minor, digits)` from `@tallyui/core`, which also rejects an amount that is not a safe integer. */
 export const minorToDecimal: (minor: number, exponent: number) => string = registerMinorToDecimal;
 export { useRegisterSession, RegisterTenderInProgressError, RegisterSaleSavingError, RegisterSessionAlreadyOpenError, RegisterCloseIncompleteError, RegisterOpeningCountBelowHeldError, RegisterHeldCashChangedError, RegisterLateRefundsChangedError, RegisterPageSaleNotBookedError, type UnbookedPageSale, RegisterApprovalRequiredError, type ApprovalNeeded, type UseRegisterSessionOptions, type UnlistedRefund } from './register';
+export { RegisterClockRefusedError, RegisterClockQuestionError, type OpeningClockQuestion } from './register';
 export { cashToReturnMinor } from './tender';
 export { cashVoidRefusal, type CashVoidRefusal, nearestPayableCash, roundedPickTarget, remainderEntriesMinor, writeOffLeg, roundedDue, tenderRounding } from './tender';
 export type { TenderRounding } from './tender';

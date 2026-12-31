@@ -2707,7 +2707,7 @@ describe("the store's currency and running totals (#3335)", () => {
     expect(await ledger()).toStrictEqual(before);
   });
 
-  it('R4 one currency: what a day stores and queues is what it was before (literals from aa66b8e4c)', async () => {
+  it('R4 one currency: what a day stores and queues is what it was before (literals from aa66b8e4c, with the empty clock answer of schema 4)', async () => {
     noon();
     const row = info('till-1', { counters: all });
     await bind(row);
@@ -2719,7 +2719,7 @@ describe("the store's currency and running totals (#3335)", () => {
         expected_float_minor: null, counted_float_minor: 10000, opening_counted_minor: null, opening_held_minor: null, opening_held_order_ids: null,
         opening_variance_minor: null, approval_required: false, approver_token: null, closed_without: null, count_note: null, pending_status: 'closed',
         server_expected: null, server_sales_count: null, server_session_id: null, server_status: null, status_at: '2026-09-16T12:00:00.000Z',
-        counted: { cash: 11500 }, closed_by: '7', closure_id: 'S', closed_at_gmt: '2026-09-16T12:00:00.000Z',
+        counted: { cash: 11500 }, closed_by: '7', closure_id: 'S', closed_at_gmt: '2026-09-16T12:00:00.000Z', opening_clock: null,
       },
       report: {
         id: 'S', session_id: 'S', register_id: 'R', store_key: 'store', number: 42, opened_at: '2026-09-16T12:00:00.000Z', business_day: '2026-09-16', closed_by: '7',

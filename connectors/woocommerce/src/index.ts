@@ -13,6 +13,7 @@ import { createWooOrders, WOO_ORDER_FILTERS, WOO_ORDER_SORTS } from './orders';
 import { createWooRefunds } from './refunds';
 import { wooStoreSettings, readWooCapabilities } from './store-settings';
 import { wooListRegisters, wooRegisterTotals } from './registers';
+import { wooStoreClock } from './store-clock';
 import { wooClosures } from './closures';
 import { wooPaymentMethods } from './payment-methods';
 import { wooShippingMethods } from './shipping-methods';
@@ -96,6 +97,7 @@ const wooConnectorParts = {
   capabilities: readWooCapabilities,
   listRegisters: wooListRegisters,
   registerTotals: wooRegisterTotals,
+  storeClock: wooStoreClock,
   closures: wooClosures,
   receiptTemplates: wooReceiptTemplates,
   // WCPOS wcpos/v2/push/orders: cancels an order the store refused, only when its own record shows nothing paid.

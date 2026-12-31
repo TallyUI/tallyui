@@ -901,9 +901,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setError(sentence);
     return sentence;
   }
+  /** What an idle reset carries from the empty sale to the new one. */
+  type KeptSale = Pick<Order, 'addresses' | 'addressSource' | 'taxExempt' | 'taxExemptReason'>;
   // newSale()'s body (see its doc comment for the guards): `newSale()` is `resetSale()` after newSale's guard, on the default customer.
   function resetSale(customer: CustomerSummary | null = defaulted(), restored?: OrderBuilder, restoredTax?: SaleTax,
-    kept?: { addresses: SaleAddresses; addressSource: SaleAddressSource }): string | null {
+    kept?: KeptSale): string | null {
     if (inFlight.current && !pending.current) return showRefusal(SALE_SAVING);
     if (pending.current && confirmed.current !== pending.current) {
       if (inFlight.current) checkStored(pending.current);
@@ -928,7 +930,16 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const tax = restoredTax ?? contextFor(taxInput(customer, kept?.addresses));
     const next = restored ?? createOrderBuilder({ currency: settings.currency, taxContext: tax.taxContext });
     if (customer !== null) next.setCustomer(customer);
-    if (!restored && kept) next.setAddresses(kept.addresses, kept.addressSource);
+    if (!restored && kept?.addresses) next.setAddresses(kept.addresses, kept.addressSource ?? 'entered');
+    let exemptTold: string | null = null;
+    // #3611: the mark and its reason stay as far as the new settings allow them, and the cashier is told what went.
+    if (!restored && kept?.taxExempt) {
+      if (mayStayExempt(tax)) {
+        next.setTaxExempt(true);
+        if (kept.taxExemptReason && reasonMode !== undefined) next.setTaxExemptReason(kept.taxExemptReason);
+        else if (kept.taxExemptReason) exemptTold = TAX_EXEMPT_REASON_REMOVED;
+      } else exemptTold = TAX_EXEMPT_REMOVED;
+    }
     if (restored) for (const leg of restored.getSnapshot().payments) {
       if (leg.status === 'pending' && lateTaken.has(lateTakenKey(restored.getSnapshot().id, leg.id))) restored.noteProviderTaken(leg.id);
     }
@@ -946,7 +957,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     // Live at once, so a resume() in the same tick (switchSale) sees the cart before the next render.
     stageNow.current = { kind: 'cart' };
     setStage(stageNow.current);
-    setError(null);
+    // #3611: a second settings change leaves the message of the first, which nobody may have read yet.
+    setError((told) => exemptTold ?? (kept && (told === TAX_EXEMPT_REMOVED || told === TAX_EXEMPT_REASON_REMOVED) ? told : null));
     return null;
   }
   useEffect(() => {
@@ -1003,7 +1015,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     keptCoupons.current = undefined; keptLegIds.current = [];
     setError(COUPONS_UNSUPPORTED);
   }
-  // New tax settings or currency wait until the sale is idle (an empty cart), then start a new sale keeping its customer:
+  // New tax settings or currency wait until the sale is idle (an empty cart), then start a new sale keeping its customer, addresses and exempt mark:
   // a sale in progress (lines, tender or receipt) finishes on the settings it started with (a money rule), and an empty
   // sale holding a taken payment waits too, refused with SALE_PARTLY_PAID (row 516).
   const idle = stage.kind === 'cart' && !order.lineItems.length && !order.fees?.length && !order.shipping?.length;
@@ -1022,8 +1034,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       || madeWith.current.taxContextFor !== opts.taxContextFor);
     if (due && holdsTakenPayment()) refuseIdleReset();
     else { resetRefused.current = false;
-      if (due) resetSale(newDefault ? undefined : live.customer ?? null, undefined, undefined,
-        !newDefault && live.addresses ? { addresses: live.addresses, addressSource: live.addressSource ?? 'entered' } : undefined);
+      if (due) resetSale(newDefault ? undefined : live.customer ?? null, undefined, undefined, newDefault ? undefined : live);
     }
   });
   /**
@@ -1103,6 +1114,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
 
   const reasonMode = opts.capabilities?.taxExempt === true ? opts.capabilities.taxExemptReason : undefined;
   const reasonBlocked = reasonMode === 'required' && (opts.capabilities?.orderCreate ?? 0) < TAX_EXEMPT_REASON_ORDER_CREATE_VERSION;
+  /** Whether an exempt sale made again on `tax` may keep its mark (an idle reset, a resume). */
+  function mayStayExempt(tax: SaleTax) { return opts.capabilities?.taxExempt === true && !reasonBlocked && !tax.taxContext.pricesIncludeTax; }
 
   /** #1064: a customer's tax ids cleanTaxIds would refuse (a defaultCustomer, a restored draft) start no tender. */
   function taxIdsRefusal(): string | null {
@@ -1957,7 +1970,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       builderNow.current.setTaxExempt(on);
       removalEpoch.current++;
       setError((current) => current === TAX_EXEMPT_UNAVAILABLE || current === TAX_EXEMPT_PAYMENT_TAKEN || current === TAX_EXEMPT_LOCKED || current === TAX_EXEMPT_COUPONS || current === TAX_EXEMPT_CONVERTED_LINE
-        || current === TAX_EXEMPT_REASON_REQUIRED || current === TAX_EXEMPT_REASON_NOT_SENDABLE ? null : current);
+        || current === TAX_EXEMPT_REASON_REQUIRED || current === TAX_EXEMPT_REASON_NOT_SENDABLE
+        || current === TAX_EXEMPT_REMOVED || current === TAX_EXEMPT_REASON_REMOVED ? null : current);
       return true;
     },
     /** Sets or clears the staff-only exemption reason; it changes no money and refuses once a payment is captured or in motion. */
@@ -1976,7 +1990,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (normalized && reasonMode === undefined) { setError(TAX_EXEMPT_REASON_UNAVAILABLE); return false; }
       builderNow.current.setTaxExemptReason(normalized);
       setError((current) => current === TAX_EXEMPT_REASON_LOCKED || current === TAX_EXEMPT_REASON_NEEDS_TEXT || current === TAX_EXEMPT_REASON_NOT_EXEMPT || current === TAX_EXEMPT_REASON_UNAVAILABLE
-        || current === TAX_EXEMPT_REASON_REQUIRED || current === TAX_EXEMPT_REASON_NOT_SENDABLE ? null : current);
+        || current === TAX_EXEMPT_REASON_REQUIRED || current === TAX_EXEMPT_REASON_NOT_SENDABLE || current === TAX_EXEMPT_REASON_REMOVED ? null : current);
       return true;
     },
     /**
@@ -2984,7 +2998,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         if (saved.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That parked sale is in another currency';
         // Taxed for the customer the draft restores (a refused one isn't).
         const restoredTax = contextFor(taxInput(saved.customer && !customerRefusal(saved.customer) ? saved.customer : null, saved.addresses));
-        const removed = saved.taxExempt && (opts.capabilities?.taxExempt !== true || reasonBlocked || restoredTax.taxContext.pricesIncludeTax);
+        const removed = saved.taxExempt && !mayStayExempt(restoredTax);
         const source = removed ? saved.exemptedFrom! : saved;
         const carriedDraft = !!source.coupons?.length && source.coupons.every((coupon) => coupon.carried);
         const { keepTaxRates, keepCoupons: keep } = draftKeeps(source);

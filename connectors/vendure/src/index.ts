@@ -2,6 +2,7 @@ import { combinePullAdapters, createReconcileFeed, type TallyConnector } from '@
 
 import { vendureAuth } from './auth';
 import { readVendureCapabilities } from './capabilities';
+import { vendureStoreClock } from './store-clock';
 import { vendureProductSchema } from './schemas/products';
 import { createVendureProductTraits } from './traits/product';
 import { createVendureProductSync } from './sync/products';
@@ -122,6 +123,7 @@ export const createVendureConnector = (options: {
 
     // Re-reads a restored session's capabilities; with an API key and no sign-in, the only reader.
     capabilities: (context) => readVendureCapabilities(context.baseUrl, context.headers, { fetch: context.fetch, signal: context.signal }),
+    storeClock: vendureStoreClock,
   };
 };
 
