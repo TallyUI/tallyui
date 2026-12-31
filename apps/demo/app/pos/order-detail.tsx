@@ -3,13 +3,13 @@ import { useState, type ReactNode } from 'react';
 import { Platform, ScrollView, View } from 'react-native';
 import { Stack, useLocalSearchParams, useRouter } from 'expo-router';
 import {
-  Button, OrderCustomer, OrderDetail, OrderDetailActions, OrderEditForm, PosIcon, RecordTabs, RefundModal, StatusBadge, Text, type OrderEditCustomer, type OrderStatus,
+  Button, OrderCustomer, OrderDetail, OrderDetailActions, OrderEditForm, PosIcon, RecordTabs, RefundModal, SalePayments, StatusBadge, Text, type OrderEditCustomer, type OrderStatus,
 } from '@tallyui/components';
 import {
-  decideOrderEdit, formatMoney, type OrderEdit, type OrderEditAddress, type OrderEditField, type OrderEditSnapshot, type StoreOrder,
+  decideOrderEdit, defaultPaymentMethods, formatMoney, type OrderEdit, type OrderEditAddress, type OrderEditField, type OrderEditSnapshot, type StoreOrder,
   type SyncContext,
 } from '@tallyui/core';
-import { useOrderEdit } from '@tallyui/pos';
+import { useOrderEdit, type CorrectTenderInput, type PosOrder } from '@tallyui/pos';
 
 const square = (fill: string) => `data:image/svg+xml,${encodeURIComponent(`<svg xmlns="http://www.w3.org/2000/svg" viewBox="0 0 40 40"><rect width="40" height="40" fill="${fill}"/></svg>`)}`;
 const watchThumb = square('#1f2937');
@@ -112,6 +112,16 @@ const CASHIER = 'Brenda Walsh';
 const SHOWN_STATUSES: readonly OrderStatus[] = ['pending', 'on-hold'];
 const shownStatus = (status: string): OrderStatus => SHOWN_STATUSES.find((known) => known === status) ?? 'pending';
 
+/** The till's own record of the sale, in the session that is open: what `SalePayments` reads. */
+const TILL = { registerId: 'register-1', session: { id: 'session-1', status: 'open' } };
+const PLACED_AT = '2026-12-02T14:30:00Z';
+const TILL_SALE: PosOrder = {
+  id: 'till-sale', createdAt: PLACED_AT, updatedAt: PLACED_AT, currency: 'USD', pricesIncludeTax: false, lines: [], customer: null,
+  subtotalMinor: 11362, totalMinor: 11362, taxMinor: 0, discountMinor: 0, taxRounding: { granularity: 'per_order', mode: 'half_away_from_zero' },
+  sessionId: TILL.session.id, registerId: TILL.registerId, commandId: 'command-1', syncStatus: 'applied', serverRefs: { orderId: '35895', displayId: '35895', totalMinor: 11362 },
+  payments: [{ id: 'payment-1', method: 'cash', amountMinor: 11362, tenderedMinor: 12000, changeMinor: 638, sessionId: TILL.session.id, takenAt: PLACED_AT }],
+};
+
 const EDIT_STATES = { reading: 'Reading the order…', read_failed: 'Could not read the order', not_found: 'This order is not in the store' };
 
 const renderPicker = ({ onSelect, disabled }: { onSelect: (next: OrderEditCustomer) => void; disabled: boolean }): ReactNode => (
@@ -134,6 +144,16 @@ export default function OrderDetailScreen() {
   const [refundNote, setRefundNote] = useState('');
   const [actionNote, setActionNote] = useState('');
   const [copied, setCopied] = useState(false);
+  const [tillSale, setTillSale] = useState(TILL_SALE);
+  // A fake answer that always says yes: it writes the change on the till's sale, much as the outbox does.
+  const changeMethod = async ({ paymentId, to, by }: CorrectTenderInput) => {
+    await wait();
+    setTillSale((sale) => ({ ...sale, payments: sale.payments.map((payment) => (payment.id !== paymentId ? payment : {
+      id: payment.id, method: to.method, methodId: to.methodId, amountMinor: payment.amountMinor, sessionId: payment.sessionId, takenAt: payment.takenAt,
+      correctedFrom: [...(payment.correctedFrom ?? []), { method: payment.method, methodId: payment.methodId, by, at: new Date().toISOString(), storePaymentId: 'demo' }],
+    })) }));
+    return { kind: 'done' as const, paymentId: 'demo', methodId: to.methodId };
+  };
   // v2's JSON tab copy: the web clipboard, a rejection ignored; native shows the note only.
   const copyText = (text: string) => {
     if (Platform.OS === 'web') globalThis.navigator?.clipboard?.writeText(text).catch(() => {});
@@ -188,7 +208,7 @@ export default function OrderDetailScreen() {
                 taxLines={shown.taxLines.map((line) => ({ label: line.label, amount: money(line.amountMinor) }))}
                 total={money(shown.totalMinor)}
                 // As in v2's order view, the store recorded these payments, so each shows as Captured and the order as Paid in full. The demo computes nothing.
-                paymentSlot={
+                paymentSlot={<>
                   <View testID="order-detail-payments" className="gap-1">
                     <Text className="text-base font-semibold text-foreground">{shown.payments.length > 1 ? 'Payments' : 'Payment'}</Text>
                     {shown.payments.map((payment, index) => (
@@ -200,7 +220,9 @@ export default function OrderDetailScreen() {
                     ))}
                     <Text testID="order-detail-paid-in-full" className="text-sm text-success">Paid in full</Text>
                   </View>
-                }
+                  <Text className="pt-3 text-base font-semibold text-foreground">Taken on this till</Text>
+                  <SalePayments order={tillSale} paymentMethods={defaultPaymentMethods()} offered till={TILL} cashier={{ id: '1', name: CASHIER }} onChange={changeMethod} />
+                </>}
                 // A host shows this list to a manager only.
                 releasedPayments={[
                   { id: 'card-1', amount: '$50.00', reference: 'PAY-35895', name: 'Ana', time: 'Dec 2 at 14:31', reason: 'Reader offline' },

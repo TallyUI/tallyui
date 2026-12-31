@@ -9632,6 +9632,16 @@ report says that the store may count it under the new one. A written report neve
   the old method and the store the new one. The payment method can be looked up on the order in the store.
 - A change waits for as long as the store's payments can't be read, and nothing on the till dismisses it. The register can still close;
   the amount counts under the old method, and a further change of that payment is refused until then.
+- The till also looks by itself for a change that waits, in `useOrderOutbox`: at start, then after 10 seconds, a minute
+  and every five minutes; a change or a check by hand starts these waits again. It only reads and records only a yes; it never sends a
+  change again and never drops one. A change older than a day is read until the store has answered once in that run.
+- A payment a reader took keeps its capture mode on the stored sale, so it is not "recorded by hand". Two cases have no such mark: a
+  payment stored before this version, and one on a refused sale that was reopened and finished again. Both are told apart only by the
+  till's list of methods: `SalePayments` gives no button when the payment's own method is listed with a reader. The mode is not carried
+  back on reopening because `useSale` does not restore a draft with a `device` payment: after a reload the sale would be among the
+  parked sales, with its payments, instead of in the cart.
+- A yes that comes between the count and the report's own read makes the report differ from the count by that payment, as with "Check
+  again". The report shows the change and the difference.
 - Another till does not learn of the change.
 - Payments of a closed session, or taken on another register, can't be changed here.
 - The stored payment keeps what it was (`correctedFrom`, oldest first), with who asked, who approved and when.

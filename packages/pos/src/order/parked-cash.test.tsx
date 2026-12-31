@@ -350,6 +350,16 @@ async function store(order: Order) {
   await act(() => db.pos_orders.insert(stored));
   return stored;
 }
+it('OWC9 does not ask about cash the finished sale holds, after a confirmed change of its payment method', async () => {
+  const leg = { ...cash(), id: '1798156818096-7' }; // an id the finished sale does not keep, so only the method and the time tell
+  const stored = await store(await earlier([leg]));
+  expect(stored.payments).toMatchObject([{ method: 'cash', takenAt: at }]);
+  expect(stored.payments[0]!.id).not.toBe(leg.id);
+  await act(async () => { await (await db.pos_orders.findOne(stored.id).exec())!.incrementalPatch({ payments: [{ ...stored.payments[0]!,
+    method: 'external', methodId: 'pos_card', correctedFrom: [{ method: 'cash', methodId: 'pos_cash', by: '7', at, storePaymentId: 'store-1' }] }] }); });
+  await unchangedDiscard(await mount());
+  expect(await movements()).toEqual([]);
+});
 async function unchangedDiscard(hook: Awaited<ReturnType<typeof mount>>) {
   const original = await data();
   expect(await hook.ask()).toBeNull();

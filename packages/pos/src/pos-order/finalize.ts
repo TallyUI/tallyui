@@ -6,7 +6,7 @@ import { saleAddresses } from '../order/sale-addresses';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { isTakenAt } from '../order/taken-at';
 import type { ChargeLine, Order, SentOrder } from '../order/types';
-import { countsTowardPaid, legStatus } from '../tender/payment-legs';
+import { countsTowardPaid, legCaptureMode, legStatus } from '../tender/payment-legs';
 import { DEFAULT_TAX_ROUNDING, taxLinesByRate } from '../tax/exact';
 import { taxedLinesFor } from '../tax/taxed-lines';
 import { outboxLogger } from '../outbox/logger';
@@ -425,6 +425,10 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
       && (options.capabilities?.paymentWithoutSession === 1 || payment.sentWithoutSession)
       ? { sentWithoutSession: true as const, ...(payment.soldInSessionIds?.length ? { soldInSessionIds: [...payment.soldInSessionIds] } : {}) } : {}),
     ...(payment.captureMode === 'server' ? { captureMode: 'server', ...(typeof payment.paymentIntentId === 'string' && payment.paymentIntentId.length >= 1 && payment.paymentIntentId.length <= 255 && !payment.paymentIntentId.includes('\u0000') ? { paymentIntentId: payment.paymentIntentId } : {}) } : {}),
+    // Any other mode a reader took it with is kept, so its method is not changed by hand (`tenderCorrectionBlock`). `reopen.ts` does
+    // not carry it back: `useSale` does not restore a draft with a `device` payment, so after a reload the reopened sale would be
+    // among the parked sales instead of in the cart.
+    ...(!['server', 'manual'].includes(legCaptureMode(payment.captureMode) ?? 'manual') ? { captureMode: legCaptureMode(payment.captureMode) } : {}),
   }));
   for (const cut of cuts) {
     const index = order.payments.findIndex((leg) => leg.id === cut.paymentId);
