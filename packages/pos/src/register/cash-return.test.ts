@@ -187,6 +187,19 @@ describe('listed cash from an older draft', () => {
     expect(await record({ paymentId: legacyId, takenAt: at })).toBe('sale_finished');
     expect(await rows()).toEqual([]);
   });
+  it('G9 keeps cash that the finished sale names as a card since (#3618)', async () => {
+    const order = await storeOrder(saleId, 'other', { method: 'external' });
+    await order.incrementalPatch({ payments: order.toMutableJSON().payments.map((payment) =>
+      ({ ...payment, correctedFrom: [{ method: 'cash' as const, by: '7', at: later, storePaymentId: 'store-one' }] })) });
+    expect(await record({ paymentId: legacyId, takenAt: at })).toBe('sale_finished');
+    expect(await rows()).toEqual([]);
+  });
+  it('G10 does not take cash for the card of the same time that the finished sale names as cash since', async () => {
+    const order = await storeOrder(saleId, 'other');
+    await order.incrementalPatch({ payments: order.toMutableJSON().payments.map((payment) =>
+      ({ ...payment, correctedFrom: [{ method: 'external' as const, methodId: 'card', by: '7', at: later, storePaymentId: 'store-one' }] })) });
+    expect(await record({ paymentId: legacyId, takenAt: at })).not.toBe('sale_finished');
+  });
 });
 
 it('T6 an empty list rules out even cash taken before close', async () => {

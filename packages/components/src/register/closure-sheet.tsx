@@ -3,10 +3,11 @@ import { AccessibilityInfo, Animated, ScrollView, View } from 'react-native';
 import type { useRegisterSession } from '@tallyui/pos';
 import { closureDrawerLedger, closureFigures, countVariance, TAX_ROUNDING_MIXED_NOTE, TAX_STORE_PAID_NOTE, REFUND_TAX_NOTE, LATE_REFUND_NOTE, notedLateRefundNote, varianceText } from '@tallyui/pos';
 
-import { useFormatMoney, minorUnitDigits } from '@tallyui/core';
+import { useFormatMoney, minorUnitDigits, type PaymentMethodDescriptor } from '@tallyui/core';
 import { useIntlLocale, useT } from '../i18n';
 import { errorText } from '../lib/error-text';
 import { zoneOption } from '../lib/zone-option';
+import { legTitle } from '../sale/tender-ledger';
 import { Button } from '../ui/button';
 import { Dialog, DialogBody, DialogContent, DialogTitle } from '../ui/dialog';
 import { Text } from '../ui/text';
@@ -50,6 +51,8 @@ export interface ClosureSheetProps {
   /** Renders no print button when absent — printing is a later job (registers c2). */
   onPrint?: () => void | Promise<void>;
   onDone: () => void;
+  /** The store's methods, for the names in the list of changed payment methods. */
+  paymentMethods?: readonly PaymentMethodDescriptor[];
   /**
    * `'dialog'` (the default) is the centred "Register closed" dialog. `'side'` is WCPOS v2's eod-3 right-hand sheet:
    * titled "Closure #n written", the figures scroll, and the footer holds Print closure (outline) and Done (primary) in one row.
@@ -67,7 +70,7 @@ export interface ClosureSheetProps {
  * `presentation="side"` follows WCPOS v2's eod-3 side sheet ("Closure #n written", Print closure and Done in one footer row; TallyUI#1960).
  * Its figures add v2's DRAWER ledger (`closureDrawerLedger`, omitted when its terms do not add up to expected cash), an Other tenders heading and, last, a Session block (cashiers, sales, items sold, discounts, average sale, No sale count) from the closure's own figures, hidden while blind.
  */
-export function ClosureSheet({ register, currency, onPrint, onDone, presentation = 'dialog' }: ClosureSheetProps) {
+export function ClosureSheet({ register, currency, onPrint, onDone, paymentMethods: storeMethods, presentation = 'dialog' }: ClosureSheetProps) {
   const t = useT();
   const locale = useIntlLocale();
   const formatMoney = useFormatMoney();
@@ -78,7 +81,7 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const [error, setError] = useState('');
   if (!closure) return null;
   const drawerMethods = new Set([...Object.keys(closure.counted), ...Object.keys(closure.expected)]);
-  const { cardsToCheck, terminalRefundsOwed, heldCashNotInSales, discardedParkedSales, takenOutsideSession, cashiers, transactionCount, movements,
+  const { cardsToCheck, terminalRefundsOwed, heldCashNotInSales, discardedParkedSales, takenOutsideSession, tenderCorrections, tenderCorrectionsUnconfirmed, cashiers, transactionCount, movements,
     itemsSold, discountMinor, discountCount, paymentMethods, heldOutSales, lateCardPayments: late } = closureFigures(closure);
   const methods = [...drawerMethods];
   for (const { id, salesMinor, refundsMinor } of paymentMethods) {
@@ -104,6 +107,28 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
   const cardTotal = (label: string, value: string | undefined, key = label) => (
     <View key={key} className="flex-row justify-between">
       <Text>{label}</Text><Text className="tabular-nums">{value}</Text>
+    </View>
+  );
+  const tenderChanges = (rows: typeof tenderCorrections, confirmed: boolean) => rows.length > 0 && (
+    <View testID={confirmed ? 'closure-tender-changes' : 'closure-tender-changes-unconfirmed'} className="gap-1">
+      <Text className="text-muted-foreground text-xs font-semibold uppercase">
+        {t(confirmed ? 'closure_sheet.tender_changes' : 'closure_sheet.tender_changes_unconfirmed')}
+      </Text>
+      {rows.map((row, index) => {
+        const { from, to } = row, approver = row.approvedByName || row.approvedBy;
+        // Two methods of one kind have one word for the kind, so their ids tell them apart.
+        const name = (tender: typeof from) => (storeMethods && legTitle(storeMethods, tender))
+          || (from.method === to.method && tender.methodId) || tenderText(tender.method, t);
+        const values = { sale: row.sale, amount: formatMoney({ amount: row.amountMinor, currency: row.currency ?? currency }), from: name(from), to: name(to) };
+        const id = `closure-tender-change-${confirmed ? 'confirmed' : 'unconfirmed'}-${index}-${row.paymentId}`; // One payment can have several rows.
+        return (
+          <View key={id} testID={id}>
+            <Text>{confirmed ? t('closure_sheet.tender_change', { ...values, cashier: row.byName || row.by }) : t('closure_sheet.tender_change_unconfirmed', values)}</Text>
+            {confirmed && !!approver && <Text className="text-muted-foreground text-xs">{t('closure_panel.approved_by', { name: approver })}</Text>}
+          </View>
+        );
+      })}
+      {!confirmed && <Text className="text-muted-foreground text-xs">{t('closure_sheet.tender_changes_unconfirmed_note')}</Text>}
     </View>
   );
   const approvedBy =
@@ -322,6 +347,8 @@ export function ClosureSheet({ register, currency, onPrint, onDone, presentation
                 </Text>
               </View>
             ))}
+            {tenderChanges(tenderCorrections, true)}
+            {tenderChanges(tenderCorrectionsUnconfirmed, false)}
             {presentation === 'side' && (cashiers.length > 0 || transactionCount !== undefined || noSaleCount > 0 || itemsSold !== undefined || discountMinor !== undefined) && (
               <>
                 <Text testID="closure-session" className="text-muted-foreground text-xs font-semibold uppercase">

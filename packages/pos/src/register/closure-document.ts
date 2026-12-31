@@ -15,7 +15,7 @@
  */
 import { minorUnitDigits } from '@tallyui/core';
 import { DEFAULT_SOFTWARE_NAME } from '../receipt/types';
-import { closureFigures } from './closure-figures';
+import { closureFigures, type ClosureFigures } from './closure-figures';
 import type { PaymentMethodTotals } from './closure-payment-methods';
 import { ENGLISH_CLOSURE_LABELS } from './document-labels';
 import { minorToDecimal, formatDecimalMoney } from './money';
@@ -238,7 +238,8 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
       Object.fromEntries(fields.map((key) => [`${key}_display`, context.formatMoney(String(values[key] ?? ''))])),
     ) as T & Record<`${K}_display`, string>;
   const breakdowns = (row.breakdowns ?? {}) as Values;
-  const { cardsToCheck, lateCardPayments: late, terminalRefundsOwed, heldCashNotInSales, heldOutSales, varianceNote, cashiers, discardedParkedSales, takenOutsideSession } = closureFigures({ breakdowns });
+  const { cardsToCheck, lateCardPayments: late, terminalRefundsOwed, heldCashNotInSales, heldOutSales, varianceNote, cashiers, discardedParkedSales, takenOutsideSession,
+    tenderCorrections, tenderCorrectionsUnconfirmed } = closureFigures({ breakdowns });
   const dec = (minor: number) => minorToDecimal(minor, context.exponent);
   const cardRow = (card: NonNullable<typeof late>['lines'][number]) => money({
     order_id: card.orderId, payment_id: card.paymentId, state: card.state,
@@ -278,6 +279,16 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
     const method = Object.values(methods).find((m) => m.method === name) ?? own(methods, name);
     const label = own(context.tenderLabels ?? {}, name);
     return typeof label === 'string' && label ? label : method?.name || name.charAt(0).toUpperCase() + name.slice(1);
+  };
+  const tenderChange = ({ paymentId, orderId, sale, from, to, by, byName, approvedBy, approvedByName, at, amountMinor, currency }: ClosureFigures['tenderCorrections'][number]) => {
+    const amount = minorToDecimal(amountMinor, currency === undefined ? context.exponent : minorUnitDigits(currency));
+    // Two methods of one kind have one label for the kind, so their ids tell them apart.
+    const tenderName = ({ method, methodId }: typeof from) => (methodId && own(context.tenderLabels ?? {}, methodId))
+      || (from.method === to.method && methodId) || methodLabel(method);
+    const approver = approvedByName || approvedBy;
+    return { payment_id: paymentId, order_id: orderId, sale, name: `${context.i18n.tender_correction_sale} ${sale}`,
+      from_name: tenderName(from), to_name: tenderName(to), by: byName || by, ...(approver ? { approver } : {}), changed_at: formatClosureDate(at, context),
+      currency: currency ?? context.currency, amount, amount_display: currency === undefined ? context.formatMoney(amount) : `${amount} ${currency}` };
   };
   const tenders = [...new Set([...Object.keys(counted), ...Object.keys(expected)])].map((name) => {
     const variance = own(variances, name) ?? '';
@@ -399,6 +410,9 @@ function envelope<R extends Values>(row: R, context: ClosureContext, xreport = f
             currency: currency ?? context.currency, amount, amount_display: currency === undefined ? context.formatMoney(amount) : `${amount} ${currency}` };
         }),
       } : {}),
+      ...(tenderCorrections.length ? { has_tender_corrections: true, tender_corrections: tenderCorrections.map(tenderChange) } : {}),
+      ...(tenderCorrectionsUnconfirmed.length ? { has_tender_corrections_unconfirmed: true,
+        tender_corrections_unconfirmed: tenderCorrectionsUnconfirmed.map(tenderChange) } : {}),
       opened_at_gmt: row.opened_at,
       opened_by: breakdowns.opened_by ?? null,
       closed_by: row.closed_by ?? null,

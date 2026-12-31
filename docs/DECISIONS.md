@@ -9590,3 +9590,46 @@ message. Confirming the amount the line already has marks nothing. The mark is k
 - When a scan joins a typed line, all of that line stays at the typed price.
 - A sale the store refused keeps the mark when it is reopened; it is on the stored order's line, and is not sent or printed.
 - Nothing removes the mark, on purpose: a cashier's price is changed by a cashier. An app that sets a price nobody typed passes `typed: false`.
+
+## ADR-111 The payment method of a finished sale is changed on the store first
+
+- **Date:** 2026-12-31 · **Status:** Accepted · **Relates to:** ADR-078, ADR-107, #3618
+
+**Decision.** A payment recorded under the wrong method (12.00 as cash that was paid by card) can be recorded under the right one. The till
+asks the store and changes nothing until the store says yes. No money is taken or given back, and the sales total, running total, tax and
+balance never move. After the yes the amount counts under the new method in expected cash and takings.
+
+It is offered only when all of these hold:
+
+- the store lists the ability (WooCommerce: `tender_correction` in `/status`);
+- the store accepted the sale, and no later sale replaced it;
+- the sale is this register's, the payment belongs to the session it has open now, and the drawer is not being counted;
+- no part of the payment was paid back and no hold on it was cancelled;
+- the payment was recorded by hand (cash or an external method), not by a provider, the store's server or its payment page;
+- the sale has no refund, except one the store rejected;
+- no other change of this payment waits for an answer.
+
+The change is written on the stored sale before the store is asked. When the first request ends before anything was sent, or with a no,
+the change is dropped. When it was sent and no answer comes, the payment stays under its old method and the sale keeps the change as not
+confirmed. Asking again sends the same change while the session is open or being counted. After the close it
+only reads. A change found on the store is recorded. When the store refuses, no longer has the sale, or answers that the change is not
+there, the change is dropped. When the store's payments could not be read (no answer, a refused login, a refused read), the change keeps
+waiting, because the first request may have landed. Asking again does not look again for a refund or a later sale; the store judges those.
+
+A copy of the sale that the till still holds (parked, in the cart, or cash to give back) knows its payment by the method it was taken
+with, not by the one it has now. Otherwise the same payment would be counted, or handed back, a second time.
+
+The closing report names both kinds, for information: `breakdowns.tender_corrections` for changes the store confirmed before the close,
+`breakdowns.tender_corrections_unconfirmed` for changes without an answer. The second kind is still counted under the old method, and the
+report says that the store may count it under the new one. A written report never changes.
+
+**Consequences.**
+
+- A change confirmed after the close moves the sale's payment and is on no report: not on the one already written, nor on the next.
+- After the close, a request still on its way can reach the store after the till has read that the change is not there. The till then shows
+  the old method and the store the new one. The payment method can be looked up on the order in the store.
+- A change waits for as long as the store's payments can't be read, and nothing on the till dismisses it. The register can still close;
+  the amount counts under the old method, and a further change of that payment is refused until then.
+- Another till does not learn of the change.
+- Payments of a closed session, or taken on another register, can't be changed here.
+- The stored payment keeps what it was (`correctedFrom`, oldest first), with who asked, who approved and when.
