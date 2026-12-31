@@ -1,5 +1,29 @@
 # @tallyui/connector-medusa
 
+## 6.63.0
+
+### Minor Changes
+
+- eaccdf2: The till checks the device's clock when a register is opened, because a wrong clock puts the wrong time on every sale and report.
+
+  - A clock set before 2020, or more than 24 hours ahead of a Medusa or Vendure store, is refused: the cashier sets the date and time first. Those stores would refuse the opening and every sale.
+  - A clock 10 minutes or more away from the store's time is asked about, and so is one more than a day behind the last use of the register when the store can't be reached. The cashier can open the register anyway. Who did that, and which times were shown, is kept with the session. A record of the register that is dated in the future is asked about once, not at every opening.
+  - **For apps:** pass `readStoreClock` to `useRegisterSession`, from the connector's new `storeClock`. `OpenRegisterCard` shows the refusal and the question. An opening screen of your own must handle `RegisterClockRefusedError` and `RegisterClockQuestionError`, and answer the question with `acceptClock`.
+  - The Medusa and Vendure plugins must send `storeTime` in `GET /tally/v1/info`. With an older plugin the till only compares with the register's last use.
+  - The register sessions schema is now version 4. This is one-way: an app rolled back to an earlier version can't read the register sessions.
+
+- 17f5162: A Medusa or Vendure store can now say in `/tally/v1/info` that it understands a payment taken while no register session was open (`paymentWithoutSession: 1`). At such a store the till leaves that payment out of the session's expected cash and tells the store so, at any order version. No store plugin declares it yet, so no figure changes. A server on `@tallyui/core` that does not declare it refuses such a sale, and the cashier is told why and what to do. Known limit (#3559): when a store declares it and later stops, a sale completed before that is refused until the store declares it again; a server that ignores the field takes the sale and expects more cash than the till. The contract is `docs/contract/payment-without-session.md`.
+
+### Patch Changes
+
+- a4ece9e: The store's time for the clock check at register opening is asked uncached. An answer kept by a browser, a page cache or a CDN carries an old time, and the till would then ask about a clock that is right. The WooCommerce connector also adds a changing `_` value to the address, because a page cache in front of a WordPress site can keep the answer whatever the browser asks for.
+- Updated dependencies [eaccdf2]
+- Updated dependencies [17f5162]
+- Updated dependencies [fff3b14]
+- Updated dependencies [c641214]
+- Updated dependencies [d8ad043]
+  - @tallyui/core@6.63.0
+
 ## 6.62.0
 
 ### Patch Changes

@@ -1,5 +1,58 @@
 # @tallyui/connector-woocommerce
 
+## 6.63.0
+
+### Minor Changes
+
+- eaccdf2: The till checks the device's clock when a register is opened, because a wrong clock puts the wrong time on every sale and report.
+
+  - A clock set before 2020, or more than 24 hours ahead of a Medusa or Vendure store, is refused: the cashier sets the date and time first. Those stores would refuse the opening and every sale.
+  - A clock 10 minutes or more away from the store's time is asked about, and so is one more than a day behind the last use of the register when the store can't be reached. The cashier can open the register anyway. Who did that, and which times were shown, is kept with the session. A record of the register that is dated in the future is asked about once, not at every opening.
+  - **For apps:** pass `readStoreClock` to `useRegisterSession`, from the connector's new `storeClock`. `OpenRegisterCard` shows the refusal and the question. An opening screen of your own must handle `RegisterClockRefusedError` and `RegisterClockQuestionError`, and answer the question with `acceptClock`.
+  - The Medusa and Vendure plugins must send `storeTime` in `GET /tally/v1/info`. With an older plugin the till only compares with the register's last use.
+  - The register sessions schema is now version 4. This is one-way: an app rolled back to an earlier version can't read the register sessions.
+
+- fff3b14: The till can leave a payment that was taken while it knew no open register session out of the expected cash and the takings of the session that completes its sale. It does so only at a store that declares `paymentWithoutSession`, and no connector declares it yet, so expected cash and takings stay as they were. At such a store the sale stays in the sales total, and the closing report names the payment with "Not counted in this session; In the sales total", so takings plus those lines equal the sales total.
+
+  WooCommerce does not declare it, because WCPOS 2.0.12 would then leave the payment out of its sales total and its running total too. Its expected cash stays too high by such a payment, and the closing report goes on naming it (#3554).
+
+  New: the `paymentWithoutSession` store capability, `noSession` on an `order.create` payment, `in_sales` on a closure's `taken_outside_session` rows, `payBackSessionOf`, which names the session that must be open to hand a payment back, and `REOPEN_PAYMENT_NO_SESSION`, the sentence shown when a reopened sale with such a payment can't be paid back.
+
+  The order database moves to schema version 38 and does not go back: an older build does not show orders stored by this one.
+
+- c641214: The till can record a payment of a finished sale under another method, for example 12.00 rung up as cash that was paid by card. The store is asked first, and nothing moves on the till until it says yes; then the amount counts under the new method in expected cash and takings. The sales total, running total, tax and balance never move.
+
+  It works for payments recorded by hand, on the register and in the open session that took them, on a sale without a refund, at a WooCommerce store whose WCPOS lists `tender_correction`.
+
+  The closing report names the session's changed payment methods under "Payment methods changed", and those the store had not confirmed under "Payment changes not confirmed". The second list still counts under the old method. The closing sheet shows both; a printed report shows them when its template prints `tender_corrections` and `tender_corrections_unconfirmed`. A change confirmed after the close is on no report.
+
+  New: the `tenderCorrection` connector call and store capability; `correctTender`, `checkTenderCorrection` and the `tenderCorrection` option of `useOrderOutbox`; `tenderCorrectionBlock`; `closureFigures().tenderCorrections` and `.tenderCorrectionsUnconfirmed`; the `paymentMethods` prop of `ClosureSheet`.
+
+- d8ad043: A till can now list and search the people who may work at it, for example to fill the Cashier filter on the orders list. The new optional connector method is `searchCashiers(context, query, options?)`, and the WooCommerce connector has it. It lists a store's administrators, shop managers and cashiers by last name, a page at a time, with the store's count of all matches. A cashier's login can list them too, not only a manager's.
+
+  Each person comes with an id, a name and, when the account has one, an email. Addresses and tax numbers are never passed on. Medusa, Vendure and Shopify do not have the method yet, so an app shows no cashier search there.
+
+  New types: `StoreCashier` and `StoreCashierPage`.
+
+- 652f718: A WooCommerce refund of everything on a cash-rounded sale can now hand the rounding back. `wooRefundQuote` and `wooRefundToStore` take `cashRoundingMinor` when the refund gives back the last items of the order and the amount is exactly what is left of the order's Rounding fee; the fee goes on the refund as its own line. It is refused when an earlier refund in the store may have given it back already (money put to no row of the order, more on a row than was sold on it, or a row sold below 0 that it touched and did not take back whole), unless the new refund takes all the money left. Before, any refund with that field was refused. Refunds without the field are unchanged.
+- 532778d: Refunding a WooCommerce order now tells the cashier, before confirming, about money the refund does not explain. If the merchant already gave back an amount in the store without saying for what, the till names that amount. If every item comes back while an amount was taken off the order, such as a deposit, the till says how much of it is not settled; when the order has no shipping or fee, it says nothing. The cashier then chooses "Refund anyway" or "Cancel"; the refund amount does not change. `wooRefundQuote` returns the figures as `unnamedRefundedMinor` and `unsettledDeductionMinor`, and `RefundForm` shows them when the app passes them on in its `quote`.
+
+### Patch Changes
+
+- a4ece9e: The store's time for the clock check at register opening is asked uncached. An answer kept by a browser, a page cache or a CDN carries an old time, and the till would then ask about a clock that is right. The WooCommerce connector also adds a changing `_` value to the address, because a page cache in front of a WordPress site can keep the answer whatever the browser asks for.
+- d5845a3: An order read from WooCommerce now carries the tax IDs the store keeps on it, in `customer.taxIds`. `OrderCustomer` shows them on the opened order and a reprint of a store order prints them. A guest order that has tax IDs but no name and no email now has a `customer` instead of `null`.
+
+  A payment moved to another method in WCPOS ("Change tender") is now read as the one payment that stands. Before, the order view and the reprint also listed the first payment and its negative counter-row. The amounts add up to the same sum.
+
+- fc79cef: WooCommerce: a refund on an order whose payment method was changed in WCPOS is read correctly when the first answer was lost or incomplete. Before, it could stay unconfirmed at the till, or the till could say the rest was owed on the old payment method: the changed payment was counted as still owed, or the payment that replaced it was not known.
+- dc96e1a: When another plugin changed a customer's tax number to one that differs only by its country letters, such as 123456789 where the store lists DE123456789, the next save of the customer's tax numbers overwrote it without a word. The connector now gives that number as an unlisted one, so the cashier can be shown it, and refuses to save the tax numbers until it has been seen. The refusal names the numbers the store holds. A number the store lists under two types needs to be seen only once. A number that WCPOS itself wrote in another form is still not reported, and the numbers on an order compare as before.
+- Updated dependencies [eaccdf2]
+- Updated dependencies [17f5162]
+- Updated dependencies [fff3b14]
+- Updated dependencies [c641214]
+- Updated dependencies [d8ad043]
+  - @tallyui/core@6.63.0
+
 ## 6.62.0
 
 ### Minor Changes

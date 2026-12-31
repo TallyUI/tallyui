@@ -1,5 +1,90 @@
 # @tallyui/components
 
+## 6.63.0
+
+### Minor Changes
+
+- 9ae7373: Cash taken while no register session was open can now be given back later without leaving the drawer short. Once a closing report has named that cash, cancelling the payment, or discarding its parked sale with the cash given back, asks first and records a pay-out in the open session, so the count adds up. Discarding a parked sale now asks whether such cash was given back or kept, as it does for other cash. Cash that no closing report has named yet is cancelled as before on the register that took it. On another register the till refuses: "This cash was taken on another register. Give it back there, or close that register first."
+
+  For apps: `EarlierCash` has a new optional member `noSessionCash`, which the register's `actions` provide. `returnEarlierCash` takes `noSessionRegisterId` in place of `takenIn`, and can answer `'other_register'`. `voidRefusal` has the new reason `'other_register'`, and `EARLIER_CASH_OTHER_REGISTER` is exported. For such cash `voidTender` returns `false` until the register has answered, so ask through `voidEarlierCash` when `isEarlierCash` says so. `discardCash` now gives an amount for it, and `discardWithApproval` then needs the answer.
+
+- 6a15b38: When a parked sale's cash is recorded as given back and the discard is then refused, the till now says the cash is already recorded and not to refund the order before a manager has checked it. Before, it said to refund the order, which counted the same cash out of the drawer twice.
+- eaccdf2: The till checks the device's clock when a register is opened, because a wrong clock puts the wrong time on every sale and report.
+
+  - A clock set before 2020, or more than 24 hours ahead of a Medusa or Vendure store, is refused: the cashier sets the date and time first. Those stores would refuse the opening and every sale.
+  - A clock 10 minutes or more away from the store's time is asked about, and so is one more than a day behind the last use of the register when the store can't be reached. The cashier can open the register anyway. Who did that, and which times were shown, is kept with the session. A record of the register that is dated in the future is asked about once, not at every opening.
+  - **For apps:** pass `readStoreClock` to `useRegisterSession`, from the connector's new `storeClock`. `OpenRegisterCard` shows the refusal and the question. An opening screen of your own must handle `RegisterClockRefusedError` and `RegisterClockQuestionError`, and answer the question with `acceptClock`.
+  - The Medusa and Vendure plugins must send `storeTime` in `GET /tally/v1/info`. With an older plugin the till only compares with the register's last use.
+  - The register sessions schema is now version 4. This is one-way: an app rolled back to an earlier version can't read the register sessions.
+
+- 7e72d21: The closing sheet says when the store has not received the closing: that it still waits to be sent, or that the store refused it or something before it, and that it is saved on this device. `useRegisterSession` returns this as `lastClosureSending` (`'waiting'`, `'refused'` or `undefined`). A till that sends no register commands shows nothing new.
+- 37d82ce: A cashier can now change the tax of a custom item already in the cart, and mark it virtual or downloadable, in the line's Edit form. The tax can only be read there when `canEditTax` is off, as in Add charge. Product lines are unchanged. On a WooCommerce sale that holds its saved tax rates (one resumed with a payment on it, or one the store refused and the till reopened), shipping that takes its tax class from the items now follows a change of that class when an item is added, removed or edited; before, it kept the old rate, so the total can differ from the one shown before this version, and so can the amount given back when an item the store no longer sells is taken off a reopened sale.
+- 17f5162: A Medusa or Vendure store can now say in `/tally/v1/info` that it understands a payment taken while no register session was open (`paymentWithoutSession: 1`). At such a store the till leaves that payment out of the session's expected cash and tells the store so, at any order version. No store plugin declares it yet, so no figure changes. A server on `@tallyui/core` that does not declare it refuses such a sale, and the cashier is told why and what to do. Known limit (#3559): when a store declares it and later stops, a sale completed before that is refused until the store declares it again; a server that ignores the field takes the sale and expects more cash than the till. The contract is `docs/contract/payment-without-session.md`.
+- fff3b14: The till can leave a payment that was taken while it knew no open register session out of the expected cash and the takings of the session that completes its sale. It does so only at a store that declares `paymentWithoutSession`, and no connector declares it yet, so expected cash and takings stay as they were. At such a store the sale stays in the sales total, and the closing report names the payment with "Not counted in this session; In the sales total", so takings plus those lines equal the sales total.
+
+  WooCommerce does not declare it, because WCPOS 2.0.12 would then leave the payment out of its sales total and its running total too. Its expected cash stays too high by such a payment, and the closing report goes on naming it (#3554).
+
+  New: the `paymentWithoutSession` store capability, `noSession` on an `order.create` payment, `in_sales` on a closure's `taken_outside_session` rows, `payBackSessionOf`, which names the session that must be open to hand a payment back, and `REOPEN_PAYMENT_NO_SESSION`, the sentence shown when a reopened sale with such a payment can't be paid back.
+
+  The order database moves to schema version 38 and does not go back: an older build does not show orders stored by this one.
+
+- 6ece56b: A sale the store refused because of its time can be sent. When the store's only complaint is the sale's time (before 2020, or more than 24 hours ahead of the store), Retry now sends the sale with the time of the Retry. Before, every Retry sent the first time again and the sale stayed refused. Sales refused before this version are sent the same way.
+
+  - The till keeps the first time: receipts, its own reports and the closing report don't change. **The store's reports show the sale on the day of the Retry, not on the day it was taken.**
+  - A sale sent as `order.create` 12 or later normally also carries the first time, as the order meta entry "Till clock at sale". It goes without it when the sale already has 50 entries or its own entry of that name, and when it has part quantities and coupons that are sent as codes only.
+  - The orders list names the cause and asks the cashier to set the date and time on the device first.
+  - `isTimeRefusal(error)` is new and tells such a refusal from any other.
+  - The orders schema is now version 39. This is one-way: an app rolled back to an earlier version can't read the orders.
+
+- f2e508a: Search now ignores accents and matches every typed word in any order, as WCPOS v2 does. A cashier who types `creme`, `brulee creme` or `(crème)` finds "Crème brûlée". This covers the product search, the coupon list, the searchable filter chips, and the country and state lists; a coupon is also found by a word of its code together with a word of its detail. A scanned or typed barcode or SKU still opens only its own product, and a typed coupon code is applied as before. `searchMatcher` is exported from `@tallyui/pos`, so your own lists can search the same way.
+- 77b515b: New component `SalePayments`: the payments of a finished sale, with a "Change payment method" button on each one that was recorded by hand and may still be changed. It says why a change was refused, and shows a change the store has not confirmed with "Check again". Place it in the `paymentSlot` of `OrderDetail`, or on your own sale screen.
+
+  The order outbox now looks by itself for a change of payment method that waits for the store's answer: when it opens, then after 10 seconds, a minute and every five minutes. A change or a "Check again" starts these waits from 10 seconds. It only reads, and records only a yes. It needs the `tenderCorrection` option to be there when the outbox opens: one given later gets no look until the outbox opens again.
+
+  A finished sale now stores the `captureMode` of a payment a card reader took, so its method is not changed by hand. Payments stored before this version do not have it.
+
+- c641214: The till can record a payment of a finished sale under another method, for example 12.00 rung up as cash that was paid by card. The store is asked first, and nothing moves on the till until it says yes; then the amount counts under the new method in expected cash and takings. The sales total, running total, tax and balance never move.
+
+  It works for payments recorded by hand, on the register and in the open session that took them, on a sale without a refund, at a WooCommerce store whose WCPOS lists `tender_correction`.
+
+  The closing report names the session's changed payment methods under "Payment methods changed", and those the store had not confirmed under "Payment changes not confirmed". The second list still counts under the old method. The closing sheet shows both; a printed report shows them when its template prints `tender_corrections` and `tender_corrections_unconfirmed`. A change confirmed after the close is on no report.
+
+  New: the `tenderCorrection` connector call and store capability; `correctTender`, `checkTenderCorrection` and the `tenderCorrection` option of `useOrderOutbox`; `tenderCorrectionBlock`; `closureFigures().tenderCorrections` and `.tenderCorrectionsUnconfirmed`; the `paymentMethods` prop of `ClosureSheet`.
+
+- 532778d: Refunding a WooCommerce order now tells the cashier, before confirming, about money the refund does not explain. If the merchant already gave back an amount in the store without saying for what, the till names that amount. If every item comes back while an amount was taken off the order, such as a deposit, the till says how much of it is not settled; when the order has no shipping or fee, it says nothing. The cashier then chooses "Refund anyway" or "Cancel"; the refund amount does not change. `wooRefundQuote` returns the figures as `unnamedRefundedMinor` and `unsettledDeductionMinor`, and `RefundForm` shows them when the app passes them on in its `quote`.
+
+### Patch Changes
+
+- 657b438: `AddressFields`: picking the country the address already has no longer empties a state that the country's list does not know. Another country still drops it.
+- c7ce67d: Pressing Close register twice quickly now starts the count once, and no longer shows an internal error code to the cashier.
+- d75f80b: The register panel no longer shows a cashier an old refusal: it goes when they press Close register, Undo or Approve again, and when the panel is closed. Pressing Close register while the count is already running now closes the panel, and no longer shows an internal error code.
+- Updated dependencies [9ae7373]
+- Updated dependencies [6a15b38]
+- Updated dependencies [eaccdf2]
+- Updated dependencies [7e72d21]
+- Updated dependencies [37d82ce]
+- Updated dependencies [466b5c3]
+- Updated dependencies [1b54ae5]
+- Updated dependencies [6ac4c7a]
+- Updated dependencies [17f5162]
+- Updated dependencies [fff3b14]
+- Updated dependencies [dff2f79]
+- Updated dependencies [5eeaebe]
+- Updated dependencies [d5abd0b]
+- Updated dependencies [6ece56b]
+- Updated dependencies [2a11e46]
+- Updated dependencies [f2e508a]
+- Updated dependencies [77b515b]
+- Updated dependencies [c641214]
+- Updated dependencies [dcafe0b]
+- Updated dependencies [c803b5b]
+- Updated dependencies [d8ad043]
+- Updated dependencies [532778d]
+  - @tallyui/pos@6.63.0
+  - @tallyui/core@6.63.0
+  - @tallyui/primitives@6.63.0
+  - @tallyui/theme@6.63.0
+
 ## 6.62.0
 
 ### Minor Changes
