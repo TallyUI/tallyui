@@ -11,9 +11,10 @@ const sameId = (a: unknown, b: unknown) => typeof a === 'string' && typeof b ===
 const retry = (reason: string, sent: boolean): TenderCorrectionOutcome => ({ kind: 'retry', reason, sent });
 const refused = (code: string, message: string, reason?: string): TenderCorrectionOutcome => ({ kind: 'refused', code, message, ...(reason ? { reason } : {}) });
 
-/** What the read alone settles: nothing was sent. */
+/** What a read that gave no payments settles: nothing was sent. */
 function unsent(outcome: SettleOutcome): TenderCorrectionOutcome {
-  if (outcome.kind === 'refused' || outcome.kind === 'gone') return outcome;
+  if (outcome.kind === 'refused') return { ...outcome, unread: true };
+  if (outcome.kind === 'gone') return outcome;
   return retry(outcome.kind === 'retry' ? outcome.reason : 'bad_body', false);
 }
 

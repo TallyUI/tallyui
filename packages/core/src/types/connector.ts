@@ -441,7 +441,9 @@ export type TenderCorrectionOutcome =
   /** Only for `only: 'read'`: the store's record does not show the change. */
   | { kind: 'absent' }
   /** The store or this check said no; this call changed nothing. */
-  | { kind: 'refused'; code: string; message: string; reason?: string }
+  | { kind: 'refused'; code: string; message: string; reason?: string;
+      /** The store's payments could not be read, so this says nothing about an earlier request. */
+      unread?: true }
   /** The store no longer has the order. */
   | { kind: 'gone' }
   /** No definite answer. `sent: false`: this call changed nothing. `sent: true`: the store may have made the change. */

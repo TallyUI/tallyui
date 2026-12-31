@@ -1,3 +1,4 @@
+import { asTaken } from '../order/own-payments';
 import type { PosOrder } from './types';
 
 type SaleContent = Pick<PosOrder, 'totalMinor' | 'currency' | 'lines' | 'payments'>;
@@ -14,7 +15,7 @@ export function sameSale(stored: SaleContent, retried: SaleContent): boolean {
       return line.id === other.id && line.quantity === other.quantity && line.netMinor === other.netMinor; })
     && stored.payments.length === retried.payments.length
     // A payment recorded under another method since (`correctTender`) is compared by the method it was sold with.
-    && stored.payments.every((payment, i) => (payment.correctedFrom?.[0]?.method ?? payment.method) === retried.payments[i].method
+    && stored.payments.every((payment, i) => asTaken(payment).method === retried.payments[i].method
       && payment.amountMinor === retried.payments[i].amountMinor);
 }
 

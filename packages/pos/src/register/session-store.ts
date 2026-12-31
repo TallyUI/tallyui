@@ -22,7 +22,7 @@ import { countedTillPayments, drawerCountedPayments, excludedSale, paymentsToChe
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, outsideSessionLegs, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
-import { heldByStoredOrder } from '../order/own-payments';
+import { asTaken, heldByStoredOrder } from '../order/own-payments';
 import { isTakenAt } from '../order/taken-at';
 import type { CashRounding, Payment } from '../order/types';
 import { cashReturnId, isCashReturnId } from './cash-return-id';
@@ -540,7 +540,7 @@ export async function recordCashReturn(
     const stored = await readFresh(orders, { selector: { saleId: input.saleId } });
     if (stored.some(order => order.payments.some(payment =>
       payment.id === input.paymentId ||
-      (input.takenAt !== undefined && payment.method === 'cash' && payment.takenAt === input.takenAt)
+      (input.takenAt !== undefined && asTaken(payment).method === 'cash' && payment.takenAt === input.takenAt)
     ))) return 'sale_finished';
   }
 

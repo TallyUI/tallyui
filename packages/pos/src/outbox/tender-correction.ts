@@ -80,6 +80,7 @@ const recordDone = (deps: TenderCorrectionDeps, orderId: string, paymentId: stri
     const { commandId: _commandId, method, methodId, repeated: _repeated, ...who } = correction;
     payment.correctedFrom = [...(payment.correctedFrom ?? []), { method: payment.method,
       ...(payment.methodId !== undefined && { methodId: payment.methodId }), ...(payment.reference !== undefined && { reference: payment.reference }),
+      ...(payment.tenderedMinor !== undefined && { tenderedMinor: payment.tenderedMinor }),
       ...who, storePaymentId }];
     payment.method = method;
     // A sale stores a method named like its kind without an id (`tenderOf`).
@@ -163,6 +164,7 @@ export async function checkTenderCorrection(deps: TenderCorrectionDeps, { orderI
   }
   outboxLogger.info('The store answered a check of a payment\'s method', { orderId, kind: answer.kind });
   if (answer.kind === 'done') await recordDone(deps, orderId, paymentId, correction, answer.paymentId);
-  else if (answer.kind !== 'retry') await dropCorrection(deps, orderId, paymentId, correction.commandId, false);
+  // `unread`: the store's payments could not be read, and the first request may have landed, so the change keeps waiting.
+  else if (answer.kind !== 'retry' && !(answer.kind === 'refused' && answer.unread)) await dropCorrection(deps, orderId, paymentId, correction.commandId, false);
   return answer;
 }

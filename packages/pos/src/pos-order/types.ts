@@ -88,6 +88,8 @@ export interface PosOrderTenderCorrection {
 /** What a payment was before a change of method the store confirmed. */
 export interface PosOrderCorrectedTender {
   method: PaymentMethodKind; methodId?: string; reference?: string;
+  /** What the customer gave, for a payment that was cash. */
+  tenderedMinor?: number;
   by: string; byName?: string; approvedBy?: string; approvedByName?: string;
   /** When the change was asked for. */
   at: string;
