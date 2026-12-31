@@ -6,12 +6,12 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { firstValueFrom } from 'rxjs';
 import { createOrderBuilder, type Payment } from '../order';
-import { liveRecord, openRecord, orderDraftSchema, parkedOrderSummaries$ } from '../order/order-drafts';
+import { liveRecord, openRecord, orderDraftSchema, parkedOrderSummaries$, stampDiscarded } from '../order/order-drafts';
 import { posOrderCollection, type PosOrder } from '../pos-order';
 import type { RegisterSessionCollection } from '../register/session-store';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, TaxProvider } from '../tax';
-import { paymentMadeFrom, unmarkLeft } from './mounted-sales';
+import { endCompletionHold, markLeft, paymentMadeFrom, registerCompletion, unmarkLeft } from './mounted-sales';
 import { useSale } from './use-sale';
 
 // #2898: a new sale that holds a payment while no register session is open. Nothing stored it, so cash could be in the drawer with no record.
@@ -268,6 +268,63 @@ describe('useSale: a new sale with a payment and no session (#2898)', () => {
     expect(till.result.current.order.id).toBe(id);
     expect(till.result.current.demoted).toEqual([]);
     vi.restoreAllMocks();
+  });
+
+  /** Holds the next storage reads of the orders, one after another: `release[0]()` lets the first go. */
+  const holdReads = (count: number) => {
+    const store = db.pos_orders.storageInstance, query = store.query.bind(store), release: (() => void)[] = [], seen: number[] = [];
+    const spy = vi.spyOn(store, 'query');
+    for (let n = 0; n < count; n += 1) {
+      const wait = new Promise<void>(done => { release.push(done); });
+      spy.mockImplementationOnce(async (asked) => { seen.push(n); await wait; return query(asked); });
+    }
+    return { release, seen };
+  };
+
+  it('NSC21 the start-up check waits for a slow resume of the copy before it names it', async () => {
+    const first = renderSale(off), id = await pay(first);
+    await act(async () => { first.unmount(); });
+    await pause();
+    const { release, seen } = holdReads(2);
+    const till = renderSale(off);
+    await pause();
+    expect(seen).toEqual([0]);
+    let answer: Promise<string | null> | undefined;
+    await act(async () => { answer = till.result.current.resume(id); await new Promise(done => setTimeout(done, 60)); });
+    expect(seen).toEqual([0, 1]);
+    release[0]!();
+    await pause(200);
+    expect(till.result.current.demoted).toEqual([]);
+    release[1]!();
+    await act(async () => { expect(await answer).toBeNull(); });
+    await pause(200);
+    expect(till.result.current).toMatchObject({ demoted: [], order: { id } });
+    vi.restoreAllMocks();
+  });
+
+  it.each([
+    ['NSC22', 'discarded', async (id: string) => {
+      const doc = (await db.pos_drafts.findOne(id).exec())!;
+      await doc.incrementalPatch({ data: stampDiscarded(doc.toJSON().data, { at: '2026-08-21T10:00:00.000Z', sessionId: 's1', approvedBy: 'manager@store.test' } as never) });
+    }],
+    ['NSC23', 'left for good', async (id: string) => { markLeft(db.pos_drafts, id); }],
+    ['NSC24', 'being finished', async (id: string) => { registerCompletion(id, db, new Promise<void>(() => {})); }],
+    ['NSC25', 'removed', async (id: string) => { await (await db.pos_drafts.findOne(id).exec())!.remove(); }],
+  ] as const)('%s a copy that is %s while the start-up check runs is not named', async (_id, _what, change) => {
+    const first = renderSale(off), id = await pay(first);
+    await act(async () => { first.unmount(); });
+    await pause();
+    const { release, seen } = holdReads(1);
+    const till = renderSale(off);
+    await pause();
+    expect(seen).toEqual([0]);
+    await act(async () => { await change(id); });
+    release[0]!();
+    await pause(200);
+    expect(till.result.current.demoted).toEqual([]);
+    vi.restoreAllMocks();
+    unmarkLeft(db.pos_drafts, id);
+    endCompletionHold(id, db);
   });
 
   it('NSC20 a payment taken while `orders` is still loading is kept once it is there', async () => {
