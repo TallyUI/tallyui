@@ -90,19 +90,22 @@ describe('useSale resume draft ownership', () => {
     }) as typeof findOne);
   }
 
-  function spyRemove(doc: RxDocument) {
-    Object.defineProperty(doc, 'remove', { configurable: true, writable: true, value: doc.remove });
-    return vi.spyOn(doc, 'remove');
+  /** How a resume takes the parked copy: without money it is removed, with money it is marked as open (#3606). */
+  type Taking = 'remove' | 'patch';
+  function spyRemove(doc: RxDocument, taking: Taking = 'remove') {
+    const target = doc as unknown as Record<Taking, (...args: unknown[]) => Promise<unknown>>;
+    Object.defineProperty(target, taking, { configurable: true, writable: true, value: target[taking] });
+    return vi.spyOn(target, taking);
   }
 
-  async function holdRemove(result: { current: ReturnType<typeof useSale> }, id: string, failure?: Error) {
+  async function holdRemove(result: { current: ReturnType<typeof useSale> }, id: string, failure?: Error, taking: Taking = 'remove') {
     const entered = gate(), remove = gate();
     wrapRead(undefined, (doc) => {
-      const realRemove = doc.remove.bind(doc);
-      spyRemove(doc).mockImplementationOnce(async () => {
+      const real = (doc[taking] as (...args: unknown[]) => Promise<unknown>).bind(doc);
+      spyRemove(doc, taking).mockImplementationOnce(async (...args) => {
         entered.release(); await remove.wait;
         if (failure) throw failure;
-        return realRemove();
+        return real(...args);
       });
     });
     let resuming!: Promise<string | null>;
@@ -137,11 +140,11 @@ describe('useSale resume draft ownership', () => {
     expect(await db.pos_drafts.findOne(order.id).exec()).toBeNull();
   });
 
-  it('Z2 refuses completion before a failed remove can leave a paid draft', async () => {
+  it('Z2 refuses completion before a failed write can leave a paid draft', async () => {
     const onSaleCompleted = vi.fn(), disk = new Error('disk');
     const { result } = renderSale({ onSaleCompleted });
     const { id, payments } = await parkLines(result, true);
-    const move = await holdRemove(result, id, disk);
+    const move = await holdRemove(result, id, disk, 'patch');
     await act(async () => { await result.current.complete(); });
     try {
       expect(result.current.error).toBe(SALE_SAVING);
@@ -154,11 +157,11 @@ describe('useSale resume draft ownership', () => {
     expect(onSaleCompleted).not.toHaveBeenCalled();
   });
 
-  it('P1 refuses a second cash leg and park before unmount during remove', async () => {
+  it('P1 refuses a second cash leg and park before unmount while the copy is marked', async () => {
     const { result, unmount } = renderSale();
     const { id, payments } = await parkLines(result, 200);
     const before = (await db.pos_drafts.findOne(id).exec()).toJSON();
-    const move = await holdRemove(result, id);
+    const move = await holdRemove(result, id, undefined, 'patch');
     try {
       act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).toBeNull(); });
       expect(result.current.error).toBe(SALE_SAVING);
@@ -259,7 +262,7 @@ describe('useSale resume draft ownership', () => {
     ];
     for (const [name, call, refusal, draftId = id] of actions) {
       const before = (await db.pos_drafts.findOne(draftId).exec()).toJSON();
-      const disk = new Error('disk'), move = await holdRemove(result, draftId, disk), held = result.current.order;
+      const disk = new Error('disk'), move = await holdRemove(result, draftId, disk, draftId === paid ? 'patch' : 'remove'), held = result.current.order;
       try {
         let value: unknown;
         await act(async () => { value = await call(result.current); });
@@ -313,7 +316,7 @@ describe('useSale resume draft ownership', () => {
     await act(async () => { expect(await result.current.park()).toBeNull(); });
   });
 
-  it('S1 switches from a live sale to a parked draft and removes that draft', async () => {
+  it('S1 switches from a live sale to a parked draft and keeps its copy, for it holds money', async () => {
     const { result } = renderSale();
     const parked = await parkLines(result, true);
     act(() => { result.current.add(entries[1], traits); });
@@ -322,7 +325,7 @@ describe('useSale resume draft ownership', () => {
     expect(result.current.order.id).toBe(parked.id);
     expect(result.current.order.payments).toEqual(parked.payments);
     expect(result.current.order.lineItems).toEqual(parked.lineItems.map(({ taxFromClass: _frozenRate, ...line }) => line));
-    expect(await db.pos_drafts.findOne(parked.id).exec()).toBeNull();
+    expect(JSON.parse((await db.pos_drafts.findOne(parked.id).exec()).toJSON().data)).toMatchObject({ id: parked.id, payments: [{ id: parked.payments[0].id }], open: { at: expect.any(String) } }); // it holds money (#3606)
     expect(JSON.parse((await db.pos_drafts.findOne(previous.id).exec()).toJSON().data).lineItems).toEqual(previous.lineItems);
   });
 
@@ -389,7 +392,7 @@ describe('useSale resume draft ownership', () => {
     expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
   });
 
-  it('U4 resumes the parked lines and full cash payment and removes the draft', async () => {
+  it('U4 resumes the parked lines and full cash payment and keeps the draft, marked as open', async () => {
     const { result } = renderSale();
     const { id, lineItems, payments } = await parkLines(result, true);
     expect(payments).toHaveLength(1);
@@ -397,7 +400,7 @@ describe('useSale resume draft ownership', () => {
     expect(result.current.order.id).toBe(id);
     expect(result.current.order.lineItems).toMatchObject(lineItems.map(({ id, variantId, quantity, unitPriceMinor }) => ({ id, variantId, quantity, unitPriceMinor })));
     expect(result.current.order.payments).toEqual(payments);
-    expect(await db.pos_drafts.findOne(id).exec()).toBeNull();
+    expect(JSON.parse((await db.pos_drafts.findOne(id).exec()).toJSON().data)).toMatchObject({ id: id, payments: [{ id: payments[0].id }], open: { at: expect.any(String) } }); // it holds money (#3606)
   });
 
   it('U5 refuses the cart edit during the read and resumes the original draft', async () => {
@@ -669,14 +672,14 @@ describe('useSale resume draft ownership', () => {
     expect((await db.pos_drafts.findOne(id).exec()).toJSON()).toEqual(before);
   });
 
-  it('Y1 refuses park and a same-id store order before a failed remove', async () => {
+  it('Y1 refuses park and a same-id store order before a failed write', async () => {
     const { result } = renderSale();
     const parked = await parkLines(result, true);
     const { id } = parked;
     const entered = gate(), remove = gate();
     const disk = new Error('disk');
     wrapRead(undefined, (doc) => {
-      spyRemove(doc).mockImplementationOnce(async () => {
+      spyRemove(doc, 'patch').mockImplementationOnce(async () => {
         entered.release();
         await remove.wait;
         throw disk;
@@ -697,13 +700,13 @@ describe('useSale resume draft ownership', () => {
     expect((await db.pos_drafts.findOne(id).exec()).toJSON()).toEqual(before);
   });
 
-  it('Y2 refuses park and a second same-id resume before a failed remove', async () => {
+  it('Y2 refuses park and a second same-id resume before a failed write', async () => {
     const { result } = renderSale();
     const { id } = await parkLines(result, true);
     const entered = gate(), remove = gate();
     const disk = new Error('disk');
     wrapRead(undefined, (doc) => {
-      spyRemove(doc).mockImplementationOnce(async () => {
+      spyRemove(doc, 'patch').mockImplementationOnce(async () => {
         entered.release();
         await remove.wait;
         throw disk;

@@ -90,6 +90,12 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     { wrapper: ({ children }: { children: ReactNode }) => <MoneyFormatProvider locale={locale}><TaxProvider {...taxProviderProps(settings)}>{children}</TaxProvider></MoneyFormatProvider> });
   }
   const stored = async (id: string) => (await db.pos_drafts.findOne(id).exec())?.toJSON();
+  /** A sale that holds money keeps its stored copy, marked as open in a till (#3606). */
+  async function expectKept(order: Order, shown: Order) {
+    const kept = JSON.parse((await stored(order.id))!.data);
+    expect(kept).toMatchObject({ id: order.id, open: { at: expect.any(String) }, totalMinor: shown.totalMinor, taxMinor: shown.taxMinor });
+    expect(kept.payments).toEqual(JSON.parse(JSON.stringify(order.payments)));
+  }
   const resume = (result: Sale, id: string) => act(async () => result.current.resume(id));
   function expectEmptyCart(result: Sale, id: string) {
     expect(result.current.order.id).not.toBe(id);
@@ -140,7 +146,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     expect(figures(result.current.order)).toEqual(figures(order));
     expect(result.current.order.payments).toEqual(order.payments);
     expect(result.current.error).toBeNull();
-    expect(await stored(order.id)).toBeUndefined();
+    await expectKept(order, result.current.order);
     expect(errors).toEqual([]);
   }
 
@@ -222,7 +228,8 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     const { result } = renderSale(GROSS);
     expect(await resume(result, order.id)).toBeNull();
     expect(result.current.order).toMatchObject({ id: order.id, totalMinor: 2190, taxMinor: 350, paidMinor: 0 });
-    expect(await stored(order.id)).toBeUndefined();
+    if (leg) await expectKept(order, result.current.order); // a cancelled payment is on record too
+    else expect(await stored(order.id)).toBeUndefined();
     expect(errors).toEqual([]);
   });
 
@@ -311,11 +318,11 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
   });
 
   describe('when every payment that counts is the store\'s (locked)', () => {
-    /** The sale opened at `today`'s [total, tax] with its payments as parked, and its draft is gone. */
+    /** The sale opened at `today`'s [total, tax] with its payments as parked; its stored copy stays. */
     async function expectMovedOpen(result: Sale, order: Order, [totalMinor, taxMinor]: readonly [number, number]) {
       expect(result.current.order).toMatchObject({ id: order.id, totalMinor, taxMinor });
       expect(result.current.order.payments).toEqual(order.payments);
-      expect(await stored(order.id)).toBeUndefined();
+      await expectKept(order, result.current.order);
       expect(errors).toEqual([]);
     }
     /** Parks `sale` in `from` and resumes it in `to`: it opens, its [total, tax] of `parked` now `today`. */

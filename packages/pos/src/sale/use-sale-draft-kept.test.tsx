@@ -133,7 +133,6 @@ describe('cause 1: a resumed sale is stored at every moment', () => {
 
   it.each([
     ['L7 autosave off', 400, { autosave: false }, false],
-    ['L8 no session', 400, { session: undefined }, false],
     ['L9 no payments or orders', 0, { orders: undefined }, false],
     ['L10 reopened payments only', 400, {}, true],
   ] as const)('%s removes the parked copy on resume', async (_, held, options, reopened) => {
@@ -142,6 +141,14 @@ describe('cause 1: a resumed sale is stored at every moment', () => {
     await settle();
     expect(till.result.current.order).toMatchObject({ id, balanceDueMinor: 1000 - held });
     expect(await drafts()).toEqual([]);
+  });
+
+  it('L8 no session: a part-paid sale keeps its copy, marked as open, with what is left to pay (#3606)', async () => {
+    const id = await stored(400), till = mount({ session: undefined });
+    await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
+    await settle();
+    expect(till.result.current.order).toMatchObject({ id, balanceDueMinor: 600 });
+    expect(await drafts()).toMatchObject([{ id, open: { at: expect.any(String) }, balanceDueMinor: 600, payments: [{ amountMinor: 400 }] }]);
   });
 
   it('L11 unmount during the claim restores the original parked form', async () => {

@@ -101,7 +101,9 @@ describe('useSale resume of a paid coupon sale after the store changed its price
     expect(result.current.order.coupons).toEqual(order.coupons);
     expect(result.current.order.payments).toEqual(order.payments);
     expect(result.current.error).toBeNull();
-    expect(await stored(order.id)).toBeUndefined();
+    const kept = JSON.parse((await stored(order.id))!.data);
+    expect(kept).toMatchObject({ id: order.id, open: { at: expect.any(String) }, totalMinor: order.totalMinor, taxMinor: order.taxMinor }); // it holds money: the copy stays (#3606)
+    expect(kept.payments).toEqual(JSON.parse(JSON.stringify(order.payments)));
     expect(errors).toEqual([]);
   }
 
