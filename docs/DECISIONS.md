@@ -1131,6 +1131,52 @@ interface OrderCreatePayload {
           - Limit: a sale reopened after its session's close takes the first
             time with it. The store may refuse it for its time once more,
             and a Retry then sends it.
+        - **Amended 2026-12-30 (#3570): the till checks its clock when a
+          register opens.** `actions.openSession` looks at the device's
+          clock once, after the checks that need no write and before
+          anything of the opening is written. A late refund that changed
+          meanwhile can still refuse the opening after it.
+          - Before 2020 on any store, or more than 24 hours ahead of a store
+            that refuses such times (Medusa and Vendure) while that store's
+            time is known: refused, with no way past.
+          - 10 minutes or more away from the store's time, either way: the
+            cashier is asked. On WooCommerce that is also the answer to a
+            clock more than 24 hours ahead, because WooCommerce keeps any
+            readable time.
+          - When the store's time is not known within 3 seconds, the clock
+            is compared with the last use of this register on this till, and
+            a clock more than 24 hours behind it is asked about. It is a
+            question and not a refusal, because the till's own records may
+            have been made with a wrong clock.
+          - It is asked once per such record. After "Open anyway" to that
+            question, this register's times after that opening, up to the
+            date asked about, are left out when they were already on
+            record. A closing report tells: its number rises, so one
+            numbered after the answered session's own report was made later
+            and counts. A session without a closing report has no number
+            and is left out up to that date. The answered session's own
+            times always count. If the answered session has no report,
+            because another till took it over or it was abandoned, the
+            number of the report that was asked about is used. If that
+            has none either, every session with a report counts.
+          - Numbers can change. When the store refuses a report's number,
+            the unsent reports are numbered again by their closing time,
+            and one dated in the future can be asked about again. If the
+            count goes back, for example because the store was restored,
+            later reports are left out until their numbers pass the
+            answered one's or the date is reached.
+          - The till can't tell a record from the future from a clock that
+            is really behind. So where the store's time is not known, a
+            clock that is behind is asked about once too, and the answer
+            stays with that session.
+          - "Open anyway" is kept with the session as `opening_clock` (who,
+            the time shown, the time compared, and with what;
+            `register_sessions` schema 4, one-way) and is recorded as the
+            fact `register.opening-clock-accepted`. It is not sent to the
+            store and not printed on the closing report. It counts for 10
+            minutes of the device's clock.
+          - Not covered: a clock that changes while the register is open,
+            and a register whose opening a store has refused already.
         - A byte-only check of a per-sale fact that has its own code
           (`invalid_quantity`, `underpaid`) may instead run after the claim
           and be stored under that code (below). The two answers are

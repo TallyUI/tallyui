@@ -418,6 +418,14 @@ export interface RefusedOrderSettlement {
   reverse?: (context: SyncContext, request: SettleReverseRequest) => Promise<SettleReverseResult>;
 }
 
+/** The store's own time, as `TallyConnector.storeClock` reads it. */
+export interface StoreClock {
+  /** ISO 8601 with a zone. */
+  at: string;
+  /** The store refuses a time more than 24 hours ahead of its own. */
+  refusesAhead?: true;
+}
+
 /**
  * The main connector interface.
  * Each backend (WooCommerce, Medusa, Vendure, etc.) implements this.
@@ -608,6 +616,11 @@ export interface TallyConnector {
    * included; rejects only with `ConnectorUnauthorizedError`. `undefined` when the connector has no such read.
    */
   registerTotals?: (context: SyncContext, registerId: string) => Promise<RegisterInfo['counters'] | undefined>;
+  /**
+   * The store's own time, for the clock check when a register is opened: online only. Resolves to `undefined` when the
+   * store gives no time that can be used; never rejects. `undefined` when the connector has no such read.
+   */
+  storeClock?: (context: SyncContext) => Promise<StoreClock | undefined>;
   /** The store's Z closures (ADR-093): online only. `undefined` when the connector has none: the app hides its server-closure features. */
   closures?: ClosureReads;
   /**
