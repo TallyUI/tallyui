@@ -640,6 +640,22 @@ describe('cause 1: an edit while the session is away', () => {
     expect(await drafts()).toEqual([]);
   });
 
+  it('RN83 removes the open copy of a paid sale that is finished, with no edit, after the database was opened again', async () => {
+    const id = await stored(1000), till = mount({ session: undefined });
+    await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
+    await settle();
+    await reopenDatabase();
+    expect(await drafts()).toMatchObject([{ id, open: { at: expect.any(String) }, balanceDueMinor: 0, payments: [{ amountMinor: 1000 }] }]);
+    till.rerender();
+    await settle();
+    expect(await drafts()).toHaveLength(1);
+    await act(async () => { await till.result.current.complete(); });
+    expect(till.result.current.stage.kind).toBe('receipt');
+    await settle(); // shorter than the first retry, which would remove the copy too
+    expect(await drafts()).toEqual([]);
+    expect((await db.pos_orders.find().exec()).map(row => row.toJSON())).toMatchObject([{ saleId: id, payments: [{ amountMinor: 1000 }] }]);
+  });
+
   it('U1 stores the edit under the old session, and again once the session is back', async () => {
     const options: Options = {}, id = await stored(400, true), till = mount(options);
     await restored(till);

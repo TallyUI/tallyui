@@ -14,7 +14,7 @@ import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, isLiveLeg, takenWhere } from '../order/order-builder';
 import { isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
-import { demoteLiveDraft, discardedRecord, isCartCopy, mountedLiveDraft, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, outsideSessionLegs, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, unfinishedRecord, type RestartLegs, type UnfinishedRecord } from '../order/order-drafts';
+import { demoteLiveDraft, discardedRecord, isCartCopy, mountedLiveDraft, openRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, outsideSessionLegs, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, unfinishedRecord, type RestartLegs, type UnfinishedRecord } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
 import { patchSale } from '../order/tax-exempt';
@@ -340,6 +340,12 @@ export const HUNG_SAVE_CHECK_MS = 5000;
  * the register can be closed once the retry succeeds (Front desk, 2026-11-23).
  */
 export const SAVE_TIMEOUT_MS = 60_000;
+/** Resolves once all of these have ended, or after `ms`. */
+async function ended(running: Promise<void>[], ms = SAVE_TIMEOUT_MS) {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  try { await Promise.race([Promise.allSettled(running), new Promise<void>(resolve => { timer = setTimeout(resolve, ms); })]); }
+  finally { clearTimeout(timer); }
+}
 // Retry a failed live write after one second, then five, then every thirty seconds.
 const AUTOSAVE_RETRY_MS = [1000, 5000, 30_000];
 /** What an open parked copy keeps of the parked sale it was. */
@@ -727,6 +733,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const generation = useRef(0);
   const autosaves = useRef<Promise<void>>(Promise.resolve());
   const liveDraftId = useRef<string>(undefined);
+  /** The collection the copy `liveDraftId` names is in: the app can pass another one, or none, while the sale is open. */
+  const liveDraftIn = useRef<RxCollection>(undefined);
   /** Where that copy is stored; it says nothing about any other sale. */
   const liveHome = useRef<CopyHome & { drafts: RxCollection }>(undefined);
   const waitingCart = useRef<object>(undefined);
@@ -763,7 +771,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function clearLiveDraft() {
     stopRetry();
     waitingCart.current = undefined; // a later add needs its own write after the removal
-    const id = liveDraftId.current, drafts = opts.drafts;
+    // A database closed and opened again has new collection objects, and the one kept here can no longer remove anything.
+    const id = liveDraftId.current, kept = liveDraftIn.current, passed = autosaveNow.current.opts.drafts;
+    const drafts = kept && passed && sameDrafts(kept, passed) ? passed : kept;
     liveDraftId.current = undefined;
     if (liveHome.current?.open) liveHome.current = undefined; // openStoreOrder() sets liveDraftId itself: that order is no parked copy
     if (id && drafts) void queueRemoval(drafts, id);
@@ -914,7 +924,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setRestored(null);
     markEntered(); prefillTime.current = undefined;
     // Before the removal, which can fail: only a sale that was left is marked, never an open one whose cart was emptied.
-    if (liveDraftId.current && opts.drafts) markLeft(opts.drafts, liveDraftId.current);
+    if (liveDraftId.current && liveDraftIn.current) markLeft(liveDraftIn.current, liveDraftId.current);
     clearLiveDraft();
     confirm(null); pending.current = null;
     inFlight.current = null;
@@ -1249,7 +1259,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       setError(null); // every error goes, SALE_HAS_PAYMENT too: it is never shown on the receipt (#1059 review)
       stageNow.current = { kind: 'receipt', order: withSentForm(completion.order, completion.posOrder), posOrder: completion.posOrder };
       if (retry.current || liveHome.current?.open) { // an open parked copy would be on the parked list once this till is gone
-        if (liveDraftId.current && opts.drafts) markLeft(opts.drafts, liveDraftId.current); // as in resetSale: the removal can fail
+        if (liveDraftId.current && liveDraftIn.current) markLeft(liveDraftIn.current, liveDraftId.current); // as in resetSale: the removal can fail
         clearLiveDraft();
       }
       setStage(stageNow.current);
@@ -1327,11 +1337,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function queueLiveDraft(drafts: RxCollection, last = false): Promise<void> {
     const snapshot = builderNow.current.getSnapshot(), live = liveDraftFor(snapshot);
     if (!live) {
-      if (liveDraftId.current === snapshot.id) clearLiveDraft();
+      // A copy in another collection is all that is stored of this sale: it goes when the sale ends, not now.
+      if (liveDraftId.current === snapshot.id && liveDraftIn.current && sameDrafts(liveDraftIn.current, drafts)) clearLiveDraft();
       return autosaves.current;
     }
     const { sessionId } = live;
     liveDraftId.current = snapshot.id;
+    liveDraftIn.current = drafts;
     liveHome.current = { ...live, drafts };
     if (live.cart) {
       if (waitingCart.current) return autosaves.current;
@@ -2966,7 +2978,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (again) unmarkLeft(drafts, snapshot.id);
       resetSale(null, builder, restoredTax);
       // Left before, with its copy still stored: that copy is this till's again, to overwrite, to drop, or to mark at the next newSale().
-      if (again) liveDraftId.current = snapshot.id;
+      if (again) { liveDraftId.current = snapshot.id; liveDraftIn.current = drafts; }
       return null;
     },
     /**
@@ -3064,7 +3076,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         // With a payment on it that the finished order does not hold, the draft opens and the cashier is told: complete() refuses it, and that payment can be given back there.
         if (saved.finishedCopy === true) finishedCopies.add(copy.id);
         let successors: PosOrder[] = [];
-        if (!copy.storeOrder) {
+        if (!copy.storeOrder || openRecord(data)) { // a store order's open copy can outlive the order that finished it (#3627)
           if (opts.orders === null) return PARKED_SALE_UNCHECKED;
           try { if (opts.orders) successors = await successorsOf(opts.orders, copy.id); }
           catch { return PARKED_SALE_UNCHECKED; }
@@ -3074,6 +3086,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return 'The sale changed while it was being resumed; resume it again';
         }
         if (successors.length && !(note && unmatchedEntry(copy, note, successors)) && giveBackSentence(copy, successors) === null) { await doc.remove(); return SALE_FINISHED_ELSEWHERE; }
+        if (copy.storeOrder && successors.length) return PARKED_SALE_UNCHECKED; // complete() would not look for them again
         if (builder && !refuse && paidDraftMoved(saved, builder.getSnapshot())) {
           const { totalMinor, taxMinor } = builder.getSnapshot();
           refuse = refusal('a parked sale that holds a payment has other figures under the settings of today',
@@ -3129,6 +3142,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         try {
           if (keepLive) {
             liveDraftId.current = draftId;
+            liveDraftIn.current = opts.drafts;
             liveHome.current = { ...keepLive, drafts: opts.drafts };
             await liveWrite(opts.drafts, heldSnapshot, keepLive, doc)();
           } else await doc.remove();
@@ -3404,13 +3418,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     };
     void (async () => {
       const wait = async (running: Promise<void>[]) => {
-        let timer: ReturnType<typeof setTimeout> | undefined;
-        try {
-          await Promise.race([
-            Promise.allSettled(running),
-            new Promise<void>(resolve => { timer = setTimeout(resolve, opts.saveTimeoutMs ?? SAVE_TIMEOUT_MS); }),
-          ]);
-        } finally { clearTimeout(timer); }
+        await ended(running, opts.saveTimeoutMs);
         if (unmounted.current) return false;
         if (autosaveNow.current.opts.session?.id !== sessionId) {
           if (checkedSession.current === sessionId) checkedSession.current = undefined;
@@ -3480,5 +3488,40 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
     })().catch(failed);
   });
+  // #3627: an open copy whose sale a stored order finished, left by a till that stopped before it could remove it. With or without a session.
+  const { drafts: draftsNow, orders: ordersNow, autosave } = opts;
+  useEffect(() => {
+    if (!draftsNow || !ordersNow || autosave === false) return;
+    let over = false;
+    // A discarded copy keeps its open mark: it is the only record of the approval, and the closing report reads it.
+    const waiting = (id: string, data: string) => !!openRecord(data) && !discardedRecord(data) && !mountedSales.has(id);
+    const read = async () => (await readFresh(draftsNow, { selector: {} })).filter(({ id, data }) => waiting(id, data));
+    void (async () => {
+      const { saveTimeoutMs } = autosaveNow.current.opts, last = runningLastWrites();
+      if (last.length) await ended(last, saveTimeoutMs);
+      await null; // always: the check for live copies above reads the drafts first
+      if (over) return;
+      let copies = await read();
+      const running = copies.flatMap(({ id }) => runningCompletions(id));
+      if (running.length) {
+        await ended(running, saveTimeoutMs);
+        if (over) return;
+        copies = await read();
+      }
+      for (const { id, data } of copies) {
+        if (over) return;
+        if (runningCompletions(id).length) continue;
+        if (isLeft(draftsNow, id)) { void autosaveNow.current.queueRemoval(draftsNow, id); continue; }
+        try {
+          const stored = await successorsOf(ordersNow, id), sale: Order = JSON.parse(data), note = enteredPaymentOf(data);
+          if (!stored.length || (note && unmatchedEntry(sale, note, stored)) || unheldPayments(sale.payments, stored.flatMap(row => row.payments), paymentMadeFrom).length) continue;
+          const doc = await draftsNow.findOne(id).exec(), now = doc?.toJSON().data;
+          // The very copy that was judged: a till may have opened it, or changed its payments, since.
+          if (!over && now === data && waiting(id, now)) await doc!.remove();
+        } catch { /* The copy stays, and resume() refuses it. */ }
+      }
+    })().catch(() => { /* Unreadable drafts: every copy stays, and resume() asks again. */ });
+    return () => { over = true; };
+  }, [draftsNow, ordersNow, autosave]);
   return result;
 }
