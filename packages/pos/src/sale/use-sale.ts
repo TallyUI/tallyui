@@ -952,7 +952,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     // Live at once, so a resume() in the same tick (switchSale) sees the cart before the next render.
     stageNow.current = { kind: 'cart' };
     setStage(stageNow.current);
-    setError(exemptTold);
+    // #3611: a second settings change leaves the message of the first, which nobody may have read yet.
+    setError((told) => exemptTold ?? (kept && (told === TAX_EXEMPT_REMOVED || told === TAX_EXEMPT_REASON_REMOVED) ? told : null));
     return null;
   }
   useEffect(() => {
