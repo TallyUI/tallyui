@@ -15,6 +15,12 @@ type LateCardRow = {
   closureNumber: number; closedAt?: string; amountMinor: number;
 };
 
+type TenderCorrectionRow = {
+  orderId: string; sale: string; paymentId: string; amountMinor: number; currency?: string;
+  from: { method: string; methodId?: string }; to: { method: string; methodId?: string };
+  by: string; byName?: string; approvedBy?: string; approvedByName?: string; at: string;
+};
+
 export type ClosureFigures = {
   openingFloat: { expectedMinor?: number; countedMinor?: number; drawerCountMinor?: number; heldMinor?: number; varianceMinor?: number };
   paymentMethods: { id: string; name?: string; salesMinor: number; refundsMinor: number }[];
@@ -41,6 +47,10 @@ export type ClosureFigures = {
     cashGivenBackMinor?: number; cashKeptMinor?: number;
     approvedBy?: string; approvedByName?: string; discardedAt?: string; reason?: string; unreadable: boolean; currency?: string }[];
   takenOutsideSession: { paymentId: string; saleId: string; method: string; amountMinor: number; takenAt: string; counted: boolean; inSales?: true; discarded: boolean; currency?: string }[];
+  /** Changes of payment method the store confirmed. */
+  tenderCorrections: TenderCorrectionRow[];
+  /** Changes of payment method the store had not answered at the close: counted under the old method. */
+  tenderCorrectionsUnconfirmed: TenderCorrectionRow[];
   cashiers: { id: string; name: string }[];
   taxRoundingMixed: boolean;
   taxIncludesStorePaid: boolean;
@@ -62,6 +72,16 @@ const entries = (value: unknown) =>
 /** The keys whose value is known, so a missing figure is absent rather than present as `undefined`. */
 const known = <T extends Values>(values: T) =>
   Object.fromEntries(Object.entries(values).filter(([, value]) => value !== undefined)) as Partial<T>;
+
+const tenderCorrections = (value: unknown): TenderCorrectionRow[] => list(value).flatMap((item) => {
+  const entry = record(item);
+  const [orderId, sale, paymentId, by, at] = [text(entry?.order_id), text(entry?.sale), text(entry?.payment_id), text(entry?.by), entry?.at];
+  const [from, to, amountMinor] = [text(entry?.from_method), text(entry?.to_method), integer(entry?.amount_minor)];
+  if (!entry || !orderId || !sale || !paymentId || !from || !to || !by || amountMinor === undefined || !isTakenAt(at)) return [];
+  return [{ orderId, sale, paymentId, amountMinor, by, at,
+    from: { method: from, ...known({ methodId: text(entry.from_method_id) }) }, to: { method: to, ...known({ methodId: text(entry.to_method_id) }) },
+    ...known({ currency: text(entry.currency), byName: text(entry.by_name), approvedBy: text(entry.approved_by), approvedByName: text(entry.approved_by_name) }) }];
+});
 
 export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFigures {
   const b: Values = closure.breakdowns ?? {}; // A stored row can lack them (#3292 item 10).
@@ -164,6 +184,8 @@ export function closureFigures(closure: Pick<Closure, 'breakdowns'>): ClosureFig
       return [{ paymentId, saleId, method, amountMinor, takenAt, counted: entry.counted === true, discarded: entry.discarded === true,
         ...(entry.in_sales === true ? { inSales: true as const } : {}), ...known({ currency: text(entry.currency) }) }];
     }),
+    tenderCorrections: tenderCorrections(b.tender_corrections),
+    tenderCorrectionsUnconfirmed: tenderCorrections(b.tender_corrections_unconfirmed),
     ...(count !== undefined && count > 0 && amountMinor !== undefined ? { cardsToCheck: { count, amountMinor, carried } } : {}),
     ...(late && (lines.length || unknown.length) ? { lateCardPayments: {
       lines, unknown, ...known({ inMinor: integer(late.in_minor), outMinor: integer(late.out_minor),

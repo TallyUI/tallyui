@@ -26,6 +26,7 @@ import { heldByStoredOrder } from '../order/own-payments';
 import { isTakenAt } from '../order/taken-at';
 import type { CashRounding, Payment } from '../order/types';
 import { cashReturnId, isCashReturnId } from './cash-return-id';
+import { closureTenderChanges } from './closure-tender-changes';
 import type { RegisterCommandCollection } from './register-commands';
 import { closureFigures } from './closure-figures';
 import { countEachSaleOnce, deriveExpected, heldPaymentsOf, inSalesElsewhere, ledgerPaymentIds, ledgerPayments, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundAmounts, refundOwedRows, refundsOfStandingSales, soldByClosure, soldOn, soldWithoutSession, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
@@ -794,6 +795,7 @@ export async function writeClosure({
   const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]
     .filter((row) => row.session_id === session.id);
   const pageRows = pagePaymentRows(bound);
+  const tenderChanges = closureTenderChanges(orders, session.id, currency, replacedForChecks);
   const entries = movements.filter((row) => row.session_id === session.id);
   const till_expected =
     tillExpected ??
@@ -959,6 +961,9 @@ export async function writeClosure({
       ...(discarded_parked_sales.length ? { discarded_parked_sales } : {}),
       // Payments taken while the till knew no open session, named; the ones with `in_sales` are in the sales total and in no tender.
       ...(taken_outside_session.length ? { taken_outside_session } : {}),
+      // Changes of payment method, named only: each amount is already under the method its payment has.
+      ...(tenderChanges.confirmed.length ? { tender_corrections: tenderChanges.confirmed } : {}),
+      ...(tenderChanges.unconfirmed.length ? { tender_corrections_unconfirmed: tenderChanges.unconfirmed } : {}),
       tax_rates: Object.fromEntries(
         [...taxRates.values()].sort((a, b) => a.ratePpm - b.ratePpm || ((a.code ?? '') < (b.code ?? '') ? -1 : (a.code ?? '') > (b.code ?? '') ? 1 : 0)).map(({ ratePpm, code, net_minor, tax_minor }) => [ // Numeric keys sorted automatically; identity keys need an explicit sort.
           taxRateKey(code, ratePpm), { name: `Tax ${ratePpm / 10000}%${[...taxRates.values()].filter((row) => row.ratePpm === ratePpm).length > 1 && code ? ` (${code})` : ''}`, rate_ppm: ratePpm, ...(code ? { code } : {}), net_minor, tax_minor, gross_minor: net_minor + tax_minor },

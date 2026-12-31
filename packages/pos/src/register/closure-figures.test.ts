@@ -10,7 +10,7 @@ const withBreakdowns = (overrides: Record<string, unknown>) => ({ breakdowns: { 
 
 it('reads a closure writeClosure wrote', () => {
   expect(closureFigures(withBreakdowns({ items_sold: 6, discount_minor: 150, discount_count: 1 }))).toEqual({
-    discardedParkedSales: [], takenOutsideSession: [], heldOutSales: [],
+    discardedParkedSales: [], takenOutsideSession: [], heldOutSales: [], tenderCorrections: [], tenderCorrectionsUnconfirmed: [],
     openingFloat: { expectedMinor: 10000, countedMinor: 10000, varianceMinor: 0 },
     paymentMethods: [
       { id: 'cash', salesMinor: 13000, refundsMinor: 5000 },
@@ -31,14 +31,14 @@ it('reads a closure writeClosure wrote', () => {
 // none of its money is read, its counts and cashiers are.
 it('reads a closure adopted from the store', () => {
   expect(closureFigures(closureFixture.closure)).toEqual({
-    discardedParkedSales: [], takenOutsideSession: [], heldOutSales: [],
+    discardedParkedSales: [], takenOutsideSession: [], heldOutSales: [], tenderCorrections: [], tenderCorrectionsUnconfirmed: [],
     openingFloat: {}, paymentMethods: [], taxRates: [], movements: [],
     transactionCount: 12, refundCount: 2,
     cashiers: [{ id: '1', name: 'Alex' }],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });
   expect(closureFigures({ breakdowns: {} })).toEqual({
-    discardedParkedSales: [], takenOutsideSession: [], heldOutSales: [],
+    discardedParkedSales: [], takenOutsideSession: [], heldOutSales: [], tenderCorrections: [], tenderCorrectionsUnconfirmed: [],
     openingFloat: {}, paymentMethods: [], taxRates: [], movements: [], cashiers: [],
     taxRoundingMixed: false, taxIncludesStorePaid: false,
   });

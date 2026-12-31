@@ -1,7 +1,7 @@
 // Offline defaults use the same label keys as the shipped server closure template. Port
 // provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c` `document-labels.ts`, unchanged
 // except the `late_card_*` labels (#1810), `cash_rounding`, `late_refund`, `refund_tax_unassigned`, `cards_to_check` (#1741), `terminal_refunds_owed` (uvp),
-// `discarded_parked_sale`/`discarded_unreadable` (U6), `discarded_cash_given_back` and `discarded_cash_kept` (#3273), `outside_session_*` — no money, no imports.
+// `discarded_parked_sale`/`discarded_unreadable` (U6), `discarded_cash_given_back` and `discarded_cash_kept` (#3273), `outside_session_*`, `tender_correction*` (#3618) — no money, no imports.
 export const labelKeys = {
   x_report: 'register.x_report',
   closure: 'reports.document.closure',
@@ -45,7 +45,7 @@ export const labelKeys = {
   void: 'register.void',
   copy: 'reports.document.copy',
   // TallyUI's own keys (`late_card_*` #1810, ADR-094, #1537, ADR-097, `cards_to_check` #1741, `terminal_refunds_owed` uvp,
-  // `discarded_parked_sale`/`discarded_unreadable` U6, `discarded_cash_given_back` and `discarded_cash_kept` #3273, `outside_session_*`). The WCPOS server template has none.
+  // `discarded_parked_sale`/`discarded_unreadable` U6, `discarded_cash_given_back` and `discarded_cash_kept` #3273, `outside_session_*`, `tender_correction*` #3618). The WCPOS server template has none.
   cash_rounding: 'reports.document.cash_rounding',
   late_refund: 'reports.document.late_refund',
   late_refund_paid_before: 'reports.document.late_refund_paid_before',
@@ -73,6 +73,10 @@ export const labelKeys = {
   outside_session_not_counted: 'reports.document.outside_session_not_counted',
   outside_session_in_sales: 'reports.document.outside_session_in_sales',
   outside_session_discarded: 'reports.document.outside_session_discarded',
+  tender_corrections: 'reports.document.tender_corrections',
+  tender_corrections_unconfirmed: 'reports.document.tender_corrections_unconfirmed',
+  tender_corrections_unconfirmed_note: 'reports.document.tender_corrections_unconfirmed_note',
+  tender_correction_sale: 'reports.document.tender_correction_sale',
 };
 
 // The English wording for offline documents, keyed like `ClosureContext.i18n`.
@@ -124,4 +128,8 @@ export const ENGLISH_CLOSURE_LABELS: Record<keyof typeof labelKeys, string> = {
   outside_session_not_counted: 'Not counted in this session',
   outside_session_in_sales: 'In the sales total',
   outside_session_discarded: 'The sale was discarded',
+  tender_corrections: 'Payment methods changed',
+  tender_corrections_unconfirmed: 'Payment changes not confirmed',
+  tender_corrections_unconfirmed_note: 'These amounts are counted under the old method. Your store may count them under the new one.',
+  tender_correction_sale: 'Sale',
 };
