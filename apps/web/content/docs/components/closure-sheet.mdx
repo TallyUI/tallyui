@@ -30,6 +30,8 @@ A card payment the store decided after its session closed gets a line under "Car
 
 Under "Card payments to check", a payment that came from an earlier session names that session.
 
+"Payment methods changed" lists each change the store confirmed before the close: the sale, the amount, the old and new method, the cashier, and the approver when there was one. "Payment changes not confirmed" lists those the store had not confirmed, with a note that they are counted under the old method. Both are hidden while blind.
+
 While the store has not received the closing, a line under the approver says so, blind or not, and that it is saved on this device. It says "yet" while the closing waits to be sent, and leaves that word out when the store refused the closing or something before it that holds it back. A till that sends no register commands never shows it.
 
 A count note given at close shows as a muted `Note · …` line, blind or not.
@@ -42,4 +44,5 @@ A count note given at close shows as a muted `Note · …` line, blind or not.
 | `currency` | `string` | required | ISO 4217 code used to display closure figures |
 | `onPrint` | `() => void \| Promise<void>` | --- | Handles printing; the button is absent when omitted or while blind, and thrown errors appear inline |
 | `onDone` | `() => void` | required | Called on Done or when the dialog is dismissed |
+| `paymentMethods` | `readonly PaymentMethodDescriptor[]` | --- | The store's methods, for the names in the lists of changed payment methods. Without it the names are Cash and Card, or the methods' ids when both are of one kind |
 | `presentation` | `'dialog' \| 'side'` | `'dialog'` | `'dialog'` is the centred "Register closed" dialog. `'side'` is WCPOS v2's right-hand sheet titled "Closure #n written": the figures scroll, and the footer holds Print closure (outline) and Done (primary) in one row. The side sheet also lists v2's Drawer ledger (Float, Cash sales, Cash refunds, Paid in, Paid out, Expected, Counted; omitted when those lines do not add up to the expected cash) and heads the other tenders "Other tenders" |

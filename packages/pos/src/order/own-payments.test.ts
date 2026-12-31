@@ -125,3 +125,45 @@ describe('paymentsToGiveBack: which payments of the copy the finished order answ
     expect(paymentsToGiveBack(payments, stored, madeFrom && new Map(madeFrom)).map((leg) => leg.id)).toEqual(back);
   });
 });
+
+// The till's own copy of the sale names the method a payment was taken with; the finished sale may name another one since.
+describe('a payment of the finished sale whose method was changed (#3618)', () => {
+  type Stored = Parameters<typeof paymentsToGiveBack>[1][number];
+  type From = NonNullable<Stored['correctedFrom']>[number];
+  const was = (method: 'cash' | 'external', more: Partial<From> = {}): From => ({ method, by: '7', at: T2, storePaymentId: 'store-one', ...more });
+  const card: Payment = { ...cash, method: 'external', methodId: 'pos_card' };
+  const now = (method: 'cash' | 'external', correctedFrom: From[], more: Partial<Stored> = {}): Stored =>
+    ({ id: 'new', method, amountMinor: 500, takenAt: T1, correctedFrom, ...more });
+
+  it.each<[string, Payment, Stored, boolean]>([
+    ['OWC1 cash, now a card', cash, now('external', [was('cash')]), true],
+    ['OWC1 a card, now cash', card, now('cash', [was('external')], { tenderedMinor: 500 }), true],
+    ['OWC2 cash, changed three times', cash, now('cash', [was('cash'), was('external'), was('external')], { tenderedMinor: 500 }), true],
+    ['OWC2 cash, changed twice, a card at the end', cash, now('external', [was('cash'), was('external')]), true],
+    ['OWC3 a card of that time, where cash became a card', card, now('external', [was('cash')]), false],
+    ['OWC3 cash of that time, where a card became cash', cash, now('cash', [was('external')], { tenderedMinor: 500 }), false],
+    ['OWC3 cash taken at another time', cash, now('external', [was('cash')], { takenAt: T2 }), false],
+  ])('%s', (_name, leg, stored, held) => {
+    expect(heldByStoredOrder(leg, [stored])).toBe(held);
+    expect(ownPayments([leg], [stored])).toEqual(held ? [] : [leg]);
+    expect(withoutStoredPayments([leg], [stored])).toEqual(held ? [] : [leg]);
+  });
+
+  const filled = (method: 'cash' | 'external', amountMinor: number): Payment => ({ id: 'filled', method, amountMinor });
+  it.each<[string, Payment, Stored, [string, string][] | undefined, boolean]>([
+    ['OWC4 cash with no time, by its id', filled('cash', 500), now('external', [was('cash')], { id: 'filled', amountMinor: 400 }), undefined, false],
+    ['OWC4 cash with no time, by the id it was given', filled('cash', 500), now('external', [was('cash')], { amountMinor: 400 }), [['new', 'filled']], false],
+    ['OWC5 cash with no time, by its amount', filled('cash', 500), now('external', [was('cash', { tenderedMinor: 500 })]), undefined, false],
+    ['OWC5 cash with no time, by what the customer gave', filled('cash', 500), now('external', [was('cash', { tenderedMinor: 500 })], { amountMinor: 400 }), undefined, false],
+    ['OWC5 the same, changed back to cash', filled('cash', 500), now('cash', [was('cash', { tenderedMinor: 500 }), was('external')], { amountMinor: 400, tenderedMinor: 400 }), undefined, false],
+    ['OWC5 a card with no time, now cash', filled('external', 500), now('cash', [was('external')], { tenderedMinor: 500 }), undefined, false],
+    ['OWC6 cash, where a card of that amount became cash', filled('cash', 500), now('cash', [was('external')], { tenderedMinor: 500 }), undefined, true],
+    ['OWC6 a card, where cash of that amount became a card', filled('external', 500), now('external', [was('cash', { tenderedMinor: 500 })]), undefined, true],
+  ])('%s', (_name, leg, stored, madeFrom, back) => {
+    expect(paymentsToGiveBack([leg], [stored], madeFrom && new Map(madeFrom))).toEqual(back ? [leg] : []);
+  });
+
+  it('OWC7 a payment with no time that the finished sale holds under the same id is not left over', () => {
+    expect(unheldPayments([filled('cash', 500)], [now('external', [was('cash')], { id: 'filled' })])).toEqual([]);
+  });
+});

@@ -78,6 +78,25 @@ export interface PosOrderLine {
   taxInclusive?: boolean;
 }
 
+/** A change of a payment's method the store has not confirmed (`correctTender`). */
+export interface PosOrderTenderCorrection {
+  commandId: string; method: PaymentMethodKind; methodId: string;
+  by: string; byName?: string; approvedBy?: string; approvedByName?: string; at: string;
+  /** The change was asked for again, so an answer "nothing was sent" to the first request proves nothing. */
+  repeated?: true;
+}
+/** What a payment was before a change of method the store confirmed. */
+export interface PosOrderCorrectedTender {
+  method: PaymentMethodKind; methodId?: string; reference?: string;
+  /** What the customer gave, for a payment that was cash. */
+  tenderedMinor?: number;
+  by: string; byName?: string; approvedBy?: string; approvedByName?: string;
+  /** When the change was asked for. */
+  at: string;
+  /** The store's id of the payment that stands since this change. */
+  storePaymentId: string;
+}
+
 export interface PosOrderPayment {
   id: string;
   /** The store's id of a payment already on the order (ADR-090): a captured leg, never re-taken. Sent as `order.update`'s `paymentId`. */
@@ -117,6 +136,11 @@ export interface PosOrderPayment {
   captureMode?: string;
   /** A server leg's payment intent from the reader collect, 1 to 255 characters; never sent (desk ruling A). pos_orders v27. */
   paymentIntentId?: string;
+  /** A change of method the store has not confirmed; the payment still counts under its own `method`.
+   * No schema bump: payment items accept undeclared properties. */
+  correction?: PosOrderTenderCorrection;
+  /** What it was before each confirmed change of method, oldest first. No schema bump, as for `correction`. */
+  correctedFrom?: readonly PosOrderCorrectedTender[];
 }
 
 export interface PosOrder {

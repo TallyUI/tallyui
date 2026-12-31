@@ -10,9 +10,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxCollection } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
-import type { OrderCreateEnvelope, SettlePayRequest } from '@tallyui/core';
+import type { OrderCreateEnvelope, SettlePayRequest, TenderCorrectionOutcome, TenderCorrectionRequest } from '@tallyui/core';
 import { createOrderBuilder } from '../order';
 import type { LogEntry } from '../logging';
+import type { PosRefund } from '../refund/pos-refund';
 import { addPosOrderCollection, finalizeOrder, needsAttention, OrderContentMismatchError, uuidv7, type PosOrder } from '../pos-order';
 import { createHttpCommandTransport } from './http-transport';
 import type { CommandTransport } from './types';
@@ -389,6 +390,51 @@ describe('useOrderOutbox options', () => {
       renderOptions({ storeKey: null, deviceId: 'register-1', open: openStore, transport: fakeTransport(appliedResults) });
       expect(await outbox.markAttentionHandled('x')).toBe(false);
     });
+  });
+
+  describe('correctTender (#3618)', () => {
+    const refunds = { find: () => ({ exec: async () => [] }) } as unknown as RxCollection<PosRefund>;
+    const till = () => ({ registerId: 'register-1', session: { id: 's1', status: 'open' } });
+    const to = { method: 'external' as const, methodId: 'pos_card' };
+    async function taken(options: Partial<UseOrderOutboxOptions>) {
+      const order = { ...sale(), sessionId: 's1' };
+      const send = vi.fn<CommandTransport<OrderCreateEnvelope>['send']>().mockResolvedValueOnce({ kind: 'results',
+        results: [{ id: order.commandId, status: 'applied', serverRefs: { orderId: '115', totalMinor: order.totalMinor } }] });
+      const base = { deviceId: 'register-1', open: openStore, transport: fakeTransport(send), ...options };
+      const view = renderOptions({ ...base, storeKey: null });
+      const input = { orderId: order.id, paymentId: order.payments[0].id, to, by: '7' };
+      expect(await outbox.correctTender(input)).toEqual({ kind: 'not_offered' });
+      expect(await outbox.checkTenderCorrection(input)).toEqual({ kind: 'not_offered' });
+      view.rerender({ ...base, storeKey: session.baseUrl });
+      await waitFor(() => expect(outbox.orders).not.toBeNull());
+      await act(async () => { await outbox.record(order); });
+      await waitFor(async () => expect((await outbox.orders!.findOne(order.id).exec())?.syncStatus).toBe('applied'));
+      return { order, input, row: async () => (await outbox.orders!.findOne(order.id).exec())!.toMutableJSON().payments[0] };
+    }
+
+    it('TCP36: asks the open store, bound, and records its answer; Check again asks under the same id', async () => {
+      const keys: string[] = [], seen: TenderCorrectionRequest[] = [];
+      const correction = { refunds, till, async correct(request: TenderCorrectionRequest): Promise<TenderCorrectionOutcome> {
+        seen.push(request);
+        if (this !== correction) throw new Error('unbound');
+        return seen.length === 1 ? { kind: 'retry', reason: 'network', sent: true } : { kind: 'done', paymentId: 'store-1', methodId: 'pos_card' };
+      } };
+      const { input, row } = await taken({ tenderCorrection: (key) => { keys.push(key); return correction; } });
+      expect(await outbox.correctTender(input)).toEqual({ kind: 'retry', reason: 'network', sent: true });
+      expect(await row()).toMatchObject({ method: 'cash', correction: { ...to, by: '7' } });
+      expect(await outbox.checkTenderCorrection(input)).toEqual({ kind: 'done', paymentId: 'store-1', methodId: 'pos_card' });
+      expect(await row()).toMatchObject({ method: 'external', methodId: 'pos_card' });
+      expect(seen.map((request) => request.commandId)).toEqual([seen[0].commandId, seen[0].commandId]);
+      expect(new Set(keys)).toEqual(new Set([session.baseUrl]));
+    });
+
+    it.each<[string, Partial<UseOrderOutboxOptions>]>([['no option', {}], ['an undefined correction', { tenderCorrection: () => undefined }]])(
+      'TCP37: is not offered with %s', async (_name, options) => {
+        const { input, row } = await taken(options), before = await row();
+        expect(await outbox.correctTender(input)).toEqual({ kind: 'not_offered' });
+        expect(await outbox.checkTenderCorrection(input)).toEqual({ kind: 'not_offered' });
+        expect(await row()).toEqual(before);
+      });
   });
 
   describe('cancelOnStore (#1101)', () => {

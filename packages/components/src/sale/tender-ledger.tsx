@@ -34,7 +34,7 @@ const STATUS_TONE: Record<PaymentLegStatus, string> = {
 };
 
 /** A leg's method title from every host method, device ones included, matched as the ledger's descriptorOf matches. Titles only: never the input to canVoidLeg. */
-export function legTitle(methods: PaymentMethodDescriptor[] | undefined, leg: { method: string; methodId?: string }): string | undefined {
+export function legTitle(methods: readonly PaymentMethodDescriptor[] | undefined, leg: { method: string; methodId?: string }): string | undefined {
   return (methods ?? defaultPaymentMethods()).find((method) => method.id === (leg.methodId ?? leg.method) && wireMethodOf(method) === leg.method)?.title;
 }
 

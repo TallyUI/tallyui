@@ -74,6 +74,8 @@ export interface ServerCapabilities {
    * (`order_payments_list`), or when its price decimals are fewer than its currency's, so that it rounds each payment.
    * The app offers split tender only when this is not false. */
   multiplePayments?: boolean;
+  /** The store can record a finished sale's payment under another method (`TallyConnector.tenderCorrection`). Present only when the store says it can. */
+  tenderCorrection?: true;
   /**
    * What the store accepts for a fee's, a shipping charge's or a custom line's tax (order.create 5, ADR-075):
    * `none` is `taxStatus: 'none'`, `classes` is a `taxClass`. Absent means neither; the UI hides what is false.
@@ -418,6 +420,35 @@ export interface RefusedOrderSettlement {
   reverse?: (context: SyncContext, request: SettleReverseRequest) => Promise<SettleReverseResult>;
 }
 
+/** One payment of a finished sale to record under another method. */
+export interface TenderCorrectionRequest {
+  storeOrderId: string; clientOrderId: string;
+  /** The store's id of the payment to change. */
+  paymentId: string;
+  /** Kept across repeats of one change. */
+  commandId: string;
+  /** The store's id of the method to record it under. */
+  methodId: string;
+  /** What the till holds for this payment; a store row that differs is never changed. */
+  amountMinor: number; currency: string;
+  /** Look only: never sends. */
+  only?: 'read';
+}
+/** The answer to one `tenderCorrection` call. */
+export type TenderCorrectionOutcome =
+  /** The store's record shows the payment under `methodId`; `paymentId` is the payment that now stands. */
+  | { kind: 'done'; paymentId: string; methodId: string }
+  /** Only for `only: 'read'`: the store's record does not show the change. */
+  | { kind: 'absent' }
+  /** The store or this check said no; this call changed nothing. */
+  | { kind: 'refused'; code: string; message: string; reason?: string;
+      /** The store's payments could not be read, so this says nothing about an earlier request. */
+      unread?: true }
+  /** The store no longer has the order. */
+  | { kind: 'gone' }
+  /** No definite answer. `sent: false`: this call changed nothing. `sent: true`: the store may have made the change. */
+  | { kind: 'retry'; reason: string; sent: boolean };
+
 /** The store's own time, as `TallyConnector.storeClock` reads it. */
 export interface StoreClock {
   /** ISO 8601 with a zone. */
@@ -598,6 +629,12 @@ export interface TallyConnector {
    * `ConnectorUnauthorizedError` for credentials. `undefined` when the connector can't settle refused orders.
    */
   settleRefusedOrder?: RefusedOrderSettlement;
+  /**
+   * Records a finished sale's payment under another method; no money moves. Online only, never through the outbox.
+   * Rejects with `ConnectorUnauthorizedError` when the store refuses the login, and then this call changed nothing.
+   * `undefined` when the connector can't.
+   */
+  tenderCorrection?: (context: SyncContext, request: TenderCorrectionRequest) => Promise<TenderCorrectionOutcome>;
   /**
    * The store's refunds, newest first, one page per call, dated by when each was made (ADR-081 decision 7): online only,
    * read-only. Rejects as `listOrders` does; a `dateRange` end that is not a UTC instant ending in Z is a TypeError

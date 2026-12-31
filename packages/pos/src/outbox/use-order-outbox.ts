@@ -1,4 +1,4 @@
-import type { OrderCreateEnvelope, OrderUpdateEnvelope, PaymentOutcome, PaymentOutcomeQuery, SettleCancelRequest, SettleOutcome, SettlePayRequest, SettlePayResult, SettleReverseRequest, SettleReverseResult, ServerCapabilities } from '@tallyui/core';
+import type { OrderCreateEnvelope, OrderUpdateEnvelope, PaymentOutcome, PaymentOutcomeQuery, SettleCancelRequest, SettleOutcome, SettlePayRequest, SettlePayResult, SettleReverseRequest, SettleReverseResult, ServerCapabilities, TenderCorrectionOutcome } from '@tallyui/core';
 import { useEffect, useMemo, useRef, useState } from 'react';
 import type { RxCollection, RxError } from 'rxdb';
 import { outboxLogger } from './logger';
@@ -7,6 +7,7 @@ import { watchFresh } from '../rxdb';
 import { createOrderOutbox, refreshOutboxState, type OrderOutboxOptions } from './order-outbox';
 import { createPaymentOutcomesAsker } from './payment-outcomes';
 import { cancelOnStore as cancelStoreOrder, payRestOnStore as payStoreRest, reverseOnStore } from './store-settlement';
+import { checkTenderCorrection as checkCorrection, correctTender as correctStoredTender, type CorrectTenderInput, type TenderCorrectionBlock, type TenderCorrectionDeps } from './tender-correction';
 import type { CommandTransport, OutboxState } from './types';
 
 const idle: OutboxState = { pending: 0, sending: false };
@@ -46,6 +47,9 @@ export interface UseOrderOutboxOptions {
     pay?(request: SettlePayRequest): Promise<SettlePayResult>;
     reverse?(request: SettleReverseRequest): Promise<SettleReverseResult>;
   } | undefined;
+  /** What changing the payment method of a finished sale needs for `storeKey`: the connector's `tenderCorrection` as `correct`, the
+   * till's refunds and its session. Read on each call, for the open store. */
+  tenderCorrection?(storeKey: string): Pick<TenderCorrectionDeps, 'correct' | 'refunds' | 'till'> | undefined;
 }
 
 export interface UseOrderOutboxResult {
@@ -94,6 +98,11 @@ export interface UseOrderOutboxResult {
    */
   payRestOnStore(orderId: string): Promise<SettleOutcome | { kind: 'not_offered' }>;
   reverseOnStore(orderId: string): Promise<SettleOutcome | { kind: 'not_offered' }>;
+  /** Records a finished sale's payment under another method, on the store and then here (`correctTender`). `not_offered` before the
+   * current store is ready, or when `tenderCorrection` gives nothing. */
+  correctTender(input: CorrectTenderInput): Promise<TenderCorrectionOutcome | { kind: 'blocked'; reason: TenderCorrectionBlock } | { kind: 'not_offered' }>;
+  /** Asks again about a change of method the store has not confirmed (`checkTenderCorrection`). `not_offered` as for `correctTender`. */
+  checkTenderCorrection(input: { orderId: string; paymentId: string }): Promise<TenderCorrectionOutcome | { kind: 'none' } | { kind: 'not_offered' }>;
   /**
    * The count of `record()` calls not yet settled (resolved or rejected). An app holds sign-out
    * (closing the store) while this is above 0, because a close that lands under a write stuck in
@@ -167,6 +176,12 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
   // Each state update carries a new `stuck`; the ids keep their identity while they are unchanged.
   const stuckKey = ready ? state.stuck?.commandIds.join(',') ?? '' : '';
   const stuckCommandIds = useMemo(() => (stuckKey ? stuckKey.split(',') : noneStuck), [stuckKey]);
+  const correctionDeps = (): TenderCorrectionDeps | undefined => {
+    const opened = current.current;
+    if (!opened || opened.storeKey !== storeKey) return undefined;
+    const offered = latest.current.tenderCorrection?.(opened.storeKey);
+    return offered && { orders: opened.orders, refunds: offered.refunds, correct: (request) => offered.correct(request), till: () => offered.till() };
+  };
   return { orders: ready ? orders : null, state: ready ? state : idle, recent: ready ? recent : [],
     async askPaymentOutcomes() {
       const opened = current.current;
@@ -232,6 +247,14 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
       } finally {
         try { await refreshOutboxState(opened.outbox); } catch (cause) { outboxLogger.warn('Failed to refresh the outbox state', { cause }); }
       }
+    },
+    async correctTender(input) {
+      const deps = correctionDeps();
+      return deps ? correctStoredTender(deps, input) : { kind: 'not_offered' };
+    },
+    async checkTenderCorrection(input) {
+      const deps = correctionDeps();
+      return deps ? checkCorrection(deps, input) : { kind: 'not_offered' };
     },
     savesInFlight: savesInFlightCount,
     stuckCommandIds,

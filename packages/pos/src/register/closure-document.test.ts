@@ -12,8 +12,8 @@
 // declarations, not 6. #134 review: "matches the local-row fixture to the server fixture
 // key-for-key at every template section" is plain data comparison needing no renderer, so it's
 // ported below instead of deferred — 3 of 7 kept, 4 deferred.
-import { expect, expectTypeOf, it } from 'vitest';
-import { buildClosureDocument, buildXReportDocument, createClosureContext, LATE_REFUND_NOTE, notedLateRefundNote, type ClosureContext } from './closure-document';
+import { describe, expect, expectTypeOf, it } from 'vitest';
+import { buildClosureDocument, buildXReportDocument, createClosureContext, formatClosureDate, LATE_REFUND_NOTE, notedLateRefundNote, type ClosureContext } from './closure-document';
 import closureFixture from './__fixtures__/closure.json';
 import closureLocalRow from './__fixtures__/closure-local-row.json';
 import type { Closure, RegisterSession } from './schemas';
@@ -687,6 +687,57 @@ it('E3: without discarded sales the closure has no discarded sale section', () =
   const { closure } = buildClosureDocument(row, context);
   expect(closure).not.toHaveProperty('has_discarded_parked_sales');
   expect(closure).not.toHaveProperty('discarded_parked_sales');
+});
+
+describe('changes of payment method on the printed report (#3618)', () => {
+  const at = '2026-12-31T11:00:00.000Z';
+  const entry = { order_id: 'order', sale: '1001', payment_id: 'p', amount_minor: 1200, from_method: 'cash', from_method_id: 'pos_cash', to_method: 'external', to_method_id: 'pos_card', by: '7', by_name: 'Pat', at };
+  const cheque = { ...entry, from_method: 'external', from_method_id: 'pos_card', to_method_id: 'cheque' };
+  const document = (tender_corrections: unknown, tender_corrections_unconfirmed: unknown, tenderLabels?: Record<string, string>) =>
+    buildClosureDocument({ ...row, breakdowns: { ...row.breakdowns, tender_corrections, tender_corrections_unconfirmed } } as typeof row,
+      createClosureContext({ currency: 'EUR', locale: 'en-US', store: {}, ...(tenderLabels ? { tenderLabels } : {}) })).closure as Record<string, unknown>;
+  const names = (list: unknown) => (list as { from_name: string; to_name: string }[]).map(({ from_name, to_name }) => [from_name, to_name]);
+
+  it('TCR17: names the confirmed changes, with the cashier and the approver', () => {
+    const formatted = formatClosureDate(at, createClosureContext({ currency: 'EUR', locale: 'en-US', store: {} }));
+    const closure = document([entry, { ...entry, payment_id: 'q', amount_minor: 1500, currency: 'JPY', by_name: undefined, approved_by: '2', approved_by_name: 'Kim' }, { ...entry, sale: '' }], undefined);
+    expect(closure).toMatchObject({ has_tender_corrections: true, tender_corrections: [
+      { payment_id: 'p', order_id: 'order', sale: '1001', name: 'Sale 1001', from_name: 'Cash', to_name: 'External', by: 'Pat', changed_at: formatted, currency: 'EUR', amount: '12.00', amount_display: '€12.00' },
+      { payment_id: 'q', by: '7', approver: 'Kim', currency: 'JPY', amount: '1500', amount_display: '1500 JPY' },
+    ] });
+    expect(closure.tender_corrections).toHaveLength(2);
+    expect((closure.tender_corrections as object[])[0]).not.toHaveProperty('approver');
+    expect(closure).not.toHaveProperty('has_tender_corrections_unconfirmed');
+  });
+
+  it('TCR18: names the changes the store has not confirmed on a list of their own', () => {
+    const closure = document(undefined, [entry]);
+    expect(closure).toMatchObject({ has_tender_corrections_unconfirmed: true,
+      tender_corrections_unconfirmed: [{ payment_id: 'p', sale: '1001', name: 'Sale 1001', from_name: 'Cash', to_name: 'External', amount_display: '€12.00' }] });
+    expect(closure).not.toHaveProperty('has_tender_corrections');
+  });
+
+  it('TCR19: a report without a change has no such section', () => {
+    const closure = document([], 'none');
+    for (const key of ['has_tender_corrections', 'has_tender_corrections_unconfirmed']) expect(closure).not.toHaveProperty(key);
+  });
+
+  it('TCR20: two methods of one kind are told apart, by the shop\'s names or by their ids', () => {
+    expect(names(document([cheque], [cheque]).tender_corrections)).toEqual([['pos_card', 'cheque']]);
+    expect(names(document([cheque], [cheque]).tender_corrections_unconfirmed)).toEqual([['pos_card', 'cheque']]);
+    const labels = { pos_card: 'Terminal', cheque: 'Cheque' };
+    expect(names(document([cheque, entry], undefined, labels).tender_corrections)).toEqual([['Terminal', 'Cheque'], ['Cash', 'Terminal']]);
+    // A name for the kind only does not make them one.
+    expect(names(document([cheque, entry], undefined, { external: 'Bank card' }).tender_corrections)).toEqual([['pos_card', 'cheque'], ['Cash', 'Bank card']]);
+    // An object's own words are no names.
+    expect(names(document([{ ...cheque, to_method_id: 'constructor' }], undefined, labels).tender_corrections)).toEqual([['Terminal', 'constructor']]);
+  });
+
+  it('TCR21: the document carries the approved headings and note', () => {
+    const { i18n } = createClosureContext({ currency: 'EUR', locale: 'en-US', store: {} });
+    expect(i18n).toMatchObject({ tender_corrections: 'Payment methods changed', tender_corrections_unconfirmed: 'Payment changes not confirmed',
+      tender_corrections_unconfirmed_note: 'These amounts are counted under the old method. Your store may count them under the new one.' });
+  });
 });
 
 it('NS19: the document names payments taken outside a session, and has no such section without one', () => {

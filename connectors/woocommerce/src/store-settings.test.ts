@@ -478,6 +478,17 @@ describe('readWooCapabilities', () => {
   });
 
   it.each([
+    ['2.0.12', { capabilities: ['tender_correction'] }, true], ['unreadable', { capabilities: ['tender_correction'] }, true],
+    ['2.0.12', { capabilities: ['order_payments_list'] }, false], ['2.0.12', {}, false], ['2.0.12', { capabilities: 'tender_correction' }, false],
+  ])('TCC17 changing a payment method is declared only when the store lists it: plugin %s, status %j', async (wcpos_version, status, declared) => {
+    statusBody = status;
+    siteBody = { wcpos_version };
+    const caps = await readWooCapabilities(context);
+    if (declared) expect(caps).toHaveProperty('tenderCorrection', true);
+    else expect(caps).not.toHaveProperty('tenderCorrection');
+  });
+
+  it.each([
     ['K1', '1.10.20', {}], ['K2', '2.0.5', {}], ['K2', '2.0.5', { capabilities: ['products_id_fast_path'] }],
     ['K2', '2.0.6', {}], ['K2', '2.0.6', { capabilities: ['products_id_fast_path'] }],
   ])('%s declares tax exemption without coupons for %s, status %j', async (_row, wcpos_version, status) => {

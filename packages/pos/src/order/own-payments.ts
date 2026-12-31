@@ -4,16 +4,21 @@ import { legStatus } from '../tender/payment-legs';
 import { isLiveLeg } from './order-builder';
 import type { Payment } from './types';
 
-type StoredPayment = Pick<PosOrderPayment, 'id' | 'method' | 'takenAt'>;
+type StoredPayment = Pick<PosOrderPayment, 'id' | 'method' | 'takenAt' | 'correctedFrom'>;
+
+/** A stored payment's method as it was taken, before any confirmed change (`correctTender`), and what the customer gave under it. */
+export function asTaken(payment: Pick<PosOrderPayment, 'method' | 'tenderedMinor' | 'correctedFrom'>): Pick<PosOrderPayment, 'method' | 'tenderedMinor'> {
+  return payment.correctedFrom?.[0] ?? payment;
+}
 
 /**
- * True when a stored order of the same sale holds this payment. Match a till payment by method and `takenAt` because
+ * True when a stored order of the same sale holds this payment. Match a till payment by method (`asTaken`) and `takenAt` because
  * `finalizeOrder` keeps the payment's `takenAt` and its id if the id is a UUID. A payment from an older draft gets a
  * new id and keeps its `takenAt`. Amounts are not compared: finalize nets change off a cash payment.
  */
 export function heldByStoredOrder(leg: Payment, stored: readonly StoredPayment[]): boolean {
   return stored.some((payment) => leg.captureMode === 'server' ? payment.id === leg.id
-    : leg.takenAt !== undefined && payment.method === leg.method && payment.takenAt === leg.takenAt);
+    : leg.takenAt !== undefined && asTaken(payment).method === leg.method && payment.takenAt === leg.takenAt);
 }
 
 /**
@@ -39,12 +44,12 @@ export function paymentsToGiveBack(payments: readonly Payment[], stored: readonl
   const untimed = (leg: Payment) => leg.takenAt === undefined && (leg.captureMode ?? 'manual') === 'manual';
   /** Takes the first free payment that fits this one, if there is any. */
   const claim = (leg: Payment, fits: (payment: typeof free[number]) => boolean) => {
-    const match = free.findIndex((payment) => payment.captureMode !== 'server' && payment.method === leg.method && fits(payment));
+    const match = free.findIndex((payment) => payment.captureMode !== 'server' && asTaken(payment).method === leg.method && fits(payment));
     if (match !== -1) free.splice(match, 1);
     return match !== -1;
   };
   const sameAmount = (leg: Payment, payment: typeof free[number]) => payment.amountMinor === leg.amountMinor
-    || (payment.method === 'cash' && payment.tenderedMinor === leg.amountMinor);
+    || (asTaken(payment).method === 'cash' && asTaken(payment).tenderedMinor === leg.amountMinor);
   for (const leg of payments) if (leg.reopened === true && untimed(leg)) claim(leg, (payment) => payment.takenAt === undefined
     && (sameAmount(leg, payment) || payment.amountMinor + (payment.paidBackMinor ?? 0) === leg.amountMinor));
   return payments.filter((leg) => isLiveLeg(leg) && leg.reopened !== true && !heldByStoredOrder(leg, stored)
@@ -56,7 +61,7 @@ export function paymentsToGiveBack(payments: readonly Payment[], stored: readonl
 export function unheldPayments(payments: readonly Payment[], stored: readonly StoredPayment[], madeFrom?: ReadonlyMap<string, string>): Payment[] {
   return payments.filter(leg => isLiveLeg(leg) && !leg.reopened && !heldByStoredOrder(leg, stored)
     && !(leg.takenAt === undefined && (leg.captureMode ?? 'manual') === 'manual' && legStatus(leg) === 'captured'
-      && stored.some(payment => payment.method === leg.method && (payment.id === leg.id || madeFrom?.get(payment.id) === leg.id))));
+      && stored.some(payment => asTaken(payment).method === leg.method && (payment.id === leg.id || madeFrom?.get(payment.id) === leg.id))));
 }
 
 /** The payments that no stored order of the sale holds. Reopened ones stay: a copy never counts them. */

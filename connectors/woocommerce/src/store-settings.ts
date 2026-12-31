@@ -303,6 +303,8 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       // With fewer price decimals than its currency's it rounds each payment, so it does not take several.
       multiplePayments: wooLedgerVersion(wcposVersion) === true
         ? wooPaymentStep(stores[0].price_num_decimals, minorUnitDigits(String(stores[0].currency))) === 1 : multiplePayments,
+      // The store lists it only where it works, so no plugin version is read (#3618).
+      ...(capabilities.includes('tender_correction') ? { tenderCorrection: true as const } : {}),
       coupons,
       ...(wooTaxExemptGate({ flagged, fork, pricesIncludeTax: stores[0].prices_include_tax === 'yes', wcposVersion }) ? { taxExempt: true } : {}),
       // WCPOS v5 takes a fee's, shipping line's and custom line's tax_status and tax_class (orders #146, #161); it has no /tally/v1/info.
