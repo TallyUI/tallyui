@@ -5,8 +5,9 @@ import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
+import { paymentMethodOf } from '@tallyui/core';
 import { orderDraftSchema, writeOrderDraft } from '../order';
-import type { PosOrder } from '../pos-order';
+import { posOrderCollection, type PosOrder } from '../pos-order';
 import { TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import type { SaleCoupon } from './woocommerce/coupons';
@@ -287,5 +288,79 @@ describe('RLS6 park and resume', () => {
     await act(async () => { expect(await t.sale().resume(saved.id)).toBe(PARKED_SALE_SETTINGS_CHANGED_DISCARD); });
     expect(t.quantities()).toEqual([]);
     expect(await db.pos_drafts.findOne(saved.id).exec()).not.toBeNull();
+  });
+});
+
+describe('RLS7 cash rounding to 5 with a returned line', () => {
+  const cash = paymentMethodOf('cash'), rounding = { mode: 'nearest' as const, incrementMinor: 5 };
+  const paymentMethods = [{ ...cash, defaults: { ...cash.defaults, rounding } }];
+  const pay = (t: Till, amountMinor: number) => act(() => { t.sale().startTender('cash'); t.sale().addTender({ method: 'cash', amountMinor, rounding }); });
+  /** One shirt at 12.00 sold and `back` given back at that price. */
+  function rounded(back: number) {
+    const t = till({ paymentMethods, capabilities: { ...on, cashRounding: true } as never });
+    t.add();
+    act(() => { t.sale().addCustomLine({ name: 'Back', priceMinor: back, quantity: -1 }); });
+    return t;
+  }
+
+  it('takes the rounded amount for what is left and completes', async () => {
+    const t = rounded(498);
+    expect(t.sale().order.totalMinor).toBe(702);
+    pay(t, 702);
+    expect(t.sale().order).toMatchObject({ balanceDueMinor: 0, totalMinor: 700, payments: [{ method: 'cash', amountMinor: 700 }], cashRoundings: [{ minor: -2 }] });
+    await t.complete();
+    await waitFor(() => expect(t.onSaleCompleted).toHaveBeenCalledOnce());
+    expect(t.onSaleCompleted.mock.calls[0][0]).toMatchObject({ totalMinor: 700 });
+  });
+
+  it('a total that rounding takes to 0 takes no cash, says so, and is not completed unpaid (#3183)', async () => {
+    const t = rounded(1198);
+    expect(t.sale().order.totalMinor).toBe(2);
+    pay(t, 2);
+    expect(t.sale().error).toBe('This sale rounds to nothing in cash: take it by another method.');
+    expect(t.sale().order).toMatchObject({ totalMinor: 2, payments: [] });
+    await t.complete();
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+  });
+
+  it('a total just below 0 that rounding would take to 0 is still refused', async () => {
+    const t = rounded(1202);
+    expect(t.sale().order.totalMinor).toBe(-2);
+    act(() => { t.sale().startTender('cash'); });
+    t.refused(SALE_BELOW_ZERO);
+    await t.complete();
+    t.refused(SALE_BELOW_ZERO);
+  });
+});
+
+describe('RLS8 the app starts again with the sale open', () => {
+  const live = { session: { id: 's1', sessions: {} as never }, autosave: true };
+  async function left() {
+    await db.addCollections({ pos_orders: posOrderCollection() });
+    const t = till({ ...live, orders: db.pos_orders as never });
+    t.exchange(2);
+    const { order } = t.sale();
+    await waitFor(async () => {
+      const saved = JSON.parse((await db.pos_drafts.findOne(order.id).exec())!.data);
+      expect(saved.lineItems.map((line: { quantity: number }) => line.quantity)).toEqual([2, -1]);
+    });
+    cleanup();
+    return order;
+  }
+
+  it('comes back in the cart', async () => {
+    const order = await left(), t = till({ ...live, orders: db.pos_orders as never });
+    await waitFor(() => expect(t.quantities()).toEqual([2, -1]));
+    expect(t.sale().order).toMatchObject({ id: order.id, totalMinor: 1900 });
+  });
+
+  it('goes to Parked when the app does not yet know what the store takes, and opens from there once it does', async () => {
+    const order = await left(), t = till({ ...live, orders: db.pos_orders as never, capabilities: undefined });
+    await waitFor(() => expect(t.sale().demoted).toEqual([{ id: order.id, reason: 'not-restored' }]));
+    expect(t.quantities()).toEqual([]);
+    t.use(on);
+    await act(async () => { expect(await t.sale().resume(order.id)).toBeNull(); });
+    expect(t.quantities()).toEqual([2, -1]);
+    expect(t.sale().order.totalMinor).toBe(1900);
   });
 });

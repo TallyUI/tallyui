@@ -91,7 +91,7 @@ export function wooPluginSupportsStockDelta(version: unknown): boolean {
   return atLeast(version, [2, 0, 8]);
 }
 
-/** WCPOS 2.0.11 is the first version a returned line in a sale (quantity -1 or less) was proven on, to the cent. */
+/** WCPOS 2.0.11 is the first version declared for a returned line in a sale (quantity -1 or less); the store runs were on 2.0.12, to the cent. */
 export function wooPluginSupportsReturnLines(version: unknown): boolean {
   return atLeast(version, [2, 0, 11]);
 }

@@ -47,7 +47,8 @@ export function addEntryToCart<Doc>(builder: OrderBuilder, entry: CatalogueEntry
   const anyAttributes = Object.keys(picks).sort((a, b) => position(a) - position(b));
   const attributes = { ...variant.options, ...Object.fromEntries(anyAttributes.map((name) => [name, picks[name]])) };
   const name = entryLineName(entry, traits);
-  const matches = builder.getSnapshot().lineItems.filter((line) => line.variantId === variant.id && samePicks(line, { anyAttributes, attributes })
+  // A returned line (below 0) is never matched: raising it by 1 would eat it up.
+  const matches = builder.getSnapshot().lineItems.filter((line) => line.quantity > 0 && line.variantId === variant.id && samePicks(line, { anyAttributes, attributes })
     // An edited name or SKU never merges (ADR-092 6b), so a later scan adds a new line.
     && line.name === name && line.sku === (variant.sku ?? ''));
   // Like v2, start a new line for multiple matches: a split line may have its own price or discount.

@@ -1,5 +1,8 @@
 // @vitest-environment node
+import type { ProductTraits } from '@tallyui/core';
 import { describe, expect, it } from 'vitest';
+import { addEntryToCart } from '../sale/cart';
+import { catalogueEntries } from '../sale/catalogue';
 import type { TaxContext, WooRate } from '../tax/types';
 import { roundedRemainder } from '../tender/cash-rounding';
 import { splitUnitLines } from '../tender/split-units';
@@ -199,5 +202,37 @@ describe('RL4 a parked sale with a returned line', () => {
     expect(() => restoreOrderDraft(saved, { currency: 'EUR', taxContext: context, allowReturnLines: () => false })).toThrow(DisplayFiguresError);
     expect(restoreSettleOnly(saved, 'EUR', context)).toBeNull();
     expect(restoreSettleOnly(saved, 'EUR', context, true)).not.toBeNull();
+  });
+});
+
+describe('a scan never raises a returned line', () => {
+  type Doc = { id: string };
+  const prices = [{ amount: 1200, currency: 'EUR', kind: 'base' as const }];
+  const traits = {
+    getId: (doc: Doc) => doc.id, getName: () => 'Item', getSku: () => undefined, getImageUrl: () => undefined,
+    isSellable: () => true, getVariantCount: () => 1, getPrices: () => prices,
+    getVariants: (doc: Doc) => [{ id: `${doc.id}-v`, prices, stock: { status: 'in_stock' as const } }],
+  } as unknown as ProductTraits<Doc>;
+  const [entry] = catalogueEntries([{ id: 'p' }], traits);
+  const scan = (builder: OrderBuilder, options?: { separate?: boolean }) => addEntryToCart(builder, entry, traits, 'EUR', undefined, options);
+  const lines = (builder: OrderBuilder) => order(builder).lineItems.map((line) => [line.id, line.quantity]);
+
+  it('RL5 a returned line alone: the first scan makes a sold line, the second raises it', () => {
+    const builder = make();
+    const back = scan(builder);
+    builder.updateQuantity(back, -1);
+    const sold = scan(builder);
+    expect(scan(builder)).toBe(sold);
+    expect(lines(builder)).toEqual([[back, -1], [sold, 2]]);
+  });
+
+  it('RL6 a returned and a sold line: the scan raises the sold one', () => {
+    const builder = make();
+    const back = scan(builder);
+    const sold = scan(builder, { separate: true });
+    builder.updateQuantity(back, -1);
+    builder.updateQuantity(sold, 2);
+    expect(scan(builder)).toBe(sold);
+    expect(lines(builder)).toEqual([[back, -1], [sold, 3]]);
   });
 });

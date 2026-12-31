@@ -1719,9 +1719,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           if (refused) { stockRefused.current = refused; setError(refused); return refused; }
           pendingWarning = stockWarning(stock, requested);
         }
-        // addEntryToCart raises the line it matches: it is shown the sold lines alone, so a scan never eats up a returned one.
-        const soldOnly = () => { const order = builder.getSnapshot(); return { ...order, lineItems: order.lineItems.filter((line) => line.quantity > 0) }; };
-        const lineId = addEntryToCart(holdsReturn() ? { ...builder, getSnapshot: soldOnly } : builder, entry, traits, madeWith.current.currency, entryStock?.poolId, options);
+        const lineId = addEntryToCart(builder, entry, traits, madeWith.current.currency, entryStock?.poolId, options);
         // A new line whose id or v3 tax code finalize would refuse is taken off at once, in finalize's
         // message shape; finalize stays the backstop.
         const line = builder.getSnapshot().lineItems.find((item) => item.id === lineId && !known.has(item.id));
