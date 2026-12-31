@@ -1961,7 +1961,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       builderNow.current.setTaxExempt(on);
       removalEpoch.current++;
       setError((current) => current === TAX_EXEMPT_UNAVAILABLE || current === TAX_EXEMPT_PAYMENT_TAKEN || current === TAX_EXEMPT_LOCKED || current === TAX_EXEMPT_COUPONS || current === TAX_EXEMPT_CONVERTED_LINE
-        || current === TAX_EXEMPT_REASON_REQUIRED || current === TAX_EXEMPT_REASON_NOT_SENDABLE ? null : current);
+        || current === TAX_EXEMPT_REASON_REQUIRED || current === TAX_EXEMPT_REASON_NOT_SENDABLE
+        || current === TAX_EXEMPT_REMOVED || current === TAX_EXEMPT_REASON_REMOVED ? null : current);
       return true;
     },
     /** Sets or clears the staff-only exemption reason; it changes no money and refuses once a payment is captured or in motion. */
@@ -1980,7 +1981,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (normalized && reasonMode === undefined) { setError(TAX_EXEMPT_REASON_UNAVAILABLE); return false; }
       builderNow.current.setTaxExemptReason(normalized);
       setError((current) => current === TAX_EXEMPT_REASON_LOCKED || current === TAX_EXEMPT_REASON_NEEDS_TEXT || current === TAX_EXEMPT_REASON_NOT_EXEMPT || current === TAX_EXEMPT_REASON_UNAVAILABLE
-        || current === TAX_EXEMPT_REASON_REQUIRED || current === TAX_EXEMPT_REASON_NOT_SENDABLE ? null : current);
+        || current === TAX_EXEMPT_REASON_REQUIRED || current === TAX_EXEMPT_REASON_NOT_SENDABLE || current === TAX_EXEMPT_REASON_REMOVED ? null : current);
       return true;
     },
     /**
