@@ -204,6 +204,8 @@ export {
   type RefundNeedsAdminNoticeProps,
   RefundNotSentNotice,
   type RefundNotSentNoticeProps,
+  SalePayments,
+  type SalePaymentsProps,
   OrderFilterBar,
   type OrderFilterBarProps,
   type OrderFilterOption,

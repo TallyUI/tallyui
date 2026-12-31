@@ -81,6 +81,8 @@ const COMPONENTS_POS_ALLOWLIST = new Set([
   'refundableLines', 'priceRefund', 'refundTaxOf', 'refundSelectionKey',
   // the parked needs_admin outcome (#1280): the pure refund lead line and retry-reason parse, never a hook or the store.
   'refundNeedsAdminLine', 'refundPartsOf', 'needsAdminReasonOf',
+  // the payments of a finished sale: the pure test of why a payment's method cannot be changed now, never a hook or the store.
+  'tenderCorrectionBlock',
   // the sale note (ADR-083 condition 2): the one pure test of whether a till order's note reached the store, never a hook or the store.
   'noteDelivery',
   // the sale's extras (ADR-092 condition 1): the one pure test of which tax ids, meta and edited SKUs a downgrade did not send, never a hook or the store.

@@ -172,7 +172,7 @@ describe('the sheet', () => {
   });
 
   it('SPM23: an amount the cash method cannot take is refused before the store is asked', async () => {
-    const stepped = { ...cash, defaults: { ...cash.defaults, rounding: { incrementMinor: 5, mode: 'half_up' as const } } };
+    const stepped = { ...cash, defaults: { ...cash.defaults, rounding: { incrementMinor: 5, mode: 'nearest' as const } } };
     const { onChange, update } = show({ paymentMethods: [stepped, card, cheque], order: sale([{ ...paidCard, id: 'pay-1', amountMinor: 1203 }]) });
     await pick('Cash');
     expect(alert()).toBe("€12.03 can't be paid with Cash: it only takes multiples of €0.05.");
@@ -215,7 +215,7 @@ describe('the answer to a change', () => {
     ['refused method_invalid', refused('method_invalid'), 'Card machine is not enabled for the till in your store.'],
     ['refused off_rounding_increment without a step', refused('off_rounding_increment'), 'Your store did not change this payment. It said: Not today.'],
     ['refused off_rounding_increment', refused('off_rounding_increment'), "€12.00 can't be paid with Card machine: it only takes multiples of €0.10.",
-      { paymentMethods: [cash, { ...card, defaults: { ...card.defaults, rounding: { incrementMinor: 10, mode: 'half_up' } } }] }],
+      { paymentMethods: [cash, { ...card, defaults: { ...card.defaults, rounding: { incrementMinor: 10, mode: 'nearest' } } }] }],
     ['refused without a reason', refused(undefined), 'Your store did not change this payment. It said: Not today.'],
     ['refused before the payments were read', refused(undefined, { unread: true }), 'Your store did not change this payment. It said: Not today.'],
     ['gone', { kind: 'gone' }, 'Your store no longer has this order. The payment was not changed.'],
