@@ -135,7 +135,7 @@ describe('useSale resume draft ownership', () => {
       await act(async () => { move.release(); expect(await move.resuming).toBeNull(); });
     }
     expect(result.current.order.id).not.toBe(order.id);
-    expect(result.current.order.note).toBe('');
+    expect(result.current.order.note).toBe(change === 'default customer' ? '' : order.note); // new tax settings keep it (#3614)
     if (change === 'default customer') expect(result.current.order.customer?.id).toBe('c-default');
     expect(await db.pos_drafts.findOne(order.id).exec()).toBeNull();
   });
