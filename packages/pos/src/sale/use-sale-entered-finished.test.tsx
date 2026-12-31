@@ -234,6 +234,18 @@ describe('a sale finished by another copy', () => {
     expect(result.current).toMatchObject({ restored: null, error: null, enteredPayment: null, demoted: [] });
   });
 
+  it('OWC12 the entry still matches the finished sale after a confirmed change of its payment method', async () => {
+    const { id, stored } = await copy({ matched: true, later: true });
+    const payments = stored.payments.map(payment => payment.amountMinor !== 1000 ? payment : { ...payment, method: 'cash' as const, methodId: 'pos_cash',
+      correctedFrom: [{ method: 'external' as const, methodId: 'pos_card', by: '7', at, storePaymentId: 'store-1' }] });
+    expect(payments.map(({ method }) => method)).toEqual(['cash', 'cash']);
+    await db.pos_orders.insert({ ...stored, payments });
+    const { result } = renderSale();
+    expect(await act(() => result.current.resume(id))).toBe(SALE_FINISHED_ELSEWHERE);
+    await waitFor(async () => expect(await data(id)).toBeNull());
+    expect(result.current).toMatchObject({ restored: null, error: null, enteredPayment: null, demoted: [] });
+  });
+
   it.each([[true, false], [true, true], [false, false], [false, true]])('(E2) (E3) (C4) live %s, other money %s', async (live, extra) => {
     const { id } = await copy({ live, extra });
     const { result } = renderSale();

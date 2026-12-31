@@ -6,7 +6,8 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { checkTenderCorrection, correctTender, type TenderCorrectionDeps } from '../outbox/tender-correction';
 import { posOrderCollection, uuidv7, type PosOrder, type PosOrderPayment } from '../pos-order';
-import { posRefundCreator, type PosRefundCollection } from '../refund/pos-refund';
+import { posRefundCreator, type PosRefund, type PosRefundCollection } from '../refund/pos-refund';
+import { closureFigures } from './closure-figures';
 import { closureSchema, registerSessionCreator, type Closure } from './schemas';
 import { ensureRegister } from './register-document';
 import { closeSession, openSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from './session-store';
@@ -184,6 +185,29 @@ describe('the closing report names the changes of payment method (#3618)', () =>
     expect((await close(s1, 11200)).done).toBeUndefined();
   });
 
+  describe('the sale is refunded after its change', () => {
+    function refund(orderId: string, sessionId: string, totalMinor: number, destination: 'cash' | 'original', byMethod: Record<string, number>): PosRefund {
+      const id = uuidv7(), commandId = uuidv7();
+      return { id, commandId, orderId, sessionId, registerId: 'register', status: 'applied', createdAt: eleven, updatedAt: eleven,
+        envelope: { id: commandId, type: 'order.refund', version: 1, createdAt: eleven, deviceId: 'till', attempt: 1,
+          payload: { clientRefundId: id, orderId, sessionId, registerId: 'register', createdAt: eleven, lines: [],
+            shippingMinor: totalMinor, adjustmentMinor: 0, totalMinor, destination, reason: 'Return' } },
+        result: { byMethod, totalMinor, refunds: [] } } as PosRefund;
+    }
+    it.each([
+      ['TCR29', 'all of it in cash', 1200, 'cash', { cash: 1200 }, { cash: 8800, external: 1200 }],
+      ['TCR30', 'a part in cash', 500, 'cash', { cash: 500 }, { cash: 9500, external: 1200 }],
+      ['TCR31', 'all of it to the card', 1200, 'original', { external: 1200 }, { cash: 10000, external: 0 }],
+      ['TCR32', 'a part to the card', 500, 'original', { external: 500 }, { cash: 10000, external: 700 }],
+    ] as const)('%s: cash changed to card, then %s', async (_id, _name, minor, destination, byMethod, expected) => {
+      const s1 = await open(), id = await sale(s1);
+      expect((await till(s1).change(id)).kind).toBe('done');
+      const refunds = [refund(id, s1, minor, destination, byMethod)];
+      expect(await close(s1, expected.cash, { refunds })).toEqual({ expected, sales: 1200, done: [row(id)], waiting: undefined });
+      expect((await closures.findOne(s1).exec())!.toMutableJSON()).toMatchObject({ period_refunds_total_minor: minor, variance: { cash: 0 } });
+    });
+  });
+
   describe('the till still holds its own copy of the sale', () => {
     const saleId = 'sale-1';
     const cases: [string, Partial<PosOrderPayment>, { method: 'cash' | 'external'; methodId: string }, number, Record<string, number>][] = [
@@ -215,6 +239,16 @@ describe('the closing report names the changes of payment method (#3618)', () =>
       const { s1, leg } = await changed({}, card);
       const drafts = [{ id: saleId, data: JSON.stringify({ currency: 'EUR', payments: [leg, { ...leg, id: 'more', amountMinor: 300, takenAt: eleven }] }) }];
       expect((await close(s1, 10300, { drafts, liveLegs: [], liveRoundings: [] })).expected).toEqual({ cash: 10300, external: 1200 });
+    });
+    it('TCR33: taken while no session was open, the payment is named once', async () => {
+      const s1 = await open(), outside = { sessionId: undefined, noSessionRegisterId: 'register' };
+      const payment = JSON.parse(JSON.stringify(paid(s1, outside))) as PosOrderPayment;
+      expect((await till(s1).change(await sale(s1, [payment], { saleId }))).kind).toBe('done');
+      const leg = { ...kept(payment), noSessionRegisterId: 'register' };
+      const drafts = [{ id: saleId, data: JSON.stringify({ currency: 'EUR', payments: [leg] }) }];
+      await close(s1, 10000, { drafts, liveLegs: [], liveRoundings: [] });
+      const closure = (await closures.findOne(s1).exec())!.toMutableJSON() as Closure;
+      expect(closureFigures(closure).takenOutsideSession.map(({ paymentId }) => paymentId)).toEqual(['pay-1']);
     });
   });
 });

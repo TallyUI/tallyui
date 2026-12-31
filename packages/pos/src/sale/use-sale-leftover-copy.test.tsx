@@ -625,3 +625,31 @@ describe('entered payments', () => {
     expect(next.sale().enteredPayment?.sentence).toBe(enteredNotCompleted('€4.00'));
   });
 });
+
+describe('the finished sale\'s payment method was changed (#3623)', () => {
+  /** The finished sale holds the copy's cash, and a confirmed change has since made it a card payment. */
+  async function changed(id: string) {
+    await store(id, cash());
+    const row = (await db.pos_orders.findOne({ selector: { saleId: id } }).exec())!;
+    await row.incrementalPatch({ payments: row.toMutableJSON().payments.map((payment: PosOrder['payments'][number]) => ({ ...payment,
+      method: 'external', methodId: 'pos_card', correctedFrom: [{ method: 'cash', methodId: 'pos_cash', by: '7', at: later, storePaymentId: 'store-1' }] })) });
+  }
+
+  it('OWC10 removes the leftover copy at start', async () => {
+    const id = await draft(cash(), { live });
+    await changed(id);
+    const { sale } = mount({ autosave: true });
+    await waitFor(() => restored(id, 'stored'));
+    expect(await data(id)).toBeUndefined();
+    expect(sale().order.lineItems).toEqual([]);
+  });
+
+  it('OWC11 a parked copy is not opened to give the money back', async () => {
+    const id = await draft(cash());
+    await changed(id);
+    const { sale, resume } = mount();
+    expect(await resume(id)).toBe(SALE_FINISHED_ELSEWHERE);
+    expect(sale().order.id).not.toBe(id);
+    expect(await data(id)).toBeUndefined();
+  });
+});
