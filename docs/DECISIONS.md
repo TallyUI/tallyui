@@ -9630,6 +9630,9 @@ report says that the store may count it under the new one. A written report neve
   the old method and the store the new one. The payment method can be looked up on the order in the store.
 - A change waits for as long as the store's payments can't be read, and nothing on the till dismisses it. The register can still close;
   the amount counts under the old method, and a further change of that payment is refused until then.
+- The till also looks by itself for a change that waits, in `useOrderOutbox`: at start, after each change, then after 10 seconds, a minute
+  and every five minutes. It only reads and records only a yes; it never sends a change again and never drops one. A change older than a
+  day is read until the store has answered once in that run.
 - Another till does not learn of the change.
 - Payments of a closed session, or taken on another register, can't be changed here.
 - The stored payment keeps what it was (`correctedFrom`, oldest first), with who asked, who approved and when.
