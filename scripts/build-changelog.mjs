@@ -12,10 +12,13 @@ export const PACKAGE_DIRS = [
 export const PAGE_LIMIT_BYTES = 500_000;
 // The budget a page is filled to; lower than the limit because the size is estimated from the MDX.
 export const PAGE_TARGET_BYTES = 450_000;
-// Fitted to two measured pages on 31 Dec 2026; the CI size test in build-changelog.test.ts is the real check.
-const HTML_BASE_BYTES = 30_000;
-const HTML_BYTES_PER_MDX_CHAR = 2.4;
-const HTML_BYTES_PER_HEADING = 2_400;
+// Least-squares fit to the 22 changelog pages CI built on 31 Dec 2026, within 18,000 bytes on each.
+// The base is mostly the site's navigation, so it grows as the docs grow.
+// The CI size test in build-changelog.test.ts is the real check.
+const HTML_BASE_BYTES = 146_000;
+const HTML_BYTES_PER_MDX_CHAR = 2.15;
+const HTML_BYTES_PER_HEADING = 1_815;
+const HTML_BYTES_PER_CODE_SPAN = 92;
 
 const DOCS_DIR = 'apps/web/content/docs';
 // Fumadocs leaves a folder in parentheses out of the URL: these pages are /docs/changelog/<slug>.
@@ -91,7 +94,9 @@ export function compareVersions(a, b) {
 
 export function estimateHtmlBytes(mdx) {
   const headings = mdx.replace(/^---\n[^]*?\n---\n/, '').match(/^#{1,6} /gm)?.length ?? 0;
-  return Math.ceil(HTML_BASE_BYTES + HTML_BYTES_PER_MDX_CHAR * mdx.length + HTML_BYTES_PER_HEADING * headings);
+  const codeSpans = mdx.match(/`[^`\n]+`/g)?.length ?? 0;
+  return Math.ceil(HTML_BASE_BYTES + HTML_BYTES_PER_MDX_CHAR * mdx.length + HTML_BYTES_PER_HEADING * headings
+    + HTML_BYTES_PER_CODE_SPAN * codeSpans);
 }
 
 // Oldest version first, so a published link never changes its meaning when a later version collides (7.1.10, 7.11.0).

@@ -140,14 +140,16 @@ describe('buildChangelogPages', () => {
     expect(middle.map(versionsOn)).toEqual([['3.0.0', '2.2.0'], ['2.1.0'], ['2.0.1', '2.0.0']]);
   });
 
-  it('counts headings: they split into more pages than the same number of characters without them', () => {
-    const headings = '### Fix\n- text\n'.repeat(40);
+  it.each([
+    ['headings', '#', '### Fix\n- text\n'.repeat(40)],
+    ['code spans', '`', `- ${'`a` '.repeat(500)}\n`],
+  ])('counts %s: they split into more pages than the same number of characters without them', (_, mark, marked) => {
     const pagesFor = (body: string) => buildChangelogPages([{
       name: '@tallyui/core',
       text: Array.from({ length: 10 }, (_, minor) => `## 1.${minor}.0\n${body}`).join(''),
     }]).length;
-    expect(pagesFor(headings.replaceAll('#', 'x'))).toBe(1);
-    expect(pagesFor(headings)).toBeGreaterThan(1);
+    expect(pagesFor(marked.replaceAll(mark, 'x'))).toBe(1);
+    expect(pagesFor(marked)).toBeGreaterThan(1);
   });
 });
 
