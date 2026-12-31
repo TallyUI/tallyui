@@ -19,12 +19,11 @@ export function closureTenderChanges(orders: readonly PosOrder[], sessionId: str
   const confirmed: TenderChangeRow[] = [], unconfirmed: TenderChangeRow[] = [];
   for (const order of orders) {
     if (replaced.has(order.id)) continue;
-    const orderCurrency = order.currency.toUpperCase();
     for (const payment of order.payments) {
       if (countedSessionOf(order, payment) !== sessionId) continue;
       const row = (from: Tender, to: Tender, asked: Asked): TenderChangeRow => ({
         order_id: order.id, sale: order.serverRefs?.displayId || order.id, payment_id: payment.id, amount_minor: payment.amountMinor,
-        ...(currency && orderCurrency !== currency.toUpperCase() ? { currency: orderCurrency } : {}),
+        ...(currency && order.currency.toUpperCase() !== currency.toUpperCase() ? { currency: order.currency.toUpperCase() } : {}),
         from_method: from.method, ...(from.methodId ? { from_method_id: from.methodId } : {}),
         to_method: to.method, ...(to.methodId ? { to_method_id: to.methodId } : {}),
         by: asked.by, ...(asked.byName ? { by_name: asked.byName } : {}),
