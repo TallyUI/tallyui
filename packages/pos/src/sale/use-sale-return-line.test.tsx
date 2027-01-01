@@ -13,7 +13,7 @@ import { createTaxContext, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import type { SaleCoupon } from './woocommerce/coupons';
 import { createDiscountCodes } from './woocommerce/discount-codes';
-import { COUPON_CARRY_STALE, COUPON_WITH_RETURN, INVALID_QUANTITY, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, RETURN_LINES_UNAVAILABLE, RETURN_WITH_COUPON, SALE_BELOW_ZERO, SALE_SETTLE_ONLY, useSale } from './use-sale';
+import { COUPON_CARRY_STALE, COUPON_WITH_RETURN, INVALID_QUANTITY, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, RETURN_LINES_UNAVAILABLE, RETURN_WITH_COUPON, SALE_BELOW_ZERO, SALE_SETTLE_ONLY, useSale } from './use-sale';
 
 type Settings = Parameters<typeof useSale>[0];
 type SaleOptions = Parameters<typeof useSale>[1];
@@ -383,23 +383,26 @@ describe('RLS8 the app starts again with the sale open', () => {
   });
 });
 
-/** Writes a parked sale of `sold` shirts and one mug given back; `change` puts more on it. Gives it as it reads back. */
-async function stored(sold: number, taxed: Parameters<typeof createTaxContext>[0], change?: (builder: ReturnType<typeof createOrderBuilder>, shirtLine: string) => void, options?: Parameters<typeof writeOrderDraft>[3]) {
+type Change = (builder: ReturnType<typeof createOrderBuilder>, shirtLine: string) => void;
+/** Writes a parked sale of `sold` shirts and one mug given back; `change` puts more on it, `stale` marks its coupon prices so. Gives it as it reads back. */
+async function stored(sold: number, taxed: Parameters<typeof createTaxContext>[0], change?: Change, options?: Parameters<typeof writeOrderDraft>[3], stale = false) {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxed), allowReturnLines: true });
   const id = builder.addLine({ productId: '10', name: 'Shirt', unitPrice: { amount: 1200, currency: 'EUR' }, quantity: sold });
   builder.addLine({ productId: '20', name: 'Mug', unitPrice: { amount: 500, currency: 'EUR' }, quantity: -1 });
   change?.(builder, id);
-  const saved = builder.getSnapshot();
+  const saved = { ...builder.getSnapshot(), ...(stale ? { couponPricesStale: true as const } : {}) };
   await writeOrderDraft(db.pos_drafts, saved, undefined, options);
   return JSON.parse(JSON.stringify(saved)) as typeof saved;
 }
 const resume = (t: Till, id: string, answer: string | null = null) => act(async () => { expect(await t.sale().resume(id)).toBe(answer); });
+/** A carried coupon of 1.00 on the shirt. The order builder makes this draft as it is; only the till refuses it beside a returned line. */
+const carried: Change = (builder, shirtLine) => builder.setCoupons(['ten'], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
+  priced: new Map([['ten', { couponId: '101', lines: [{ lineId: shirtLine, amountMinor: 100 }] }]]) });
 
 describe('RLS9 a parked sale that holds a returned line and a carried coupon', () => {
-  /** The order builder makes this draft as it is; only the till refuses the pair. 12.00 less the coupon's 1.00, less 5.00 back. */
+  /** 12.00 less the coupon's 1.00, less 5.00 back. */
   async function opened(overrides: Partial<SaleOptions> = {}, options?: Parameters<typeof writeOrderDraft>[3]) {
-    const saved = await stored(1, tax, (builder, shirtLine) => builder.setCoupons(['ten'], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
-      priced: new Map([['ten', { couponId: '101', lines: [{ lineId: shirtLine, amountMinor: 100 }] }]]) }), options);
+    const saved = await stored(1, tax, carried, options);
     const t = till(overrides);
     await resume(t, saved.id);
     expect(t.quantities()).toEqual([1, -1]);
@@ -502,10 +505,128 @@ describe('RLS10 a parked sale with a returned line, once the store takes none', 
     expect(await copy()).toEqual(before);
   });
 
+  it.each([
+    ['voided', (t: Till, id: string) => t.sale().voidTender(id), PARKED_SALE_SETTINGS_CHANGED_DISCARD],
+    ['captured', (t: Till, id: string) => t.sale().setTenderStatus(id, 'captured'), PARKED_SALE_SETTINGS_CHANGED],
+  ] as const)('is parked once its payment is %s, and then stays parked', async (status, settle, sentence) => {
+    const { saved, t } = await settling(), payments = [{ ...card, id: saved.payments[0].id, status }];
+    act(() => { expect(settle(t, saved.payments[0].id)).toBe(true); });
+    expect(t.sale().order.payments).toMatchObject(payments);
+    await act(async () => { expect(await t.sale().park()).toBeNull(); });
+    const copy = async () => (await db.pos_drafts.findOne(saved.id).exec())?.toJSON(), before = await copy(), next = till({ capabilities: off });
+    expect(JSON.parse(before!.data)).toMatchObject({ totalMinor: 2280, taxMinor: 380, lineItems: saved.lineItems, payments });
+    await resume(next, saved.id, sentence);
+    expect(next.sale().settleOnly).toBe(false);
+    expect(next.quantities()).toEqual([]);
+    expect(await copy()).toEqual(before);
+  });
+
   it('opens as an ordinary sale where the store takes returned lines', async () => {
     const saved = await pending(), t = till();
     await resume(t, saved.id);
     expect(t.sale()).toMatchObject({ settleOnly: false, error: null });
     own(t, saved);
+  });
+});
+
+describe('RLS11 a payment in motion on a sale whose returned line stops new money (#3648)', () => {
+  const card = { method: 'external', methodId: 'card', captureMode: 'server', status: 'pending' } as const;
+  const couponAndCard: Change = (builder, shirtLine) => { carried(builder, shirtLine); builder.addPayment({ ...card, amountMinor: 600 }); };
+  /** Three mugs back: 3.00 below zero. */
+  const belowAndCard: Change = (builder) => { builder.updateQuantity(builder.getSnapshot().lineItems[1].id, -3); builder.addPayment({ ...card, amountMinor: 100 }); };
+  async function opened(change: Change, totalMinor: number, overrides: Partial<SaleOptions> = {}, stale = false) {
+    const { id, payments } = await stored(1, tax, change, undefined, stale), t = till(overrides);
+    await resume(t, id);
+    expect(t.sale()).toMatchObject({ settleOnly: false, error: null, stage: { kind: 'cart' }, order: { totalMinor } });
+    expect(t.sale().order.couponPricesStale).toBe(stale || undefined);
+    expect(t.sale().order.payments).toEqual(payments);
+    return { t, payments };
+  }
+  /** The payment screen opens with the sentence shown, and the payments are the ones that were there. */
+  async function reaches(t: Till, payments: unknown, sentence: string, method: 'cash' | 'external' = 'cash') {
+    expect(t.sale().error).toBeNull();
+    await act(async () => { t.sale().startTender(method); });
+    expect(t.sale()).toMatchObject({ stage: { kind: 'tender', method }, error: sentence, settleOnly: false });
+    expect(t.sale().order.payments).toEqual(payments);
+  }
+  /** Cancels the payment on the payment screen and goes back to the cart, which drops the cancelled one. */
+  function cancelled(t: Till) {
+    act(() => { expect(t.sale().voidTender(t.sale().order.payments[0].id)).toBe(true); });
+    expect(t.sale().order.payments).toMatchObject([{ ...card, status: 'voided' }]);
+    act(() => { t.sale().cancelTender(); });
+    expect(t.sale()).toMatchObject({ stage: { kind: 'cart' }, error: null });
+  }
+
+  it.each([['A: cash', 'cash', false], ['A: external', 'external', false], ['E: a stale coupon', 'cash', true]] as const)('%s: startTender opens the payment screen and adds none', async (_name, method, stale) => {
+    const { t, payments } = await opened(couponAndCard, 600, {}, stale);
+    await reaches(t, payments, RETURN_WITH_COUPON, method);
+  });
+
+  it('B: takes no new payment there and is not completed', async () => {
+    const { t, payments } = await opened(couponAndCard, 600);
+    await reaches(t, payments, RETURN_WITH_COUPON);
+    const tries: [string, (t: Till) => unknown][] = [...entries.filter(([name]) => !name.startsWith('startTender')), ['complete', () => t.sale().complete()]];
+    for (const [name, enter] of tries) {
+      act(() => { t.sale().setTender(null); }); // clears the error, so each one has to set it
+      expect(t.sale().error, name).toBeNull();
+      await act(async () => enter(t));
+      expect(t.sale().error, name).toBe(name === 'complete' ? PAYMENT_IN_MOTION : RETURN_WITH_COUPON);
+      expect(t.sale().order.payments, name).toEqual(payments);
+    }
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+  });
+
+  it('C: once that payment is cancelled it takes none, as before, and can be left', async () => {
+    const { t, payments } = await opened(couponAndCard, 600);
+    await reaches(t, payments, RETURN_WITH_COUPON);
+    cancelled(t);
+    act(() => { t.sale().startTender('cash'); });
+    t.refused(RETURN_WITH_COUPON);
+    act(() => { expect(t.sale().newSale()).toBeNull(); });
+    expect(t.quantities()).toEqual([]);
+  });
+
+  it('D: a tender gate is not asked', async () => {
+    const tenderGate = vi.fn(async (): Promise<string | null> => null), { t, payments } = await opened(couponAndCard, 600, { tenderGate });
+    await reaches(t, payments, RETURN_WITH_COUPON);
+    expect(tenderGate).not.toHaveBeenCalled();
+  });
+
+  it('F, C2: below zero; with the payment cancelled and the returned line gone it is an ordinary sale', async () => {
+    const { t, payments } = await opened(belowAndCard, -300);
+    await reaches(t, payments, SALE_BELOW_ZERO);
+    cancelled(t);
+    act(() => { t.sale().remove(t.sale().order.lineItems[1].id); });
+    act(() => { t.sale().startTender('cash'); });
+    expect(t.sale()).toMatchObject({ stage: { kind: 'tender' }, error: null, order: { totalMinor: 1200, payments: [] } });
+  });
+
+  it('G: the store stops taking returned lines while the sale is open', async () => {
+    const t = till();
+    t.exchange();
+    act(() => { t.sale().startTender('cash'); });
+    act(() => { expect(t.sale().addTender({ ...card, amountMinor: 300 })).not.toBeNull(); });
+    act(() => { t.sale().cancelTender(); });
+    const { payments } = t.sale().order;
+    expect(payments).toMatchObject([{ ...card, amountMinor: 300 }]);
+    t.use(off);
+    await reaches(t, payments, RETURN_LINES_UNAVAILABLE);
+  });
+
+  it('K: where nothing stops new money the gate is asked and the rest is filled in, as before', async () => {
+    const tenderGate = vi.fn(async (): Promise<string | null> => null);
+    const { t, payments } = await opened((builder) => { builder.addPayment({ ...card, amountMinor: 300 }); }, 700, { tenderGate });
+    await act(async () => { t.sale().startTender('external'); });
+    expect(tenderGate).toHaveBeenCalledTimes(1);
+    expect(t.sale()).toMatchObject({ stage: { kind: 'tender', method: 'external' }, error: null });
+    expect(t.sale().order.payments).toMatchObject([payments[0], { method: 'external', amountMinor: 400 }]);
+  });
+
+  it.each([['captured cash', true], ['no payment', false]])('H: with %s it stays in the cart', async (_name, paid) => {
+    const { t, payments } = await opened((builder, shirtLine) => { carried(builder, shirtLine); if (paid) builder.addPayment({ method: 'cash', amountMinor: 600 }); }, 600);
+    expect(payments).toHaveLength(paid ? 1 : 0);
+    act(() => { t.sale().startTender('cash'); });
+    expect(t.sale()).toMatchObject({ stage: { kind: 'cart' }, error: RETURN_WITH_COUPON });
+    expect(t.sale().order.payments).toEqual(payments);
   });
 });
