@@ -328,7 +328,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   const orderId = options.id ?? uid();
   const woo = taxContext.rounding?.granularity === 'woocommerce' && taxContext.getTaxRates ? taxContext.rounding : undefined;
   // Row 497: a held item's parked tax lines, while a held leg is captured or moving; a void ends the hold at the next build.
-  const retaxedIds = new Set<string>(); // lines whose tax was edited: no longer held, their parked lines are the old tax's
+  const retaxedIds = new Set<string>(); // Lines and charges whose tax was edited no longer use their parked rates.
   // Each shipping charge's inherited class at its first recalculation: a restore adds shipping after every line, so with
   // unchanged tax settings a held charge's saved rate is that class's. It holds only while the lines still give that class.
   // Never overwritten: the class can come back.
@@ -719,6 +719,22 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     subject.next(buildOrder());
   }
 
+  function recalculateEditedCharge(before: ChargeLine, input: ChargeInput, shipping = false): ChargeLine {
+    const statusChanged = (before.taxStatus ?? 'taxable') !== (input.taxStatus ?? 'taxable');
+    const classChanged = woo
+      ? !shipping && woocommerceTax.normalizeTaxClass(before.taxClass) !== woocommerceTax.normalizeTaxClass(input.taxClass)
+      : (before.taxClass ?? '') !== (input.taxClass ?? '');
+    const { id } = before;
+    if ((!statusChanged && !classChanged) || retaxedIds.has(id)) return recalculateCharge(id, input, shipping);
+    retaxedIds.add(id);
+    try {
+      return recalculateCharge(id, input, shipping);
+    } catch (error) {
+      retaxedIds.delete(id);
+      throw error;
+    }
+  }
+
   function recalculateCharge(id: string, input: ChargeInput, shipping = false): ChargeLine {
     if (!Number.isInteger(input.amountMinor)) throw new RangeError('Amount must be integer minor units');
     if (input.amountMinor < 0) throw new RangeError('Amount must be >= 0');
@@ -872,7 +888,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       const { storeLineId: _storeLineId, exemptMinor: _exemptMinor, ...changes } = patch;
       const input = { ...fee, ...changes };
       if ('amountMinor' in changes || 'amountIncludesTax' in changes || 'percent' in changes) delete input.exemptMinor;
-      const updated = recalculateCharge(id, input);
+      const updated = recalculateEditedCharge(fee, input);
       fees = fees.map((entry) => entry.id === id ? updated : entry); emit();
     },
     removeFee(id) {
@@ -890,7 +906,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       const { storeLineId: _storeLineId, exemptMinor: _exemptMinor, ...changes } = patch;
       const input = { ...charge, ...changes };
       if ('amountMinor' in changes || 'amountIncludesTax' in changes || 'percent' in changes) delete input.exemptMinor;
-      const updated = { ...recalculateCharge(id, input, true), methodId: input.methodId };
+      const updated = { ...recalculateEditedCharge(charge, input, true), methodId: input.methodId };
       shipping = shipping.map((entry) => entry.id === id ? updated : entry); emit();
     },
     removeShipping(id) {
