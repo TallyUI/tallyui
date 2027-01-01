@@ -7826,8 +7826,8 @@ another sale without any of these.
   - The key is v2's: it turns the sign of the shown quantity. `Cart`'s `approveReturn` is the host's manager check, off
     by default and not in v2. It is asked before a write gives back more, by quantity or by price. A yes counts only for
     what was asked: nothing is written if the line's quantity, price or tax, the sale's customer or exemption, or its
-    step changed meanwhile, or if the sale was parked. Not caught yet (#3656): a resumed sale going to today's rates when
-    its payment ends. While the host passes it, the tax of a returned custom line
+    step changed meanwhile, or if the sale was parked. The tax includes the rates on the line: a resumed sale goes to
+    today's rates when its payment ends (#3656). While the host passes it, the tax of a returned custom line
     cannot be edited. Another exemption, customer, address or catalogue price (on resume) later can still raise what
     an approved line gives back, and is not asked about.
   - Limits, accepted: the return is not tied to the old sale, so the same item can be refunded again on its original

@@ -6,7 +6,7 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
-import { catalogueEntries, createTaxContext, orderDraftSchema, RETURN_WITH_COUPON, TaxProvider, useSale, woocommerceDiscountCodes } from '@tallyui/pos';
+import { catalogueEntries, createOrderBuilder, createTaxContext, orderDraftSchema, RETURN_WITH_COUPON, TaxProvider, useSale, woocommerceDiscountCodes, writeOrderDraft } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
 import { NUMBER_TOO_LARGE, READ_AS_SCAN } from '../sale/entry-limits';
@@ -424,7 +424,7 @@ describe('RK30: a yes counts only for the tax and the sale it was asked about', 
       act(() => { sale().setCustomer({ id: '7', name: 'Ada' }); });
       expect(sale().order.customer).toMatchObject({ id: '7' });
     }, [2, 1, 1], 4150, 1650],
-    // A way to other rates that leaves `epoch` as it was. Another, not covered here: #3656 item 1.
+    // A way to other rates that leaves `epoch` as it was. Another: RK31.
     ['TQ4: the rates changed, and the payment was started and cancelled', { customers: true }, 4000, ({ sale, raise }) => {
       act(() => { sale().startTender('cash'); });
       raise();
@@ -465,6 +465,43 @@ describe('RK30: a yes counts only for the tax and the sale it was asked about', 
     expect(a.sale().order.lineItems[2]).toMatchObject({ id: a.id, name, unitPriceMinor: 1000, taxClass: 'low' });
     a.holds([2, 1, -1], 1800);
   });
+});
+
+// #3656 item 1: a parked sale with a payment keeps the rates it was parked with until that payment ends. Only the rates on the line tell.
+const second = { ...rate, id: 3, code: 'CITY', priority: 2 };
+it.each([
+  ['10% became 25%', [rate], tax.taxRates.high, 3500, 3650, null],
+  ['the second 10% became compound', [rate, second], [rate, { ...second, compound: true }], 3600, 3610, null],
+  ['10% stayed', [rate], [rate], 3500, 3500, 1300],
+  ['10% became another 10%', [rate], [{ ...rate, id: 4, code: 'NEW' }], 3500, 3500, 1300],
+])('RK31: %s at the store while the sale was parked, and its payment is voided while the manager is asked', { timeout: 20_000 }, async (_row, before, after, held, voided, returned) => {
+  db = await createRxDatabase<{ pos_drafts: RxCollection }>({ name: `returnkey${Math.random().toString(36).slice(2)}`, multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+  await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext({ ...tax, taxRates: { ...tax.taxRates, low: before } }) });
+  builder.addLine({ productId: '10', variantId: '10', name: 'Shirt', quantity: 2, unitPrice: { amount: 1200, currency: 'EUR' } });
+  builder.addLine({ productId: 'engraving', variantId: 'engraving', name: 'Engraving', unitPrice: { amount: 1000, currency: 'EUR' }, taxClass: 'low' });
+  builder.addPayment({ method: 'external', status: 'pending', amountMinor: 1000 });
+  const parked = builder.getSnapshot();
+  await writeOrderDraft(db.pos_drafts, parked);
+  const now = createTaxContext({ ...tax, taxRates: { ...tax.taxRates, low: after } });
+  const { approveReturn, answer } = question();
+  const t = till({ drafts: db.pos_drafts, autosave: false, taxContextFor: () => ({ taxContext: now,
+    location: { taxBasedOn: 'billing', location: { country: '', state: '', city: '', postcode: '' }, addressUsed: 'base' } }) }, { approveReturn });
+  act(() => { expect(t.sale().newSale()).toBeNull(); });
+  await act(async () => { expect(await t.sale().resume(parked.id)).toBeNull(); });
+  const holds = (quantity: number, totalMinor: number) => {
+    expect(t.sale().order.lineItems.map((line) => line.quantity)).toEqual([2, quantity]);
+    expect(t.sale().order.totalMinor).toBe(totalMinor);
+  };
+  holds(1, held); // at the parked rates, whatever the store's are now
+  click('Edit quantity of Engraving');
+  press(SIGN, 'done');
+  expect(approveReturn).toHaveBeenCalledTimes(1);
+  act(() => { expect(t.sale().voidTender(t.sale().order.payments[0].id)).toBe(true); });
+  holds(1, voided);
+  await answer(({ resolve }) => resolve(true));
+  if (returned === null) holds(1, voided); else holds(-1, returned); // null: the yes writes nothing
 });
 
 it('RK13: returned lines go off while the mug is at -2: plus is disabled, and the line can be removed', () => {
