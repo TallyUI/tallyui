@@ -1215,8 +1215,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (holdsReturn() && couponOnSale()) return RETURN_WITH_COUPON;
     return totalMinor < 0 ? SALE_BELOW_ZERO : null;
   }
-  /** #3648: that refusal beside a payment in motion. The payment screen still opens, adding none, for only there can that payment be checked or cancelled. */
-  function returnBlocksInMotion() { return returnRefusal() !== null && paymentInMotion(builderNow.current.getSnapshot()); }
+  /** #3652: no payment starts or is added while the sale's carried coupon is stale: its amount was for the sale as it was. */
+  function carryRefusal(): string | null { return couponsUnpriced() && carriedCoupon() ? COUPON_CARRY_STALE : null; }
+  /** #3648, #3654: either of those two refusals beside a payment in motion. The payment screen still opens, adding none, for only there can that payment be checked or cancelled. */
+  function newMoneyStoppedInMotion() { return (returnRefusal() ?? carryRefusal()) !== null && paymentInMotion(builderNow.current.getSnapshot()); }
   /** Only on the payment screen: a payment added from the cart is not judged by the gate. */
   function gateRefusal(): string | null { return gateOwed.current && stageNow.current.kind === 'tender' ? TENDER_GATE_NOT_ASKED : null; }
   /** A returned line is refused while a coupon is applied, carried or being priced again. */
@@ -1249,6 +1251,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (exemptRefused) return setError(exemptRefused);
     const returnRefused = tender && returnRefusal();
     if (returnRefused) return setError(returnRefused);
+    const carryRefused = tender && carryRefusal();
+    if (carryRefused) return setError(carryRefused);
     const addressRefused = tender && tenderZoneRefusal();
     if (addressRefused) return setError(addressRefused);
     const gateRefused = tender && gateRefusal();
@@ -1485,10 +1489,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (locked()) return;
     const current = builderNow.current.getSnapshot();
     if (!current.lineItems.length) return;
-    const addsNone = settleOnlyNow.current || returnBlocksInMotion();
-    if (!addsNone && couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
-    const returnRefused = settleOnlyNow.current ? null : returnRefusal(); // asked again after a tender gate
-    if (returnRefused && !addsNone) return setError(returnRefused);
+    const addsNone = settleOnlyNow.current || newMoneyStoppedInMotion();
+    if (!addsNone && couponsUnpriced()) return setError(carryRefusal() ?? COUPONS_REPRICING);
+    const refused = settleOnlyNow.current ? null : returnRefusal() ?? carryRefusal(); // asked again after a tender gate
+    if (refused && !addsNone) return setError(refused);
     if (afterCloseChanged(current)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
@@ -1497,7 +1501,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (current.afterClose || addsNone || finishedElsewhereNow.current !== null) setTender(null); // its legs are all counted, or it takes no new one
     else if (heldMinor === 0) setTender(method === 'external' && current.totalMinor !== 0 ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
-    if (returnRefused) setError(returnRefused); // last: setTender(null) clears the error
+    if (refused) setError(refused); // last: setTender(null) clears the error
     stageNow.current = { kind: 'tender', method }; // 5.2 backlog F4: a same-tick setCustomer/setAddresses sees the tender
     setStage(stageNow.current);
   }
@@ -2148,13 +2152,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (exemptRefused) return setError(exemptRefused);
       const addressRefused = zoneRefusal();
       if (addressRefused) return setError(addressRefused);
-      if (!opts.tenderGate || returnBlocksInMotion()) return begin(method, options);
+      if (!opts.tenderGate || newMoneyStoppedInMotion()) return begin(method, options);
       const returnRefused = returnRefusal();
       if (returnRefused) return setError(returnRefused);
       if (locked()) return;
       const current = builderNow.current.getSnapshot();
       if (!current.lineItems.length) return;
-      if (couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
+      if (couponsUnpriced()) return setError(carryRefusal() ?? COUPONS_REPRICING);
       if (tenderGatePending.current) return;
       const b = builderNow.current, at = generation.current;
       tenderGatePending.current = true;
@@ -2180,7 +2184,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       if (settleOnlyNow.current) return settleOnlyRefusal();
       if (couponsUnpriced()) {
-        const refusal = carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING;
+        const refusal = carryRefusal() ?? COUPONS_REPRICING;
         setError(refusal); return refusal;
       }
       const returnRefused = returnRefusal();
@@ -2229,6 +2233,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (exemptRefused) return refuseTender(exemptRefused);
       const returnRefused = returnRefusal();
       if (returnRefused) return refuseTender(returnRefused);
+      const carryRefused = carryRefusal();
+      if (carryRefused) return refuseTender(carryRefused);
       const addressRefused = tenderZoneRefusal();
       if (addressRefused) return refuseTender(addressRefused);
       const gateRefused = gateRefusal();

@@ -211,6 +211,22 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expect(await park(result)).toBeNull();
   });
 
+  it('SCP13: with a stale carried coupon it gives its own sentence, and its payment screen opens without one', async () => {
+    const saved = sale(OLD, [card], (builder) => {
+      const now = builder.getSnapshot();
+      builder.setCoupons(['save'], { kind: 'store-priced', carried: true, basis: couponPricingBasis(now), priced: new Map([['save', { couponId: 'c1', lines: [{ lineId: now.lineItems[0].id, amountMinor: 100 }] }]]) });
+    });
+    const { result, order } = await settling({ ...saved, couponPricesStale: true });
+    expect(result.current.order).toMatchObject({ couponPricesStale: true, coupons: [{ carried: true }] });
+    visitPayments(result); // opens with no error
+    act(() => result.current.startTender('external'));
+    act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).toBeNull(); });
+    expect(result.current.error).toBe(SALE_SETTLE_ONLY);
+    act(() => result.current.setTender({ method: 'external', amountMinor: 500 }));
+    expect(result.current.error).toBe(SALE_SETTLE_ONLY);
+    expectOwn(result, order);
+  });
+
   it('STL row 8: taken cash beside it can be voided, and the figures stay', async () => {
     const { result, order } = await settling(sale(OLD, [cash, card], withCoupon));
     act(() => { expect(result.current.voidTender(order.payments[0].id)).toBe(true); });

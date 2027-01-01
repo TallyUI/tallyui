@@ -13,13 +13,15 @@ import { reopenRefusedOrder } from '../pos-order/reopen';
 import { registerSessionCreator } from '../register/schemas';
 import { createTaxContext, TaxProvider } from '../tax';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { COUPON_CARRIED, COUPON_CARRY_STALE, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, useSale } from './use-sale';
+import { COUPON_CARRIED, COUPON_CARRY_STALE, COUPONS_REPRICING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, useSale } from './use-sale';
 
 const currency = 'EUR', code = 'refused-save';
 const taxProps = { pricesIncludeTax: true, ratesPpm: { default: 190000 } };
 const taxContext = createTaxContext(taxProps);
 type SaleOptions = NonNullable<Parameters<typeof useSale>[1]>;
-function draft(options: { taxClass?: string; unpaid?: boolean; paidMinor?: number } = {}): Order {
+const card = { method: 'external', methodId: 'card', captureMode: 'server' } as const;
+/** `held`: the second line is 2, so the coupon is stale, and a card payment of 10.00 is in motion. */
+function draft(options: { taxClass?: string; unpaid?: boolean; paidMinor?: number } = {}, held?: 'pending' | 'authorized'): Order {
   const builder = createOrderBuilder({ currency, taxContext });
   const first = builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Inclusive', taxClass: options.taxClass,
     unitPrice: { amount: 1190, currency, taxInclusive: true } });
@@ -28,6 +30,7 @@ function draft(options: { taxClass?: string; unpaid?: boolean; paidMinor?: numbe
   builder.setCoupons([code], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
     priced: new Map([[code, { couponId: 'promo_1', lines: [{ lineId: first, amountMinor: 100 }, { lineId: second, amountMinor: 50 }] }]]) });
   if (!options.unpaid) builder.addPayment({ method: 'cash', status: 'captured', amountMinor: options.paidMinor ?? builder.getSnapshot().totalMinor });
+  if (held) { builder.updateQuantity(second, 2); builder.addPayment({ ...card, status: held, amountMinor: 1000 }); }
   return builder.getSnapshot();
 }
 const figures = ({ subtotalMinor, discountMinor, taxMinor, totalMinor, display, coupons }: Order) =>
@@ -297,5 +300,145 @@ describe('useSale carried coupons', () => {
     expect(result.current.error).toBe(COUPON_CARRY_STALE);
     expect(find).not.toHaveBeenCalled();
     expect(price).not.toHaveBeenCalled();
+  });
+
+  describe('no new money on a stale carried coupon, and a payment in motion stays in reach (#3652, #3654)', () => {
+    type Result = Awaited<ReturnType<typeof resume>>['result'];
+    const unpaidStale = (): Order => ({ ...draft({ unpaid: true }), couponPricesStale: true });
+    /** Each way new money enters a sale past startTender. */
+    const entries: [string, (result: Result) => void][] = [
+      ['addTender card', (result) => { expect(result.current.addTender({ ...card, status: 'pending', amountMinor: 1000 })).toBeNull(); }],
+      ['addTender cash', (result) => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).toBeNull(); }],
+      ['addTender external', (result) => { expect(result.current.addTender({ method: 'external', amountMinor: 500 })).toBeNull(); }],
+      ['setTender external', (result) => result.current.setTender({ method: 'external', amountMinor: 500 })],
+    ];
+    function takesNone(result: Result) {
+      const { stage, order: { payments } } = result.current, held = payments.filter((payment) => payment.status !== 'voided');
+      for (const [name, enter] of entries) {
+        act(() => { result.current.setTender(null); }); // clears the error, so each one has to set it
+        expect(result.current.error, name).toBeNull();
+        act(() => enter(result));
+        expect(result.current.error, name).toBe(COUPON_CARRY_STALE);
+        expect(result.current.stage, name).toEqual(stage);
+        expect(result.current.order.payments, name).toEqual(held);
+      }
+    }
+    const quantity = (result: Result, value: number) => act(() => { expect(result.current.setQuantity(result.current.order.lineItems[1].id, value)).toBeNull(); });
+    /** Pay with cash, then the second line goes to 2 on the payment screen. */
+    async function staleOnScreen() {
+      const till = await resume(draft({ unpaid: true })), { result } = till;
+      expect(result.current.order).toMatchObject({ totalMinor: 1626, payments: [] });
+      act(() => { result.current.startTender('cash'); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender', method: 'cash' }, error: null });
+      quantity(result, 2);
+      expect(result.current.order).toMatchObject({ totalMinor: 2221, couponPricesStale: true });
+      return till;
+    }
+    /** The parked stale sale with the card on it, resumed, and its payment screen opened with Pay. */
+    async function opened(method: 'cash' | 'external' = 'cash', status: 'pending' | 'authorized' = 'pending', overrides: Partial<SaleOptions> = {}) {
+      const till = await resume(draft({ unpaid: true }, status), overrides), { result } = till;
+      expect(result.current).toMatchObject({ settleOnly: false, error: null, stage: { kind: 'cart' }, order: { totalMinor: 2221, couponPricesStale: true } });
+      const { payments } = result.current.order;
+      expect(payments).toMatchObject([{ ...card, status, amountMinor: 1000 }]);
+      await act(async () => { result.current.startTender(method); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender', method }, error: COUPON_CARRY_STALE, order: { totalMinor: 2221 } });
+      expect(result.current.order.payments).toEqual(payments);
+      return till;
+    }
+
+    it('SCP1: a sale that goes stale on the payment screen takes no payment there', async () => {
+      const { result } = await staleOnScreen();
+      takesNone(result);
+      expect(result.current).toMatchObject({ stage: { kind: 'tender', method: 'cash' }, order: { payments: [] } });
+    });
+
+    it('SCP2: with the quantity put back it takes the payment and completes', async () => {
+      const { result, onSaleCompleted } = await staleOnScreen();
+      takesNone(result);
+      quantity(result, 1);
+      expect(result.current.order.couponPricesStale).toBeUndefined();
+      act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 1626 })).not.toBeNull(); });
+      expect(result.current.error).toBeNull();
+      await act(async () => { await result.current.complete(); });
+      expect(result.current).toMatchObject({ stage: { kind: 'receipt' }, error: null });
+      expect(onSaleCompleted).toHaveBeenCalledTimes(1);
+    });
+
+    it.each([['SCP3', 'external', 'pending'], ['SCP3', 'cash', 'pending'], ['SCP7', 'external', 'authorized'], ['SCP7', 'cash', 'authorized']] as const)(
+      '%s: Pay with %s opens the payment screen over a card that is %s, and fills nothing in', async (_name, method, status) => {
+        await opened(method, status);
+      });
+
+    it.each([['SCP4', 'pending'], ['SCP7', 'authorized']] as const)('%s: that screen takes no new money beside a card that is %s', async (_name, status) => {
+      const { result } = await opened('cash', status);
+      takesNone(result);
+      expect(result.current.order.payments).toMatchObject([{ ...card, status, amountMinor: 1000 }]);
+    });
+
+    it('SCP5: the card can be voided there; new money is still refused, and the cart refuses Pay as before', async () => {
+      const { result } = await opened();
+      act(() => { expect(result.current.voidTender(result.current.order.payments[0].id)).toBe(true); });
+      expect(result.current.order.payments).toMatchObject([{ ...card, status: 'voided' }]);
+      takesNone(result);
+      act(() => { result.current.cancelTender(); });
+      expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: null });
+      act(() => { result.current.startTender('cash'); });
+      expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: COUPON_CARRY_STALE, order: { payments: [] } });
+    });
+
+    it('SCP6: it is not completed, and says the payment is in progress, as before', async () => {
+      const { result, onSaleCompleted } = await opened();
+      await act(async () => { await result.current.complete(); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: PAYMENT_IN_MOTION, saving: false });
+      expect(onSaleCompleted).not.toHaveBeenCalled();
+      expect(await db.pos_orders.find().exec()).toHaveLength(0);
+    });
+
+    it('SCP8: a tender gate is not asked, and the coupon is the reason given', async () => {
+      const tenderGate = vi.fn(async () => null), { result } = await opened('cash', 'pending', { tenderGate });
+      takesNone(result);
+      expect(tenderGate).not.toHaveBeenCalled();
+    });
+
+    it.each([['captured cash', 1], ['no payment', 0]] as const)('SCP9: with %s and nothing in motion Pay stays in the cart', async (_name, count) => {
+      const { result } = await resume(count ? { ...draft({ paidMinor: 500 }), couponPricesStale: true } : unpaidStale());
+      const { payments } = result.current.order;
+      expect(payments).toHaveLength(count);
+      act(() => { result.current.startTender('cash'); });
+      expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: COUPON_CARRY_STALE });
+      expect(result.current.order.payments).toEqual(payments);
+    });
+
+    it('SCP10: a coupon that is not carried and is being priced again stops Pay only', async () => {
+      const builder = createOrderBuilder({ currency, taxContext });
+      const lineId = builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Inclusive', unitPrice: { amount: 1190, currency, taxInclusive: true } });
+      const price = vi.fn().mockResolvedValueOnce({ priced: new Map([['ten', { couponId: 'promo_2', lines: [{ lineId, amountMinor: 100 }] }]]) })
+        .mockReturnValue(new Promise(() => {})); // the second answer never comes
+      const { result } = await resume(builder.getSnapshot(), { discountCodes: createStorePricedDiscountCodes({ price }) });
+      await act(async () => { expect(await result.current.applyCoupon('ten')).toBeNull(); });
+      act(() => { expect(result.current.setQuantity(lineId, 2)).toBeNull(); });
+      expect(result.current).toMatchObject({ couponsRepricing: true, order: { couponPricesStale: true } });
+      act(() => { result.current.startTender('cash'); });
+      expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: COUPONS_REPRICING });
+      act(() => { result.current.setTender({ method: 'external', amountMinor: 500 }); });
+      expect(result.current).toMatchObject({ error: null, order: { payments: [{ method: 'external', amountMinor: 500 }] } });
+      act(() => { result.current.setTender(null); });
+      act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 500 })).not.toBeNull(); });
+      expect(result.current).toMatchObject({ error: null, order: { payments: [{ method: 'cash', amountMinor: 500 }] } });
+    });
+
+    it('SCP12: a payment added from the cart, without Pay, is refused too', async () => {
+      const { result } = await resume(unpaidStale());
+      takesNone(result);
+      expect(result.current).toMatchObject({ stage: { kind: 'cart' }, order: { payments: [] } });
+    });
+
+    it('SCP14: taking the entered payment off is not refused', async () => {
+      const { result } = await resume(unpaidStale());
+      act(() => { result.current.startTender('cash'); });
+      expect(result.current.error).toBe(COUPON_CARRY_STALE);
+      act(() => { result.current.setTender(null); });
+      expect(result.current).toMatchObject({ error: null, order: { payments: [], couponPricesStale: true } });
+    });
   });
 });
