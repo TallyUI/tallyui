@@ -196,12 +196,12 @@ describe('RL4 a parked sale with a returned line', () => {
     expect(back.lineItems.map((line) => line.quantity)).toEqual([2, -1]);
   });
 
-  it.each([false, true])('is not opened when the store takes none (tax exempt: %s)', (exempt) => {
+  it.each([false, true])('is not opened when the store takes none, except settle only (tax exempt: %s)', (exempt) => {
     const saved = parked(exempt);
     expect(() => restoreOrderDraft(saved, { currency: 'EUR', taxContext: context })).toThrow(DisplayFiguresError);
     expect(() => restoreOrderDraft(saved, { currency: 'EUR', taxContext: context, allowReturnLines: () => false })).toThrow(DisplayFiguresError);
-    expect(restoreSettleOnly(saved, 'EUR', context)).toBeNull();
-    expect(restoreSettleOnly(saved, 'EUR', context, true)).not.toBeNull();
+    const settle = restoreSettleOnly(saved, 'EUR', context)?.getSnapshot();
+    expect([settle?.totalMinor, settle?.lineItems.map((line) => line.quantity)]).toEqual([saved.totalMinor, [2, -1]]);
   });
 });
 

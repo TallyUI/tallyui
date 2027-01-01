@@ -18,7 +18,7 @@ import { isUuid } from './uuidv7';
 
 export const REOPENABLE_CODES: readonly string[] = ['coupon_invalid', 'total_mismatch', 'unknown_variant'];
 export type ReopenRefusal = 'not_found' | 'store_order' | 'not_rejected' | 'code_not_reopenable' | 'already_replaced' | 'session_closed'
-  | 'coupon_carry_inexact' | 'carried_draft_exists' | 'discarded_draft' | 'paid_back' | 'open_in_cart';
+  | 'coupon_carry_inexact' | 'carried_draft_exists' | 'discarded_draft' | 'paid_back' | 'open_in_cart' | 'returned_line';
 export class ReopenRefusedOrderError extends Error {
   /** `toCollectMinor` and `toGiveBackMinor`: what the sale is short of its total without its coupons, or holds beyond it. */
   constructor(readonly orderId: string, readonly reason: ReopenRefusal, readonly toCollectMinor?: number, readonly toGiveBackMinor?: number) {
@@ -44,6 +44,7 @@ function sameFigures(draft: Order, order: PosOrder): boolean {
  * It refuses `carried_draft_exists` when the parked draft already carries a coupon, rather than return that draft.
  * It refuses `discarded_draft` when this till discarded its parked draft with approval: a fresh draft would drop its taken money from the Z.
  * It refuses `open_in_cart`, whatever the options, while a mounted `useSale` holds the sale: a second copy could be completed too.
+ * It refuses `returned_line` when the order holds a returned line (a quantity below 0), which no reopened draft can carry.
  */
 export async function reopenRefusedOrder(orderId: string, deps: {
   orders: RxCollection<PosOrder>;
@@ -84,6 +85,7 @@ export async function reopenRefusedOrder(orderId: string, deps: {
   refuseOpenInCart();
   // A successor already counted in a frozen closure: a manager settles it in Needs attention (ADR-077).
   if (order.countedInClosureOf !== undefined) throw new ReopenRefusedOrderError(orderId, 'session_closed');
+  if (order.lines.some((line) => line.quantity < 0)) throw new ReopenRefusedOrderError(orderId, 'returned_line');
   let afterClose: Order['afterClose'];
   if (order.sessionId) {
     const session = await readSession(deps.sessions, order.sessionId);
