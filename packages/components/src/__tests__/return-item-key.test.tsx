@@ -472,6 +472,7 @@ const second = { ...rate, id: 3, code: 'CITY', priority: 2 };
 it.each([
   ['10% became 25%', [rate], tax.taxRates.high, 3500, 3650, null],
   ['the second 10% became compound', [rate, second], [rate, { ...second, compound: true }], 3600, 3610, null],
+  ['the second 10% was dropped', [rate, second], [rate], 3600, 3500, null],
   ['10% stayed', [rate], [rate], 3500, 3500, 1300],
   ['10% became another 10%', [rate], [{ ...rate, id: 4, code: 'NEW' }], 3500, 3500, 1300],
 ])('RK31: %s at the store while the sale was parked, and its payment is voided while the manager is asked', { timeout: 20_000 }, async (_row, before, after, held, voided, returned) => {
