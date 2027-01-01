@@ -472,13 +472,16 @@ describe('useSale carried coupons', () => {
       expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: null, order: { totalMinor: 2221, couponPricesStale: true } });
     });
 
-    it('SCP19: a customer picked on the payment screen makes it stale, and it says so at once', async () => {
+    it('SCP19: a customer picked on the payment screen makes it stale and says so at once, and taken off again it goes', async () => {
       const { result } = await resume(draft({ unpaid: true }));
       act(() => { result.current.startTender('cash'); });
       expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null });
       act(() => { result.current.setCustomer({ id: 'customer-2', name: 'Ada' }); });
       expect(result.current).toMatchObject({ stage: { kind: 'tender', method: 'cash' }, error: COUPON_CARRY_STALE,
         order: { customer: { id: 'customer-2' }, couponPricesStale: true, payments: [] } });
+      act(() => { result.current.setCustomer(null); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender', method: 'cash' }, error: null });
+      expect(result.current.order.couponPricesStale).toBeUndefined();
     });
 
     it('SCP21: a coupon that is not carried goes stale on the payment screen without a sentence', async () => {

@@ -5407,6 +5407,11 @@ interface OrderCreatePayload {
         `coupon <code> not accepted at send`. A carried coupon whose lines are not all in the receipt's tax mode shows
         its shares on every line, and its last line takes what its other rows leave of its display row, so its rows
         add up to it even when tax rounded over lines and charges puts its shares a cent off.
+      - No new money while the carried amount is stale (#3652, #3654): after a change to the sale's lines or customer
+        the amount was for another sale, so `startTender`, `setTender` and `addTender` refuse with
+        `COUPON_CARRY_STALE` until the change is put back. A change on the payment screen shows that sentence at once,
+        because without a reader the card is charged on a separate terminal before the payment is recorded. A payment
+        in motion can still be reached (ADR-091's rule for a stopped sale).
       - Status: the closed-session part is implemented (PR B, D2). Until the Needs-attention reopen row lands, the explicit
         choice exists only at the pos API. That row is not parked; Front desk, 2026-11-21, set its place: "finish coupon B
         as planned; then take the gap items that unblock the most connector rows before the Needs-attention row".
@@ -7801,11 +7806,12 @@ another sale without any of these.
     the till both ways, by `finalizeOrder` and by the connector. A stored draft that holds both opens, but takes no
     payment and does not complete (#3648).
   - A parked sale with a payment in motion opens settle only when the store no longer takes returned lines, if it still
-    adds up to its parked figures. When one of these rules stops new money on an open sale that holds a payment in
-    motion, the payment screen still opens, with the refusal shown and no payment added, so that payment can be checked
-    or cancelled (#3648). The tender gate is not asked for that opening, so that screen takes no new money, also after
-    the refusal goes away, until `startTender` has asked the gate and it passed (#3653). Back in the tender pane then
-    returns to the sale at once and keeps every payment. Completing never asks the gate, as before.
+    adds up to its parked figures. When one of these rules, or a stale carried coupon (#3654), stops new money on an
+    open sale that holds a payment in motion, the payment screen still opens, with the refusal shown and no payment
+    added, so that payment can be checked or cancelled (#3648). The tender gate is not asked for that opening, so that
+    screen takes no new money, also after the refusal goes away, until `startTender` has asked the gate and it passed
+    (#3653). Back in the tender pane then returns to the sale at once and keeps every payment. Completing never asks the
+    gate, as before.
   - A total below 0 takes no payment and does not complete. `useSale`, `finalizeOrder` and the connector each refuse it.
     A total of exactly 0 completes without a payment. Cash rounding does not lift a total from below 0.
   - `addEntryToCart` matches sold lines only, so a scan never raises a returned line.
