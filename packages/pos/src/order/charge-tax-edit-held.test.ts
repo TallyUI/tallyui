@@ -87,6 +87,7 @@ describe.each(stores)('the tax of a charge edited on a sale held on its saved ra
     ['the name', { name: 'Wrapping' }, 350],
     ['the amount', { amountMinor: 3000 }, 550],
     ['the same tax status', { taxStatus: 'taxable' }, 350],
+    ['the tax status, to none given', { taxStatus: undefined }, 350],
     ['no class, written as an empty one', { taxClass: '' }, 350],
   ])('CTE6: a fee keeps its saved rate when the edit changes only %s', (_what, patch, tax) => {
     const builder = held(make);
