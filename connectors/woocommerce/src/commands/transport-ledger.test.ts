@@ -443,6 +443,66 @@ describe('the register session on WooCommerce payments', () => {
     ]);
     expect(recorded).toEqual([{ id: uuid(5), revision: 'r2' }, { id: uuid(6), revision: 'r3' }]);
   });
+  // #3664: the sale is finished in S2 (`sessionId`), its first payment was taken in S1. Rows 1, 5 and 12 are PW26 with W2, PW27 and W6; row 11 is W5 and W9.
+  const s1 = uuid(7);
+  const paidWith = (sale: OrderCreateEnvelope, ...payments: Payment[]) => ({ ...sale, payload: { ...sale.payload, payments } });
+  const [cashPayment] = single.payload.payments;
+  const visiting = paidWith(cashSale, { ...cashPayment!, sessionId: s1 });
+  const cashInS1 = { ...oldCash, session_id: s1 };
+  const uuidMeta = { key: '_woocommerce_pos_uuid', value: uuid(3) };
+  /** The plugin's 422 with the payment it holds under this id. */
+  const held = (payment: Record<string, unknown>) => json(422, { code: 'wcpos_command_conflict', message: 'Conflict.', data: { status: 422, payment } });
+  it.each([
+    ['row 2: a payment of S1 on a sale of S2 names S1, and the order names S2', visiting, [uuidMeta, named], [cashInS1]],
+    ['row 3: a payment of S1 on a sale without a session names S1, and the order names none', paidWith(single, { ...cashPayment!, sessionId: s1 }), [uuidMeta], [cashInS1]],
+    ['row 4: of two payments the first names S1 and the second S2, and the order names S2', paidWith(splitSale, { ...split[0]!, sessionId: s1 }, split[1]!),
+      [uuidMeta, named], [{ ...oldPart, session_id: s1 }, card]],
+  ])('%s', async (_, sale, metaData, records) => {
+    const { calls, transport } = store({ ledgerPayments: true });
+    expect(await transport.send([sale])).toEqual(applied);
+    expect(calls.find((call) => call.path === 'push/orders')!.body.payload.meta_data).toStrictEqual(metaData);
+    expect(calls.filter((call) => call.path === path)).toStrictEqual(records.map((payment, index) => ({ path, body: { payment, revision: `r${index + 1}` } })));
+  });
+  it('row 6: a free sale whose payment names S1 is closed as before, and the order names no session', async () => {
+    const free = order([{ clientPaymentId: uuid(5), method: 'cash', amountMinor: 0, sessionId: s1 }], 0);
+    const { calls, transport } = store({ ledgerPayments: true, total: '0.00' });
+    expect(await transport.send([{ ...free, payload: { ...free.payload, sessionId } }])).toMatchObject({ results: [{ status: 'applied' }] });
+    expect(calls[0]!.body.payload.meta_data).toStrictEqual([uuidMeta]);
+    expect(calls.slice(1)).toStrictEqual([{ path: 'orders/115/close', body: { command_id: '019965af-0000-8000-8000-000000000001', revision: 'r1' } }]);
+  });
+  it('row 6: the push form of a sale with a session names none and carries no money', () => {
+    expect(toWooOrderPayload(paidWith(cashSale), undefined, { ledger: true, forPush: true })).toStrictEqual({ payload: {
+      status: 'pending', currency: 'EUR', line_items: [line], meta_data: [uuidMeta] } });
+  });
+  it.each([
+    ['row 7: sent under S2, held under S1', cashSale, cash, { ...cashInS1, amount: '3.000000' }, cashInS1],
+    ['row 7: sent under none, held under S1', single, oldCash, cashInS1, cashInS1],
+    ['row 8: sent under S1, held under none', visiting, cashInS1, oldCash, oldCash],
+  ])('%s: sent once more as the store holds it', async (_, sale, sent, stored, replay) => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [held(stored), json(200, { revision: 'r2' })] } });
+    expect(await transport.send([sale])).toEqual(applied);
+    expect(calls.slice(1)).toStrictEqual([{ path, body: { payment: sent, revision: 'r1' } }, { path, body: { payment: replay, revision: 'r1' } }]);
+  });
+  // In row 9 the store holds the other payment under S2, so that the session alone would ask for a replay.
+  const untracked = paidWith(cashSale, { ...cashPayment!, noSession: true });
+  it.each([
+    ['row 9: another amount', visiting, cashInS1, { ...cash, amount: '3.01' }],
+    ['row 9: another method', visiting, cashInS1, { ...cash, method_id: 'pos_card' }],
+    ['row 9: another currency', visiting, cashInS1, { ...cash, currency: 'USD' }],
+    ['row 9: another id', visiting, cashInS1, { ...cash, id: uuid(6) }],
+    ['row 10: counted in no session, held under S1', untracked, oldCash, cashInS1],
+    ['row 10: counted in no session, held under S2', untracked, oldCash, cash],
+    ['row 14: held under S1 too, with another tendered amount', visiting, cashInS1, { ...cashInS1, tendered: '4.00' }],
+  ])('%s: refused without a second request', async (_, sale, sent, stored) => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [held(stored)] } });
+    expect(await transport.send([sale])).toEqual(rejected);
+    expect(calls.slice(1)).toStrictEqual([{ path, body: { payment: sent, revision: 'r1' } }]);
+  });
+  it('row 13: a second conflict on the session the store named rejects the sale, with no third request', async () => {
+    const { calls, transport } = store({ ledgerPayments: true, queue: { [path]: [held(cashInS1), held(oldCash)] } });
+    expect(await transport.send([cashSale])).toEqual(rejected);
+    expect(calls.slice(1)).toStrictEqual([first, { path, body: { payment: cashInS1, revision: 'r1' } }]);
+  });
   it('L1: a legacy store receives the unchanged push', async () => {
     const { calls, transport } = store({ version: '1.10.20' });
     expect(await transport.send([cashSale])).toEqual(applied);

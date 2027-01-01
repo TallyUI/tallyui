@@ -260,11 +260,12 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
       return true;
     }).catch(() => false);
   }
-  /** The pending sales of other sessions, or of none, that hold a payment of this one and could still name it. */
+  /** The pending sales of other sessions, or of none, that hold a payment of this one and could still name it. A sale with a
+   * `storeOrderId` goes as `order.update`, which never names another session, so the report does not wait for it. */
   async function visitingSales(orders: RxCollection<PosOrder>, sessionId: string): Promise<number> {
     if (!paymentSessions?.isDeclared() || !await canNameSession(sessionId)) return 0;
     return visitingOrders(sessionId, await readFresh(orders, { selector: { otherSessionTakenAt: { $gt: '' }, syncStatus: 'pending' },
-      index: 'otherSessionTakenAt' })).filter(isHoldingSale).length;
+      index: 'otherSessionTakenAt' })).filter((order) => order.storeOrderId === undefined && isHoldingSale(order)).length;
   }
   /** Reads whether sales hold back `closure`, the register's next one, and keeps `waiting` right. Until a read succeeds it counts as held. */
   async function heldForSales(registerId: string, closure: RegisterCommand | undefined): Promise<boolean> {

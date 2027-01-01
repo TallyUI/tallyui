@@ -4,7 +4,7 @@ import { WCPOS_UUID_META_KEY } from '../replication/products';
 import { wooCashRoundingGate, wooLedgerVersion, wooMultiplePaymentsGate, wooPaymentStep, wooPluginSupportsCoupons, wooTaxExemptGate } from '../store-settings';
 import { decodeHtmlEntities } from '../traits/decode-entities';
 import { createWooCall, type Answer } from './http';
-import { paymentRecordBody, wooRecordMethods, type WooRecordMethods } from './money-body';
+import { conflictReplay, paymentRecordBody, wooRecordMethods, type WooRecordMethods } from './money-body';
 
 export type WooTransportOutcome =
   | { kind: 'results'; results: CommandResult[] }
@@ -294,7 +294,9 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     if (trimmed.toLowerCase() !== 'is_vat_exempt' && !trimmed.startsWith('_')) meta_data.push({ key, value });
   }
   // Measured, not promised by WCPOS: a record that names no session adds nothing to any session's cash; this names the one its sale counts in.
-  if (ledger && !options?.forPush && !closes && p.sessionId && p.payments.some((payment) => payment.noSession)) {
+  // Also sent when a payment names another session than the sale's: the plugin otherwise gives the sale to its last payment's session.
+  if (ledger && !options?.forPush && !closes && p.sessionId
+    && p.payments.some((payment) => payment.noSession || (payment.sessionId && payment.sessionId !== p.sessionId))) {
     meta_data.push({ key: '_wcpos_session', value: p.sessionId });
   }
   // An empty list goes as `[]`: with no `tax_ids`, WCPOS copies the customer's own ids to the new order.
@@ -308,7 +310,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   // (Money_Command.php:70-72): the same on every retry, never equal to a till's v7 id.
   const money: WooMoneyCommand[] | undefined = !ledger || options?.forPush ? undefined : closes
     ? [{ path: 'close', body: { command_id: `${envelope.id.slice(0, 14)}8${envelope.id.slice(15)}` } }]
-    : p.payments.map((payment) => ({ path: 'payments', body: paymentRecordBody({ ...payment, id: payment.clientPaymentId }, p.currency, digits, options?.methods, payment.noSession ? undefined : p.sessionId) }));
+    : p.payments.map((payment) => ({ path: 'payments', body: paymentRecordBody({ ...payment, id: payment.clientPaymentId }, p.currency, digits, options?.methods, payment.noSession ? undefined : payment.sessionId || p.sessionId) }));
   return { ...(money ? { money } : {}), payload: {
     ...(ledger ? { status: 'pending', currency: p.currency } : {
       status: 'completed', set_paid: true, currency: p.currency,
@@ -499,7 +501,7 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
             let recorded = 0;
             // What the store kept, by its answers; NaN once one of them does not say.
             let keptMinor = 0;
-            for (const command of mapped.money ?? []) {
+            for (const [index, command] of (mapped.money ?? []).entries()) {
               const path = `orders/${orderId}/${command.path}`;
               let answer = await call(path, { method: 'POST', body: { ...command.body, revision } });
               // A stale revision is resent once, same body, with the server's (Command_Log.php:256-275); the
@@ -510,10 +512,13 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
                 answer = await call(path, { method: 'POST', body: { ...command.body, revision } });
               }
               // An older till build may have recorded this payment without the session. The store replays only the body it knows.
+              // The session may differ now too: the till names the session that took a payment only until that session's report goes,
+              // so an attempt whose answer was lost may have recorded it under another one. A payment the till counts in no session
+              // (`noSession`) is never sent again: the store counts it in one, which the cashier must see.
               const payment = command.body.payment as ReturnType<typeof paymentRecordBody>['payment'] | undefined;
-              if (answer.status === 422 && answer.body?.code === 'wcpos_command_conflict' && payment?.session_id) {
-                const { session_id: _session, ...withoutSession } = payment;
-                answer = await call(path, { method: 'POST', body: { payment: withoutSession, revision } });
+              if (answer.status === 422 && answer.body?.code === 'wcpos_command_conflict' && payment && !envelope.payload.payments[index]?.noSession) {
+                const replay = conflictReplay(payment, answer.body);
+                if (replay) answer = await call(path, { method: 'POST', body: { payment: replay, revision } });
               }
               // Every 2xx money answer carries the revision after it (Payments_Controller.php:376-405); a refused row is
               // never a 2xx (Payments_Controller.php:154-161, Ledger.php:698).

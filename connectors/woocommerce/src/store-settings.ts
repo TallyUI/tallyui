@@ -44,6 +44,13 @@ const WOO_DECIMAL_ORDER_CREATE_VERSION = 16;
  * exits 0 on it, with the row it prints in `scripts/payment-without-session.measured.json`.
  */
 export const WOO_PAYMENT_WITHOUT_SESSION_VERSIONS: readonly unknown[] = [];
+/**
+ * The WCPOS versions where a payment that names another session than its sale's counts in the session it names, in the report's
+ * expected cash and sales, and only there. Measured, not promised by the plugin, so the whole version must match: no floor.
+ * Add a version only when `transport-payment-session.live.test.ts` passes on it, with its rows in
+ * `scripts/payment-session.measured.json`.
+ */
+export const WOO_PAYMENT_SESSION_VERSIONS: readonly unknown[] = [];
 const WOO_TAX_EXEMPT_20_FLOOR: readonly [number, number, number] = [2, 0, 5];
 // Stock 2.0.4 to 2.0.6 stop at 6: v7's note and v8's tax address were proven only from 2.0.7 (20 Nov stock 2.0.4 proof; desk ruling).
 const WOO_ORDER_LINES_20_CAP = 6;
@@ -329,6 +336,7 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
       // WCPOS 2.0.7+ serves the order-pay page for whole payments through a web gateway.
       ...(wooPluginSupportsOrderPay(wcposVersion) ? { orderPay: true as const } : {}),
       ...(WOO_PAYMENT_WITHOUT_SESSION_VERSIONS.includes(wcposVersion) ? { paymentWithoutSession: 1 as const } : {}),
+      ...(WOO_PAYMENT_SESSION_VERSIONS.includes(wcposVersion) ? { paymentSession: 1 as const } : {}),
       // WCPOS copies the customer's ids to a new order whose request has no `tax_ids` (Tax_Id_Writer::snapshot_from_user_to_order,
       // read in 1.9.0 to 2.0.11), so it is not tied to a version or to /status.
       customerTaxIdsCopied: true,

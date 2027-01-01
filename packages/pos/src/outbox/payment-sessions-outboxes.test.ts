@@ -279,6 +279,15 @@ describe('the closing report and a sale that holds a payment of its session', ()
     expect(log).toEqual(['sale', report]);
   });
 
+  // The same sale without a `storeOrderId` holds the report back: the test above.
+  it('a pending sale of a store order does not hold the report back: an order.update never names another session', async () => {
+    await (await orders.findOne(order.id).exec())!.incrementalPatch({ storeOrderId: '77', baseRevision: `sha256:${'1'.repeat(64)}` });
+    await startRegister();
+    await close();
+    expect(log).toEqual([report]);
+    expect((await orders.storageInstance.findDocumentsById([order.id], false))[0]).toMatchObject({ syncStatus: 'pending', storeOrderId: '77' });
+  });
+
   it('the wait runs out while the store cannot be reached for the sale: the report goes, then the sale without the session', async () => {
     let online = false;
     answerSale = () => online ? undefined : network;
