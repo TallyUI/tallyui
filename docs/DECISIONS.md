@@ -9572,6 +9572,15 @@ finished with register sessions switched off; S1 now has its 1.00 there too.
   Order schema 40 stores it, and its migration sets it on stored sales whose payments name their session. It does not go back. No
   stored report is changed.
 - **Not counted:** a payment marked `sentWithoutSession`. It has no session, and the rule above for it stays.
+- **What the store is told.** At `order.create` 17 a payment names its session. A store below 17 gets the name only when it declares
+  `paymentSession: 1`, and only while the till knows that the store does not have that session's closing report. The register outbox
+  decides this from the store's own answers, never from the till's clock. In every doubt (another device closed the session, the till is offline, an
+  answer was lost) the sale goes as it does without the capability, so that the store's running total stays whole. A sale that names S1
+  is never sent after the report of S1, and the report of S1 waits for such a sale as long as it waits for the session's own sales.
+- **When S1's report went first,** the sale does not name S1. The store then counts the whole payment in S2, and the till counts it in S1: for
+  a 12.00 sale with 5.00 taken in S1, the store shows 12.00 in S2 and the till 5.00 in S1 and 7.00 in S2. The sum is the same.
+- **WooCommerce** has no such capability of its own. The connector declares it for the WCPOS versions it was measured on
+  (`WOO_PAYMENT_SESSION_VERSIONS`). At any other version the till's report is right and the store's report of S1 misses the payment.
 
 ## ADR-108 A closing report waits for its sales, on a store that counts them itself
 

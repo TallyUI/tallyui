@@ -100,6 +100,9 @@ Check the result before committing:
   with 1, because the sales total and the running total differ. That does not stop the release. It means the version stays
   out of `WOO_PAYMENT_WITHOUT_SESSION_VERSIONS`. When it ends with 0 on a newer version, add that version there and the
   line it printed to `payment-without-session.measured.json`.
+- `transport-payment-session.live.test.ts` in `connectors/woocommerce/src/commands` has run against the same store (its first lines name the
+  variables it needs). It checks that a payment counts in the session it names (ADR-107). When it passes on a version, add that version to
+  `WOO_PAYMENT_SESSION_VERSIONS` and the rows it wrote to `scripts/payment-session.measured.json`.
 - `.changeset/` holds only `config.json` (and `README.md`, if present). Every
   pending changeset is consumed. In pre mode the changeset files stay, and
   every one is listed in `.changeset/pre.json`.
