@@ -5,6 +5,7 @@ import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { afterEach, beforeEach, describe, expect, it } from 'vitest';
 import { orderDraftSchema } from '../order';
+import { markOtherSession } from '../pos-order/other-session';
 import { addPaymentOutcome } from '../pos-order/capture-state';
 import { posOrderCollection } from '../pos-order/schema';
 import type { PosOrder } from '../pos-order/types';
@@ -225,6 +226,18 @@ describe('sales the store refused, and payments that do not count', () => {
     const one = await report(s1), two = await report(s2);
     expect([one.till_expected, one.period_sales_total_minor]).toEqual([{ cash: 10100 }, 100]);
     expect([two.till_expected, two.period_sales_total_minor]).toEqual([{ cash: 10300 }, 300]);
+  });
+  it('PSX22 refused after S2 closed and finished again: S1 still has the 1.00 once, and no later report has any of it', async () => {
+    const sale = await sell('in S2');
+    await change(sale.id, refused);
+    const two = await report(s2);
+    const { sessionId: _, otherSessionTakenAt: __, ...again } = sale as PosOrder & { otherSessionTakenAt?: string };
+    await change(sale.id, (order) => { order.reopenedAt = at; });
+    await db.pos_orders.insert(markOtherSession({ ...again, id: 'again', saleId: sale.id, commandId: 'again', countedInClosureOf: s2 }));
+    expect(await panel(s1)).toEqual({ cash: 10100 });
+    const one = await report(s1), later = await report(await open('register-2'));
+    expect([one, two, later].map(({ till_expected, period_sales_total_minor }) => [till_expected, period_sales_total_minor]))
+      .toEqual([[{ cash: 10100 }, 100], [{ cash: 10300 }, 300], [{ cash: float }, 0]]);
   });
 });
 
