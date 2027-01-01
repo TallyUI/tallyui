@@ -338,6 +338,32 @@ describe('Medusa order history', () => {
     expect(first.searchParams.get('fields')).toBe(ORDER_FIELDS);
   });
 
+  it('GO7 getOrders names an unreadable order to onUnreadable and returns the others', async () => {
+    const answers = () => vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(response({ status: 200, body: { order: { ...L[0], created_at: 'never' } } }))
+      .mockResolvedValueOnce(response(fixture.missing))
+      .mockResolvedValueOnce(response(fixture.detail));
+    const asked = [L[0].id, 'order_missing', detail.id];
+    answers();
+    const told: string[] = [];
+    const orders = await getOrders(context, asked, { onUnreadable: (id) => told.push(id) });
+    expect(orders.map((order) => order.id)).toEqual([detail.id]);
+    expect(told).toEqual([L[0].id]);
+    vi.restoreAllMocks();
+    answers();
+    await expect(getOrders(context, asked)).rejects.toMatchObject({ code: 'server' });
+  });
+
+  it('GO8 getOrders still rejects for credentials and a server failure with onUnreadable', async () => {
+    const told = vi.fn();
+    const spy = vi.spyOn(globalThis, 'fetch');
+    spy.mockResolvedValueOnce(new Response('{}', { status: 401 }));
+    await expect(getOrders(context, ['order_1'], { onUnreadable: told })).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
+    spy.mockResolvedValueOnce(new Response('{}', { status: 500 }));
+    await expect(getOrders(context, ['order_1'], { onUnreadable: told })).rejects.toMatchObject({ message: 'HTTP 500' });
+    expect(told).not.toHaveBeenCalled();
+  });
+
   it('maps credentials and server failures', async () => {
     const spy = vi.spyOn(globalThis, 'fetch');
     spy.mockResolvedValueOnce(new Response('{}', { status: 401 }));

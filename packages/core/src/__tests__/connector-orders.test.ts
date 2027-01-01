@@ -36,7 +36,9 @@ describe('TallyConnector order history types', () => {
 
   it('types listOrders and getOrders', () => {
     type ListOrders = (context: SyncContext, query?: ListOrdersQuery) => Promise<StoreOrderPage>;
-    type GetOrders = (context: SyncContext, ids: readonly string[]) => Promise<StoreOrder[]>;
+    type GetOrders = (context: SyncContext, ids: readonly string[], options?: { onUnreadable?: (id: string) => void }) => Promise<StoreOrder[]>;
+    // A connector from before the option still fits.
+    expectTypeOf<(context: SyncContext, ids: readonly string[]) => Promise<StoreOrder[]>>().toExtend<GetOrders>();
 
     type ConnectorWithOrders = Omit<TallyConnector, 'listOrders' | 'getOrders'> & {
       listOrders: ListOrders;
