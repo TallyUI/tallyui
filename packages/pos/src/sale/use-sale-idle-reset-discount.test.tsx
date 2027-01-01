@@ -1,6 +1,6 @@
 // #3614 items 1 and 2: new store settings make an empty sale again; its discounts, coupons, note and custom fields stay.
 import type { ReactNode } from 'react';
-import { act, cleanup, renderHook } from '@testing-library/react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
@@ -10,6 +10,7 @@ import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
 import { couponPricingBasis, createOrderBuilder, orderDraftSchema, type Discount } from '../order';
 import { finalizeOrder, posOrderCollection, reopenRefusedOrder } from '../pos-order';
 import { registerSessionCreator } from '../register/schemas';
+import type { RegisterSessionCollection } from '../register/session-store';
 import { taxProviderProps } from '../store-settings';
 import { createTaxContext, saleTaxContexts, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
@@ -70,9 +71,10 @@ describe('new store settings while a sale with a discount has no products (#3614
     const taxFor = (next: StoreSettings) => saleTaxContexts(next, { orderCreateVersion: 8 });
     const options: SaleOptions = { registerId: 'register-1', cashierRef: 'cashier@store.test', drafts: db.pos_drafts,
       capabilities: { orderCreate: 13, coupons: true }, taxContextFor: taxFor(settings), ...overrides };
-    const { result, rerender } = renderHook((opts: SaleOptions) => useSale(pricing, opts), { wrapper: Wrapper, initialProps: options });
+    const { result, rerender, unmount } = renderHook((opts: SaleOptions) => useSale(pricing, opts), { wrapper: Wrapper, initialProps: options });
     return {
       result,
+      unmount,
       add: () => act(() => { result.current.add(entries[0], traits); }),
       empty: () => act(() => { result.current.remove(result.current.order.lineItems[0].id); }),
       discount: (discount: Discount) => act(() => { expect(result.current.applyDiscount(null, discount)).toBeNull(); }),
@@ -291,14 +293,14 @@ describe('new store settings while a sale with a discount has no products (#3614
   });
 
   /** A till whose sale lost the coupon `spring` to new tax rates; `lose` does it again on the sale it has then. */
-  async function told() {
-    const codes = tenPercentCodes(), till = open({ discountCodes: codes, onSaleCompleted: async () => {} });
-    const lose = async () => {
+  async function told(overrides: Partial<SaleOptions> = {}) {
+    const codes = tenPercentCodes(), till = open({ discountCodes: codes, onSaleCompleted: async () => {}, ...overrides });
+    const lose = async (code = 'spring') => {
       codes.supports.mockReturnValue(true);
-      await till.coupon('spring');
+      await till.coupon(code);
       codes.supports.mockReturnValue(false);
       till.settings(newRates);
-      expect(till.result.current.discountsRemoved).toEqual({ discount: false, coupons: ['spring'] });
+      expect(till.result.current.discountsRemoved).toEqual({ discount: false, coupons: [code] });
     };
     await lose();
     return { ...till, lose };
@@ -333,15 +335,109 @@ describe('new store settings while a sale with a discount has no products (#3614
     expect(till.result.current.discountsRemoved).toBeNull();
   });
 
-  it('DK22 parking the sale and resuming another clear the notice', async () => {
+  const spring = { discount: false, coupons: ['spring'] };
+  type Till = Pick<ReturnType<typeof open>, 'result'>;
+  /** Parks the sale and answers its id. */
+  async function park({ result }: Till) {
+    const { id } = result.current.order;
+    await act(async () => { expect(await result.current.park()).toBeNull(); });
+    expect(result.current.discountsRemoved).toBeNull();
+    return id;
+  }
+  async function resume({ result }: Till, id: string) {
+    await act(async () => { expect(await result.current.resume(id)).toBeNull(); });
+    expect(result.current.order.id).toBe(id);
+  }
+  const stored = async (id: string) => JSON.parse((await db.pos_drafts.findOne(id).exec())?.toJSON().data ?? '{}');
+
+  it('DK22 a parked sale comes back with its own notice, not with the one of the sale before it', async () => {
     const till = await told();
     till.add();
-    const { id } = till.result.current.order;
-    await act(async () => { expect(await till.result.current.park()).toBeNull(); });
+    const id = await park(till);
+    await till.lose('summer');
+    await resume(till, id);
+    expect(till.result.current.discountsRemoved).toEqual(spring);
+    act(() => { till.result.current.dismissDiscountsRemoved(); });
     expect(till.result.current.discountsRemoved).toBeNull();
+  });
+
+  it('DK31 a notice dismissed before the sale was parked does not come back', async () => {
+    const till = await told();
+    till.add();
+    act(() => { till.result.current.dismissDiscountsRemoved(); });
+    const id = await park(till);
+    expect(await stored(id)).not.toHaveProperty('discountsRemoved');
+    await resume(till, id);
+    expect(till.result.current.discountsRemoved).toBeNull();
+  });
+
+  it('DK32 a sale parked without a notice does not take the one that shows when it is resumed', async () => {
+    const till = await told();
+    act(() => { expect(till.result.current.newSale()).toBeNull(); });
+    till.add();
+    const id = await park(till);
+    expect(await stored(id)).not.toHaveProperty('discountsRemoved');
     await till.lose();
-    await act(async () => { expect(await till.result.current.resume(id)).toBeNull(); });
-    expect(till.result.current.order.id).toBe(id);
+    await resume(till, id);
+    expect(till.result.current.discountsRemoved).toBeNull();
+  });
+
+  it('DK33 another cashier who resumes the sale is told, also after it was parked once more', async () => {
+    const till = await told();
+    till.add();
+    const id = await park(till);
+    till.unmount();
+    const other = open({ cashierRef: 'other@store.test' });
+    await resume(other, id);
+    expect(other.result.current.discountsRemoved).toEqual(spring);
+    await park(other);
+    await resume(other, id);
+    expect(other.result.current.discountsRemoved).toEqual(spring);
+  });
+
+  /** A till in an open session, which keeps a stored copy of the sale on the screen. */
+  async function inSession() {
+    await db.addCollections({ pos_orders: posOrderCollection() });
+    const options: Partial<SaleOptions> = { orders: db.pos_orders, session: { id: 's1', sessions: {} as RegisterSessionCollection } };
+    const till = await told(options);
+    till.add();
+    const { id } = till.result.current.order;
+    await waitFor(async () => { expect(await stored(id)).toMatchObject({ live: { sessionId: 's1' }, discountsRemoved: spring }); });
+    return { ...till, id, again: () => open(options) };
+  }
+
+  it('DK34 the notice is there again when the till is opened again on the same sale', async () => {
+    const till = await inSession();
+    till.unmount();
+    const { result } = till.again();
+    await waitFor(() => { expect(result.current.order.id).toBe(till.id); });
+    expect(result.current.discountsRemoved).toEqual(spring);
+  });
+
+  it('DK35 a notice dismissed on the sale on the screen leaves its stored copy', async () => {
+    const till = await inSession();
+    act(() => { till.result.current.dismissDiscountsRemoved(); });
+    await waitFor(async () => { expect(await stored(till.id)).not.toHaveProperty('discountsRemoved'); });
+    expect(await stored(till.id)).toMatchObject({ live: { sessionId: 's1' } });
+    till.unmount();
+    const { result } = till.again();
+    await waitFor(() => { expect(result.current.order.id).toBe(till.id); });
+    expect(result.current.discountsRemoved).toBeNull();
+  });
+
+  it.each<[string, unknown]>([
+    ['a text', 'spring'],
+    ['null', null],
+    ['no coupons field', { discount: true }],
+    ['a discount that is not true or false', { discount: 'yes', coupons: ['spring'] }],
+    ['a coupon that is not a text', { discount: true, coupons: [1] }],
+    ['nothing named', { discount: false, coupons: [] }],
+  ])('DK36 a stored notice that cannot be read is left out and the sale resumes: %s', async (_name, discountsRemoved) => {
+    const till = await told();
+    till.add();
+    const id = await park(till), draft = await db.pos_drafts.findOne(id).exec(true);
+    await draft.incrementalPatch({ data: JSON.stringify({ ...await stored(id), discountsRemoved }) });
+    await resume(till, id);
     expect(till.result.current.discountsRemoved).toBeNull();
   });
 
