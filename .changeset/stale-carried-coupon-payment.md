@@ -11,6 +11,6 @@ A card reader that has not been asked yet when such a change is made is not aske
 
 `startTender` also refused when such a sale held a card payment in progress, so the payment could not be checked or cancelled. Now the payment screen opens on it and takes no new money.
 
-When another order already finished the sale, the till no longer says to reopen it without the coupon, which would have the customer pay twice. Pay and Complete are refused with the sentence in `finishedElsewhere`.
+When the till knows that another order finished the sale, Pay and Complete answer with the sentence for a finished sale instead of the advice to reopen it without the coupon, which could have the customer pay twice.
 
 Without a card reader, a card charged on a separate terminal after the sentence is shown is refused when it is recorded. Undo the change, then record it; where the change cannot be undone, reverse the charge on the terminal.

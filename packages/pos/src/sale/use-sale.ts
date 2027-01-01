@@ -170,7 +170,7 @@ export const SALE_FINISHED_ELSEWHERE_PAID = 'This sale was already finished as a
 export const SALE_FINISHED_ELSEWHERE_READER = "This sale was already finished as another order. The payment taken here on the card reader can't be given back on this till. Park this sale and ask a manager.";
 /** As SALE_FINISHED_ELSEWHERE, while a payment on this copy is in motion and the till can void it: voided, never finished. */
 export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
-/** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and never returns this. */
+/** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and returns this only while a carried coupon is stale. */
 export const SALE_FINISHED_ELSEWHERE_OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
 /** `addTender()` and `setTender()` refuse with this while `finishedElsewhere` is set: nothing is recorded, so the till gives nothing back by itself. */
 export const SALE_FINISHED_ELSEWHERE_NOT_TAKEN = 'This payment was not taken: this sale was already finished as another order. Hand back any cash, and reverse a card charged on a separate terminal on that terminal.';
