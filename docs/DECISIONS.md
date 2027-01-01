@@ -7813,8 +7813,11 @@ another sale without any of these.
     the option and the capability are needed; with one of them missing the cart has no key and a quantity below 0
     removes the line.
   - The key is v2's: it turns the sign of the shown quantity. `Cart`'s `approveReturn` is the host's manager check, off
-    by default and not in v2. It is asked before a write gives back more, by quantity or by price, and the line, the
-    sale and its step are checked again after the answer. While the host passes it, the tax of a returned custom line cannot be edited.
+    by default and not in v2. It is asked before a write gives back more, by quantity or by price. A yes counts only for
+    what was asked: nothing is written if the line's quantity, price or tax, the sale's customer or exemption, or its
+    step changed meanwhile, or if the sale was parked. While the host passes it, the tax of a returned custom line
+    cannot be edited. Another exemption, customer, address or catalogue price (on resume) later can still raise what
+    an approved line gives back, and is not asked about.
   - Limits, accepted: the return is not tied to the old sale, so the same item can be refunded again on its original
     order; a build from before this counts a parked returned line as 0 and asks too much; the returned line itself
     cannot be refunded, and an order that holds one is not reopened.
