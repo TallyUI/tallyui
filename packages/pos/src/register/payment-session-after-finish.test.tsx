@@ -18,6 +18,7 @@ import { ensureRegister } from './register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from './schemas';
 import { openSession } from './session-store';
 import { useRegisterSession } from './use-register-session';
+import { visitingOrders } from './visiting-orders';
 
 // #3664: a sale of 4.00, 1.00 taken in session S1 of register 1 and 3.00 later, where the sale is finished. Both floats are 100.00.
 // Money taken and its cash rounding follow the payment's session; number of sales, tax and discounts follow the sale's.
@@ -214,6 +215,12 @@ describe('sales the store refused, and payments that do not count', () => {
   it.each(finishes)('PSX13 finished %s, the 1.00 sent without a session: S1 does not count it', async (where) => {
     await change((await sell(where)).id, (order) => { order.payments[0].sentWithoutSession = true; });
     expect(figures(await report(s1))).toEqual({ expected: { cash: float }, sales: 0, count: 0, takings: {} });
+  });
+  it.each(finishes)('PSX23 finished %s, a sale whose only payment of S1 was sent without a session does not visit S1', async (where) => {
+    const sale = await sell(where);
+    expect(visitingOrders(s1, [sale]).map(({ id }) => id)).toEqual([sale.id]);
+    const [first, ...rest] = sale.payments;
+    expect(visitingOrders(s1, [{ ...sale, payments: [{ ...first!, sentWithoutSession: true }, ...rest] }])).toEqual([]);
   });
   it('PSX14 a refused sale of S1, reopened and finished in S2: its 1.00 counts once', async () => {
     const sale = await sell('in S2');
