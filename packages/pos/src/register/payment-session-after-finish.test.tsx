@@ -128,6 +128,12 @@ describe('one sale, its payments in S1 and where it is finished', () => {
     expect(closed.variance).toEqual({ cash: 0 });
     expect(closed.order_ids).toEqual([]);
   });
+  it.each(finishes)('PSX20 finished %s: the difference an approver is asked about in S1 reckons with its 1.00', async (where) => {
+    await sell(where);
+    const { result, unmount } = await register(s1);
+    expect((await result.current.actions.closureApprovalInput({ cash: 10100 })).variance).toEqual({ cash: 0 });
+    unmount();
+  });
   it('PSX4 finished in S2: S2 has the 3.00 and the sale', async () => {
     await sell('in S2');
     expect(await panel(s2)).toEqual({ cash: 10300 });
