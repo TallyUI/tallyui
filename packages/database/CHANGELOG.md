@@ -1,5 +1,12 @@
 # @tallyui/database
 
+## 6.64.0
+
+### Patch Changes
+
+- Updated dependencies [e0262ce]
+  - @tallyui/core@6.64.0
+
 ## 6.63.0
 
 ### Patch Changes
