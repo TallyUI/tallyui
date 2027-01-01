@@ -6,7 +6,7 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
-import { catalogueEntries, orderDraftSchema, RETURN_WITH_COUPON, TaxProvider, useSale, woocommerceDiscountCodes } from '@tallyui/pos';
+import { catalogueEntries, createTaxContext, orderDraftSchema, RETURN_WITH_COUPON, TaxProvider, useSale, woocommerceDiscountCodes } from '@tallyui/pos';
 import { PortalHost } from '@tallyui/primitives';
 import { Cart } from '../sale/cart';
 import { NUMBER_TOO_LARGE, READ_AS_SCAN } from '../sale/entry-limits';
@@ -374,6 +374,96 @@ describe('RK29: the tax of a custom line in its Edit form', { timeout: 20_000 },
     save();
     expect(line()).toMatchObject({ quantity: -1, taxClass: 'low' });
     expect(t.sale().order.totalMinor).toBe(1800);
+  });
+});
+
+// The same 29.00 and custom line. `before`, `after`: the total when asked and once changed; `never`: what the yes would have made of it.
+describe('RK30: a yes counts only for the tax and the sale it was asked about', { timeout: 20_000 }, () => {
+  type Asked = Awaited<ReturnType<typeof asked>>;
+  interface Start { quantity?: number; taxStatus?: 'none'; exempt?: boolean; price?: boolean; customers?: boolean }
+  /** The manager is asked to return the custom line or, with `price`, to raise a returned one to 12.00. */
+  async function asked({ quantity = 1, taxStatus, exempt = false, price = false, customers = false }: Start = {}) {
+    db = await createRxDatabase<{ pos_drafts: RxCollection }>({ name: `returnkey${Math.random().toString(36).slice(2)}`, multiInstance: false,
+      storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+    await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
+    // A customer pays 25% where a guest pays 10%; `raise` gives the guest the 25% too.
+    const dear = createTaxContext({ ...tax, taxRates: { ...tax.taxRates, low: tax.taxRates.high } });
+    let guest = createTaxContext(tax), drawn = true;
+    const location = { taxBasedOn: 'billing', location: { country: '', state: '', city: '', postcode: '' }, addressUsed: 'base' } as const;
+    const taxContextFor: Options['taxContextFor'] = (customer) => ({ taxContext: customer ? dear : guest, location });
+    const { approveReturn, answer } = question();
+    const t = till({ drafts: db.pos_drafts, autosave: false, capabilities: { ...store!, taxExempt: true }, ...(customers ? { taxContextFor } : {}) }, {},
+      (sale) => (drawn ? <Cart sale={sale} lineEditor="popover" lineCommit="close" canEditPrice approveReturn={approveReturn} /> : null));
+    act(() => { expect(t.sale().addCustomLine({ name: 'Engraving', priceMinor: 1000, taxClass: 'low', taxStatus, quantity })).toHaveProperty('id'); });
+    if (exempt) act(() => { expect(t.sale().setTaxExempt(true)).toBe(true); });
+    const { id } = t.sale().order.lineItems[2];
+    const before = t.sale().order.totalMinor;
+    click(`Edit ${price ? 'price' : 'quantity'} of Engraving`);
+    if (price) for (const name of ['keypad-key-1', 'keypad-key-2', 'done']) fireEvent.click(screen.getByTestId(`price-popover-${name}`));
+    else press(SIGN, 'done');
+    expect(approveReturn.mock.calls).toEqual([[{ orderId: t.sale().order.id, lineId: id, name: 'Engraving',
+      quantity: price ? quantity : -quantity, unitPriceMinor: price ? 1200 : 1000 }]]);
+    return {
+      t, id, before, approveReturn, answer, sale: t.sale, raise() { guest = dear; }, unmount() { drawn = false; t.use({}); },
+      /** The quantity of every line, and the total. */
+      holds(quantities: number[], totalMinor: number) {
+        expect(t.sale().order.lineItems.map((line) => line.quantity)).toEqual(quantities);
+        expect(t.sale().order.totalMinor).toBe(totalMinor);
+      },
+    };
+  }
+  const edit = (patch: Parameters<Sale['updateLine']>[1]) => ({ sale, id }: Asked) => act(() => { expect(sale().updateLine(id, patch)).toBeNull(); });
+  const notExempt = ({ sale }: Asked) => { act(() => { expect(sale().setTaxExempt(false)).toBe(true); }); expect(sale().taxExempt).toBe(false); };
+
+  it.each<[string, Start, number, (a: Asked) => unknown, number[], number, number | null]>([
+    ['TQ1: the line went from the 10% class to the 25% class', {}, 4000, edit({ taxClass: 'high' }), [2, 1, 1], 4150, 1650],
+    ['TQ2: the tax of the line was switched off', {}, 4000, edit({ taxStatus: 'none' }), [2, 1, 1], 3900, 1900],
+    ['TQ2: the tax of the line was switched on', { taxStatus: 'none' }, 3900, edit({ taxStatus: 'taxable' }), [2, 1, 1], 4000, 1800],
+    ['TQ3: the exemption was switched off', { exempt: true }, 3900, notExempt, [2, 1, 1], 4000, 1800],
+    ['TQ4: a customer with other rates was set', { customers: true }, 4000, ({ sale }) => {
+      act(() => { sale().setCustomer({ id: '7', name: 'Ada' }); });
+      expect(sale().order.customer).toMatchObject({ id: '7' });
+    }, [2, 1, 1], 4150, 1650],
+    // The one way to other rates that leaves `epoch` as it was.
+    ['TQ4: the rates changed, and the payment was started and cancelled', { customers: true }, 4000, ({ sale, raise }) => {
+      act(() => { sale().startTender('cash'); });
+      raise();
+      act(() => { sale().cancelTender(); });
+      expect(sale().stage.kind).toBe('cart');
+    }, [2, 1, 1], 4150, 1650],
+    ['TQ5: the sale was parked and resumed', {}, 4000, async ({ sale, id }) => {
+      const parked = sale().order.id;
+      await act(async () => { expect(await sale().park()).toBeNull(); });
+      expect(sale().order.lineItems).toEqual([]);
+      await act(async () => { expect(await sale().resume(parked)).toBeNull(); });
+      expect([sale().order.id, sale().order.lineItems[2].id]).toEqual([parked, id]);
+    }, [2, 1, 1], 4000, 1800],
+    ['TQ6: the line was split', { quantity: 2 }, 5100, ({ sale, id }) => act(() => { expect(sale().splitLine(id)).toBeNull(); }), [2, 1, 1, 1], 5100, 1800],
+    ['TQ7: a new sale was started', {}, 4000, ({ sale }) => act(() => { expect(sale().newSale()).toBeNull(); }), [], 0, null],
+    ['TQ8: the Cart was unmounted', {}, 4000, ({ unmount }) => {
+      unmount();
+      expect(screen.queryByRole('button', { name: 'Edit quantity of Engraving' })).toBeNull();
+    }, [2, 1, 1], 4000, 1800],
+    ['TQ10: the exemption was switched off while a higher price was asked', { quantity: -1, exempt: true, price: true }, 1900, notExempt, [2, 1, -1], 1800, 1580],
+  ])('%s: the yes writes nothing', async (_row, start, before, change, quantities, after, never) => {
+    const a = await asked(start);
+    expect(a.before).toBe(before);
+    await change(a);
+    a.holds(quantities, after);
+    await a.answer(yes);
+    expect(a.sale().order.totalMinor).not.toBe(never);
+    a.holds(quantities, after);
+    expect(a.approveReturn).toHaveBeenCalledTimes(1);
+  });
+  it.each<[string, (a: Asked) => unknown, string]>([
+    ['nothing changed', () => {}, 'Engraving'], ['only the name changed', edit({ name: 'Engraved' }), 'Engraved'],
+  ])('TQ9: %s: the yes is written as asked', async (_row, change, name) => {
+    const a = await asked();
+    await change(a);
+    a.holds([2, 1, 1], 4000);
+    await a.answer(yes);
+    expect(a.sale().order.lineItems[2]).toMatchObject({ id: a.id, name, unitPriceMinor: 1000, taxClass: 'low' });
+    a.holds([2, 1, -1], 1800);
   });
 });
 

@@ -254,6 +254,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const askReturn = async (ask: NonNullable<typeof approveReturn>, { id, name, quantity, unitPriceMinor }: typeof order.lineItems[number],
     next: { quantity: number; unitPriceMinor: number }, write: (to: typeof sale) => unknown) => {
     if (asking.current) return;
+    const then = sale.removal('line', id), was = then?.item as typeof order.lineItems[number] | undefined;
+    if (!then || !was) return;
     asking.current = true;
     let approved = false;
     try { approved = await ask({ orderId: order.id, lineId: id, name, ...next }) === true; } catch { /* No answer is a no. */ }
@@ -262,7 +264,10 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     const now = latestSale.current, held = now?.removal('line', id), line = held?.item as typeof order.lineItems[number] | undefined;
     // `returnLines` too: without it the write would remove the line.
     if (approved && now?.returnLines && now.stage.kind !== 'receipt' && now.stage.kind === sale.stage.kind && held?.orderId === order.id
-      && line?.quantity === quantity && line.unitPriceMinor === unitPriceMinor) write(now);
+      && line?.quantity === quantity && line.unitPriceMinor === unitPriceMinor
+      // Another tax, or another sale (also this one parked and resumed), can give back more than what was approved.
+      && held.taxContext === then.taxContext && held.epoch === then.epoch
+      && line.taxClass === was.taxClass && line.taxStatus === was.taxStatus && now.taxExempt === sale.taxExempt) write(now);
   };
   const setQuantity = (line: typeof order.lineItems[number], quantity: number) => {
     const { id } = line;
