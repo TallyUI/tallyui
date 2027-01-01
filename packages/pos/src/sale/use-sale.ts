@@ -1045,9 +1045,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       && stageNow.current.kind !== 'receipt' && !busy() && moving.current === 0 && !liveLeg() && stopped.current?.order !== order) void (appliedWith.current ? reprice() : dropKept());
   });
   // #3652: a change on the payment screen that makes the carried coupon stale is told at once, before a card is charged for a payment the sale then refuses.
-  // Undone there, only that sentence goes. A returned line's sentence, set as the screen opened, stays.
+  // If the change is undone or another order finished the sale, only that sentence goes. A returned line's sentence stays.
   const takingPayment = stage.kind === 'tender' && !settleOnly;
-  const carryStale = !!order.couponPricesStale && !!order.coupons?.some((coupon) => coupon.carried);
+  const carryStale = finishedElsewhere === null && !!order.couponPricesStale && !!order.coupons?.some((coupon) => coupon.carried);
   const carryStaleTold = useRef(false); // with nothing to take back, a payment screen that opens sets no state
   useEffect(() => {
     if (!takingPayment || (!carryStale && !carryStaleTold.current)) return;
@@ -1277,9 +1277,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (tender) addOne(tender, false);
   }
 
-  /** addTender, voidTender and removeTender changed the tenders: a stale error goes, a dropped-reference message stays. A payment screen that takes no money for its stale carried coupon says so again. */
+  /** After addTender, voidTender or removeTender, a dropped-reference message stays. Repeat the stale coupon warning unless another order finished the sale. */
   function clearStaleError() {
-    const refusal = stageNow.current.kind === 'tender' && !settleOnlyNow.current && returnRefusal() === null ? carryRefusal() : null;
+    const refusal = stageNow.current.kind === 'tender' && !settleOnlyNow.current && finishedElsewhereNow.current === null && returnRefusal() === null ? carryRefusal() : null;
     setError((current) => current?.startsWith(REFERENCE_DROPPED) ? current : refusal);
   }
 
@@ -1516,7 +1516,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (current.afterClose || addsNone || finishedElsewhereNow.current !== null) setTender(null); // its legs are all counted, or it takes no new one
     else if (heldMinor === 0) setTender(method === 'external' && current.totalMinor !== 0 ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
-    if (refused) setError(refused); // last: setTender(null) clears the error
+    if (refused && (refused !== COUPON_CARRY_STALE || finishedElsewhereNow.current === null)) setError(refused); // last: setTender(null) clears the error
     stageNow.current = { kind: 'tender', method }; // 5.2 backlog F4: a same-tick setCustomer/setAddresses sees the tender
     setStage(stageNow.current);
   }
