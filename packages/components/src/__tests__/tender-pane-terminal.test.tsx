@@ -4,7 +4,7 @@ import { afterEach, expect, it, vi } from 'vitest';
 import { defaultPaymentMethods, paymentMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   capturedMinor, catalogueEntries, collectTerminalLeg, createPaymentDriverRegistry, createSimulatedDriver, inMotionMinor, PaymentStateUnknownError, SERVER_LEG_UNKNOWN, SIMULATED_PROVIDER,
-  type CollectInput, type CollectResult, type DriverAvailability, type PaymentDriver, type PaymentDriverRegistry,
+  type CollectInput, type CollectResult, type DriverAvailability, type PaymentDriver, type PaymentDriverRegistry, SALE_FINISHED_ELSEWHERE_OPEN,
 } from '@tallyui/pos';
 import { TenderPane, type TenderPaneProps } from '../sale/tender-pane';
 import { Tender } from '../sale/tender';
@@ -733,6 +733,23 @@ it('a Send that failed because the carried coupon went stale says the sentence, 
   await startOn('sim-approve', {}, false, 3);
   await act(async () => { press('tender-take'); });
   expect(screen.getByTestId('terminal-leg-status').textContent).toBe('Payment failed: The sale changed after the store refused its coupon, so the amount carried for it no longer applies. Reopen the sale without the coupon to take payment.');
+});
+
+it.each([
+  ['coupon_carry_stale', 'This sale was already finished as another order, so the card reader was not asked.'],
+  ['amount_mismatch', null],
+])('a Send that failed with %s, then another order finished the sale: only the coupon sentence gives way', { timeout: 20_000 }, async (failureReason, words) => {
+  saleWith = { collectTerminalLeg: async ({ method, amountMinor, units }) => {
+    const legId = sale.addTender({ method: 'external', methodId: method.id, captureMode: 'device', status: 'pending', amountMinor, units })!;
+    sale.setTenderStatus(legId, 'failed');
+    return { legId, amountMinor, outcome: 'failed', failureReason, collect: null, chargedMinor: null };
+  } };
+  const { rerender } = await startOn('sim-approve', {}, false, 3);
+  await act(async () => { press('tender-take'); });
+  const before = screen.getByTestId('terminal-leg-status').textContent;
+  saleWith = { ...saleWith, finishedElsewhere: SALE_FINISHED_ELSEWHERE_OPEN };
+  rerender({});
+  expect(screen.getByTestId('terminal-leg-status').textContent).toBe(words === null ? before : `Payment failed: ${words}`);
 });
 
 it('T-pick-cancel: a cancelled Send puts the pick back', { timeout: 20_000 }, async () => {
