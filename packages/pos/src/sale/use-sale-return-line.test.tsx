@@ -13,7 +13,7 @@ import { createTaxContext, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import type { SaleCoupon } from './woocommerce/coupons';
 import { createDiscountCodes } from './woocommerce/discount-codes';
-import { COUPON_CARRY_STALE, COUPON_WITH_RETURN, INVALID_QUANTITY, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, RETURN_LINES_UNAVAILABLE, RETURN_WITH_COUPON, SALE_BELOW_ZERO, SALE_PARTLY_PAID, SALE_SETTLE_ONLY, useSale } from './use-sale';
+import { COUPON_CARRY_STALE, COUPON_WITH_RETURN, INVALID_QUANTITY, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, RETURN_LINES_UNAVAILABLE, RETURN_WITH_COUPON, SALE_BELOW_ZERO, SALE_PARTLY_PAID, SALE_SETTLE_ONLY, TENDER_GATE_NOT_ASKED, useSale } from './use-sale';
 
 type Settings = Parameters<typeof useSale>[0];
 type SaleOptions = Parameters<typeof useSale>[1];
@@ -527,6 +527,19 @@ describe('RLS10 a parked sale with a returned line, once the store takes none', 
     expect(t.sale()).toMatchObject({ settleOnly: false, error: null });
     own(t, saved);
   });
+
+  it('RLS12 10: with a tender gate, its payment screen keeps its own sentence and the gate is not asked (#3653)', async () => {
+    const saved = await pending(), tenderGate = vi.fn(async (): Promise<string | null> => null), t = till({ capabilities: off, tenderGate });
+    await resume(t, saved.id);
+    await act(async () => { t.sale().startTender('cash'); });
+    for (const [name, enter] of entries.filter(([each]) => !each.startsWith('startTender'))) {
+      act(() => { t.sale().setTender(null); }); // clears the error, so each one has to set it
+      await act(async () => enter(t));
+      expect(t.sale(), name).toMatchObject({ settleOnly: true, stage: { kind: 'tender' }, error: SALE_SETTLE_ONLY });
+    }
+    own(t, saved);
+    expect(tenderGate).not.toHaveBeenCalled();
+  });
 });
 
 describe('RLS11 a payment in motion on a sale whose returned line stops new money (#3648)', () => {
@@ -670,5 +683,121 @@ describe('RLS11 a payment in motion on a sale whose returned line stops new mone
     act(() => { t.sale().startTender('cash'); });
     expect(t.sale()).toMatchObject({ stage: { kind: 'cart' }, error: RETURN_WITH_COUPON });
     expect(t.sale().order.payments).toEqual(payments);
+  });
+
+  describe('RLS12 that payment screen was opened without asking the tender gate (#3653)', () => {
+    const pending = (amountMinor: number): Change => (builder) => { builder.addPayment({ ...card, amountMinor }); };
+    const gate = (answer: string | null = null) => vi.fn(async (): Promise<string | null> => answer);
+    const pay = (t: Till, method: 'cash' | 'external' = 'cash') => act(async () => { t.sale().startTender(method); });
+    /** The store takes no returned lines, Pay opens the payment screen without the gate, then the store takes them again. */
+    async function owed(change: Change = pending(300), answer: string | null = null) {
+      const tenderGate = gate(answer), { t, payments } = await opened(change, 700, { tenderGate });
+      t.use(off);
+      await reaches(t, payments, RETURN_LINES_UNAVAILABLE);
+      t.use(on);
+      expect(tenderGate).not.toHaveBeenCalled();
+      return { t, payments, tenderGate };
+    }
+    async function takesNone(t: Till, payments: unknown, sentence = TENDER_GATE_NOT_ASKED) {
+      for (const [name, enter] of entries.filter(([each]) => !each.startsWith('startTender'))) {
+        act(() => { t.sale().setTender(null); }); // clears the error, so each one has to set it
+        expect(t.sale().error, name).toBeNull();
+        await act(async () => enter(t));
+        expect(t.sale(), name).toMatchObject({ stage: { kind: 'tender' }, error: sentence });
+        expect(t.sale().order.payments, name).toEqual(payments);
+      }
+    }
+    /** setTender, then addTender, each accepted beside the payments in `held`. */
+    function takes(t: Till, held: readonly unknown[]) {
+      act(() => { t.sale().setTender({ method: 'cash', amountMinor: 100 }); });
+      expect(t.sale().error).toBeNull();
+      expect(t.sale().order.payments).toMatchObject([...held, { method: 'cash', amountMinor: 100 }]);
+      act(() => { t.sale().setTender(null); });
+      act(() => { expect(t.sale().addTender({ method: 'cash', amountMinor: 200 })).not.toBeNull(); });
+      expect(t.sale().error).toBeNull();
+      expect(t.sale().order.payments).toMatchObject([...held, { method: 'cash', amountMinor: 200 }]);
+    }
+
+    it('1: takes no new money once the store takes returned lines again', async () => {
+      const { t, payments, tenderGate } = await owed();
+      await takesNone(t, payments);
+      expect(tenderGate).not.toHaveBeenCalled();
+    });
+
+    it('2: Pay again from that screen asks the gate once, fills in the rest and takes money', async () => {
+      const { t, payments, tenderGate } = await owed();
+      await pay(t, 'external');
+      expect(tenderGate).toHaveBeenCalledTimes(1);
+      expect(t.sale()).toMatchObject({ stage: { kind: 'tender', method: 'external' }, error: null });
+      expect(t.sale().order.payments).toMatchObject([payments[0], { method: 'external', amountMinor: 400 }]);
+      takes(t, payments);
+      expect(tenderGate).toHaveBeenCalledTimes(1);
+    });
+
+    it('3: a gate that refuses leaves the screen taking none', async () => {
+      const { t, payments, tenderGate } = await owed(undefined, 'No');
+      await pay(t);
+      expect(tenderGate).toHaveBeenCalledTimes(1);
+      expect(t.sale()).toMatchObject({ stage: { kind: 'tender' }, error: 'No' });
+      await takesNone(t, payments);
+    });
+
+    it('4: a total below zero put right on that screen: none there, and Pay from the cart asks the gate and sells', async () => {
+      const tenderGate = gate(), { t, payments } = await opened(belowAndCard, -300, { tenderGate });
+      await reaches(t, payments, SALE_BELOW_ZERO);
+      act(() => { expect(t.sale().voidTender(t.sale().order.payments[0].id)).toBe(true); });
+      act(() => { t.sale().remove(t.sale().order.lineItems[1].id); });
+      expect(t.sale().order.totalMinor).toBe(1200);
+      await takesNone(t, []); // its setTender(null) drops the cancelled card
+      act(() => { t.sale().cancelTender(); });
+      expect(t.sale()).toMatchObject({ stage: { kind: 'cart' }, error: null });
+      expect(tenderGate).not.toHaveBeenCalled();
+      await pay(t);
+      expect(tenderGate).toHaveBeenCalledTimes(1);
+      act(() => { expect(t.sale().addTender({ method: 'cash', amountMinor: 1200 })).not.toBeNull(); });
+      await t.complete();
+      await waitFor(() => expect(t.onSaleCompleted).toHaveBeenCalledOnce());
+    });
+
+    it('5: without a gate in the app that screen takes new money, as before', async () => {
+      const { t, payments } = await opened(pending(300), 700);
+      t.use(off);
+      await reaches(t, payments, RETURN_LINES_UNAVAILABLE);
+      t.use(on);
+      takes(t, payments);
+    });
+
+    it('6: a gate that passed is not owed when a refusal comes and goes on the screen', async () => {
+      const tenderGate = gate(), { t, payments } = await opened(pending(300), 700, { tenderGate });
+      await pay(t);
+      t.use(off);
+      t.use(on);
+      takes(t, payments);
+      expect(tenderGate).toHaveBeenCalledTimes(1);
+    });
+
+    it('7: while the store takes none, its own sentence is shown', async () => {
+      const { t, payments } = await owed();
+      t.use(off);
+      await takesNone(t, payments, RETURN_LINES_UNAVAILABLE);
+    });
+
+    it('8: the card that was pending pays it all, so the sale completes', async () => {
+      // A card payment of a provider completes only under a UUID (`legacyServerLeg`).
+      const { t, tenderGate } = await owed((builder) => { builder.addPayment({ ...card, id: '0b3f6a52-6f0e-4c1b-9a57-3d2f8c1e7a40', amountMinor: 700 }); });
+      act(() => { expect(t.sale().setTenderStatus(t.sale().order.payments[0].id, 'captured')).toBe(true); });
+      await t.complete();
+      await waitFor(() => expect(t.onSaleCompleted).toHaveBeenCalledOnce());
+      expect(t.onSaleCompleted.mock.calls[0][0].payments).toMatchObject([{ method: 'external', amountMinor: 700 }]);
+      expect(tenderGate).not.toHaveBeenCalled();
+    });
+
+    it('9: a payment added from the cart is not judged by the gate, as before', async () => {
+      const { t, payments, tenderGate } = await owed();
+      act(() => { t.sale().cancelTender(); });
+      takes(t, payments);
+      expect(t.sale().stage.kind).toBe('cart');
+      expect(tenderGate).not.toHaveBeenCalled();
+    });
   });
 });

@@ -6,7 +6,7 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { formatMoney, paymentMethodOf } from '@tallyui/core';
-import { cashToReturnMinor, createOrderBuilder, orderDraftSchema, TaxProvider, taxProviderProps, tillLegsTheStoreRefuses, useSale, writeOrderDraft, type Order, type Payment } from '@tallyui/pos';
+import { cashToReturnMinor, createOrderBuilder, orderDraftSchema, RETURN_LINES_UNAVAILABLE, TaxProvider, taxProviderProps, TENDER_GATE_NOT_ASKED, tillLegsTheStoreRefuses, useSale, writeOrderDraft, type Order, type Payment } from '@tallyui/pos';
 import { Tender } from '../sale/tender';
 import { cancelLegs, cancelRefusedLeg } from '../sale/cancel-payment-view';
 import { blue, click, pricing, SaleHarness, sale, traits } from './sale-harness';
@@ -282,6 +282,61 @@ describe('row 501: the cash to return, through the pane', () => {
     expect(held.order.changeDueMinor).toBe(500);
     back();
     expect(text('tender-cancel-leg-gross')).toBe(`Return ${money(1500)} cash to the customer`);
+  }, 20_000);
+});
+
+describe('RLS12 Back on a payment screen opened without asking the tender gate (#3653)', () => {
+  /** A resumed sale of 7.00 with cash 2.00 taken here and card 3.00 pending; its payment screen was opened while the store took no returned lines, which it takes again. */
+  async function owed() {
+    db = await createRxDatabase({ name: `cancelview${Math.random().toString(36).slice(2)}`,
+      storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }), multiInstance: false });
+    await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext, allowReturnLines: true });
+    builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1200, currency: 'EUR' } });
+    builder.addLine({ productId: 'mug', name: 'Mug', unitPrice: { amount: 500, currency: 'EUR' }, quantity: -1 });
+    builder.addPayment({ id: 'cash', method: 'cash', amountMinor: 200, takenAt: '2027-01-01T10:00:00.000Z' });
+    builder.addPayment({ id: 'card', method: 'external', methodId: 'card', captureMode: 'server', status: 'pending', amountMinor: 300 });
+    await writeOrderDraft(db.pos_drafts, builder.getSnapshot());
+    const drafts = db.pos_drafts, tenderGate = vi.fn(async (): Promise<string | null> => null);
+    let held!: ReturnType<typeof useSale>;
+    function Held({ returnLines }: { returnLines?: true }) {
+      held = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', drafts, tenderGate, capabilities: { orderCreate: 14, returnLines } });
+      return <Tender sale={held} />;
+    }
+    const screenFor = (returnLines?: true) => <TaxProvider {...taxProviderProps(settings)}><Held returnLines={returnLines} /></TaxProvider>;
+    const { rerender } = render(screenFor(true));
+    await act(async () => { expect(await held.resume(builder.getSnapshot().id)).toBeNull(); });
+    rerender(screenFor());
+    await act(async () => { held.startTender('cash'); });
+    expect(held).toMatchObject({ stage: { kind: 'tender' }, error: RETURN_LINES_UNAVAILABLE, order: { totalMinor: 700 } });
+    rerender(screenFor(true));
+    expect(tenderGate).not.toHaveBeenCalled();
+    return { sale: () => held, tenderGate };
+  }
+  const both = [{ id: 'cash', amountMinor: 200, status: 'captured' }, { id: 'card', amountMinor: 300, status: 'pending' }];
+  const legs = (held: ReturnType<typeof useSale>) => held.order.payments.map(({ id, amountMinor, status = 'captured' }) => ({ id, amountMinor, status }));
+
+  it('11: once the sentence is shown, Back goes to the cart with every payment kept, and Pay asks the gate', async () => {
+    const { sale: held, tenderGate } = await owed();
+    act(() => { expect(held().addTender({ method: 'cash', amountMinor: 100 })).toBeNull(); });
+    expect(held().error).toBe(TENDER_GATE_NOT_ASKED);
+    expect(screen.getByText(TENDER_GATE_NOT_ASKED)).toBeTruthy();
+    back();
+    expect(screen.queryByTestId('tender-cancel-view')).toBeNull();
+    expect(held()).toMatchObject({ stage: { kind: 'cart' }, error: null });
+    expect(legs(held())).toEqual(both);
+    expect(tenderGate).not.toHaveBeenCalled();
+    await act(async () => { held().startTender('cash'); });
+    expect(tenderGate).toHaveBeenCalledTimes(1);
+    expect(held()).toMatchObject({ stage: { kind: 'tender' }, error: null });
+  }, 20_000);
+
+  it('12: before the sentence is shown, Back opens the cancel view, as before', async () => {
+    const { sale: held } = await owed();
+    back();
+    expect(screen.getByTestId('tender-cancel-view')).toBeTruthy();
+    expect(held().stage.kind).toBe('tender');
+    expect(legs(held())).toEqual(both);
   }, 20_000);
 });
 

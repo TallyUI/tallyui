@@ -1537,6 +1537,7 @@
 	"pos_sale.coupon_carry_stale": "The sale changed after the store refused its coupon, so the amount carried for it no longer applies. Reopen the sale without the coupon to take payment.",
 	"pos_sale.tender_gate_failed": "The checkout check failed, so the tender did not start",
 	"pos_sale.tender_sale_changed": "The sale changed while the checkout check ran; start the payment again.",
+	"pos_sale.tender_gate_not_asked": "Go back to the sale and start the payment again before you take more money.",
 	"pos_sale.customer_retax_refused": "This customer would change the tax on this sale. To use them, cancel the payment and change the customer in the cart, or start a new order.",
 	"pos_sale.address_change_refused": "The address can only change in the cart. Cancel the payment to change it, or start a new order.",
 	"pos_sale.tax_ids_change_refused": "Tax ids can only change in the cart. Cancel the payment to change them, or start a new order.",
