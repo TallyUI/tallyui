@@ -30,7 +30,7 @@ The line sits in the same columns as [CartColumnHeads](/docs/components/cart-col
 |------|------|---------|-------------|
 | `name` | `string` | required | The line's name |
 | `attributes` | `Record<string, string>` | — | The variant's chosen options, shown under the name |
-| `quantity` | `number` | required | The quantity |
+| `quantity` | `number` | required | The quantity. Below 0 (a returned item) it is drawn with a true minus sign, −1 |
 | `unitPrice` | `Money` | required | The unit price |
 | `pickedUnitPrice` | `Money` | — | Shows the formatted amount followed by “each” directly under the name, before the options. Shows — if the amount cannot be formatted. Leaves the row style and Price column unchanged. |
 | `regularUnitPrice` | `Money` | — | The regular unit price; struck through only when it is above `unitPrice` in the same currency |

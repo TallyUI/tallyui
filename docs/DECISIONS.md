@@ -7809,6 +7809,12 @@ another sale without any of these.
   - A total below 0 takes no payment and does not complete. `useSale`, `finalizeOrder` and the connector each refuse it.
     A total of exactly 0 completes without a payment. Cash rounding does not lift a total from below 0.
   - `addEntryToCart` matches sold lines only, so a scan never raises a returned line.
+  - The app asks for it as well (front desk ruling on #3647): `useSale`'s `returnLines` option, off by default. Both
+    the option and the capability are needed; with one of them missing the cart has no key and a quantity below 0
+    removes the line.
+  - The key is v2's: it turns the sign of the shown quantity. `Cart`'s `approveReturn` is the host's manager check, off
+    by default and not in v2. It is asked before a write gives back more, by quantity or by price, and the line, the
+    sale and its step are checked again after the answer. While the host passes it, the tax of a returned custom line cannot be edited.
   - Limits, accepted: the return is not tied to the old sale, so the same item can be refunded again on its original
     order; a build from before this counts a parked returned line as 0 and asks too much; the returned line itself
     cannot be refunded, and an order that holds one is not reopened.

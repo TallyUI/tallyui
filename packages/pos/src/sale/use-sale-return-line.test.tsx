@@ -626,6 +626,27 @@ describe('RLS11 a payment in motion on a sale whose returned line stops new mone
     await reaches(t, payments, RETURN_LINES_UNAVAILABLE);
   });
 
+  it('Q: the store stops taking them while a card payment is held, and that payment is then captured', async () => {
+    const t = till();
+    t.exchange();
+    const { totalMinor } = t.sale().order;
+    act(() => { t.sale().startTender('cash'); });
+    act(() => { expect(t.sale().addTender({ ...card, amountMinor: totalMinor })).not.toBeNull(); });
+    const { id } = t.sale().order.payments[0];
+    act(() => { expect(t.sale().setTenderStatus(id, 'authorized')).toBe(true); });
+    t.use(off);
+    await act(async () => { await t.sale().complete(); });
+    expect(t.sale()).toMatchObject({ stage: { kind: 'tender' }, order: { totalMinor, payments: [{ id, status: 'authorized' }] } });
+    expect(t.sale().error).not.toBeNull();
+    act(() => { expect(t.sale().setTenderStatus(id, 'captured')).toBe(true); });
+    await act(async () => { await t.sale().complete(); });
+    expect(t.sale()).toMatchObject({ error: RETURN_LINES_UNAVAILABLE, order: { totalMinor, payments: [{ id, status: 'captured' }] } });
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+    act(() => { t.sale().remove(t.sale().order.lineItems[1].id); });
+    expect(t.sale().error).not.toBeNull();
+    expect(t.sale().order).toMatchObject({ totalMinor, lineItems: [{}, { quantity: -1 }], payments: [{ id, status: 'captured' }] });
+  });
+
   it('K: where nothing stops new money the gate is asked and the rest is filled in, as before', async () => {
     const tenderGate = vi.fn(async (): Promise<string | null> => null);
     const { t, payments } = await opened((builder) => { builder.addPayment({ ...card, amountMinor: 300 }); }, 700, { tenderGate });

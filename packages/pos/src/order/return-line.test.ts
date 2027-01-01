@@ -124,6 +124,39 @@ describe('RL1 a returned line takes money off the sale', () => {
     displayAdds(o);
   });
 
+  it('takes off two returned lines', () => {
+    const builder = sale(none, [3, 1200], [1, 1200]);
+    add(builder, 500, -1);
+    expect(order(builder)).toMatchObject({ totalMinor: 1900, taxMinor: 0 });
+    displayAdds(order(builder));
+  });
+
+  it('takes off three of one item with odd cents and the tax in the price', () => {
+    const o = order(sale(within, [1, 2000], [3, 333]));
+    expect(o).toMatchObject({ totalMinor: 1001, taxMinor: 91 });
+    displayAdds(o);
+  });
+
+  it('charges a percent fee on what is left after the return', () => {
+    const builder = sale(none, [2, 1200], [1, 1200]);
+    builder.addFee({ name: 'Service', percent: 10, amountMinor: 0 });
+    expect(order(builder)).toMatchObject({ totalMinor: 1320, fees: [{ amountMinor: 120 }] });
+    displayAdds(order(builder));
+  });
+
+  it('takes a line discount and an order discount off the sold line only', () => {
+    const builder = make();
+    const sold = add(builder, 1200, 2);
+    builder.applyLineDiscount(sold, { id: 'line', type: 'percentage', value: 10 });
+    builder.applyOrderDiscount({ id: 'order', type: 'percentage', value: 10 });
+    expect(order(builder).totalMinor).toBe(1944);
+    add(builder, 1200, -1);
+    const o = order(builder);
+    expect(o).toMatchObject({ totalMinor: 744, taxMinor: 0 });
+    expect(o.lineItems[1]).toMatchObject({ quantity: -1, netMinor: -1200 });
+    displayAdds(o);
+  });
+
   it('charges no percent fee when more is returned than sold', () => {
     const builder = sale(none, [1, 1000], [2, 1000]);
     builder.addFee({ name: 'Service', percent: 10, amountMinor: 0 });

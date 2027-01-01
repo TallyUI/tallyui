@@ -52,6 +52,35 @@ describe('RLF2 what finalize refuses', () => {
   });
 });
 
+it('RLF2 the push form refuses a total below 0 as well, and takes an even exchange', () => {
+  const push = (order: Order) => finalizeOrder(order, { capabilities, recordId: uuidv7(), forPush: true });
+  expect(() => push(sale([1, 1000], [-1, 1200]))).toThrow('finalize: a sale with a returned item cannot total less than zero');
+  expect(push(sale([1, 1200], [-1, 1200]))).toMatchObject({ totalMinor: 0, payments: [] });
+});
+
+describe('RLF4 one tax rate below 0 while the total is above it', () => {
+  /** 100.00 sold at 20% and 50.00 returned at 10%. */
+  const twoRates = () => {
+    const rates: Record<string, string> = { '': '20.0000', reduced: '10.0000' };
+    const builder = createOrderBuilder({ currency: 'EUR', allowReturnLines: true, taxContext: {
+      pricesIncludeTax: false, rounding: { granularity: 'woocommerce', roundAtSubtotal: false }, getTaxRatePpm: () => 0,
+      getTaxRates: (taxClass) => [{ id: taxClass ? 2 : 1, code: taxClass ?? 'standard', label: taxClass ?? 'standard', rate: rates[taxClass ?? ''], priority: 1, compound: false, shipping: true }] } });
+    builder.addLine({ productId: 'p', name: 'Coat', unitPrice: { amount: 10000, currency: 'EUR' }, quantity: 1 });
+    builder.addLine({ productId: 'q', name: 'Book', unitPrice: { amount: 5000, currency: 'EUR' }, quantity: -1, taxClass: 'reduced' });
+    builder.addPayment({ method: 'cash', amountMinor: 6500, tenderedMinor: 6500 });
+    return builder.getSnapshot();
+  };
+
+  it('the order and the receipt, new and reprinted, show 20.00 at 20% and -5.00 at 10%', () => {
+    const order = twoRates(), stored = finalizeOrder(order, { capabilities });
+    expect(stored).toMatchObject({ totalMinor: 6500, taxMinor: 1500, subtotalMinor: 5000 });
+    for (const receipt of [buildReceiptData(order, { storeName: 'Shop' }), buildReceiptDataFromPosOrder(stored, { storeName: 'Shop' })]) {
+      expect(receipt.totals).toMatchObject({ totalMinor: 6500, taxMinor: 1500 });
+      expect(receipt.totals.taxLines.map(({ ratePpm, amountMinor }) => [ratePpm, amountMinor]).sort((a, b) => b[0] - a[0])).toEqual([[200000, 2000], [100000, -500]]);
+    }
+  });
+});
+
 describe('RLF3 the receipt and the closing report of row 1', () => {
   let db: RxDatabase;
   beforeEach(async () => {
