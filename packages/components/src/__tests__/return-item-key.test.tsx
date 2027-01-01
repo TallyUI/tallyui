@@ -380,9 +380,9 @@ describe('RK29: the tax of a custom line in its Edit form', { timeout: 20_000 },
 // The same 29.00 and custom line. `before`, `after`: the total when asked and once changed; `never`: what the yes would have made of it.
 describe('RK30: a yes counts only for the tax and the sale it was asked about', { timeout: 20_000 }, () => {
   type Asked = Awaited<ReturnType<typeof asked>>;
-  interface Start { quantity?: number; taxStatus?: 'none'; exempt?: boolean; price?: boolean; customers?: boolean }
+  interface Start { quantity?: number; taxStatus?: 'none'; exempt?: boolean; price?: boolean; customers?: boolean; fee?: Parameters<Sale['addFee']>[0] }
   /** The manager is asked to return the custom line or, with `price`, to raise a returned one to 12.00. */
-  async function asked({ quantity = 1, taxStatus, exempt = false, price = false, customers = false }: Start = {}) {
+  async function asked({ quantity = 1, taxStatus, exempt = false, price = false, customers = false, fee }: Start = {}) {
     db = await createRxDatabase<{ pos_drafts: RxCollection }>({ name: `returnkey${Math.random().toString(36).slice(2)}`, multiInstance: false,
       storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
     await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
@@ -396,6 +396,7 @@ describe('RK30: a yes counts only for the tax and the sale it was asked about', 
       (sale) => (drawn ? <Cart sale={sale} lineEditor="popover" lineCommit="close" canEditPrice approveReturn={approveReturn} /> : null));
     act(() => { expect(t.sale().addCustomLine({ name: 'Engraving', priceMinor: 1000, taxClass: 'low', taxStatus, quantity })).toHaveProperty('id'); });
     if (exempt) act(() => { expect(t.sale().setTaxExempt(true)).toBe(true); });
+    if (fee) act(() => { expect(t.sale().addFee(fee)).toHaveProperty('id'); });
     const { id } = t.sale().order.lineItems[2];
     const before = t.sale().order.totalMinor;
     click(`Edit ${price ? 'price' : 'quantity'} of Engraving`);
@@ -413,6 +414,11 @@ describe('RK30: a yes counts only for the tax and the sale it was asked about', 
     };
   }
   const edit = (patch: Parameters<Sale['updateLine']>[1]) => ({ sale, id }: Asked) => act(() => { expect(sale().updateLine(id, patch)).toBeNull(); });
+  // #3656 item 5: a percent fee follows the lines, so the returned line takes its part of the fee down with it.
+  const tenPercent = { name: 'Service', amountMinor: 0, percent: 10, taxStatus: 'none' } as const;
+  const taxedFee = { name: 'Service', amountMinor: 0, percent: 10, taxClass: 'low', amountIncludesTax: true } as const;
+  const addFee = (fee: Parameters<Sale['addFee']>[0]) => ({ sale }: Asked) => act(() => { expect(sale().addFee(fee)).toHaveProperty('id'); });
+  const editFee = (patch: Parameters<Sale['updateFee']>[1]) => ({ sale }: Asked) => act(() => { expect(sale().updateFee(sale().order.fees![0].id, patch)).toBeNull(); });
   const notExempt = ({ sale }: Asked) => { act(() => { expect(sale().setTaxExempt(false)).toBe(true); }); expect(sale().taxExempt).toBe(false); };
 
   it.each<[string, Start, number, (a: Asked) => unknown, number[], number, number | null]>([
@@ -445,6 +451,16 @@ describe('RK30: a yes counts only for the tax and the sale it was asked about', 
       expect(screen.queryByRole('button', { name: 'Edit quantity of Engraving' })).toBeNull();
     }, [2, 1, 1], 4000, 1800],
     ['TQ10: the exemption was switched off while a higher price was asked', { quantity: -1, exempt: true, price: true }, 1900, notExempt, [2, 1, -1], 1800, 1580],
+    ['TQ11: a percent fee was added', {}, 4000, addFee(tenPercent), [2, 1, 1], 4390, 1990],
+    ['TQ11: a second percent fee was added', { fee: tenPercent }, 4390, addFee({ ...tenPercent, name: 'Delivery', percent: 5 }), [2, 1, 1], 4585, 2085],
+    ['TQ11: the percent fee was removed', { fee: tenPercent }, 4390, ({ sale }) => act(() => { expect(sale().removeFee(sale().order.fees![0].id)).toBeNull(); }),
+      [2, 1, 1], 4000, 1800],
+    ['TQ12: the percent fee went from 10% to 20%', { fee: tenPercent }, 4390, editFee({ percent: 20 }), [2, 1, 1], 4780, 2180],
+    ['TQ13: the tax of the percent fee was switched on', { fee: tenPercent }, 4390, editFee({ taxStatus: 'taxable', taxClass: 'low' }), [2, 1, 1], 4429, 2009],
+    ['TQ14: the percent fee no longer includes its tax', { fee: taxedFee }, 4390, editFee({ amountIncludesTax: false }), [2, 1, 1], 4429, 2009],
+    // An exempt sale shows no rates, but a percent fee that includes its tax is still less that tax.
+    ['TQ16: the percent fee of an exempt sale no longer includes its tax', { fee: taxedFee, exempt: true }, 4255, editFee({ amountIncludesTax: false }), [2, 1, 1], 4290, 2090],
+    ['TQ16: the tax of the percent fee of an exempt sale was switched off', { fee: taxedFee, exempt: true }, 4255, editFee({ taxStatus: 'none' }), [2, 1, 1], 4290, 2090],
   ])('%s: the yes writes nothing', async (_row, start, before, change, quantities, after, never) => {
     const a = await asked(start);
     expect(a.before).toBe(before);
@@ -465,6 +481,20 @@ describe('RK30: a yes counts only for the tax and the sale it was asked about', 
     expect(a.sale().order.lineItems[2]).toMatchObject({ id: a.id, name, unitPriceMinor: 1000, taxClass: 'low' });
     a.holds([2, 1, -1], 1800);
   });
+  it.each<[string, Start, (a: Asked) => unknown, number[], number, number[], number]>([
+    ['a fixed fee was added', {}, addFee({ name: 'Bag', amountMinor: 500, taxStatus: 'none' }), [2, 1, 1], 4500, [2, 1, -1], 2300],
+    ['only the name of the percent fee changed', { fee: tenPercent }, editFee({ name: 'Table service' }), [2, 1, 1], 4390, [2, 1, -1], 1990],
+    ['only the name of the percent fee of an exempt sale changed', { fee: taxedFee, exempt: true }, editFee({ name: 'Table service' }), [2, 1, 1], 4255, [2, 1, -1], 2073],
+    ['another item was added to a sale with a percent fee', { fee: tenPercent },
+      ({ sale }) => act(() => { expect(sale().addCustomLine({ name: 'Ribbon', priceMinor: 500, taxStatus: 'none' })).toHaveProperty('id'); }),
+      [2, 1, 1, 1], 4940, [2, 1, -1, 1], 2540],
+  ])('TQ15: %s: the yes is written as asked', async (_row, start, change, asks, before, quantities, after) => {
+    const a = await asked(start);
+    await change(a);
+    a.holds(asks, before);
+    await a.answer(yes);
+    a.holds(quantities, after);
+  });
 });
 
 // #3656 item 1: a parked sale with a payment keeps the rates it was parked with until that payment ends. Only the rates on the line tell.
@@ -475,19 +505,30 @@ it.each([
   ['the second 10% was dropped', [rate, second], [rate], 3600, 3500, null],
   ['10% stayed', [rate], [rate], 3500, 3500, 1300],
   ['10% became another 10%', [rate], [{ ...rate, id: 4, code: 'NEW' }], 3500, 3500, 1300],
-])('RK31: %s at the store while the sale was parked, and its payment is voided while the manager is asked', { timeout: 20_000 }, async (_row, before, after, held, voided, returned) => {
+  ['10% on a percent fee became 25%', [rate], tax.taxRates.high, 3774, 3825, null],
+  ['10% on a percent fee stayed', [rate], [rate], 3774, 3774, 1554],
+  // Exempt: no rate shows on the sale. A line's price never includes its tax there, so its rate moves nothing; a fee can, and is less that tax.
+  ['25% became 10% on an exempt sale', tax.taxRates.high, [rate], 3400, 3400, 1400],
+  ['25% on a percent fee became 10% on an exempt sale', tax.taxRates.high, [rate], 3672, 3709, null],
+  ['25% on a percent fee stayed on an exempt sale', tax.taxRates.high, tax.taxRates.high, 3672, 3672, 1512],
+])('RK31: %s at the store while the sale was parked, and its payment is voided while the manager is asked', { timeout: 20_000 }, async (row, before, after, held, voided, returned) => {
+  const onFee = row.includes('percent fee'); // the fee is taxed then, and the line is not
+  const exempt = row.includes('exempt'); // the fee includes its tax then
   db = await createRxDatabase<{ pos_drafts: RxCollection }>({ name: `returnkey${Math.random().toString(36).slice(2)}`, multiInstance: false,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
   await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext({ ...tax, taxRates: { ...tax.taxRates, low: before } }) });
   builder.addLine({ productId: '10', variantId: '10', name: 'Shirt', quantity: 2, unitPrice: { amount: 1200, currency: 'EUR' } });
-  builder.addLine({ productId: 'engraving', variantId: 'engraving', name: 'Engraving', unitPrice: { amount: 1000, currency: 'EUR' }, taxClass: 'low' });
+  builder.addLine({ productId: 'engraving', variantId: 'engraving', name: 'Engraving', unitPrice: { amount: 1000, currency: 'EUR' },
+    ...(onFee ? { taxStatus: 'none' } : { taxClass: 'low' }) });
+  if (onFee) builder.addFee({ name: 'Service', amountMinor: 0, percent: 10, taxClass: 'low', ...(exempt ? { amountIncludesTax: true } : {}) });
+  if (exempt) builder.setTaxExempt(true);
   builder.addPayment({ method: 'external', status: 'pending', amountMinor: 1000 });
   const parked = builder.getSnapshot();
   await writeOrderDraft(db.pos_drafts, parked);
   const now = createTaxContext({ ...tax, taxRates: { ...tax.taxRates, low: after } });
   const { approveReturn, answer } = question();
-  const t = till({ drafts: db.pos_drafts, autosave: false, taxContextFor: () => ({ taxContext: now,
+  const t = till({ drafts: db.pos_drafts, autosave: false, capabilities: { ...store!, taxExempt: true }, taxContextFor: () => ({ taxContext: now,
     location: { taxBasedOn: 'billing', location: { country: '', state: '', city: '', postcode: '' }, addressUsed: 'base' } }) }, { approveReturn });
   act(() => { expect(t.sale().newSale()).toBeNull(); });
   await act(async () => { expect(await t.sale().resume(parked.id)).toBeNull(); });

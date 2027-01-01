@@ -1,7 +1,7 @@
 import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { buildReceiptData, capturedMinor, displayLineOriginalMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK, settleOnlySentence, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
-import type { useSale } from '@tallyui/pos';
+import type { LineTaxLine, Order, useSale } from '@tallyui/pos';
 import type { SaleRemoval } from '@tallyui/pos';
 import { ORDER_CUSTOM_LINE_SKU_MAX, ORDER_LINE_SKU_MAX, useFormatMoney, type PaymentMethodDescriptor } from '@tallyui/core';
 import { CartColumnHeads, CartFoot, CartLine, CartLineActions, CartPanel, CartTotal, type CartFootAction } from '../cart';
@@ -30,6 +30,28 @@ import { EnteredPaymentAlert } from './entered-payment-alert';
 
 // v2's empty cart draws its cart glyph at Icon size 3xl (size-8, 32 px).
 const EMPTY_ICON_SIZE = 32;
+
+// An exempt sale shows no rates, but a fee that includes its tax is still less that tax.
+function beforeExemption(order: Order) {
+  return order.exemptedFrom ?? order;
+}
+
+function sameTaxRates(rates: LineTaxLine[], before: LineTaxLine[]) {
+  return rates.length === before.length && rates.every((rate, i) => {
+    const previous = before[i];
+    return rate.ratePpm === previous?.ratePpm && (rate.compound ?? false) === (previous.compound ?? false);
+  });
+}
+
+function samePercentFees(now: Order, was: Order) {
+  const fees = (now.fees ?? []).filter((fee) => fee.percent !== undefined);
+  const before = (was.fees ?? []).filter((fee) => fee.percent !== undefined);
+  return fees.length === before.length && fees.every((fee, i) => {
+    const previous = before[i];
+    return previous !== undefined && fee.percent === previous.percent && fee.amountIncludesTax === previous.amountIncludesTax
+      && sameTaxRates(fee.taxLines, previous.taxLines);
+  });
+}
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
 export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = false, canDiscount = true, canEditChargeAmount = true, canEditTax = true, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
@@ -268,10 +290,9 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       // Another tax, or another sale (also this one parked and resumed), can give back more than what was approved.
       && held.taxContext === then.taxContext && held.epoch === then.epoch
       // A resumed sale's held rates end with its payment.
-      && line.taxLines.length === was.taxLines.length && line.taxLines.every((rate, i) => {
-        const previous = was.taxLines[i];
-        return rate.ratePpm === previous?.ratePpm && (rate.compound ?? false) === (previous.compound ?? false);
-      })
+      && sameTaxRates(line.taxLines, was.taxLines)
+      // A returned line takes its part of a percent fee down with it.
+      && samePercentFees(beforeExemption(now.order), beforeExemption(sale.order))
       && line.taxClass === was.taxClass && line.taxStatus === was.taxStatus && now.taxExempt === sale.taxExempt) write(now);
   };
   const setQuantity = (line: typeof order.lineItems[number], quantity: number) => {
