@@ -621,7 +621,8 @@ export interface TallyConnector {
   /**
    * The given orders by store id (ADR-081), in the order asked. An id the store does not have is left out and never named.
    * With `onUnreadable`, an order the store sent but the connector cannot read is left out and its id is passed to
-   * the callback. Without it the call rejects. Online only, read-only. Otherwise rejects as `listOrders`.
+   * the callback. Without it the call rejects. An answer that holds no order, or one that cannot be matched to a
+   * requested id, rejects either way. Online only, read-only. Otherwise rejects as `listOrders`.
    * `undefined` when the connector has no order history.
    */
   getOrders?: (context: SyncContext, ids: readonly string[], options?: { onUnreadable?: (id: string) => void }) => Promise<StoreOrder[]>;
