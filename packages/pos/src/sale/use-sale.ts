@@ -170,7 +170,7 @@ export const SALE_FINISHED_ELSEWHERE_PAID = 'This sale was already finished as a
 export const SALE_FINISHED_ELSEWHERE_READER = "This sale was already finished as another order. The payment taken here on the card reader can't be given back on this till. Park this sale and ask a manager.";
 /** As SALE_FINISHED_ELSEWHERE, while a payment on this copy is in motion and the till can void it: voided, never finished. */
 export const SALE_FINISHED_ELSEWHERE_IN_MOTION = "This sale was already finished as another order, so don't finish the payment in progress: the customer would pay twice. Void it, then park this sale and resume it to clear it.";
-/** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and never returns this. */
+/** `finishedElsewhere` for a copy that holds nothing to give back: said before Complete, which clears such a copy and returns this only while a carried coupon is stale. */
 export const SALE_FINISHED_ELSEWHERE_OPEN = 'This sale was already finished as another order, so take no payment here. Park this sale and resume it to clear it.';
 /** `addTender()` and `setTender()` refuse with this while `finishedElsewhere` is set: nothing is recorded, so the till gives nothing back by itself. */
 export const SALE_FINISHED_ELSEWHERE_NOT_TAKEN = 'This payment was not taken: this sale was already finished as another order. Hand back any cash, and reverse a card charged on a separate terminal on that terminal.';
@@ -859,6 +859,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (due <= 0 || !(method === 'external' && amountMinor === due || method === 'cash' && amountMinor >= due)) return;
     const takenAt = new Date().toISOString(), where = takenWhere({}, legSessionId(), opts.registerId);
     return () => {
+      if (carryRefusal()) return; // complete() refuses this sale, so the till does not record the filled-in amount
       if (builderNow.current !== builder || !builder.getSnapshot().payments.some(p => p.id === id && preFilled(p))) return;
       builder.takePayment(id, { takenAt, amountMinor: due, ...where,
         ...(method === 'cash' ? { tenderedMinor: amountMinor, changeMinor: amountMinor - due } : {}) });
@@ -1043,6 +1044,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (order.couponPricesStale && applied.current.size > 0 && !repricing.current
       && stageNow.current.kind !== 'receipt' && !busy() && moving.current === 0 && !liveLeg() && stopped.current?.order !== order) void (appliedWith.current ? reprice() : dropKept());
   });
+  // #3652: a change on the payment screen that makes the carried coupon stale is told at once, before a card is charged for a payment the sale then refuses.
+  // If the change is undone or another order finished the sale, only that sentence goes. A returned line's sentence stays.
+  const takingPayment = stage.kind === 'tender' && !settleOnly;
+  const carryStale = !successors.length && !!order.couponPricesStale && !!order.coupons?.some((coupon) => coupon.carried);
+  const carryStaleTold = useRef(false); // with nothing to take back, a payment screen that opens sets no state
+  useEffect(() => {
+    if (!takingPayment || (!carryStale && !carryStaleTold.current)) return;
+    carryStaleTold.current = carryStale;
+    setError((current) => !carryStale ? (current === COUPON_CARRY_STALE ? null : current)
+      : current === RETURN_WITH_COUPON || current === RETURN_LINES_UNAVAILABLE || current === SALE_BELOW_ZERO ? current : COUPON_CARRY_STALE);
+  }, [takingPayment, carryStale]);
   // #3222: however the last payment that holds the parked rates ends, the order shows it, and its total may be another.
   function tellHoldEnded() {
     const hold = parkedHold.current;
@@ -1215,8 +1227,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (holdsReturn() && couponOnSale()) return RETURN_WITH_COUPON;
     return totalMinor < 0 ? SALE_BELOW_ZERO : null;
   }
-  /** #3648: that refusal beside a payment in motion. The payment screen still opens, adding none, for only there can that payment be checked or cancelled. */
-  function returnBlocksInMotion() { return returnRefusal() !== null && paymentInMotion(builderNow.current.getSnapshot()); }
+  /** #3652: no payment starts or is added while the sale's carried coupon is stale: its amount was for the sale as it was. */
+  function carryRefusal(): string | null { return couponsUnpriced() && carriedCoupon() ? COUPON_CARRY_STALE : null; }
+  // When the cashier tries to pay, reopening a finished sale without the coupon risks charging twice.
+  function carryRefusalMessage(): string | null { return carryRefusal() === null ? null : finishedElsewhereNow.current ?? COUPON_CARRY_STALE; }
+  /** #3648, #3654: either of those two refusals beside a payment in motion. The payment screen still opens, adding none, for only there can that payment be checked or cancelled. */
+  function newMoneyStoppedInMotion() { return (returnRefusal() ?? carryRefusal()) !== null && paymentInMotion(builderNow.current.getSnapshot()); }
   /** Only on the payment screen: a payment added from the cart is not judged by the gate. */
   function gateRefusal(): string | null { return gateOwed.current && stageNow.current.kind === 'tender' ? TENDER_GATE_NOT_ASKED : null; }
   /** A returned line is refused while a coupon is applied, carried or being priced again. */
@@ -1249,6 +1265,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (exemptRefused) return setError(exemptRefused);
     const returnRefused = tender && returnRefusal();
     if (returnRefused) return setError(returnRefused);
+    const carryRefused = tender && carryRefusal();
+    if (carryRefused) return setError(carryRefused);
     const addressRefused = tender && tenderZoneRefusal();
     if (addressRefused) return setError(addressRefused);
     const gateRefused = tender && gateRefusal();
@@ -1261,9 +1279,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (tender) addOne(tender, false);
   }
 
-  /** addTender, voidTender and removeTender changed the tenders: a stale error goes, a dropped-reference message stays. */
+  /** After addTender, voidTender or removeTender, a dropped-reference message stays. Repeat the stale coupon warning unless another order finished the sale. */
   function clearStaleError() {
-    setError((current) => current?.startsWith(REFERENCE_DROPPED) ? current : null);
+    const refusal = stageNow.current.kind === 'tender' && !settleOnlyNow.current && finishedElsewhereNow.current === null && returnRefusal() === null ? carryRefusal() : null;
+    setError((current) => current?.startsWith(REFERENCE_DROPPED) ? current : refusal);
   }
 
   function markVoided(paymentId: string) {
@@ -1461,21 +1480,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return queueLiveDraft(drafts);
   }
 
-  /** One press on Send: why the reader is not asked for this leg. The stored orders are read once; asked again, it looks at the leg and at the sentence shown now. */
+  /** One press on Send: why the reader is not asked for this leg. The stored orders are read once; asked again, it looks at the leg, at the sentence shown now and at the carried coupon. */
   function collectRefusal() {
     let read = false;
     return (legId: string): string | null | Promise<string | null> => {
       const known = () => {
         const leg = builderNow.current.getSnapshot().payments.find(({ id }) => id === legId);
         if (!leg || legStatus(leg) !== 'pending') return 'cancelled';
-        return finishedElsewhereNow.current === null ? null : 'finished_elsewhere';
+        if (finishedElsewhereNow.current !== null) return 'finished_elsewhere';
+        return carryRefusal() === null ? null : 'coupon_carry_stale';
       };
       const sale = builderNow.current.getSnapshot(), refusal = known();
       if (refusal || read || !opts.orders || !mustAskOrders(sale)) return refusal;
       read = true;
       return successorsOf(opts.orders, sale.id).then((rows) => {
         if (rows.length && builderNow.current.getSnapshot().id === sale.id) seenFinished.add(sale.id);
-        return known() ?? (rows.length ? 'finished_elsewhere' : null);
+        const now = known();
+        return rows.length && now !== 'cancelled' ? 'finished_elsewhere' : now; // before the coupon: the sale is already paid
       });
     };
   }
@@ -1485,10 +1506,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (locked()) return;
     const current = builderNow.current.getSnapshot();
     if (!current.lineItems.length) return;
-    const addsNone = settleOnlyNow.current || returnBlocksInMotion();
-    if (!addsNone && couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
-    const returnRefused = settleOnlyNow.current ? null : returnRefusal(); // asked again after a tender gate
-    if (returnRefused && !addsNone) return setError(returnRefused);
+    const addsNone = settleOnlyNow.current || newMoneyStoppedInMotion();
+    if (!addsNone && couponsUnpriced()) return setError(carryRefusalMessage() ?? COUPONS_REPRICING);
+    const refused = settleOnlyNow.current ? null : returnRefusal() ?? carryRefusal(); // asked again after a tender gate
+    if (refused && !addsNone) return setError(refused);
     if (afterCloseChanged(current)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
@@ -1497,7 +1518,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (current.afterClose || addsNone || finishedElsewhereNow.current !== null) setTender(null); // its legs are all counted, or it takes no new one
     else if (heldMinor === 0) setTender(method === 'external' && current.totalMinor !== 0 ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
-    if (returnRefused) setError(returnRefused); // last: setTender(null) clears the error
+    if (refused && (refused !== COUPON_CARRY_STALE || finishedElsewhereNow.current === null)) setError(refused); // last: setTender(null) clears the error
     stageNow.current = { kind: 'tender', method }; // 5.2 backlog F4: a same-tick setCustomer/setAddresses sees the tender
     setStage(stageNow.current);
   }
@@ -2148,13 +2169,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (exemptRefused) return setError(exemptRefused);
       const addressRefused = zoneRefusal();
       if (addressRefused) return setError(addressRefused);
-      if (!opts.tenderGate || returnBlocksInMotion()) return begin(method, options);
+      if (!opts.tenderGate || newMoneyStoppedInMotion()) return begin(method, options);
       const returnRefused = returnRefusal();
       if (returnRefused) return setError(returnRefused);
       if (locked()) return;
       const current = builderNow.current.getSnapshot();
       if (!current.lineItems.length) return;
-      if (couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
+      if (couponsUnpriced()) return setError(carryRefusalMessage() ?? COUPONS_REPRICING);
       if (tenderGatePending.current) return;
       const b = builderNow.current, at = generation.current;
       tenderGatePending.current = true;
@@ -2180,7 +2201,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       if (settleOnlyNow.current) return settleOnlyRefusal();
       if (couponsUnpriced()) {
-        const refusal = carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING;
+        const refusal = carryRefusalMessage() ?? COUPONS_REPRICING;
         setError(refusal); return refusal;
       }
       const returnRefused = returnRefusal();
@@ -2229,6 +2250,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (exemptRefused) return refuseTender(exemptRefused);
       const returnRefused = returnRefusal();
       if (returnRefused) return refuseTender(returnRefused);
+      const carryRefused = carryRefusal();
+      if (carryRefused) return refuseTender(carryRefused);
       const addressRefused = tenderZoneRefusal();
       if (addressRefused) return refuseTender(addressRefused);
       const gateRefused = gateRefusal();
@@ -2330,7 +2353,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /** collectTerminalLeg on this sale, in the sale's currency: records the pending leg, asks the reader, applies the outcome. Call it from a press, never an effect.
      * A sale another order finished is not paid twice: `refused` with the `finishedElsewhere` sentence as the error and no leg while that is set;
-     * a leg `failed` with `finished_elsewhere` when the other order is found after the press, before the reader is asked. */
+     * a leg `failed` with `finished_elsewhere` when the other order is found after the press, before the reader is asked, or with
+     * `coupon_carry_stale` when the sale's carried coupon went stale in that time. */
     collectTerminalLeg(input: Omit<CollectTerminalLegInput, 'sale' | 'currency'>): Promise<TerminalLegResult> {
       if (finishedElsewhere !== null) {
         setError(finishedElsewhere);
@@ -2869,7 +2893,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       }
       const counted = { ...snapshot, payments: snapshot.payments.filter(countsTowardPaid) };
       if (counted.payments.some(leg => overCapturedLegOf(leg.id))) { setSaving(false); setError(SERVER_AMOUNT_OVER); return; }
-      if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
+      if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? finishedElsewhere ?? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
       const returnRefused = returnRefusal(); if (returnRefused) { setSaving(false); setError(returnRefused); return; }
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
       if (snapshot.payments.some((leg) => leg.captureBarred === true && countsTowardPaid(leg))) { setSaving(false); setError(HOLD_CANCEL_UNFINISHED); return; }

@@ -52,6 +52,7 @@ const REASON_LABEL: Record<string, string> = {
   store_configuration: 'pos_checkout.reason_store_configuration',
   reader_session_lost: 'pos_checkout.reader_session_lost',
   finished_elsewhere: 'pos_checkout.reason_finished_elsewhere',
+  coupon_carry_stale: 'pos_sale.coupon_carry_stale',
 };
 
 function failureReasonLabel(reason: string | null | undefined, t: ReturnType<typeof useT>): string {

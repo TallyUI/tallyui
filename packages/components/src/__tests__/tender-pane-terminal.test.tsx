@@ -724,6 +724,17 @@ it('CR row 2: a Send that failed because another order finished the sale says so
   expect(host.state.pickedUnits).toEqual({ [sale.order.lineItems[0].id]: 2 });
 });
 
+it('a Send that failed because the carried coupon went stale says the sentence, not the code', { timeout: 20_000 }, async () => {
+  saleWith = { collectTerminalLeg: async ({ method, amountMinor, units }) => {
+    const legId = sale.addTender({ method: 'external', methodId: method.id, captureMode: 'device', status: 'pending', amountMinor, units })!;
+    sale.setTenderStatus(legId, 'failed');
+    return { legId, amountMinor, outcome: 'failed', failureReason: 'coupon_carry_stale', collect: null, chargedMinor: null };
+  } };
+  await startOn('sim-approve', {}, false, 3);
+  await act(async () => { press('tender-take'); });
+  expect(screen.getByTestId('terminal-leg-status').textContent).toBe('Payment failed: The sale changed after the store refused its coupon, so the amount carried for it no longer applies. Reopen the sale without the coupon to take payment.');
+});
+
 it('T-pick-cancel: a cancelled Send puts the pick back', { timeout: 20_000 }, async () => {
   await startOn('sim-cancel', {}, false, 3);
   const id = sale.order.lineItems[0].id;
