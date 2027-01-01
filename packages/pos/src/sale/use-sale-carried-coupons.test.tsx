@@ -15,7 +15,7 @@ import { reopenRefusedOrder } from '../pos-order/reopen';
 import { registerSessionCreator } from '../register/schemas';
 import { createTaxContext, TaxProvider } from '../tax';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { ADDRESS_CHANGE_REFUSED, COUPON_CARRIED, COUPON_CARRY_STALE, COUPONS_REPRICING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, SALE_UNCHECKED, useSale } from './use-sale';
+import { ADDRESS_CHANGE_REFUSED, COUPON_CARRIED, COUPON_CARRY_STALE, COUPONS_REPRICING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, SALE_FINISHED_ELSEWHERE_NOT_TAKEN, SALE_UNCHECKED, useSale } from './use-sale';
 
 const currency = 'EUR', code = 'refused-save';
 const taxProps = { pricesIncludeTax: true, ratesPpm: { default: 190000 } };
@@ -47,8 +47,8 @@ describe('useSale carried coupons', () => {
   });
   afterEach(async () => { cleanup(); await db.remove(); });
 
-  async function resume(saved = draft(), overrides: Partial<SaleOptions> = {}, answer: string | null = null) {
-    await writeOrderDraft(db.pos_drafts, saved);
+  async function resume(saved = draft(), overrides: Partial<SaleOptions> = {}, answer: string | null = null, stored?: Parameters<typeof writeOrderDraft>[3]) {
+    await writeOrderDraft(db.pos_drafts, saved, undefined, stored);
     const price = vi.fn(async () => ({ priced: new Map() }));
     const discountCodes = { ...createStorePricedDiscountCodes({ price }), beforeResume: vi.fn(async () => {}) };
     const find = vi.spyOn(discountCodes, 'find'), apply = vi.spyOn(discountCodes, 'apply');
@@ -653,6 +653,99 @@ describe('useSale carried coupons', () => {
       expect(result.current.order.payments).toEqual(payments);
       expect(result.current.order.payments[0].takenAt).toBeUndefined();
       expect(onSaleCompleted).not.toHaveBeenCalled();
+    });
+
+    /** A sale the store refused and the till reopened, holding 5.00 of its cash. Its second line is 2, so the coupon is stale. */
+    describe('and another order already finished it', () => {
+      function reopened(held?: 'pending'): Order {
+        const saved = draft({ paidMinor: 500 }, held ?? 'pending');
+        const payments = saved.payments.filter((leg) => held || leg.method === 'cash').map((leg) => leg.method === 'cash' ? { ...leg, reopened: true as const } : leg);
+        return { ...saved, payments };
+      }
+      /** The order of another copy of this sale, paid in cash. */
+      const other = (saved: Order) => act(async () => {
+        await db.pos_orders.insert(finalizeOrder({ ...draft(), id: saved.id }, { capabilities: { orderCreate: 12, coupons: true } }));
+      });
+      const found = async (result: Result) => {
+        await act(async () => { await vi.waitFor(() => expect(result.current.finishedElsewhere).not.toBeNull()); });
+        return result.current.finishedElsewhere;
+      };
+
+      it('SCP35: found on the payment screen: the coupon sentence goes, and does not come back with a voided card', async () => {
+        const { result, saved } = await resume(reopened('pending'), { orders: db.pos_orders });
+        await act(async () => { result.current.startTender('cash'); });
+        expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: COUPON_CARRY_STALE, finishedElsewhere: null });
+        await other(saved);
+        await found(result);
+        expect(result.current.error).toBeNull();
+        act(() => { expect(result.current.voidTender(result.current.order.payments[1].id)).toBe(true); });
+        expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null });
+        act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 100 })).toBeNull(); });
+        expect(result.current.error).toBe(SALE_FINISHED_ELSEWHERE_NOT_TAKEN);
+      });
+
+      it('SCP36: found in the cart: Pay opens the screen for the card in progress without the coupon sentence', async () => {
+        const { result, saved } = await resume(reopened('pending'), { orders: db.pos_orders });
+        await other(saved);
+        await found(result);
+        await act(async () => { result.current.startTender('cash'); });
+        expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null });
+      });
+
+      it.each([['no gate', undefined], ['a tender gate', vi.fn(async () => null)]])('SCP37: Pay with %s is refused in the words of the finished sale', async (_name, tenderGate) => {
+        const { result, saved } = await resume(reopened(), { orders: db.pos_orders, tenderGate });
+        await other(saved);
+        const sentence = await found(result);
+        await act(async () => { result.current.startTender('cash'); });
+        expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: sentence });
+        if (tenderGate) expect(tenderGate).not.toHaveBeenCalled();
+      });
+
+      it('SCP38: Complete is refused in the words of the finished sale', async () => {
+        const { result, saved, onSaleCompleted } = await resume(reopened('pending'), { orders: db.pos_orders });
+        await act(async () => { result.current.startTender('cash'); });
+        await other(saved);
+        await found(result);
+        act(() => { expect(result.current.voidTender(result.current.order.payments[1].id)).toBe(true); });
+        const sentence = result.current.finishedElsewhere; // without the card, other words
+        expect(sentence).not.toBeNull();
+        await act(async () => { await result.current.complete(); });
+        expect(result.current).toMatchObject({ stage: { kind: 'tender' }, saving: false, error: sentence });
+        expect(onSaleCompleted).not.toHaveBeenCalled();
+      });
+
+      // `finishedElsewhere` is null while the till saves; 1.00 of cash from an earlier session gives Complete something to read first.
+      it('SCP40: the coupon sentence is not shown while Complete reads either', async () => {
+        const copy = reopened('pending'), [{ reopened: _, ...cash }] = copy.payments;
+        const payments = [...copy.payments, { ...cash, id: '0d9a2f0e-7f43-4d0b-8a35-5b1c6c1e7a10', amountMinor: 100, sessionId: 'session-0' }];
+        let answer!: (returned: boolean) => void;
+        const earlierCashReturned = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+        const earlierCash = { sessionsOff: () => false, earlierCashReturned } as unknown as SaleOptions['earlierCash'];
+        const { result, saved } = await resume({ ...copy, payments }, { orders: db.pos_orders, earlierCash });
+        await act(async () => { result.current.startTender('cash'); });
+        await other(saved);
+        await found(result);
+        act(() => { expect(result.current.voidTender(result.current.order.payments[1].id)).toBe(true); });
+        const sentence = result.current.finishedElsewhere; // without the card, other words
+        expect(sentence).not.toBeNull();
+        let done!: Promise<unknown>;
+        act(() => { done = Promise.resolve(result.current.complete()); });
+        expect(earlierCashReturned).toHaveBeenCalledTimes(1);
+        expect(result.current).toMatchObject({ saving: true, finishedElsewhere: null, error: null });
+        await act(async () => { answer(false); await done; });
+        expect(result.current).toMatchObject({ saving: false, error: sentence });
+      });
+
+      it('SCP39: a typed payment said to be taken is refused in the words of the finished sale', async () => {
+        const enteredPayment = { paymentId: '6f1c1a52-3f0e-4a57-9d6b-0c9f5a1d2e3f', registerId: 'register-1', method: 'external', amountMinor: 700, at: '2027-01-01T09:00:00.000Z' } as const;
+        const { result, saved } = await resume(reopened(), { orders: db.pos_orders }, null, { enteredPayment });
+        expect(result.current.enteredPayment).toMatchObject({ amountMinor: 700 });
+        await other(saved);
+        const sentence = await found(result);
+        act(() => { expect(result.current.settleEnteredPayment(true)).toBe(sentence); });
+        expect(result.current.error).toBe(sentence);
+        expect(result.current.order.payments).toEqual(saved.payments);
+      });
     });
   });
 });
