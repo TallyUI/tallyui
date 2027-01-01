@@ -871,12 +871,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   function draftSnapshot(builder: OrderBuilder) {
     const order = builder.getSnapshot(), payment = order.payments.find(preFilled);
-    if (!payment) return { order, parts: builder.getCashRoundingParts(), enteredPayment: enteredNow.current };
+    if (!payment) return { order, parts: builder.getCashRoundingParts(), enteredPayment: enteredNow.current, discountsRemoved: discountsRemovedNow.current };
     const { id, method, methodId, amountMinor, reference } = payment;
     if (prefillTime.current?.id !== id) prefillTime.current = { id, at: new Date().toISOString() };
     const enteredPayment: EnteredPayment | undefined = amountMinor > 0
       ? { paymentId: id, registerId: opts.registerId, method: method as EnteredPayment['method'], methodId, amountMinor, reference, at: prefillTime.current.at } : undefined;
-    return { ...builder.snapshotWithout([id]), enteredPayment };
+    return { ...builder.snapshotWithout([id]), enteredPayment, discountsRemoved: discountsRemovedNow.current };
   }
   function taken(p: Order['payments'][number]) { return takenLeg(p) || resumedTakenIds.current.includes(p.id); }
   /** The live sale holds a captured taken payment (row 517's `taken`): newSale, openStoreOrder, resume and the empty-sale resets refuse it with SALE_PARTLY_PAID (row 516). */
@@ -1425,12 +1425,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
 
   function liveWrite(drafts: RxCollection, snapshot: Order, home: NonNullable<ReturnType<typeof liveDraftFor>>, over?: RxDocument) {
-    const { order, parts, enteredPayment } = draftSnapshot(builderNow.current);
+    const { order, parts, enteredPayment, discountsRemoved } = draftSnapshot(builderNow.current);
     return async () => {
       let markFailed = false;
       const at = new Date().toISOString();
       try {
-        await writeOrderDraft(drafts, home.cart ? draftWithCoupons(order) : order, parts, { enteredPayment, discountsRemoved: discountsRemovedNow.current, over,
+        await writeOrderDraft(drafts, home.cart ? draftWithCoupons(order) : order, parts, { enteredPayment, discountsRemoved, over,
           onMarkFailure: () => { markFailed = true; },
           restart: restartLegsOf(snapshot.payments, restart.current, canLookUp),
           ...(home.open ? { parkedBy: home.open.parkedBy, open: { at, unfinished: home.open.unfinished } } : { live: { sessionId: home.sessionId, registerId: home.registerId, at } }),
@@ -1537,13 +1537,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   async function writeParked(drafts: NonNullable<typeof opts.drafts>, snapshot: Order): Promise<string | null> {
     const stale = keptCodes() && !snapshot.coupons?.length;
     if (stale && liveLeg()) return COUPONS_REPRICING; // a parked live leg would be re-priced on resume (as main refuses)
-    const { order, parts, enteredPayment } = draftSnapshot(builderNow.current);
+    const { order, parts, enteredPayment, discountsRemoved } = draftSnapshot(builderNow.current);
     await autosaves.current;
-    return writeOrderDraft(drafts, draftWithCoupons(order, stale), parts, { enteredPayment, discountsRemoved: discountsRemovedNow.current, parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) }).then(() => null);
+    return writeOrderDraft(drafts, draftWithCoupons(order, stale), parts, { enteredPayment, discountsRemoved, parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) }).then(() => null);
   }
   function writeHeld(drafts: NonNullable<typeof opts.drafts>, builder: OrderBuilder) {
-    const { order, parts, enteredPayment } = draftSnapshot(builder);
-    return writeOrderDraft(drafts, order, parts, { enteredPayment, discountsRemoved: discountsRemovedNow.current, parkedBy: opts.cashierRef, restart: restartLegsOf(order.payments, restart.current, canLookUp) });
+    const { order, parts, enteredPayment, discountsRemoved } = draftSnapshot(builder);
+    return writeOrderDraft(drafts, order, parts, { enteredPayment, discountsRemoved, parkedBy: opts.cashierRef, restart: restartLegsOf(order.payments, restart.current, canLookUp) });
   }
   /** complete()'s way out for a cart whose money another record already holds: its draft is removed and an empty sale starts. False when the cart was replaced meanwhile. */
   async function clearFinishedCopy() {
