@@ -1105,7 +1105,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    */
   function retax(customer: CustomerSummary | null, next: SaleTax, addresses?: SaleAddresses, addressSource?: SaleAddressSource) {
     const snapshot = patchSale(builderNow.current.getSnapshot(), { customer, addresses, addressSource, ...(carriedCoupon() ? { couponPricesStale: true } : {}) });
-    // A returned line held since the store took it stays through the rebuild; paymentRefusal() stops the money.
+    // A returned line held since the store took it stays through the rebuild; returnRefusal() stops the money.
     let rebuilding = true;
     const rebuilt = restoreOrderDraft(snapshot, { currency: snapshot.currency, taxContext: next.taxContext, allowReturnLines: () => rebuilding || allowReturnLines() });
     rebuilding = false;
@@ -1200,12 +1200,15 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return builderNow.current.getSnapshot().taxExempt && capabilitiesNow.current?.taxExempt !== true ? TAX_EXEMPT_UNAVAILABLE : null;
   }
 
-  /** No payment starts, is added or completes the sale: a returned line the store no longer takes, or a total below 0. */
+  /** No payment starts, is added or completes the sale: a returned line the store no longer takes or beside a coupon (only a stored draft holds both), or a total below 0. */
   function returnRefusal(): string | null {
     const { lineItems, totalMinor } = builderNow.current.getSnapshot();
     if (!allowReturnLines() && lineItems.some((line) => line.quantity < 0)) return RETURN_LINES_UNAVAILABLE;
+    if (holdsReturn() && couponOnSale()) return RETURN_WITH_COUPON;
     return totalMinor < 0 ? SALE_BELOW_ZERO : null;
   }
+  /** #3648: that refusal beside a payment in motion. The payment screen still opens, adding none, for only there can that payment be checked or cancelled. */
+  function returnBlocksInMotion() { return returnRefusal() !== null && paymentInMotion(builderNow.current.getSnapshot()); }
   /** A returned line is refused while a coupon is applied, carried or being priced again. */
   function couponOnSale(): boolean {
     return applied.current.size > 0 || !!repricing.current || holdsCoupon(builderNow.current.getSnapshot());
@@ -1470,16 +1473,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (locked()) return;
     const current = builderNow.current.getSnapshot();
     if (!current.lineItems.length) return;
-    if (!settleOnlyNow.current && couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
+    const addsNone = settleOnlyNow.current || returnBlocksInMotion();
+    if (!addsNone && couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
     const returnRefused = settleOnlyNow.current ? null : returnRefusal(); // asked again after a tender gate
-    if (returnRefused) return setError(returnRefused);
+    if (returnRefused && !addsNone) return setError(returnRefused);
     if (afterCloseChanged(current)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
     clearHoldEnded('payment');
-    if (current.afterClose || settleOnlyNow.current || finishedElsewhereNow.current !== null) setTender(null); // its legs are all counted, or it takes no new one
+    if (current.afterClose || addsNone || finishedElsewhereNow.current !== null) setTender(null); // its legs are all counted, or it takes no new one
     else if (heldMinor === 0) setTender(method === 'external' && current.totalMinor !== 0 ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
+    if (returnRefused) setError(returnRefused); // last: setTender(null) clears the error
     stageNow.current = { kind: 'tender', method }; // 5.2 backlog F4: a same-tick setCustomer/setAddresses sees the tender
     setStage(stageNow.current);
   }
@@ -2128,7 +2133,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (exemptRefused) return setError(exemptRefused);
       const addressRefused = zoneRefusal();
       if (addressRefused) return setError(addressRefused);
-      if (!opts.tenderGate) return begin(method, options);
+      if (!opts.tenderGate || returnBlocksInMotion()) return begin(method, options);
       const returnRefused = returnRefusal();
       if (returnRefused) return setError(returnRefused);
       if (locked()) return;
@@ -3111,7 +3116,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return inMotion ? PARKED_PENDING_SETTINGS_CHANGED : draftNeedsDiscardApproval(data) ? PARKED_SALE_SETTINGS_CHANGED : PARKED_SALE_SETTINGS_CHANGED_DISCARD;
         };
         // Nobody can discard a payment in motion, so its sale opens at its own figures to settle it.
-        const ownFigures = () => inMotion ? restoreSettleOnly(saved, settings.currency, restoredTax.taxContext, allowReturnLines) : null;
+        const ownFigures = () => inMotion ? restoreSettleOnly(saved, settings.currency, restoredTax.taxContext) : null;
         let builder: OrderBuilder | null;
         try {
           builder = restoreOrderDraft(source, { currency: settings.currency, taxContext: restoredTax.taxContext, keepTaxRates, keepCoupons: keep, allowReturnLines });

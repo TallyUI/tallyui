@@ -373,14 +373,14 @@ export const storePaidTotalMoved = ({ payments = [], totalMinor }: Order, order:
 
 /**
  * The parked sale at its own figures, under its own price mode and rounding, whatever today's settings say; they stay held once its payments
- * are voided. Null when it does not come out at the parked total and tax.
+ * are voided. Null when it does not come out at the parked total and tax. A returned line stays whether or not the store still takes one: no line of a settle-only sale can change.
  */
-export function restoreSettleOnly(saved: Order, currency: string, { rounding: _today, ...today }: TaxContext, allowReturnLines?: OrderBuilderOptions['allowReturnLines']): OrderBuilder | null {
+export function restoreSettleOnly(saved: Order, currency: string, { rounding: _today, ...today }: TaxContext): OrderBuilder | null {
   const rounding = saved.taxRounding;
   const taxContext: TaxContext = { ...today, pricesIncludeTax: saved.pricesIncludeTax, ...(rounding ? { rounding } : {}),
     ...(rounding?.granularity === 'woocommerce' && !today.getTaxRates ? { getTaxRates: () => [] } : {}) };
   try {
-    const builder = restoreOrderDraft(saved, { currency, taxContext, ...draftKeeps(saved), holdFigures: true, allowReturnLines });
+    const builder = restoreOrderDraft(saved, { currency, taxContext, ...draftKeeps(saved), holdFigures: true, allowReturnLines: true });
     return paidDraftMoved(saved, builder.getSnapshot()) ? null : builder;
   } catch { return null; }
 }
