@@ -458,11 +458,21 @@ export function createMedusaOrders(): Required<Pick<TallyConnector, 'listOrders'
     },
 
     /** One request per id, in the order asked; an id the store does not have (404) is left out. */
-    async getOrders(context: SyncContext, ids: readonly string[]) {
+    async getOrders(context: SyncContext, ids: readonly string[], { onUnreadable } = {}) {
       const orders: StoreOrder[] = [];
       for (const id of new Set(ids.filter((id) => id.length > 0))) {
         const body = await ordersRequest(context, `/admin/orders/${encodeURIComponent(id)}`, new URLSearchParams({ fields: ORDER_FIELDS }), 'null');
-        if (body) orders.push(toMedusaStoreOrder(body.order));
+        if (!body) continue;
+        if (!isRow(body.order)) throw unexpected();
+        let mapped: StoreOrder;
+        try {
+          mapped = toMedusaStoreOrder(body.order);
+        } catch (error) {
+          if (!onUnreadable || !(error instanceof CustomerServiceError)) throw error;
+          onUnreadable(id);
+          continue;
+        }
+        orders.push(mapped);
       }
       return readRefundLines(context, orders);
     },

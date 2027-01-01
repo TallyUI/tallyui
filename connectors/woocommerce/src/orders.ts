@@ -311,7 +311,7 @@ export function createWooOrders(): Required<Pick<TallyConnector, 'listOrders' | 
       return { orders, hasMore, ...(unreadable ? { unreadable } : {}), ...(total && /^\d+$/.test(total) ? { total: Number(total) } : {}) };
     },
 
-    async getOrders(context: SyncContext, ids: readonly string[]) {
+    async getOrders(context: SyncContext, ids: readonly string[], { onUnreadable } = {}) {
       const wanted = [...new Set(ids.filter((id) => /^[1-9]\d*$/.test(id)))];
       const found = new Map<string, StoreOrder>();
       for (let start = 0; start < wanted.length; start += MAX_PER_PAGE) {
@@ -319,7 +319,19 @@ export function createWooOrders(): Required<Pick<TallyConnector, 'listOrders' | 
         // The ids are digits only, so the comma-joined list needs no encoding.
         const { body } = await customerRequest(context, `orders?include=${chunk.join(',')}&per_page=${chunk.length}`, { method: 'GET' });
         if (!Array.isArray(body)) throw unexpected();
-        for (const order of body.map(toWooStoreOrder)) found.set(order.id, order);
+        for (const row of body) {
+          let order: StoreOrder;
+          try {
+            order = toWooStoreOrder(row);
+          } catch (error) {
+            if (!onUnreadable || !(error instanceof CustomerServiceError) || !isRow(row)) throw error;
+            const id = String(row.id);
+            if (!chunk.includes(id)) throw error;
+            onUnreadable(id);
+            continue;
+          }
+          found.set(order.id, order);
+        }
       }
       return wanted.flatMap((id) => found.get(id) ?? []);
     },

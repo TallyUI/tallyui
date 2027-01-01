@@ -458,6 +458,32 @@ describe('Vendure store orders', () => {
     expect(spy).not.toHaveBeenCalled();
   });
 
+  it('GO9 getOrders names an unreadable order to onUnreadable and returns the others', async () => {
+    const unreadable: VendureOrder = { ...fixture, id: '13', orderPlacedAt: 'never' };
+    const answers = () => vi.spyOn(globalThis, 'fetch')
+      .mockResolvedValueOnce(Response.json({ data: { order: unreadable } }))
+      .mockResolvedValueOnce(Response.json({ data: { order: null } }))
+      .mockResolvedValueOnce(Response.json({ data: { order: { ...fixture, id: 'cart', orderPlacedAt: null } } }))
+      .mockResolvedValueOnce(Response.json({ data: { order: fixture } }));
+    const asked = ['13', 'missing', 'cart', fixture.id];
+    const { getOrders } = createVendureOrders();
+    answers();
+    const told: string[] = [];
+    await expect(getOrders(context, asked, { onUnreadable: (id) => told.push(id) })).resolves
+      .toStrictEqual([toVendureStoreOrder(fixture, false)]);
+    expect(told).toStrictEqual(['13']);
+    vi.restoreAllMocks();
+    answers();
+    await expect(getOrders(context, asked)).rejects.toThrow('Vendure sent an unexpected order response');
+  });
+
+  it('GO10 getOrders still rejects for a failed request with onUnreadable', async () => {
+    const told = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json({}, { status: 500 }));
+    await expect(createVendureOrders().getOrders(context, ['13'], { onUnreadable: told })).rejects.toThrow();
+    expect(told).not.toHaveBeenCalled();
+  });
+
   it('propagates FORBIDDEN as ConnectorUnauthorizedError', async () => {
     const spy = vi.spyOn(globalThis, 'fetch')
       .mockResolvedValueOnce(Response.json({ errors: [{ message: 'Forbidden', path: ['orders'], extensions: { code: 'FORBIDDEN' } }] }))

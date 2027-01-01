@@ -160,7 +160,7 @@ describe('useStoreRefundsInRange', () => {
     const { result } = render(connector, { ...query, scope: { registerId: '5' } });
     await waitFor(() => expect(result.current.complete).toBe(true));
     expect(getOrders).toHaveBeenCalledTimes(1);
-    expect(getOrders).toHaveBeenCalledWith(context, ['A', 'B', 'C', 'D']);
+    expect(getOrders).toHaveBeenCalledWith(context, ['A', 'B', 'C', 'D'], { onUnreadable: expect.any(Function) });
     expect(ids(result.current.refunds)).toEqual(['rA', 'rA2']);
     expect(ids(result.current.unscoped)).toEqual(['rC', 'rD']);
     expect(result.current.otherCurrency).toEqual([]);
@@ -246,7 +246,7 @@ describe('useStoreRefundsInRange', () => {
       );
       const { result } = render(connector, { ...query, scope });
       await waitFor(() => expect(result.current.complete).toBe(true));
-      expect(getOrders.mock.calls).toEqual([[context, ['A', 'B', 'C']]]);
+      expect(getOrders.mock.calls).toEqual([[context, ['A', 'B', 'C'], { onUnreadable: expect.any(Function) }]]);
       const rows = result.current.refunds!;
       expect(ids(rows)).toEqual(['r1', 'r2', 'r3']);
       expect(result.current.unscoped).toEqual([]);
@@ -263,7 +263,7 @@ describe('useStoreRefundsInRange', () => {
     const { result } = render(connector);
     await waitFor(() => expect(result.current.complete).toBe(true));
     expect(result.current.error).toBeNull();
-    expect(getOrders.mock.calls).toEqual([[context, ['A']], [context, ['B']]]);
+    expect(getOrders.mock.calls).toEqual([[context, ['A'], { onUnreadable: expect.any(Function) }], [context, ['B'], { onUnreadable: expect.any(Function) }]]);
     expect(ids(result.current.refunds)).toEqual(['r1', 'r2', 'r3']);
     for (const row of result.current.refunds!) expect('orderReference' in row).toBe(false);
   });
@@ -361,6 +361,89 @@ describe('useStoreRefundsInRange', () => {
       expect(ids(result.current.refunds)).toEqual(['r1']);
       expect(result.current).toMatchObject({ progress: null, complete: false });
     }
+  });
+
+  describe('with an order the connector cannot read', () => {
+    type Options = Parameters<NonNullable<TallyConnector['getOrders']>>[2];
+    /** A store where the orders in `bad` are unreadable: named to onUnreadable, or the whole call rejects without it. */
+    function store(pages: StoreRefundPage[], orders: StoreOrder[], bad: string[]) {
+      const getOrders = vi.fn(async (_context: SyncContext, asked: readonly string[], options?: Options) => {
+        for (const id of asked.filter((each) => bad.includes(each))) {
+          if (!options?.onUnreadable) throw new Error('unexpected response');
+          options.onUnreadable(id);
+        }
+        return orders.filter((order) => asked.includes(order.id));
+      });
+      const listRefunds = vi.fn(async () => pages.shift()!);
+      return { listRefunds, getOrders } as unknown as TallyConnector;
+    }
+    const scoped = { ...query, scope: { registerId: '5' } };
+
+    it('GO11 counts the other refunds, keeps its own refund unscoped and names the order', async () => {
+      const connector = store([page([refund('rA', 'A', 300), refund('rX', 'X', 200), refund('rB', 'B', 100)])],
+        [storeOrder('A', '5'), storeOrder('B', '6')], ['X']);
+      const { result } = render(connector, scoped);
+      await waitFor(() => expect(result.current.complete).toBe(true));
+      expect(result.current.error).toBeNull();
+      expect(ids(result.current.refunds)).toEqual(['rA']);
+      expect(result.current.unscoped).toEqual([refund('rX', 'X', 200)]);
+      expect(result.current.unreadable).toBe(0);
+      expect(result.current.unreadableOrders).toEqual(['X']);
+    });
+
+    it('GO12 names each order once over several pages, in the order met, and a missing order not at all', async () => {
+      const connector = store([
+        page([refund('r1', 'X'), refund('r2', 'gone')], { hasMore: true }),
+        page([refund('r3', 'X'), refund('r4', 'Y'), refund('r5', 'A')]),
+      ], [storeOrder('A', '5')], ['X', 'Y']);
+      const { result } = render(connector, scoped);
+      await waitFor(() => expect(result.current.complete).toBe(true));
+      expect(ids(result.current.refunds)).toEqual(['r5']);
+      expect(ids(result.current.unscoped)).toEqual(['r1', 'r2', 'r3', 'r4']);
+      expect(result.current.unreadableOrders).toEqual(['X', 'Y']);
+    });
+
+    it('GO13 without a scope counts every refund and leaves out only that order number', async () => {
+      const connector = store([page([refund('rA', 'A'), refund('rX', 'X')])], [{ ...storeOrder('A'), reference: '1042' }], ['X']);
+      const { result } = render(connector);
+      await waitFor(() => expect(result.current.complete).toBe(true));
+      expect(ids(result.current.refunds)).toEqual(['rA', 'rX']);
+      expect(result.current.refunds![0].orderReference).toBe('1042');
+      expect('orderReference' in result.current.refunds![1]).toBe(false);
+      expect(result.current.unscoped).toEqual([]);
+      expect(result.current.unreadableOrders).toEqual(['X']);
+    });
+
+    it('GO14 has no unreadableOrders key when every order was read, and none from an abandoned read', async () => {
+      const good = store([page([refund('rA', 'A')])], [storeOrder('A', '5')], []);
+      const bad = store([page([refund('rX', 'X')])], [], ['X']);
+      const { result, rerender } = renderHook(({ connector }) => useStoreRefundsInRange(connector, context, scoped),
+        { initialProps: { connector: bad } });
+      await waitFor(() => expect(result.current.complete).toBe(true));
+      expect(result.current.unreadableOrders).toEqual(['X']);
+      rerender({ connector: good });
+      expect('unreadableOrders' in result.current).toBe(false);
+      await waitFor(() => expect(result.current.complete).toBe(true));
+      expect('unreadableOrders' in result.current).toBe(false);
+    });
+
+    it('GO16 still names an unreadable order of an earlier page when a later page fails', async () => {
+      const boom = new Error('boom');
+      const pages = [Promise.resolve(page([refund('rX', 'X')], { hasMore: true })), Promise.reject(boom)];
+      const connector = { ...store([], [], ['X']), listRefunds: () => pages.shift()! } as unknown as TallyConnector;
+      const { result } = render(connector, scoped);
+      await waitFor(() => expect(result.current.error).toBe(boom));
+      expect(ids(result.current.unscoped)).toEqual(['rX']);
+      expect(result.current.unreadableOrders).toEqual(['X']);
+    });
+
+    it('GO15 stops as before with a connector that rejects whatever it is passed', async () => {
+      const boom = new Error('unexpected response');
+      const connector = { listRefunds: async () => page([refund('rX', 'X')]), getOrders: () => Promise.reject(boom) } as unknown as TallyConnector;
+      const { result } = render(connector, scoped);
+      await waitFor(() => expect(result.current.error).toBe(boom));
+      expect(result.current.complete).toBe(false);
+    });
   });
 
   it('H12 calls nothing without listRefunds, and is idle without a connector, context or query', async () => {

@@ -6503,7 +6503,9 @@ another sale without any of these.
      - `listOrders(context, query?)` returns `{ orders, hasMore }`: newest first, one page per call, with `page`,
        `perPage` (1..100, default 25) and the platform's own `search`.
      - `getOrders(context, ids)` returns the orders asked for, in that order, and leaves out any id the store does
-       not have.
+       not have. An order the store sent but the connector cannot read rejects the call, unless the caller passes
+       `onUnreadable`: then it is left out and its id is given to the callback (amended 1 Jan 2027, so one bad parent
+       order does not take a whole day's refunds out of a report).
      - Both are read-only, with no collection and no cache: a local copy of server orders would be a second source
        of truth (ADR-079 decision 1).
      - They reject like `emailReceipt`: `ConnectorUnauthorizedError` for credentials, `CustomerServiceError`
@@ -6605,6 +6607,7 @@ another sale without any of these.
          register: ADR-090 decision 6), makes the refund `unscoped`: shown with a count, never summed. An order with
          a different value in any set field puts the refund outside the report, even when another set field is
          missing. With no scope, nothing extra is fetched.
+         An order the connector could not read counts as missing here, and its id is in `unreadableOrders`.
        - **Currency.** A refund counts only in the report's currency. One in another currency goes to
          `otherCurrency`, shown with its own count and amount per currency, never summed into the report's figures.
        - **One refund figure per report, named.** `SalesTotals` gains `refundBasis: 'dated' | 'embedded'` and

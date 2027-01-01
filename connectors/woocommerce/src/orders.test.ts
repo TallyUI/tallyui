@@ -722,6 +722,69 @@ describe('WooCommerce orders', () => {
     await expect(orders.getOrders(context, ['137'])).rejects.toEqual(expect.objectContaining({ code: 'server' }));
   });
 
+  describe('getOrders onUnreadable', () => {
+    const bad = (row: object) => ({ ...row, meta_data: [{ key: '_wcpos_payments', value: { schema: 1, payments: [
+      { method_id: 'pos_cash', amount: '5.00', currency: 'EUR', status: 'captured' },
+    ] } }] });
+    const answer = (...rows: unknown[]) => vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(rows));
+
+    it('GO1 names an unreadable order and returns the others in the order asked', async () => {
+      answer({ ...list[0], id: 5 }, bad({ ...list[1], id: 6 }), { ...list[0], id: 7 });
+      const told: string[] = [];
+      const result = await orders.getOrders(context, ['7', '6', '999', '5'], { onUnreadable: (id) => told.push(id) });
+      expect(result.map((order) => order.id)).toStrictEqual(['7', '5']);
+      // 999 is an order the store does not have, so it is not named.
+      expect(told).toStrictEqual(['6']);
+    });
+
+    it('GO2 rejects as before without onUnreadable, with other good orders in the answer', async () => {
+      for (const options of [undefined, {}]) {
+        answer({ ...list[0], id: 5 }, bad({ ...list[1], id: 6 }));
+        await expect(orders.getOrders(context, ['5', '6'], options)).rejects.toMatchObject({ code: 'server' });
+      }
+    });
+
+    it('GO3 rejects when it cannot tell which asked order the unreadable row is', async () => {
+      for (const row of [{ ...list[1], id: undefined }, { ...list[1], id: null }, null, bad({ ...list[1], id: 8 })]) {
+        answer({ ...list[0], id: 5 }, row);
+        const told = vi.fn();
+        await expect(orders.getOrders(context, ['5', '6'], { onUnreadable: told })).rejects.toMatchObject({ code: 'server' });
+        expect(told).not.toHaveBeenCalled();
+      }
+    });
+
+    it('GO4 still rejects for credentials, a server failure and an answer that is no list', async () => {
+      const told = vi.fn();
+      const fetched = vi.spyOn(globalThis, 'fetch');
+      fetched.mockResolvedValueOnce(Response.json({}, { status: 401 }));
+      await expect(orders.getOrders(context, ['5'], { onUnreadable: told })).rejects.toBeInstanceOf(ConnectorUnauthorizedError);
+      fetched.mockResolvedValueOnce(Response.json({}, { status: 500 }));
+      await expect(orders.getOrders(context, ['5'], { onUnreadable: told })).rejects.toMatchObject({ message: 'HTTP 500' });
+      fetched.mockResolvedValueOnce(Response.json({ id: 5 }));
+      await expect(orders.getOrders(context, ['5'], { onUnreadable: told })).rejects.toMatchObject({ code: 'server' });
+      expect(told).not.toHaveBeenCalled();
+    });
+
+    it('GO5 rejects with an error that is not about the data', async () => {
+      const error = new TypeError('boom');
+      const response = new Response();
+      vi.spyOn(response, 'json').mockResolvedValueOnce([{ ...list[0], id: 5, get status() { throw error; } }]);
+      vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(response);
+      await expect(orders.getOrders(context, ['5'], { onUnreadable: vi.fn() })).rejects.toBe(error);
+    });
+
+    it('GO6 names an unreadable order of a later chunk', async () => {
+      const ids = Array.from({ length: 101 }, (_, index) => String(index + 1));
+      vi.spyOn(globalThis, 'fetch')
+        .mockResolvedValueOnce(Response.json([bad({ ...list[1], id: 1 }), { ...list[0], id: 2 }]))
+        .mockResolvedValueOnce(Response.json([bad({ ...list[1], id: 101 })]));
+      const told: string[] = [];
+      const result = await orders.getOrders(context, ids, { onUnreadable: (id) => told.push(id) });
+      expect(result.map((order) => order.id)).toStrictEqual(['2']);
+      expect(told).toStrictEqual(['1', '101']);
+    });
+  });
+
   describe('listOrders total', () => {
     it('includes the store total alongside hasMore', async () => {
       vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(Response.json(list, {
