@@ -5,11 +5,13 @@ import { outboxLogger } from './logger';
 import type { LogSyncRecord, SyncRecordOutcome } from '../logging';
 import { isTimeRefusal, toOrderCreateEnvelope, toOrderUpdateEnvelope, UnsupportedOrderVersionError, UPDATE_UNSENDABLE, UPDATE_UNSENDABLE_MESSAGE, uuidv7, replacedOrderIds, settledOnStore, storeOrderLeft, type PosOrder, type PosOrderServerFailures } from '../pos-order';
 import { adminRejected } from '../pos-order/admin-rejected';
+import { sendable } from '../pos-order/command';
 import { freezeSentForm } from '../pos-order/finalize';
 import { attentionHandled } from '../pos-order/needs-attention';
 import { captureWarnedPayments, countedSessionOf, paymentsToCheck } from '../pos-order/till-payments';
 import { countFresh, readFresh } from '../rxdb';
 import { createBackendNotFound, type BackendNotFound } from './backend-not-found';
+import type { PaymentSessions } from './payment-sessions';
 import { DEFAULT_INITIAL_BACKOFF_MS, DEFAULT_MAX_BACKOFF_MS, retryDelay } from './retry-delay';
 import type { CommandTransport, OutboxState } from './types';
 
@@ -89,6 +91,9 @@ export interface OrderOutboxOptions {
   stuckAfterMs?: number;
   /** Counts 404s toward OutboxState.backendMissing; pass the register outbox's too, so either one's 404s show one notice. */
   backendNotFound?: BackendNotFound;
+  /** Lets a payment taken in another session than its sale's name that session, to a store that declares `paymentSession`. Give the
+   * register outbox the same one. Absent: only order.create 17 names it. */
+  paymentSessions?: PaymentSessions;
   /** WOO-ORDER-PAY 3d: the route for a sale finalized onto a store order the order-pay leg pushed. Absent: no sale is pushed. */
   orderPay?: {
     /** Every pushed record id, read fresh for each batch. A rejection holds the outbox: nothing is sent. */
@@ -133,11 +138,16 @@ const stateRefreshers = new WeakMap<OrderOutbox, () => Promise<void>>();
 export const refreshOutboxState = (outbox: OrderOutbox): Promise<void> => stateRefreshers.get(outbox)?.() ?? Promise.resolve();
 
 export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
-  const { collection, transport, deviceId, orderPay } = options;
+  const { collection, transport, deviceId, orderPay, paymentSessions } = options;
   // A reopened sale goes as order.update, never order.create (ADR-090 decision 4).
-  const toEnvelope = (order: PosOrder, attempt: number, maxVersion: number, customLineFacts?: ServerCapabilities['customLineFacts']) =>
+  const toEnvelope = (order: PosOrder, attempt: number, maxVersion: number, customLineFacts?: ServerCapabilities['customLineFacts'],
+    sessions?: ReadonlySet<string>) =>
     order.storeOrderId !== undefined ? toOrderUpdateEnvelope(order, deviceId, attempt, { maxVersion, customLineFacts })
-      : toOrderCreateEnvelope(order, deviceId, attempt, { maxVersion, customLineFacts });
+      : toOrderCreateEnvelope(order, deviceId, attempt, { maxVersion, customLineFacts, paymentSessions: sessions });
+  /** The sessions other than the sale's own that the payments of these new sales were taken in. */
+  const otherSessionsOf = (orders: readonly PosOrder[]) => new Set(orders.filter((order) => order.storeOrderId === undefined)
+    .flatMap((order) => order.payments.flatMap(({ sessionId, sentWithoutSession }) =>
+      !sentWithoutSession && sendable(sessionId, 36) && sessionId !== (order.sessionId ?? order.lateSessionId) ? [sessionId] : [])));
   const batchSize = Math.min(options.batchSize ?? 10, 10);
   const initialBackoff = options.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
   const maxBackoff = options.maxBackoffMs ?? DEFAULT_MAX_BACKOFF_MS;
@@ -338,6 +348,8 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       for (const [id, clock] of clocks) if (!answeredOrLocal.has(id)) clock.pausedAt ??= now();
     }
     let pushedRetry: string | undefined;
+    // The sessions this pass's batch names: their closing reports wait until the batch is answered or is not sent.
+    let naming: Awaited<ReturnType<PaymentSessions['name']>> | undefined;
     while (!stopped) try {
       // Cleared before this pass reads anything: a change after a read needs another pass.
       insertedDuringRun = false;
@@ -495,19 +507,26 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       turn = alone === 'isolated' ? 'batch' : 'isolated';
       // An order goes out, on every attempt, at the version it first went out at: a retry's bytes never change, even
       // after the store upgrades (#286). A first send takes the server's max, read once per batch; unknown is 3.
+      // One exception: whether a payment names another session (`paymentSessions`) is asked again for every attempt, because the
+      // store may have taken that session's closing report since. The command id and the version stay.
       const firstSend = orders.some((order) => order.sentVersion === undefined);
       const readMax = firstSend ? validMax(await Promise.resolve().then(() => options.getMaxOrderCreateVersion?.())
         .catch((cause) => { outboxLogger.warn('Failed to read capabilities', { cause }); })) : undefined;
       const serverMax = readMax || 3;
       const customLineFacts = firstSend ? options.getCustomLineFacts?.() : undefined;
       const localOrders = new Map<string, PosOrder>();
+      if (paymentSessions?.isDeclared()) {
+        const others = otherSessionsOf(orders);
+        if (others.size) naming = await paymentSessions.name(others);
+        if (stopped) continue;
+      }
       const built = orders.map((order): { order: PosOrder; unsendable: unknown }
         | { order: PosOrder; frozen: PosOrder; attempt: number; envelope: OrderCreateEnvelope | OrderUpdateEnvelope } => {
         const frozen = freezeSentForm(order);
         const attempt = (attempts.get(order.commandId) ?? 0) + 1;
         let envelope: OrderCreateEnvelope | OrderUpdateEnvelope;
         try {
-          envelope = toEnvelope(frozen, attempt, order.sentVersion ?? serverMax, customLineFacts);
+          envelope = toEnvelope(frozen, attempt, order.sentVersion ?? serverMax, customLineFacts, naming?.sessions);
         } catch (cause) {
           if (order.storeOrderId !== undefined && (!(cause instanceof UnsupportedOrderVersionError)
             || order.sentVersion !== undefined || readMax !== undefined)) return { order, unsendable: cause };
@@ -516,7 +535,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
           let max = cause.needed >= 5 ? cause.needed : 3;
           // Including the first build above, try at most three times, only while the needed version rises.
           for (let build = 2; ; build++) {
-            try { envelope = toEnvelope(frozen, attempt, max, customLineFacts); break; }
+            try { envelope = toEnvelope(frozen, attempt, max, customLineFacts, naming?.sessions); break; }
             catch (error) {
               if (build < 3 && error instanceof UnsupportedOrderVersionError && error.needed > max) {
                 max = error.needed; continue;
@@ -555,6 +574,7 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
       if (!batch.length) continue;
       orders = orders.filter((order) => localOrders.has(order.commandId));
       let outcome = await transport.send(batch, { local: { orders: localOrders } });
+      naming?.done();
       // A 404 answers the whole batch (the route is missing); any other answer resets the count. Offline changes nothing.
       backendNotFound.record(outcome, now());
       if (outcome.kind !== 'retry' || outcome.reason !== 'network') {
@@ -723,6 +743,9 @@ export function createOrderOutbox(options: OrderOutboxOptions): OrderOutbox {
     } catch (error) {
       scheduleRetry('error: ' + (error instanceof Error ? error.message : String(error)));
       return;
+    } finally {
+      naming?.done();
+      naming = undefined;
     }
     stoppedDuringRun = true;
   }

@@ -33,6 +33,9 @@ export interface UseOrderOutboxOptions {
   deviceId: string;
   /** Presence is fixed when the store opens; calls use the latest function. Reopen to add or remove. */
   getMaxOrderCreateVersion?: () => number | undefined | Promise<number | undefined>;
+  /** Passed through to createOrderOutbox (same meaning). Give `useRegisterOutbox` the same one. Read once per open: a new one is only
+   * taken up together with a new outbox. */
+  paymentSessions?: OrderOutboxOptions['paymentSessions'];
   /** The store's `customLineFacts` trait (ADR-099). Presence is fixed when the store opens; calls use the latest function. */
   getCustomLineFacts?: () => ServerCapabilities['customLineFacts'] | undefined;
   /** Presence is fixed when the store opens; calls use the latest function. Reopen to add or remove. */
@@ -148,6 +151,7 @@ export function useOrderOutbox(options: UseOrderOutboxOptions): UseOrderOutboxRe
       if (!active) { await store.close(); return; }
       const outbox = createOrderOutbox({ collection: store.orders, deviceId, transport: latest.current.transport(storeKey),
         orderPay: latest.current.orderPay?.(storeKey),
+        paymentSessions: latest.current.paymentSessions,
         openSessionId: latest.current.openSessionId ? () => latest.current.openSessionId?.() : undefined,
         getMaxOrderCreateVersion: latest.current.getMaxOrderCreateVersion ? () => latest.current.getMaxOrderCreateVersion?.() : undefined,
         getCustomLineFacts: latest.current.getCustomLineFacts ? () => latest.current.getCustomLineFacts?.() : undefined,

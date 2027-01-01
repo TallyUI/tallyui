@@ -24,6 +24,9 @@ export interface UseRegisterOutboxOptions {
   /** Called with each result. The latest function is called each time; a new one does not restart the outbox. */
   onResult?: RegisterOutboxOptions['onResult'];
   backendNotFound?: RegisterOutboxOptions['backendNotFound'];
+  /** Passed through to createRegisterOutbox (same meaning); it needs `sessions` too. Give `useOrderOutbox` the same one, and keep it
+   * for the life of the hook: a new one is only taken up together with a new outbox. */
+  paymentSessions?: RegisterOutboxOptions['paymentSessions'];
   /** Passed through to createRegisterOutbox (same meaning). While `orders` is `null` (still opening) no outbox runs, so no closing
    * report goes out unguarded. Another `orders` collection restarts the outbox; a new object with the same one does not.
    * Keep the same `backendNotFound` for the life of the hook: a new one is only taken up together with a new outbox. */
@@ -54,6 +57,7 @@ export function useRegisterOutbox(options: UseRegisterOutboxOptions): UseRegiste
       isEnabled: latest.current.isEnabled ? () => latest.current.isEnabled?.() ?? true : undefined,
       onResult: latest.current.onResult ? async (command, result) => { await latest.current.onResult?.(command, result); } : undefined,
       backendNotFound: latest.current.backendNotFound,
+      paymentSessions: latest.current.paymentSessions,
       closureWaitsForSales: orders && { orders, backendNotFound: latest.current.closureWaitsForSales!.backendNotFound } });
     current.current = { commands, deviceId, orders, outbox };
     const status = outbox.state$.subscribe(setState);

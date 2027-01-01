@@ -5,9 +5,11 @@ import { UPDATE_UNSENDABLE, type PosOrder } from '../pos-order';
 import { registerCommandsLogger, type RegisterCommand } from '../register/register-commands';
 import type { Closure } from '../register/schemas';
 import type { RegisterSessionCollection } from '../register/session-store';
+import { visitingOrders } from '../register/visiting-orders';
 import { countFresh, readFresh } from '../rxdb';
 import { createBackendNotFound, type BackendNotFound } from './backend-not-found';
 import { STUCK_AFTER_MS } from './order-outbox';
+import type { PaymentSessions } from './payment-sessions';
 import { DEFAULT_INITIAL_BACKOFF_MS, DEFAULT_MAX_BACKOFF_MS, retryDelay } from './retry-delay';
 import { safeErrorMessage, safeErrorString } from './safe-error';
 import type { CommandTransport, OutboxState } from './types';
@@ -101,6 +103,10 @@ export interface RegisterOutboxOptions {
   stuckAfterMs?: number;
   /** Counts 404s toward OutboxState.backendMissing; pass the order outbox's too, so either one's 404s show one notice. */
   backendNotFound?: BackendNotFound;
+  /** Tells the order outbox, which is given the same one, which sessions the store has without their closing report, so that a payment
+   * may name its own. Needs `sessions`; without them the answer is always "no". A closing report then also waits, at a store that
+   * declares `paymentSession`, for the batch that names its session and (`closureWaitsForSales`) for the sales that could. */
+  paymentSessions?: PaymentSessions;
   /** Keeps a closing report back while sales of its session wait to be sent. Leave it out for a store that works from the till's own figures. */
   closureWaitsForSales?: {
     /** The till's `pos_orders`. */
@@ -133,7 +139,7 @@ function plainCommand({ key, registerId, seq, commandId, type, version, payload,
 }
 
 export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOutbox {
-  const { collection, sessions, transport, deviceId, closureWaitsForSales: salesWait } = options;
+  const { collection, sessions, transport, deviceId, closureWaitsForSales: salesWait, paymentSessions } = options;
   const size = options.batchSize;
   const batchSize = Math.max(1, Math.min(typeof size === 'number' && Number.isFinite(size) ? Math.floor(size) : 10, 10));
   const initialBackoff = options.initialBackoffMs ?? DEFAULT_INITIAL_BACKOFF_MS;
@@ -182,6 +188,11 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
   let active = false; // between the first start() or flush() and stop(): only then does a wait count
   let released = false; // a held closure has nothing more to wait for, and no run has looked since
   let updates = 0, shownUpdate = 0;
+  // The sessions whose closing report the store may have: those with a closing here when this outbox started, whatever its status
+  // (one still waiting may have been sent before, and its answer lost), and those whose closing was handed to the transport since.
+  const reportedSessions = new Set<string>();
+  let startListRead: Promise<boolean> | undefined; // whether the closings at the last start() are in `reportedSessions`
+  let detachPaymentSessions: (() => void) | undefined;
 
   function stuckState(): OutboxState['stuck'] {
     const stuck = [...clocks].filter(([, clock]) => (clock.pausedAt ?? now()) - clock.since >= stuckAfter);
@@ -220,6 +231,41 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     const old = time - Date.parse(createdAt) >= standstillMs;
     return answered >= waitMs || standstill >= standstillMs || (old && time - at < CLOSURE_WAIT_MS && inOneGo >= waitMs);
   }
+  /** Marks the session for good. The promise resolves once no batch that names it is under way. */
+  function markReported(sessionId: string): Promise<void> | undefined {
+    reportedSessions.add(sessionId);
+    return paymentSessions?.reporting(sessionId);
+  }
+  /** Whether the till knows that the store has this session, or gets it before its closing report, and not the report yet. */
+  async function canNameSession(sessionId: string): Promise<boolean> {
+    if (!sessions || !await startListRead || reportedSessions.has(sessionId)) return false;
+    const [[open], [session]] = await Promise.all([
+      collection.storageInstance.findDocumentsById([`session.open:${sessionId}`], false),
+      sessions.storageInstance.findDocumentsById([sessionId], false),
+    ]);
+    if (!open || open.syncStatus === 'rejected' || !session) return false;
+    if (session.status === 'open' || session.status === 'counting') return true;
+    return session.status === 'closed' && (await readFresh(collection, { selector: { registerId: session.register_id, type: 'register.closure.submit' } }))
+      .some(({ payload }) => payload.sessionId === sessionId);
+  }
+  /** Reads the closings there are, once per start(), and only then lets the order outbox ask. A failed read leaves every answer "no". */
+  function attachPaymentSessions() {
+    if (!paymentSessions || detachPaymentSessions) return;
+    let ended = false;
+    let detach: (() => void) | undefined;
+    detachPaymentSessions = () => { ended = true; detach?.(); };
+    startListRead = readFresh(collection, { selector: { type: 'register.closure.submit' } }).then((closings) => {
+      for (const { payload } of closings) if (typeof payload.sessionId === 'string') void markReported(payload.sessionId);
+      if (!ended && sessions) detach = paymentSessions.attach(canNameSession);
+      return true;
+    }).catch(() => false);
+  }
+  /** The pending sales of other sessions, or of none, that hold a payment of this one and could still name it. */
+  async function visitingSales(orders: RxCollection<PosOrder>, sessionId: string): Promise<number> {
+    if (!paymentSessions?.isDeclared() || !await canNameSession(sessionId)) return 0;
+    return visitingOrders(sessionId, await readFresh(orders, { selector: { otherSessionTakenAt: { $gt: '' }, syncStatus: 'pending' },
+      index: 'otherSessionTakenAt' })).filter(isHoldingSale).length;
+  }
   /** Reads whether sales hold back `closure`, the register's next one, and keeps `waiting` right. Until a read succeeds it counts as held. */
   async function heldForSales(registerId: string, closure: RegisterCommand | undefined): Promise<boolean> {
     const sessionId = closure?.payload.sessionId;
@@ -230,10 +276,17 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
     let entry = waiting.get(registerId);
     // Before the read, so a sale answered during it is noticed.
     if (entry?.commandId !== closure.commandId) waiting.set(registerId, entry = { commandId: closure.commandId, sessionId, sales: 0, at: now() });
-    entry.sales = (await readFresh(salesWait.orders, { selector: { sessionId, syncStatus: 'pending' } })).filter(isHoldingSale).length;
+    entry.sales = (await readFresh(salesWait.orders, { selector: { sessionId, syncStatus: 'pending' } })).filter(isHoldingSale).length
+      + await visitingSales(salesWait.orders, sessionId);
     if (entry.sales) waiting.set(registerId, entry);
     else waiting.delete(registerId);
     return entry.sales > 0;
+  }
+  /** Whether this change may end the wait for a sale of another session that holds a payment of this one. */
+  function leftVisiting(sessionId: string, order: PosOrder, deleted: boolean, previous: PosOrder | undefined): boolean {
+    if (!paymentSessions?.isDeclared()) return false;
+    return visitingOrders(sessionId, [order]).length ? deleted || !isHoldingSale(order)
+      : previous !== undefined && visitingOrders(sessionId, [previous]).length > 0;
   }
   /** A throw sends nothing either, and must not end the ticker. */
   function switchedOff(): boolean {
@@ -359,6 +412,13 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         }
         if (stopped) { stoppedDuringRun = true; return; }
         if (!commands.length) continue;
+        const reports = commands.flatMap((command) => isClosure(command) && typeof command.payload.sessionId === 'string'
+          ? [markReported(command.payload.sessionId)] : []);
+        if (reports.length && paymentSessions?.isDeclared()) {
+          // A sale under way with a payment of this session goes first: at the store the report must come after it.
+          await Promise.all(reports);
+          if (stopped) { stoppedDuringRun = true; return; }
+        }
         sent = true;
         const batch: RegisterCommandEnvelope[] = commands.map((doc) => {
           const attempt = (attempts.get(doc.commandId) ?? 0) + 1;
@@ -501,6 +561,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
       stoppedDuringRun ||= stopped;
       activate();
       watchBackendMissing();
+      attachPaymentSessions();
       if (!subscription) subscription = collection.$.subscribe((event) => {
         if ((event.documentData?.syncStatus === 'pending' && (event.operation === 'INSERT' || event.operation === 'UPDATE')) ||
           (event.operation === 'UPDATE' && event.documentData?.syncStatus === 'rejected' && event.documentData.error?.code === REGISTER_COMMAND_DROPPED)) {
@@ -518,13 +579,15 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         // `previousDocumentData` too: an order can leave its session.
         if ([...waiting.values()].some(({ sessionId }) =>
           (documentData.sessionId === sessionId && (operation === 'DELETE' || !isHoldingSale(documentData))) ||
-          (documentData.sessionId !== sessionId && previousDocumentData?.sessionId === sessionId))) recheckWaits();
+          (documentData.sessionId !== sessionId && previousDocumentData?.sessionId === sessionId) ||
+          leftVisiting(sessionId, documentData, operation === 'DELETE', previousDocumentData))) recheckWaits();
       });
       if (!stopped) flush().catch(() => {});
     },
     stop() {
       if (active) countWaits();
       active = false; armTicker();
+      detachPaymentSessions?.(); detachPaymentSessions = undefined;
       ordersSubscription?.unsubscribe(); ordersSubscription = undefined;
       stopped = true;
       clearTimeout(timer);

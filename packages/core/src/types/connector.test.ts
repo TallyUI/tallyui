@@ -287,6 +287,20 @@ describe('parseInfoCapabilities paymentWithoutSession (ADR-107)', () => {
   });
 });
 
+describe('parseInfoCapabilities paymentSession', () => {
+  it.each([{ paymentSession: 1 }, {}])('keeps %j as it is, without warning', (body) => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities(body, warn)).toStrictEqual({ orderCreate: 1, ...body });
+    expect(warn).not.toHaveBeenCalled();
+  });
+
+  it.each([true, 2, '1', { v: 1 }])('leaves out a malformed paymentSession %j and warns once', (paymentSession) => {
+    const warn = vi.fn();
+    expect(parseInfoCapabilities({ paymentSession }, warn)).toStrictEqual({ orderCreate: 1 });
+    expect(warn).toHaveBeenCalledExactlyOnceWith('ignoring a malformed paymentSession');
+  });
+});
+
 describe('parseInfoCapabilities receiptEmail (vendurepos 12.1b)', () => {
   const base = { contracts: { 'order.create': [1], register: [1, 2, 3] }, coupons: true };
 
