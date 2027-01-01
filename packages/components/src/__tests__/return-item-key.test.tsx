@@ -424,7 +424,7 @@ describe('RK30: a yes counts only for the tax and the sale it was asked about', 
       act(() => { sale().setCustomer({ id: '7', name: 'Ada' }); });
       expect(sale().order.customer).toMatchObject({ id: '7' });
     }, [2, 1, 1], 4150, 1650],
-    // The one way to other rates that leaves `epoch` as it was.
+    // A way to other rates that leaves `epoch` as it was. Another, not covered here: #3656 item 1.
     ['TQ4: the rates changed, and the payment was started and cancelled', { customers: true }, 4000, ({ sale, raise }) => {
       act(() => { sale().startTender('cash'); });
       raise();
