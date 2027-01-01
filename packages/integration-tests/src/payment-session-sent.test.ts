@@ -22,7 +22,7 @@ function sale(finishedIn: string | undefined): PosOrder {
   return markOtherSession({ ...order, ...rest, payments: [{ ...first!, sessionId: s1 }, { ...second!, ...rest }] });
 }
 
-type Sent = { sessionId?: string; payments: { id: string; sessionId?: string }[] };
+type Sent = { sessionId?: string; payments: { clientPaymentId: string; sessionId?: string }[] };
 async function sentTo(store: 'Medusa' | 'Vendure', order: PosOrder, maxVersion: number) {
   const fetch = vi.fn<typeof globalThis.fetch>(async () => Response.json({ results: [] }));
   // Medusa's transport is the shared one as it is. At precision 3 Vendure's connector builds its own payload.
@@ -41,7 +41,7 @@ describe.each(['Medusa', 'Vendure'] as const)('%s', (store) => {
       expect(order.otherSessionTakenAt).toEqual(expect.any(String));
       const { body, payload } = await sentTo(store, order, 17);
       expect(payload.sessionId).toBe(finishedIn);
-      expect(payload.payments.map(({ id, sessionId }) => [id, sessionId])).toEqual([[order.payments[0]!.id, s1], [order.payments[1]!.id, undefined]]);
+      expect(payload.payments.map(({ clientPaymentId, sessionId }) => [clientPaymentId, sessionId])).toEqual([[order.payments[0]!.id, s1], [order.payments[1]!.id, undefined]]);
       expect(body).not.toContain('otherSessionTakenAt');
     });
   it('PSW3 a store below order.create 17 is not told of S1', async () => {
