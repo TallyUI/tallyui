@@ -9398,17 +9398,19 @@ was taken.
 **Amended 2026-12-29 (Front desk): a payment taken while the till knows no open session leaves the expected figure, at a store that can be told.**
 The store must leave it out on the same sale, or its closure shows a false difference, so the till decides once per sale and stores the decision.
 
-**The rule.** Every sales figure and every correction to sales follows the sale's session; expected cash, takings by method, held money and cards
-to check follow the payment's session. A reminder to the cashier (terminal refunds owed, cards to check) about a payment that has no session is
+**The rule (narrowed 2027-01-01, see the amendment below).** Money taken and its cash rounding follow the payment's session: expected cash,
+takings by method, held money, cards to check, the sales total and the running total. The number of sales, tax and discounts follow the sale's
+session. A payment with no session counts in the sales total of the session that completed its sale. A reminder to the cashier (terminal refunds owed, cards to check) about a payment that has no session is
 listed by the session that sold it, so it is never on no list; it moves no figure.
 
 | What reads a payment's session | Follows |
 |---|---|
 | Expected cash, takings by method, held money, the payments a report counts | the payment |
+| The sales total, the running total, the cash rounding of completed sales, the panel's "Session sales" | the payment's session, else the sale's |
+| The number of sales, tax, discounts | the sale |
 | Money of parked and discarded sales, and its cash rounding | the payment (there is no sale yet) |
 | The open session that takes over a card to check | the payment |
-| The sales total, the running total, the cash rounding of completed sales, the panel's "Session sales" | the sale |
-| Payments a report left out | the sale |
+| Payments a report left out | the payment's session, else the sale's |
 | The later correction when the store confirms or refuses a card, and the report named beside a card that was taken over | the report that has the payment in its sales total (`in_sales`), else the payment's session, else the sale's |
 | Terminal refunds owed, cards to check that no session took over | the payment's session, else the sale's |
 | Cards an open session takes over because the report before it left them out | the report that has the payment in its sales total (`in_sales`), else the payment's session, else the sale's |
@@ -9547,6 +9549,29 @@ Limits of this amendment:
   movement on the register that took it, and stays refused on another one.
 - A cash payment saved without its tendered amount (an old build, or an app that adds the payment itself) is counted by a close at the full
   amount handed over, so that session's expected cash is too high by the change, with or without this amendment. The pay-out is less the change.
+
+**Amended 2027-01-01 (Front desk, #3664): a payment stays in its session when its sale is finished elsewhere.**
+"Money taken and its cash rounding follow the payment's session; number of sales, tax and discounts follow the sale's." The rule of 29 December
+said every sales figure follows the sale's session. Read to the letter, a sale paid in two sessions had its first payment in no report at all.
+
+**Example.** A sale of 4.00. The cashier takes 1.00 in session S1 and parks the sale. It is opened on another register in session S2, 3.00 is
+taken there and the sale is finished. The report of S1 has 1.00 of expected cash, takings and sales total, and no sale. The report of S2 has
+3.00 of each, and one sale with all its tax and discounts. The two sales totals add up to the 4.00, once. Before this change the 1.00
+was in the drawer of S1 and in neither report: S1 was 1.00 over, and the sales totals were 1.00 short. The same happened when the sale was
+finished with register sessions switched off; S1 now has its 1.00 there too.
+
+- **S1 closed before the sale was finished.** Its report already has the 1.00, from the parked sale, and does not change. S2 has 3.00.
+- **What a report of S1 shows.** Its sales total can be above zero with no sale counted. The tax and the discounts of the whole sale are in the
+  report of the session that finished it, so in one report the tax need not match its sales total. Over all sessions it does.
+- **A sale the store refuses.** The 1.00 stays in S1 as held money, as it does for a refused sale of S1. When an admin rejected the sale, or it was
+  settled away, nothing of it counts. A refused sale that is reopened and finished in S2 counts the payment once.
+- **A card of S1 that the store has not confirmed** is not counted. S1 lists it to check and as left out. What the store says after S1 closed corrects
+  the next report of S1's register, once.
+- **The field.** The order stores `otherSessionTakenAt`, the time of the latest till payment that names another session than the order does, or
+  that names one when the order has none. It is an index only: it finds the sales, and each payment's own session decides. It is never sent.
+  Order schema 40 stores it, and its migration sets it on stored sales whose payments name their session. It does not go back. No
+  stored report is changed.
+- **Not counted:** a payment marked `sentWithoutSession`. It has no session, and the rule above for it stays.
 
 ## ADR-108 A closing report waits for its sales, on a store that counts them itself
 
