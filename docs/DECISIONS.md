@@ -5409,9 +5409,12 @@ interface OrderCreatePayload {
         add up to it even when tax rounded over lines and charges puts its shares a cent off.
       - No new money while the carried amount is stale (#3652, #3654): after a change to the sale's lines or customer
         the amount was for another sale, so `startTender`, `setTender` and `addTender` refuse with
-        `COUPON_CARRY_STALE` until the change is put back. A change on the payment screen shows that sentence at once,
-        because without a reader the card is charged on a separate terminal before the payment is recorded. A payment
-        in motion can still be reached (ADR-091's rule for a stopped sale).
+        `COUPON_CARRY_STALE` until the change is undone. Not every change can be: a sale parked or reloaded while
+        stale, taxed again at other rates, or with a split line stays stale. A change on the payment screen shows that
+        sentence at once, and again after a payment is voided there, because without a reader the card is charged on a
+        separate terminal before the payment is recorded. A reader not yet asked is not asked (`coupon_carry_stale`);
+        the answer of one already asked is always recorded. A payment in motion can still be reached (ADR-091's rule
+        for a stopped sale).
       - Status: the closed-session part is implemented (PR B, D2). Until the Needs-attention reopen row lands, the explicit
         choice exists only at the pos API. That row is not parked; Front desk, 2026-11-21, set its place: "finish coupon B
         as planned; then take the gap items that unblock the most connector rows before the Needs-attention row".

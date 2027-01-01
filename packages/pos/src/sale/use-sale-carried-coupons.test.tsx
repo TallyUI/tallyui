@@ -4,8 +4,10 @@ import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { createRxDatabase, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { defaultPaymentMethods } from '@tallyui/core';
 import { createOrderBuilder, orderDraftSchema, writeOrderDraft, type Order } from '../order';
 import { couponPricingBasis } from '../order/order-builder';
+import { createSimulatedDriver, type CollectResult } from '../payment-driver';
 import { posOrderCollection, type PosOrder } from '../pos-order';
 import { toOrderCreateEnvelope } from '../pos-order/command';
 import { finalizeOrder } from '../pos-order/finalize';
@@ -13,7 +15,7 @@ import { reopenRefusedOrder } from '../pos-order/reopen';
 import { registerSessionCreator } from '../register/schemas';
 import { createTaxContext, TaxProvider } from '../tax';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { ADDRESS_CHANGE_REFUSED, COUPON_CARRIED, COUPON_CARRY_STALE, COUPONS_REPRICING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, useSale } from './use-sale';
+import { ADDRESS_CHANGE_REFUSED, COUPON_CARRIED, COUPON_CARRY_STALE, COUPONS_REPRICING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, SALE_UNCHECKED, useSale } from './use-sale';
 
 const currency = 'EUR', code = 'refused-save';
 const taxProps = { pricesIncludeTax: true, ratesPpm: { default: 190000 } };
@@ -324,6 +326,11 @@ describe('useSale carried coupons', () => {
       }
     }
     const quantity = (result: Result, value: number) => act(() => { expect(result.current.setQuantity(result.current.order.lineItems[1].id, value)).toBeNull(); });
+    /** A customer with the same rates: the carried coupon is stale until the customer is taken off again. */
+    const ada = { id: 'customer-2', name: 'Ada' };
+    const pick = (result: Result, customer: typeof ada | null) => act(() => { result.current.setCustomer(customer); });
+    const voidCard = (result: Result) => act(() => { expect(result.current.voidTender(result.current.order.payments[0].id)).toBe(true); });
+    const addCard = (result: Result) => act(() => { expect(result.current.addTender({ ...card, status: 'pending', amountMinor: 1000 })).not.toBeNull(); });
     /** Pay with cash, then the second line goes to 2 on the payment screen. */
     async function staleOnScreen() {
       const till = await resume(draft({ unpaid: true })), { result } = till;
@@ -434,9 +441,11 @@ describe('useSale carried coupons', () => {
     });
 
     it('SCP14: taking the entered payment off is not refused', async () => {
-      const { result } = await resume(unpaidStale());
-      act(() => { result.current.startTender('cash'); });
-      expect(result.current.error).toBe(COUPON_CARRY_STALE);
+      const { result } = await resume(draft({ unpaid: true }));
+      act(() => { result.current.startTender('external'); });
+      expect(result.current).toMatchObject({ error: null, order: { payments: [{ method: 'external', amountMinor: 1626 }] } });
+      pick(result, ada);
+      expect(result.current).toMatchObject({ error: COUPON_CARRY_STALE, order: { payments: [{ amountMinor: 1626 }], couponPricesStale: true } });
       act(() => { result.current.setTender(null); });
       expect(result.current).toMatchObject({ error: null, order: { payments: [], couponPricesStale: true } });
     });
@@ -511,6 +520,132 @@ describe('useSale carried coupons', () => {
       act(() => { result.current.cancelTender(); });
       act(() => { result.current.startTender('cash'); });
       expect(result.current).toMatchObject({ stage: { kind: 'tender', method: 'cash' }, error: null, order: { totalMinor: 1626, payments: [] } });
+    });
+
+    it('SCP23: the card voided on the payment screen, the sentence is still there', async () => {
+      const { result } = await opened();
+      voidCard(result);
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: COUPON_CARRY_STALE, order: { payments: [{ status: 'voided' }] } });
+    });
+
+    it('SCP24: the card voided under another message, the sentence takes its place', async () => {
+      const { result } = await opened();
+      act(() => { expect(result.current.setAddresses({ country: 'DE' }, undefined)).toBe(false); });
+      expect(result.current.error).toBe(ADDRESS_CHANGE_REFUSED);
+      voidCard(result);
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: COUPON_CARRY_STALE });
+    });
+
+    it('SCP25: the card voided under a dropped-reference message, that message stays', async () => {
+      const { result } = await resume(draft({ unpaid: true }));
+      act(() => { result.current.startTender('cash'); });
+      addCard(result);
+      pick(result, ada);
+      act(() => { // in one tick, so the sale is stale before and after and the sentence is not told again
+        result.current.setCustomer(null);
+        expect(result.current.addTender({ method: 'external', amountMinor: 100, reference: 'a\u0000b' })).not.toBeNull();
+        result.current.setCustomer(ada);
+      });
+      const dropped = result.current.error;
+      expect(dropped).toContain("The terminal's payment reference couldn't be kept");
+      voidCard(result);
+      expect(result.current).toMatchObject({ error: dropped, order: { couponPricesStale: true, payments: [{ status: 'voided' }, { amountMinor: 100 }] } });
+    });
+
+    it('SCP26: the card voided, then the customer taken off: the sentence goes and payments are taken', async () => {
+      const { result } = await resume(draft({ unpaid: true }));
+      act(() => { result.current.startTender('cash'); });
+      addCard(result);
+      pick(result, ada);
+      voidCard(result);
+      expect(result.current.error).toBe(COUPON_CARRY_STALE);
+      pick(result, null);
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null });
+      act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 1626 })).not.toBeNull(); });
+      expect(result.current).toMatchObject({ error: null, order: { balanceDueMinor: 0 } });
+    });
+
+    it('SCP27: a card voided on a sale that is not stale leaves no message', async () => {
+      const { result } = await resume(draft({ unpaid: true }));
+      act(() => { result.current.startTender('cash'); });
+      addCard(result);
+      voidCard(result);
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null, order: { payments: [{ status: 'voided' }] } });
+    });
+
+    /** A fresh carried sale on the payment screen and a press on Send, held at the read of the stored orders just before the reader is asked. */
+    async function sent() {
+      const till = await resume(draft({ unpaid: true }), { orders: db.pos_orders }), { result } = till;
+      act(() => { result.current.startTender('cash'); });
+      let letIn!: () => void, say!: (answer: CollectResult) => void, reply!: ReturnType<typeof result.current.collectTerminalLeg>;
+      const held = new Promise<void>((resolve) => { letIn = resolve; }), storage = db.pos_orders.storageInstance, query = storage.query.bind(storage);
+      const read = vi.spyOn(storage, 'query').mockImplementationOnce(async (prepared) => { await held; return query(prepared); });
+      const collect = vi.fn(() => new Promise<CollectResult>((resolve) => { say = resolve; }));
+      const [cash] = defaultPaymentMethods(), method = { ...cash, id: 'card', kind: 'card', capture: { ...cash.capture, mode: 'server' } } as typeof cash;
+      act(() => { reply = result.current.collectTerminalLeg({ driver: { ...createSimulatedDriver(), collect }, method, amountMinor: 1626, transport: 'bluetooth' }); });
+      await act(async () => { await vi.waitFor(() => expect(read).toHaveBeenCalled()); });
+      expect(collect).not.toHaveBeenCalled();
+      /** The read ends, and the reader is asked. */
+      const asked = async () => {
+        await act(async () => { letIn(); await vi.waitFor(() => expect(collect).toHaveBeenCalledTimes(1)); });
+      };
+      const captured = async () => {
+        await act(async () => { say({ outcome: 'captured', amountMinor: 1626, providerRefs: { paymentIntentId: 'pi_new' }, receipt: {}, transport: 'bluetooth' }); await reply; });
+        return reply;
+      };
+      const ended = async () => { await act(async () => { letIn(); await reply; }); return reply; };
+      return { ...till, collect, asked, captured, ended };
+    }
+
+    // `ended` waits for the answer of Send, which a reader that was asked never gives: a till that asks it runs into the time limit.
+    it('SCP28: a customer picked before the reader is asked: it is not asked, and the payment failed', async () => {
+      const { result, collect, ended } = await sent();
+      pick(result, ada);
+      expect(await ended()).toMatchObject({ outcome: 'failed', failureReason: 'coupon_carry_stale', collect: null });
+      expect(collect).not.toHaveBeenCalled();
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: COUPON_CARRY_STALE, order: { payments: [{ status: 'failed', amountMinor: 1626 }] } });
+    });
+
+    it('SCP29: the customer taken off again before the reader is asked: it is asked', async () => {
+      const { result, asked, captured } = await sent();
+      pick(result, ada);
+      pick(result, null);
+      await asked();
+      expect(await captured()).toMatchObject({ outcome: 'captured' });
+      expect(result.current).toMatchObject({ error: null, order: { balanceDueMinor: 0, payments: [{ status: 'captured' }] } });
+    });
+
+    it('SCP30: a customer picked while the reader collects: its answer is recorded', async () => {
+      const { result, asked, captured } = await sent();
+      await asked();
+      pick(result, ada);
+      expect(result.current.error).toBe(COUPON_CARRY_STALE);
+      expect(await captured()).toMatchObject({ outcome: 'captured', failureReason: null });
+      expect(result.current.order).toMatchObject({ couponPricesStale: true, payments: [{ status: 'captured', amountMinor: 1626, paymentIntentId: 'pi_new' }] });
+    });
+
+    it('SCP31: stale, and the read finds the order that finished the sale: that is the reason', async () => {
+      const { result, saved, collect, ended } = await sent();
+      await db.pos_orders.insert(finalizeOrder({ ...draft(), id: saved.id }, { capabilities: { orderCreate: 12, coupons: true } }));
+      pick(result, ada);
+      expect(await ended()).toMatchObject({ outcome: 'failed', failureReason: 'finished_elsewhere' });
+      expect(collect).not.toHaveBeenCalled();
+    });
+
+    it('SCP32: a filled-in payment is not taken when Complete cannot read the stored orders of a stale sale', async () => {
+      const options: Partial<SaleOptions> = { orders: db.pos_orders };
+      const { result, rerender, onSaleCompleted } = await resume(draft({ unpaid: true }), options);
+      act(() => { result.current.startTender('external'); });
+      pick(result, ada);
+      const { payments } = result.current.order;
+      expect(payments).toMatchObject([{ method: 'external', amountMinor: 1626 }]);
+      options.orders = null;
+      rerender();
+      await act(async () => { await result.current.complete(); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: SALE_UNCHECKED });
+      expect(result.current.order.payments).toEqual(payments);
+      expect(result.current.order.payments[0].takenAt).toBeUndefined();
+      expect(onSaleCompleted).not.toHaveBeenCalled();
     });
   });
 });

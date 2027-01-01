@@ -859,6 +859,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (due <= 0 || !(method === 'external' && amountMinor === due || method === 'cash' && amountMinor >= due)) return;
     const takenAt = new Date().toISOString(), where = takenWhere({}, legSessionId(), opts.registerId);
     return () => {
+      if (carryRefusal()) return; // complete() refuses this sale, so the amount filled in was never taken
       if (builderNow.current !== builder || !builder.getSnapshot().payments.some(p => p.id === id && preFilled(p))) return;
       builder.takePayment(id, { takenAt, amountMinor: due, ...where,
         ...(method === 'cash' ? { tenderedMinor: amountMinor, changeMinor: amountMinor - due } : {}) });
@@ -1276,9 +1277,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (tender) addOne(tender, false);
   }
 
-  /** addTender, voidTender and removeTender changed the tenders: a stale error goes, a dropped-reference message stays. */
+  /** addTender, voidTender and removeTender changed the tenders: a stale error goes, a dropped-reference message stays. A payment screen that takes no money for its stale carried coupon says so again. */
   function clearStaleError() {
-    setError((current) => current?.startsWith(REFERENCE_DROPPED) ? current : null);
+    const refusal = stageNow.current.kind === 'tender' && !settleOnlyNow.current && returnRefusal() === null ? carryRefusal() : null;
+    setError((current) => current?.startsWith(REFERENCE_DROPPED) ? current : refusal);
   }
 
   function markVoided(paymentId: string) {
@@ -1476,21 +1478,23 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return queueLiveDraft(drafts);
   }
 
-  /** One press on Send: why the reader is not asked for this leg. The stored orders are read once; asked again, it looks at the leg and at the sentence shown now. */
+  /** One press on Send: why the reader is not asked for this leg. The stored orders are read once; asked again, it looks at the leg, at the sentence shown now and at the carried coupon. */
   function collectRefusal() {
     let read = false;
     return (legId: string): string | null | Promise<string | null> => {
       const known = () => {
         const leg = builderNow.current.getSnapshot().payments.find(({ id }) => id === legId);
         if (!leg || legStatus(leg) !== 'pending') return 'cancelled';
-        return finishedElsewhereNow.current === null ? null : 'finished_elsewhere';
+        if (finishedElsewhereNow.current !== null) return 'finished_elsewhere';
+        return carryRefusal() === null ? null : 'coupon_carry_stale';
       };
       const sale = builderNow.current.getSnapshot(), refusal = known();
       if (refusal || read || !opts.orders || !mustAskOrders(sale)) return refusal;
       read = true;
       return successorsOf(opts.orders, sale.id).then((rows) => {
         if (rows.length && builderNow.current.getSnapshot().id === sale.id) seenFinished.add(sale.id);
-        return known() ?? (rows.length ? 'finished_elsewhere' : null);
+        const now = known();
+        return rows.length && now !== 'cancelled' ? 'finished_elsewhere' : now; // before the coupon: the sale is already paid
       });
     };
   }
@@ -2347,7 +2351,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     },
     /** collectTerminalLeg on this sale, in the sale's currency: records the pending leg, asks the reader, applies the outcome. Call it from a press, never an effect.
      * A sale another order finished is not paid twice: `refused` with the `finishedElsewhere` sentence as the error and no leg while that is set;
-     * a leg `failed` with `finished_elsewhere` when the other order is found after the press, before the reader is asked. */
+     * a leg `failed` with `finished_elsewhere` when the other order is found after the press, before the reader is asked, or with
+     * `coupon_carry_stale` when the sale's carried coupon went stale in that time. */
     collectTerminalLeg(input: Omit<CollectTerminalLegInput, 'sale' | 'currency'>): Promise<TerminalLegResult> {
       if (finishedElsewhere !== null) {
         setError(finishedElsewhere);

@@ -53,7 +53,7 @@ export interface TerminalLegResult {
   amountMinor: number | null;
   outcome: TerminalLegOutcome;
   /** The driver's reason, `invalid_amount`, `under_charge` or `over_charge` (partial recorded), `partial_unrecorded` (write refused), a rejection's message, or null.
-   * When the reader was never asked: `finished_elsewhere` (another order finished this sale) or `cancelled` (Cancel was pressed first, or the leg was voided or removed, or the sale replaced, meanwhile). */
+   * When the reader was never asked: `finished_elsewhere` (another order finished this sale), `coupon_carry_stale` (the sale's carried coupon no longer fits it) or `cancelled` (Cancel was pressed first, or the leg was voided or removed, or the sale replaced, meanwhile). */
   failureReason: string | null;
   /** The driver's result, or null when collect rejected or never ran. The caller reads providerRefs and receipt from it. */
   collect: CollectResult | null;
