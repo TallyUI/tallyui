@@ -1,10 +1,18 @@
 import * as React from 'react';
 import { afterEach, describe, expect, it, vi } from 'vitest';
 import { cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { PortalHost } from '@tallyui/primitives';
 import { LinePopover } from '../sale/line-popover';
 import { PriceForm, quickKeys } from '../sale/price-form';
 
-afterEach(() => cleanup());
+const wide = { width: 1280, height: 800, scale: 1, fontScale: 1 };
+let dimensions = wide;
+vi.mock('react-native', async (importOriginal) => ({
+  ...await importOriginal<typeof import('react-native')>(),
+  useWindowDimensions: () => dimensions,
+}));
+
+afterEach(() => { cleanup(); dimensions = wide; });
 
 const EIGHT = [5, 10, 15, 20, 25, 30, 40, 50];
 /** Each drawn row's keys, top to bottom. */
@@ -42,10 +50,13 @@ describe('the rows the keys are drawn in', () => {
     expect(rows()).toEqual(expected);
   });
 
-  it.each(['apply', 'close'] as const)('QK9: eight keys go three to a row in the line popover (%s), and the last one sets its price', (commit) => {
+  it.each([
+    ['apply', wide], ['close', wide], ['apply', { ...wide, width: 390, height: 844 }], ['close', { ...wide, width: 390, height: 844 }],
+  ] as const)('QK9: eight keys go three to a row in the line popover (%s, %o), and the last one sets its price', (commit, size) => {
+    dimensions = size;
     const onApply = vi.fn(() => null);
-    render(<LinePopover kind="price" lineName="Shirt" value={1000} currency="EUR" commit={commit} quickDiscounts={EIGHT} onApply={onApply} />);
-    fireEvent.click(screen.getByRole('button', { name: /Shirt/ }));
+    render(<><LinePopover kind="price" lineName="Shirt" value={1000} currency="EUR" commit={commit} quickDiscounts={EIGHT} onApply={onApply} /><PortalHost /></>);
+    fireEvent.click(screen.getByRole('button', { name: 'Edit price of Shirt' }));
     expect(rows()).toEqual([[5, 10, 15], [20, 25, 30], [40, 50]]);
     fireEvent.click(screen.getByTestId('price-discount-50'));
     fireEvent.click(screen.getByRole('button', { name: commit === 'apply' ? 'Apply' : 'Done' }));
