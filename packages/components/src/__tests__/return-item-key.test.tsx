@@ -176,14 +176,14 @@ it.each<[string, Options]>([['RK8: the app did not ask', { returnLines: undefine
 describe('approveReturn', () => {
   it.each<[string, (answer: Answer) => void, number, number]>([
     ['yes', yes, -1, 1900], ['no', (answer) => answer.resolve(false), 1, 2900],
-    ['an error', (answer) => answer.reject(new Error('offline')), 1, 2900]])('RK10: nothing is written before the answer; %s', async (_answer, say, quantity, total) => {
+    ['an error', (answer) => answer.reject(new Error('offline')), 1, 2900]])('RK10, RK24: nothing is written before the answer; %s', async (_answer, say, quantity, total) => {
     const { approveReturn, answer } = question(), t = till({}, { approveReturn });
     open();
     press(SIGN);
     expect(approveReturn).not.toHaveBeenCalled();
     press('done');
     t.holds(1, 2900);
-    expect(approveReturn.mock.calls).toEqual([[{ orderId: t.sale().order.id, lineId: t.id, name: 'Mug', quantity: -1 }]]);
+    expect(approveReturn.mock.calls).toEqual([[{ orderId: t.sale().order.id, lineId: t.id, name: 'Mug', quantity: -1, unitPriceMinor: 500 }]]);
     await answer(say);
     t.holds(quantity, total);
   });
@@ -251,6 +251,76 @@ describe('approveReturn', () => {
     press('step-down');
     expect(approveReturn).toHaveBeenCalledTimes(2);
   });
+
+  /** The mug at `quantity`, with a price typed in its Price form or its price popover. */
+  function priced(quantity: number, lineEditor: 'inline' | 'popover' = 'inline') {
+    const { approveReturn, answer } = question(), onPriceChange = vi.fn();
+    const t = till({}, { lineEditor, canEditPrice: true, approveReturn, onPriceChange });
+    t.set(quantity);
+    const type = (price: number) => {
+      if (lineEditor === 'popover') {
+        click('Edit price of Mug');
+        fireEvent.click(screen.getByTestId(`price-popover-keypad-key-${price}`));
+        return fireEvent.click(screen.getByTestId('price-popover-done'));
+      }
+      fireEvent.click(screen.getAllByText('Price', { ignore: '[role="columnheader"], [role="columnheader"] *' })[1]);
+      fireEvent.change(screen.getByTestId('price-input'), { target: { value: String(price) } });
+      fireEvent.change(screen.getByTestId('price-reason'), { target: { value: 'Old receipt' } });
+      return fireEvent.click(screen.getByTestId('price-apply'));
+    };
+    return { t, type, approveReturn, answer, onPriceChange, unitPrice: () => t.sale().order.lineItems.find((line) => line.id === t.id)!.unitPriceMinor };
+  }
+  it.each<['inline' | 'popover', string, (answer: Answer) => void, number, number]>([
+    ['inline', 'yes', yes, 700, 1700], ['popover', 'yes', yes, 700, 1700], ['inline', 'no', (answer) => answer.resolve(false), 500, 1900],
+    ['inline', 'an error', (answer) => answer.reject(new Error('offline')), 500, 1900],
+  ])('RK20: a higher price on a returned line asks first (%s); %s', async (lineEditor, _answer, say, price, total) => {
+    const { t, type, approveReturn, answer, onPriceChange, unitPrice } = priced(-1, lineEditor);
+    type(7);
+    expect(approveReturn.mock.calls).toEqual([[{ orderId: t.sale().order.id, lineId: t.id, name: 'Mug', quantity: -1, unitPriceMinor: 700 }]]);
+    expect(unitPrice()).toBe(500);
+    t.holds(-1, 1900);
+    expect(onPriceChange).not.toHaveBeenCalled();
+    await answer(say);
+    expect(unitPrice()).toBe(price);
+    t.holds(-1, total);
+    const reason = lineEditor === 'inline' ? 'Old receipt' : undefined;
+    expect(onPriceChange.mock.calls).toEqual(price === 700 ? [[{ lineId: t.id, fromMinor: 500, toMinor: 700, reason }]] : []);
+    expect(approveReturn).toHaveBeenCalledTimes(1);
+  });
+  it.each([['RK21: a lower price on a returned line', -1, 3, 2100], ['RK22: a higher price on a sold line', 1, 7, 3100]])('%s is written at once', (_row, quantity, price, total) => {
+    const { t, type, approveReturn, onPriceChange, unitPrice } = priced(quantity);
+    type(price);
+    expect(approveReturn).not.toHaveBeenCalled();
+    expect(unitPrice()).toBe(price * 100);
+    t.holds(quantity, total);
+    expect(onPriceChange).toHaveBeenCalledTimes(1);
+  });
+  it.each<[string, (t: Till) => unknown]>([
+    ['RK23: the quantity changed', (t) => t.set(-2)],
+    ['RK23: the price changed', (t) => act(() => { expect(t.sale().setUnitPrice(t.id, 600)).toBeNull(); })],
+    ['RK26: the payment screen opened', (t) => { act(() => { t.sale().startTender('cash'); }); expect(t.sale().stage.kind).toBe('tender'); }],
+  ])('%s: a yes to the price writes nothing', async (_row, change) => {
+    const { t, type, approveReturn, answer, onPriceChange } = priced(-1);
+    type(7);
+    expect(approveReturn).toHaveBeenCalledTimes(1);
+    await change(t);
+    const before = t.sale().order;
+    await answer(yes);
+    expect(t.sale().order).toEqual(before);
+    expect(onPriceChange).not.toHaveBeenCalled();
+  });
+  it('RK25: a yes is written on the payment screen where the cart stays editable', async () => {
+    const { approveReturn, answer } = question(), t = till({}, { lineEditor: 'inline', approveReturn });
+    t.set(-1);
+    act(() => { t.sale().startTender('cash'); });
+    expect(t.sale().stage.kind).toBe('tender');
+    click('Decrease Mug');
+    expect(approveReturn).toHaveBeenCalledTimes(1);
+    t.holds(-1, 1900);
+    await answer(yes);
+    expect(t.sale().stage.kind).toBe('tender');
+    t.holds(-2, 1400);
+  });
 });
 
 it('RK13: returned lines go off while the mug is at -2: plus is disabled, and the line can be removed', () => {
@@ -307,9 +377,10 @@ it('RK15: a number over the limit is refused with the sign too', () => {
 });
 
 // The sale takes whole quantities only, so the part quantity is drawn from a changed copy.
+const withMug = (sale: Sale, change: object): Sale => ({ ...sale, order: { ...sale.order,
+  lineItems: sale.order.lineItems.map((line) => (line.name === 'Mug' ? { ...line, ...change } : line)) } });
 it.each([['a negative price', { unitPriceMinor: -500 }], ['a part quantity', { quantity: 0.5 }]])('RK16: no key on a line with %s', (_row, change) => {
-  till({}, {}, (sale) => <Cart lineEditor="popover" lineCommit="close" sale={{ ...sale, order: { ...sale.order,
-    lineItems: sale.order.lineItems.map((line) => (line.name === 'Mug' ? { ...line, ...change } : line)) } }} />);
+  till({}, {}, (sale) => <Cart lineEditor="popover" lineCommit="close" sale={withMug(sale, change)} />);
   open();
   expect(query('keypad-key-3')).not.toBeNull();
   expect(query(SIGN)).toBeNull();
@@ -331,6 +402,29 @@ it('RK17: no picking by item on the payment screen while an item is returned', (
   expect(disabled(toggle())).toBe(true);
   fireEvent.click(toggle());
   expect(screen.queryByTestId('tender-pick-list')).toBeNull();
+});
+
+it.each([true, false])('RK27: the inline minus removes a line of 0.5 (returnLines: %s)', (returnLines) => {
+  const t = till({ returnLines }, {}, (sale) => <Cart sale={withMug(sale, { quantity: 0.5 })} />);
+  click('Decrease Mug');
+  t.holds(null, 2400);
+});
+
+it('RK28: an item returned mid-split clears every pick, and no line offers units to pick', () => {
+  let tender!: ReturnType<typeof useTender>;
+  function Bill({ sale }: { sale: Sale }) {
+    tender = useTender(sale);
+    return <><Cart sale={sale} picker={tender.picker} /><Tender sale={sale} tender={tender} /></>;
+  }
+  const t = till({}, {}, (sale) => <Bill sale={sale} />), shirts = t.sale().order.lineItems[0].id;
+  act(() => { t.sale().startTender('cash'); });
+  fireEvent.click(screen.getByTestId('tender-split-chip'));
+  for (let unit = 0; unit < 2; unit += 1) fireEvent.click(screen.getByTestId(`cart-line-${shirts}-pick-plus`));
+  expect(tender.state.pickedUnits).toEqual({ [shirts]: 2 });
+  t.set(-1);
+  expect(t.sale().stage.kind).toBe('tender');
+  expect(tender.state.pickedUnits).toEqual({});
+  expect(screen.queryAllByTestId(/-pick-plus$/)).toHaveLength(0);
 });
 
 it('RK18: draws a true minus sign and hands over the number', () => {

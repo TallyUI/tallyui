@@ -46,9 +46,9 @@ export function useTender(sale: Sale, methods?: PaymentMethodDescriptor[]): { st
   }, [stage, methods, order.balanceDueMinor, order.payments]);
   const lines = splitUnitLines(order), paid = heldUnitsByLine(order.payments);
   const unpaid = unpaidUnitsByLine(lines, paid);
-  // v2 split-payments #by-item allows no pay by item on a sale with a returned item; TallyUI's return line is a negative-priced line.
-  // A return line can arrive mid-split (sale.add works in tender), so it clears every pick, as a plan does.
-  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
+  // v2 split-payments #by-item allows no pay by item on a sale with a returned item; TallyUI's is a line with a negative quantity (a returned item) or a negative price.
+  // A return line can arrive mid-split (sale.add and setQuantity work in tender), so it clears every pick, as a plan does.
+  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0 || line.quantity < 0);
   useEffect(() => {
     if (Object.keys(state.pickedUnits).length === 0) return;
     const picks = state.plan || hasReturn ? undefined : pickFigure(order, state.pickedUnits)?.picks;

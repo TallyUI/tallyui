@@ -38,8 +38,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   { sale: ReturnType<typeof useSale>;
     /** v2's Undo toast: called after one of the Cart's own controls removed a line, fee or shipping row (Remove, the strip's swipe, the popover's Remove or trash, − or a quantity of 0), with the row as it was just before. Pass it to `sale.restore()` to put the row back. Not called when the sale refused the remove, nor for removes the host makes itself. */
     onRemoved?: (removal: SaleRemoval) => void;
-    /** Asked before a write from the Cart gives back more than now (a line's quantity goes below 0, or further below), e.g. for a manager's approval. Nothing is written until it answers `true`, and then only if the line is still as it was. Absent: no question. */
-    approveReturn?: (input: { orderId: string; lineId: string; name: string; quantity: number }) => Promise<boolean>;
+    /** Asked before a write from the Cart gives back more than now (a line's quantity goes below 0, or further below, or the price of a line below 0 goes up), e.g. for a manager's approval. `quantity` and `unitPriceMinor` are the line's as they would be after the write. Nothing is written until it answers `true`, and then only if the line is still as it was. One question at a time: a write that needs another is dropped. Absent: no question. */
+    approveReturn?: (input: { orderId: string; lineId: string; name: string; quantity: number; unitPriceMinor: number }) => Promise<boolean>;
     /** #2497: Open Parked on the notice that the till moved unfinished sales to Parked (sale.demoted). Absent: the notice offers Dismiss only. */
     onOpenParked?: () => void;
     /** Names each tax row from its rate. The second argument carries the row's own tax `code` (when it has one) and `ratePpm`, so two rates with the same percentage can be told apart. */
@@ -228,10 +228,15 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   // A line's price write, from the Price form or the price popover; the reason is passed only to onPriceChange.
   const applyPrice = (line: typeof order.lineItems[number], amount: number, reason?: string) => {
     const fromMinor = line.unitPriceMinor;
-    const refused = sale.setUnitPrice(line.id, amount);
-    if (refused === null) onPriceChange?.({ lineId: line.id, fromMinor, toMinor: amount, reason });
-    if (refused === null) setPriceError((now) => (now?.lineId === line.id ? null : now));
-    return refused;
+    const write = (to: typeof sale) => {
+      const refused = to.setUnitPrice(line.id, amount);
+      if (refused === null) onPriceChange?.({ lineId: line.id, fromMinor, toMinor: amount, reason });
+      if (refused === null) setPriceError((now) => (now?.lineId === line.id ? null : now));
+      return refused;
+    };
+    if (!approveReturn || !sale.returnLines || line.quantity >= 0 || amount <= fromMinor) return write(sale);
+    void askReturn(approveReturn, line, { quantity: line.quantity, unitPriceMinor: amount }, write);
+    return null;
   };
   // sale.remove returns nothing, so a refused remove (editRefusal, which sets sale.error) is read back from the builder, and the strip brings the row back.
   const removeLine = (id: string) => {
@@ -245,21 +250,24 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const latestSale = useRef<typeof sale | null>(null);
   useLayoutEffect(() => { latestSale.current = readOnly ? null : sale; return () => { latestSale.current = null; }; });
   const asking = useRef(false);
-  const askReturn = async (ask: NonNullable<typeof approveReturn>, { id, name, quantity: from, unitPriceMinor }: typeof order.lineItems[number], quantity: number) => {
+  // Asks for the line as it would be (`next`), then calls `write` after a yes, if nothing it was asked about has changed.
+  const askReturn = async (ask: NonNullable<typeof approveReturn>, { id, name, quantity, unitPriceMinor }: typeof order.lineItems[number],
+    next: { quantity: number; unitPriceMinor: number }, write: (to: typeof sale) => unknown) => {
+    if (asking.current) return;
     asking.current = true;
     let approved = false;
-    try { approved = await ask({ orderId: order.id, lineId: id, name, quantity }) === true; } catch { /* No answer is a no. */ }
+    try { approved = await ask({ orderId: order.id, lineId: id, name, ...next }) === true; } catch { /* No answer is a no. */ }
     asking.current = false;
     // `removal` reads the sale as it is now, not as last drawn.
     const now = latestSale.current, held = now?.removal('line', id), line = held?.item as typeof order.lineItems[number] | undefined;
     // `returnLines` too: without it the write would remove the line.
-    if (approved && now?.returnLines && now.stage.kind === 'cart' && held?.orderId === order.id
-      && line?.quantity === from && line.unitPriceMinor === unitPriceMinor) now.setQuantity(id, quantity);
+    if (approved && now?.returnLines && now.stage.kind !== 'receipt' && now.stage.kind === sale.stage.kind && held?.orderId === order.id
+      && line?.quantity === quantity && line.unitPriceMinor === unitPriceMinor) write(now);
   };
   const setQuantity = (line: typeof order.lineItems[number], quantity: number) => {
     const { id } = line;
     if (approveReturn && sale.returnLines && quantity < 0 && quantity < line.quantity) {
-      if (!asking.current) void askReturn(approveReturn, line, quantity);
+      void askReturn(approveReturn, line, { quantity, unitPriceMinor: line.unitPriceMinor }, (to) => to.setQuantity(id, quantity));
       return null;
     }
     const before = quantity <= 0 ? sale.removal('line', id) : null;
@@ -321,7 +329,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     ]}>
       <View className="flex-row gap-4 px-3 py-2">
         <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.decrease_line', { name: line.name })}
-          onPress={() => setQuantity(line, line.quantity - 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">−</Text></Pressable>
+          // A part below 1 goes to 0, which removes the line: less than 0 would be a part return, which is refused.
+          onPress={() => setQuantity(line, line.quantity > 0 && line.quantity < 1 ? 0 : line.quantity - 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">−</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.increase_line', { name: line.name })}
           disabled={plusDisabled} accessibilityState={{ disabled: plusDisabled }}
           onPress={() => sale.setQuantity(line.id, line.quantity + 1)} className={`rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center${plusDisabled ? ' opacity-50' : ''}`}><Text className="text-center text-foreground">+</Text></Pressable>
