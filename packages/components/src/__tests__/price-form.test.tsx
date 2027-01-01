@@ -91,23 +91,23 @@ describe('PriceForm', () => {
     expect(ten.getAttribute('aria-selected')).toBeNull();
   });
 
-  it("draws v2's first three keys in order, lights the pressed one and applies the price less its percent", () => {
+  it("draws v2's keys in order, lights the pressed one and applies the price less its percent", () => {
     const onApply = vi.fn().mockReturnValue(null);
     render(<PriceForm lineName="Shirt" currency="EUR" currentMinor={1250} quickDiscounts={[5, 10, 15, 20]}
       onApply={onApply} onClose={vi.fn()} />);
     const keys = screen.getAllByRole('button').filter((key) => key.getAttribute('aria-label')?.startsWith('Discount'));
     expect(keys.map((key) => [key.textContent, key.getAttribute('aria-label')]))
-      .toEqual([['−5%', 'Discount (5%)'], ['−10%', 'Discount (10%)'], ['−15%', 'Discount (15%)']]);
+      .toEqual([['−5%', 'Discount (5%)'], ['−10%', 'Discount (10%)'], ['−15%', 'Discount (15%)'], ['−20%', 'Discount (20%)']]);
     const selected = () => keys.map((key) => {
       expect(key.getAttribute('aria-selected')).toBeNull();
       return key.getAttribute('aria-pressed');
     });
     fireEvent.click(screen.getByTestId('price-discount-10'));
-    expect(selected()).toEqual(['false', 'true', 'false']);
+    expect(selected()).toEqual(['false', 'true', 'false', 'false']);
     expect(screen.getByTestId('price-quick-draft').textContent)
       .toBe(`${formatMoney({ amount: 1250, currency: 'EUR' })} −10% → ${formatMoney({ amount: 1125, currency: 'EUR' })}`);
     fireEvent.click(screen.getByTestId('price-discount-10'));
-    expect(selected()).toEqual(['false', 'false', 'false']);
+    expect(selected()).toEqual(['false', 'false', 'false', 'false']);
     expect(screen.queryByTestId('price-quick-draft')).toBeNull();
     fireEvent.click(screen.getByTestId('price-discount-10'));
     fireEvent.click(screen.getByTestId('price-apply'));

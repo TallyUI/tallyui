@@ -69,7 +69,7 @@ export interface LinePopoverProps {
   value: number;
   /** Writes the new value; returns a refusal to show, or null once applied. */
   onApply: (value: number) => string | null;
-  /** Price only: v2's quick-discount keys, the first three valid percentages (as PriceForm's). */
+  /** For prices, v2's quick-discount keys show up to eight distinct valid percentages, smallest first (as in PriceForm). */
   quickDiscounts?: readonly number[];
   /** The trigger's text classes (the cell's alignment and tone). */
   textClassName?: string;

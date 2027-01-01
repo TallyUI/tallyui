@@ -20,15 +20,16 @@ export function parsePrice(text: string, currency: string, format?: MoneyFormat)
 }
 
 const button = 'rounded-md border border-border px-3 py-2 min-h-11 items-center justify-center';
-/** v2's price keypad draws three quick keys (`QUICK_KEYS`, WCPOS `components/src/price-keypad/index.tsx`). */
-const QUICK_KEYS = 3;
+/** v2's price keypad draws up to eight quick keys, smallest first (WCPOS `components/src/price-keypad/quick-keys.ts`). */
+const QUICK_KEYS = 8;
 
 /** `currentMinor` less `percent` (to two places), half up at the minor unit, as v2's `draftPrice` rounds. */
 export const lessPercent = (currentMinor: number, percent: number) =>
   Math.round(currentMinor * (10000 - Math.round(percent * 100)) / 10000);
 
-/** The quick keys drawn: the first three valid percentages (0 < n ≤ 100). */
-export const quickKeys = (list: readonly number[] = []) => list.filter((n) => Number.isFinite(n) && n > 0 && n <= 100).slice(0, QUICK_KEYS);
+/** Draw up to eight distinct percentages (0 < n ≤ 100), smallest first. */
+export const quickKeys = (list: readonly number[] = []) =>
+  [...new Set(list.filter((n) => Number.isFinite(n) && n > 0 && n <= 100))].sort((a, b) => a - b).slice(0, QUICK_KEYS);
 
 // The compact panel clips focus rings drawn outside the keys.
 const insetFocus = 'web:focus-visible:outline-none web:focus-visible:ring-2 web:focus-visible:ring-inset web:focus-visible:ring-ring';
@@ -43,15 +44,25 @@ export function QuickDiscountKeys({ keys, percent, onPress, flush, sheet }: {
   const t = useT();
   const cell = sheet ? 'min-h-11 flex-1 items-center justify-center rounded-lg border'
     : flush ? `h-12 flex-1 items-center justify-center px-0 ${insetFocus}` : 'min-h-11 flex-1 items-center justify-center rounded-md px-3 py-2';
-  return <View testID="price-quick-discounts" className={sheet ? 'flex-row gap-2' : flush ? 'flex-row border-b border-border' : 'flex-row border-y border-border py-1'}>
-    {keys.map((key) => <Pressable key={key} testID={`price-discount-${key}`} accessibilityRole="button"
+  const buttons = keys.map((key) => <Pressable key={key} testID={`price-discount-${key}`} accessibilityRole="button"
       accessibilityLabel={t('pos_cart.discount_percent', { percent: key })} accessibilityState={{ selected: key === percent }}
       // v2 Chip: a toggle button is aria-pressed on web (aria-selected is not allowed on role button); accessibilityState.selected is the native announcement.
       aria-pressed={key === percent} onPress={() => onPress(key)}
       className={sheet ? `${cell} ${key === percent ? 'bg-selected border-selected' : 'bg-transparent border-border'}`
         : `${cell} ${key === percent ? 'bg-primary web:hover:bg-primary active:bg-primary' : 'web:hover:bg-accent active:bg-accent'}`}>
       <Text className={`text-sm font-semibold ${key === percent ? (sheet ? 'text-foreground' : 'text-primary-foreground') : 'text-primary'}`}>{`−${key}%`}</Text>
-    </Pressable>)}
+    </Pressable>);
+  if (keys.length <= 4) return <View testID="price-quick-discounts" className={sheet ? 'flex-row gap-2' : flush ? 'flex-row border-b border-border' : 'flex-row border-y border-border py-1'}>
+    {buttons}
+  </View>;
+  const rows = [];
+  for (let i = 0; i < keys.length; i += 3) {
+    rows.push(<View key={keys[i]} className={sheet ? 'flex-row gap-2' : flush && i + 3 < keys.length ? 'flex-row border-b border-border' : 'flex-row'}>
+      {buttons.slice(i, i + 3)}
+    </View>);
+  }
+  return <View testID="price-quick-discounts" className={sheet ? 'gap-2' : flush ? 'border-b border-border' : 'border-y border-border py-1'}>
+    {rows}
   </View>;
 }
 
@@ -59,7 +70,7 @@ export function QuickDiscountKeys({ keys, percent, onPress, flush, sheet }: {
 export function PriceForm({ lineName, currency, currentMinor, onApply, onClose, quickDiscounts = [] }: {
   lineName: string; currency: string; currentMinor: number;
   onApply: (amountMinor: number, reason?: string) => string | null; onClose: () => void;
-  /** Percentages off the current price, as v2's price-keypad keys; the first three valid ones (0 < n ≤ 100) are drawn. */
+  /** v2's price keypad draws up to eight distinct percentages off the current price (0 < n ≤ 100), smallest first. */
   quickDiscounts?: readonly number[];
 }): JSX.Element {
   const t = useT();
