@@ -514,20 +514,20 @@ it.each([
   ['25% on a percent fee stayed on an exempt sale', tax.taxRates.high, tax.taxRates.high, 3672, 3672, 1512],
 ])('RK31: %s at the store while the sale was parked, and its payment is voided while the manager is asked', { timeout: 20_000 }, async (row, before, after, held, voided, returned) => {
   const onFee = row.includes('percent fee'); // the fee is taxed then, and the line is not
-  const exempt = row.includes('exempt'), rates = { ...tax, pricesIncludeTax: exempt && !onFee };
+  const exempt = row.includes('exempt'); // the price of the line, or the fee, includes its tax then
   db = await createRxDatabase<{ pos_drafts: RxCollection }>({ name: `returnkey${Math.random().toString(36).slice(2)}`, multiInstance: false,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
   await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
-  const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext({ ...rates, taxRates: { ...tax.taxRates, low: before } }) });
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext({ ...tax, taxRates: { ...tax.taxRates, low: before } }) });
   builder.addLine({ productId: '10', variantId: '10', name: 'Shirt', quantity: 2, unitPrice: { amount: 1200, currency: 'EUR' } });
-  builder.addLine({ productId: 'engraving', variantId: 'engraving', name: 'Engraving', unitPrice: { amount: 1000, currency: 'EUR' },
+  builder.addLine({ productId: 'engraving', variantId: 'engraving', name: 'Engraving', unitPrice: { amount: 1000, currency: 'EUR', ...(exempt && !onFee ? { taxInclusive: true } : {}) },
     ...(onFee ? { taxStatus: 'none' } : { taxClass: 'low' }) });
   if (onFee) builder.addFee({ name: 'Service', amountMinor: 0, percent: 10, taxClass: 'low', ...(exempt ? { amountIncludesTax: true } : {}) });
   if (exempt) builder.setTaxExempt(true);
   builder.addPayment({ method: 'external', status: 'pending', amountMinor: 1000 });
   const parked = builder.getSnapshot();
   await writeOrderDraft(db.pos_drafts, parked);
-  const now = createTaxContext({ ...rates, taxRates: { ...tax.taxRates, low: after } });
+  const now = createTaxContext({ ...tax, taxRates: { ...tax.taxRates, low: after } });
   const { approveReturn, answer } = question();
   const t = till({ drafts: db.pos_drafts, autosave: false, capabilities: { ...store!, taxExempt: true }, taxContextFor: () => ({ taxContext: now,
     location: { taxBasedOn: 'billing', location: { country: '', state: '', city: '', postcode: '' }, addressUsed: 'base' } }) }, { approveReturn });
