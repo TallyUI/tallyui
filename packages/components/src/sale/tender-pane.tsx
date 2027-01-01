@@ -721,7 +721,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   }
 
   const alternate = terminal ?
-    <TerminalLegView amountMinor={terminal.amountMinor} currency={order.currency} phase={terminal.phase} outcome={terminal.outcome} failureReason={terminal.failureReason}
+    <TerminalLegView amountMinor={terminal.amountMinor} currency={order.currency} phase={terminal.phase} outcome={terminal.outcome}
+      failureReason={terminal.failureReason === 'coupon_carry_stale' && sale.finishedElsewhere ? 'finished_elsewhere' : terminal.failureReason}
       method={terminal.method} driver={terminal.driver} onChooseAnother={() => setTerminal(null)}
       onCancel={() => {
         setTerminal((current) => current && { ...current, phase: 'cancelling' });
