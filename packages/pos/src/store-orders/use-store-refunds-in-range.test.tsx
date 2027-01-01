@@ -427,6 +427,16 @@ describe('useStoreRefundsInRange', () => {
       expect('unreadableOrders' in result.current).toBe(false);
     });
 
+    it('GO16 still names an unreadable order of an earlier page when a later page fails', async () => {
+      const boom = new Error('boom');
+      const pages = [Promise.resolve(page([refund('rX', 'X')], { hasMore: true })), Promise.reject(boom)];
+      const connector = { ...store([], [], ['X']), listRefunds: () => pages.shift()! } as unknown as TallyConnector;
+      const { result } = render(connector, scoped);
+      await waitFor(() => expect(result.current.error).toBe(boom));
+      expect(ids(result.current.unscoped)).toEqual(['rX']);
+      expect(result.current.unreadableOrders).toEqual(['X']);
+    });
+
     it('GO15 stops as before with a connector that rejects whatever it is passed', async () => {
       const boom = new Error('unexpected response');
       const connector = { listRefunds: async () => page([refund('rX', 'X')]), getOrders: () => Promise.reject(boom) } as unknown as TallyConnector;

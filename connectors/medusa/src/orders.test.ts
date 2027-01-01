@@ -354,6 +354,14 @@ describe('Medusa order history', () => {
     await expect(getOrders(context, asked)).rejects.toMatchObject({ code: 'server' });
   });
 
+  it('GO17 getOrders rejects with an error that is not about the data', async () => {
+    const error = new TypeError('boom');
+    const answer = new Response();
+    vi.spyOn(answer, 'json').mockResolvedValueOnce({ order: { ...L[0], get status() { throw error; } } });
+    vi.spyOn(globalThis, 'fetch').mockResolvedValueOnce(answer);
+    await expect(getOrders(context, [L[0].id], { onUnreadable: vi.fn() })).rejects.toBe(error);
+  });
+
   it('GO8 getOrders still rejects for credentials and a server failure with onUnreadable', async () => {
     const told = vi.fn();
     const spy = vi.spyOn(globalThis, 'fetch');
