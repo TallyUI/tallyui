@@ -196,7 +196,7 @@ export function createVendureOrders(options: { pricesIncludeTax?: boolean; tally
       return { orders: items.map((o) => toVendureStoreOrder(o, pricesIncludeTax, options.moneyPrecision)), hasMore: skip + items.length < totalItems, total: totalItems };
     },
 
-    async getOrders(context: SyncContext, ids: readonly string[]) {
+    async getOrders(context: SyncContext, ids: readonly string[], { onUnreadable } = {}) {
       const wanted = [...new Set(ids.filter((id) => id.length > 0))];
       const orders: StoreOrder[] = [];
       for (const id of wanted) {
@@ -204,7 +204,15 @@ export function createVendureOrders(options: { pricesIncludeTax?: boolean; tally
         if (order === null) continue;
         // Never placed: a cart, not order history.
         if (order.orderPlacedAt === null) continue;
-        orders.push(toVendureStoreOrder(order, pricesIncludeTax, options.moneyPrecision));
+        let mapped: StoreOrder;
+        try {
+          mapped = toVendureStoreOrder(order, pricesIncludeTax, options.moneyPrecision);
+        } catch (error) {
+          if (!onUnreadable) throw error;
+          onUnreadable(id);
+          continue;
+        }
+        orders.push(mapped);
       }
       return orders;
     },

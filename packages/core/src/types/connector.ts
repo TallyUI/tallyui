@@ -619,10 +619,12 @@ export interface TallyConnector {
   /** The ListOrdersQuery sorts listOrders honours, each key with each direction it serves together with every filter and search listOrders accepts. Absent or empty: none; listOrders refuses any sort and a UI shows no sort control. */
   orderSorts?: readonly OrderSort[];
   /**
-   * The given orders by store id (ADR-081), in the order asked; an id the store does not have is left out. Online only,
-   * read-only; rejects as `listOrders`. `undefined` when the connector has no order history.
+   * The given orders by store id (ADR-081), in the order asked. An id the store does not have is left out and never named.
+   * With `onUnreadable`, an order the store sent but the connector cannot read is left out and its id is passed to
+   * the callback. Without it the call rejects. Online only, read-only. Otherwise rejects as `listOrders`.
+   * `undefined` when the connector has no order history.
    */
-  getOrders?: (context: SyncContext, ids: readonly string[]) => Promise<StoreOrder[]>;
+  getOrders?: (context: SyncContext, ids: readonly string[], options?: { onUnreadable?: (id: string) => void }) => Promise<StoreOrder[]>;
   /**
    * Settles an order the store created before it refused the sale: online only, never through the outbox. `cancel`
    * cancels it only when the store's own current record shows nothing paid; `pay` records the till's unrecorded legs

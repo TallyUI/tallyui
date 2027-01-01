@@ -27,6 +27,8 @@ export interface StoreRefundsInRange {
   orphans: StoreRefundOrphan[];
   /** Rows that could not be read, and bad rows that could not be placed. Pass it to `salesFigures` as `unreadableRefunds`. */
   unreadable: number;
+  /** Distinct ids of refunds' orders the connector could not read, in the order reported. Absent when none. */
+  unreadableOrders?: string[];
   unscoped: StoreRefund[];
   otherCurrency: OtherCurrencyRefunds[];
   progress: OrderDownloadProgress | null;
@@ -40,7 +42,7 @@ const PER_PAGE = 100;
 const STALLED = 'listRefunds answered hasMore: true with a page that added no new refund';
 const SCOPE_FIELDS = ['storeId', 'cashierId', 'registerId', 'createdVia'] as const;
 
-type Sorted = Pick<StoreRefundsInRange, 'orphans' | 'unscoped' | 'otherCurrency' | 'unreadable'> & { refunds: ReportRefund[] };
+type Sorted = Pick<StoreRefundsInRange, 'orphans' | 'unscoped' | 'otherCurrency' | 'unreadable' | 'unreadableOrders'> & { refunds: ReportRefund[] };
 type Read = Sorted & {
   connector: TallyConnector;
   context: SyncContext;
@@ -94,8 +96,9 @@ async function readPages(
  *   its unreadables not counted.
  * - Each fresh refund is sorted into exactly one place, so none is in two of `refunds`, `unscoped`, `otherCurrency`
  *   and `orphans`. When `getOrders` exists, each page fetches its not-yet-asked parent orders for their numbers.
- *   Without a set `scope` field, a failed fetch only leaves the numbers out. With a set field,
- *   an order not returned (or no `getOrders`) makes the refund `unscoped`; an order with a different value in any set
+ *   An order the connector reports as unreadable appears in `unreadableOrders` and is treated like a missing order.
+ *   Without a set `scope` field, an order not returned leaves only its number out. With a set field,
+ *   an order not returned (or no `getOrders`) makes the refund `unscoped`. An order with a different value in any set
  *   field puts it outside the report, in no list; else an order missing a set field makes it `unscoped`. Then a
  *   refund in `query.currency` is counted in `refunds`, in the store's order; any other goes to `otherCurrency`, one
  *   row per currency, sorted by code. `orphans` are kept as they come. Only `refunds` is ever summed.
@@ -103,14 +106,15 @@ async function readPages(
  *   `refunds` with its amount and kind as sent, so `salesFigures` names it in `uncountedRefunds` and sums nothing.
  *   One outside the report is in no list. One that would be `unscoped` or `otherCurrency`, or whose `refundedAt` cannot
  *   be read as an instant, only adds to `unreadable`.
- * - A page with `hasMore: false`, its orders resolved, finishes: `complete: true`, `progress: null`. Any other
- *   rejection, from `listRefunds` or a scoped `getOrders`, stops the read: `error` is it, `progress` is `null`, what was
- *   counted stays.
+ * - A page with `hasMore: false`, its orders resolved, finishes: `complete: true`, `progress: null`. Reporting an
+ *   unreadable order lets the read continue. If `getOrders` rejects, an unscoped read loses the page's order numbers.
+ *   A scoped read stops, as for any other `listRefunds` rejection. `error` holds the rejection, `progress` is `null`
+ *   and what was counted stays.
  * - Pass `refunds` to `salesFigures` only once `complete` is `true`. While `progress` is set the list is partial.
  *   After an `error` it is partial and `complete` stays `false`: the report shows the error and gives no refund
  *   figure. It does not fall back to the embedded basis, so it never passes `undefined` for a failed read. With a
  *   report `compare` period, `query.range` spans both periods. `unscoped`, `otherCurrency`, `orphans` and
- *   `unreadable` then count the whole read, not each period.
+ *   `unreadable` then count the whole read, and `unreadableOrders` covers both periods.
  * - A `query` that differs by value, or a new `connector` or `context`, abandons the read and starts again from
  *   page 1, showing none of the old rows; an equal new object changes nothing. Unmounting abandons the read.
  *
@@ -132,6 +136,8 @@ export function useStoreRefundsInRange(
     let live = true;
     const seen = new Set<string>();
     const asked = new Set<string>();
+    const unreadableOrders = new Set<string>();
+    const onUnreadable = (id: string) => { unreadableOrders.add(id); };
     const orders = new Map<string, StoreOrder>();
     /** What the pages so far added to `unreadable`, without the bad rows counted here. */
     let reported = 0;
@@ -146,7 +152,7 @@ export function useStoreRefundsInRange(
         const ids = [...new Set(fresh.map((refund) => refund.orderId))].filter((id) => !asked.has(id));
         ids.forEach((id) => asked.add(id));
         if (ids.length) {
-          const parents = connector.getOrders(context, ids);
+          const parents = connector.getOrders(context, ids, { onUnreadable });
           for (const order of await (scope.length ? parents : parents.catch(() => []))) orders.set(order.id, order);
         }
         if (!live) return;
@@ -187,11 +193,11 @@ export function useStoreRefundsInRange(
         total: first ? (page.total ?? null) : current.total,
         status: page.hasMore ? 'reading' : 'complete',
       };
-      setRead(current);
+      setRead({ ...current, unreadableOrders: [...unreadableOrders] });
     }).catch((error: unknown) => {
       if (!live) return;
       current = error instanceof StoreRefundsUnsupportedError ? { ...current, status: 'unsupported' } : { ...current, status: 'error', error };
-      setRead(current);
+      setRead({ ...current, unreadableOrders: [...unreadableOrders] });
     });
     // Abandons the read in flight on a new connector, context or query value, or on unmount, and clears its published
     // value so a switch back cannot show it; the memo's check covers the render before this cleanup runs.
@@ -207,9 +213,10 @@ export function useStoreRefundsInRange(
     // A read for another connector, context or query is stale: the current one is only starting.
     if (!read || read.connector !== connector || read.context !== context || read.key !== key) return STARTING;
     if (read.status === 'unsupported') return NO_DATED;
-    const { refunds, orphans, unreadable, unscoped, otherCurrency, downloaded, total } = read;
+    const { refunds, orphans, unreadable, unreadableOrders, unscoped, otherCurrency, downloaded, total } = read;
     const progress = read.status === 'reading' ? { downloaded, total } : null;
     const error = read.status === 'error' ? read.error : null;
-    return { refunds, orphans, unreadable, unscoped, otherCurrency, progress, error, complete: read.status === 'complete' };
+    return { refunds, orphans, unreadable, unscoped, otherCurrency, progress, error, complete: read.status === 'complete',
+      ...(unreadableOrders?.length ? { unreadableOrders } : {}) };
   }, [connector, context, key, read]);
 }
