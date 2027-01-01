@@ -507,20 +507,19 @@ it.each([
   ['10% became another 10%', [rate], [{ ...rate, id: 4, code: 'NEW' }], 3500, 3500, 1300],
   ['10% on a percent fee became 25%', [rate], tax.taxRates.high, 3774, 3825, null],
   ['10% on a percent fee stayed', [rate], [rate], 3774, 3774, 1554],
-  // Exempt: no rate shows on the sale, but an amount that includes its tax is still less that tax.
-  ['25% became 10% on an exempt sale', tax.taxRates.high, [rate], 3200, 3309, null],
-  ['25% stayed on an exempt sale', tax.taxRates.high, tax.taxRates.high, 3200, 3200, 1600],
+  // Exempt: no rate shows on the sale. A line's price never includes its tax there, so its rate moves nothing; a fee can, and is less that tax.
+  ['25% became 10% on an exempt sale', tax.taxRates.high, [rate], 3400, 3400, 1400],
   ['25% on a percent fee became 10% on an exempt sale', tax.taxRates.high, [rate], 3672, 3709, null],
   ['25% on a percent fee stayed on an exempt sale', tax.taxRates.high, tax.taxRates.high, 3672, 3672, 1512],
 ])('RK31: %s at the store while the sale was parked, and its payment is voided while the manager is asked', { timeout: 20_000 }, async (row, before, after, held, voided, returned) => {
   const onFee = row.includes('percent fee'); // the fee is taxed then, and the line is not
-  const exempt = row.includes('exempt'); // the price of the line, or the fee, includes its tax then
+  const exempt = row.includes('exempt'); // the fee includes its tax then
   db = await createRxDatabase<{ pos_drafts: RxCollection }>({ name: `returnkey${Math.random().toString(36).slice(2)}`, multiInstance: false,
     storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
   await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext({ ...tax, taxRates: { ...tax.taxRates, low: before } }) });
   builder.addLine({ productId: '10', variantId: '10', name: 'Shirt', quantity: 2, unitPrice: { amount: 1200, currency: 'EUR' } });
-  builder.addLine({ productId: 'engraving', variantId: 'engraving', name: 'Engraving', unitPrice: { amount: 1000, currency: 'EUR', ...(exempt && !onFee ? { taxInclusive: true } : {}) },
+  builder.addLine({ productId: 'engraving', variantId: 'engraving', name: 'Engraving', unitPrice: { amount: 1000, currency: 'EUR' },
     ...(onFee ? { taxStatus: 'none' } : { taxClass: 'low' }) });
   if (onFee) builder.addFee({ name: 'Service', amountMinor: 0, percent: 10, taxClass: 'low', ...(exempt ? { amountIncludesTax: true } : {}) });
   if (exempt) builder.setTaxExempt(true);

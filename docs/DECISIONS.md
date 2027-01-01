@@ -7829,7 +7829,7 @@ another sale without any of these.
     what was asked: nothing is written if the line's quantity, price or tax, a percent fee, the sale's customer or
     exemption, or its step changed meanwhile, or if the sale was parked. The tax includes the rates on the line: a
     resumed sale goes to today's rates when its payment ends (#3656). A percent fee counts because a returned line takes
-    its part of it down with it. On an exempt sale the rates behind the exemption are compared: an amount that includes
+    its part of it down with it. On an exempt sale the fee's tax behind the exemption is compared: a fee that includes
     its tax is less that tax there. While the host passes it, the tax of a returned custom line cannot be edited.
     Another exemption, customer, address, percent fee or catalogue price (on resume) later, or the end of a resumed
     sale's payment, can still raise what an approved line gives back, and is not asked about.
