@@ -1,5 +1,82 @@
 # @tallyui/components
 
+## 6.64.0
+
+### Minor Changes
+
+- 90c201a: Resuming the leftover copy of a finished store order now says that it holds a payment the finished order lacks, and that a manager can discard it and give that payment back. Before, `resume()` answered with `PARKED_SALE_UNCHECKED`, which asks the cashier to try again. It still does while a payment is in progress. New exported sentence: `SALE_FINISHED_ELSEWHERE_STORE_ORDER`.
+- 82320da: A sale with no products on it keeps its order discount, its coupons, its note and its custom fields when the store's tax settings or currency change. Before, the empty sale was made again without them and nothing was said, so the products added next were sold at full price.
+
+  Two things cannot stay. A fixed discount and any coupon go when the currency changed. A discount or a coupon goes when the new settings do not take it any more, or the coupon cannot be put on again (a coupon the store prices per line, when the change waited for the last product to be removed). The cashier is then told what went, for example "The store's settings changed, so the discount on this sale was removed. Check the sale before taking payment." `useSale` has this as `discountsRemoved`, with `dismissDiscountsRemoved()`, and `Cart` shows it until the cashier dismisses it, another sale is opened or the sale is finished. `Cart` has no setting that turns it off.
+
+  A store order that was opened for editing and emptied gives nothing to the sale that follows it: its discount and coupons are named in the notice, its note and custom fields go as before.
+
+- e0bfaf3: A "Return item" key on the cart's quantity keypad turns a line into a returned one and back, as in WCPOS v2. − goes on below -1, and a returned quantity is drawn with a true minus sign.
+
+  It is off until the app asks for it: pass `returnLines: true` to `useSale`. The key shows only when the store declares the `returnLines` capability too; the sale's new `returnLines` says whether both hold. Without the option nothing changes, and a quantity below 0 removes the line as before.
+
+  - **The return is not tied to the sale the item came from.** The same item can still be refunded on its original order, and the customer would get the money twice.
+  - `Cart` takes `approveReturn`, asked before a quantity goes below 0 or further below it and before the price of a returned line goes up. Without it every cashier can return an item. A yes is dropped if the line's quantity, price or tax, the customer, the exemption or the step changed while it was asked. While it is given, the tax of a returned custom line cannot be edited.
+  - A returned line has no Discount action, and a sale that holds one offers no picking by item on the payment screen.
+  - A refused order that holds a returned item says "This sale holds a returned item, so it can't be reopened here."
+  - `LinePopover` takes `signed`, and a `KeypadKey` takes `selected`.
+
+- e0262ce: A sale can hold a returned item next to the items sold: a line with a quantity of -1 or less at its normal price, which takes its price and tax off the total. This part is the sale, the storing and the sending of it (`setQuantity(lineId, -1)`).
+
+  **The return is not tied to the sale the item came from.** The old order does not change, so the same item can still be refunded there, and the customer would get the money twice.
+
+  It works only when the app asks for it (`useSale`'s `returnLines` option, off by default) and the store declares the new `returnLines` capability: WooCommerce from WCPOS 2.0.11. Otherwise no returned item can be made. A returned item and a coupon cannot be in one sale. A sale that totals less than zero takes no payment and cannot be completed, on every store and for any reason, an item with a negative price included: the till now says so before the payment, and the WooCommerce connector no longer sends such an order to be paid; one of exactly zero completes without a payment. A returned line has no discount, cannot be split by items, and an order that holds one cannot be opened again for editing.
+
+  If the store stops taking returned items while such a sale holds a captured card payment, the sale can only be parked. That lasts until the store takes returned items again, and nothing is lost. While a card payment is still in motion, the parked copy opens only to settle that payment.
+
+  Going back to an earlier version: a parked sale with a returned item is read there with that item at 0, so the till asks too much. Finish or empty such sales first.
+
+### Patch Changes
+
+- e0bfaf3: A payment screen that was opened without asking the app's `tenderGate` takes no new money until the gate has been asked.
+
+  `startTender` opens the payment screen without asking the gate when new payments are stopped and a card payment is still in progress, so that the payment can be checked or cancelled. If the reason went away on that screen (a line removed, or the store taking returned items again), new money could be taken without the gate. Now `addTender` and `setTender` refuse there with the new `TENDER_GATE_NOT_ASKED`: "Go back to the sale and start the payment again before you take more money." While that sentence is shown and the sale cannot complete, Back in `TenderPane` returns to the cart at once and keeps every payment on the sale. Apps without a `tenderGate` see no change.
+
+- 77a8773: `Cart`'s `approveReturn`: a yes writes nothing if a percentage fee was added, changed or removed while the manager was asked. A percentage fee follows the lines, so with a 10% fee added meanwhile, a returned item of 10.00 took another 1.00 off the sale that the manager had not been asked about. On a tax-exempt sale it also writes nothing if the tax of a percentage fee changed behind the exemption: a fee that includes its tax is less that tax there.
+- e544071: `Cart`'s `approveReturn`: a yes writes nothing if the tax rates on the line changed while the manager was asked. Before, a parked sale resumed with a payment on it could go to the store's new rates when that payment was voided or failed, and the yes could then give back more than what was approved.
+- ef1d3d4: Four cases around a returned item in a sale.
+
+  - A parked sale that holds a returned item and a card payment still in progress can be opened after the store stopped taking returned items, if it still adds up to the figures it was parked with. It opens at those figures, only to check or cancel that payment. Before, it could be neither opened nor discarded.
+  - A stored sale that holds both a returned item and a coupon takes no payment and is not completed; the till says which of the two to remove. No screen makes such a sale, so this is for damaged data.
+  - Reopening a refused order that holds a returned item is refused with the new `ReopenRefusal` reason `returned_line`. Before, it failed with an unnamed error. An app that lists the reasons itself adds this one.
+  - When new payments are stopped (a coupon beside a returned item, a total below zero with or without one, or a store that no longer takes returns) and a card payment is still in progress, `startTender` opens the payment screen to check or cancel that payment. It shows the refusal and adds no payment, and a tender gate is not asked. Before, it stayed in the cart.
+
+- 574e6b9: A sale whose carried coupon no longer applies takes no payment, and a card payment already in progress on it can be reached.
+
+  A sale reopened after the store refused its coupon carries the coupon's amount. When its lines or customer change, that amount no longer applies. `startTender` already refused such a sale, but a change made on the payment screen still let a payment in, on a sale that then could not complete. Now `addTender` and `setTender` refuse it with the same sentence, and the payment screen shows that sentence as soon as the change is made. Undoing the change (a quantity, a price, a customer with the same tax rates) lets the payment in again. A sale parked or reloaded while stale stays stale.
+
+  A card reader that has not been asked yet when such a change is made is not asked: `collectTerminalLeg` answers `failed` with the reason `coupon_carry_stale`, shown as the same sentence. A filled-in payment is no longer recorded as taken when Complete cannot read the stored orders of such a sale.
+
+  `startTender` also refused when such a sale held a card payment in progress, so the payment could not be checked or cancelled. Now the payment screen opens on it and takes no new money.
+
+  When the till knows that another order finished the sale, Pay and Complete answer with the sentence for a finished sale instead of the advice to reopen it without the coupon, which could have the customer pay twice.
+
+  Without a card reader, a card charged on a separate terminal after the sentence is shown is refused when it is recorded. Undo the change, then record it; where the change cannot be undone, reverse the charge on the terminal.
+
+- 1fda2e8: The advice to reopen a sale without its coupon goes away when another order turns out to have finished that sale.
+
+  The sentence "The sale changed after the store refused its coupon ... Reopen the sale without the coupon to take payment" could stay on the till when the other order was found after Pay, Complete or a card reader had already shown it. Now `useSale`'s `error` gives the finished sale's own sentence as soon as that order is found, and a reader that was not asked says the sale was finished as another order. Nothing that was refused is allowed now, and every other message stays as it was.
+
+- Updated dependencies [90c201a]
+- Updated dependencies [e0bfaf3]
+- Updated dependencies [82320da]
+- Updated dependencies [33fc931]
+- Updated dependencies [e0bfaf3]
+- Updated dependencies [ef1d3d4]
+- Updated dependencies [e0262ce]
+- Updated dependencies [df4621b]
+- Updated dependencies [574e6b9]
+- Updated dependencies [1fda2e8]
+  - @tallyui/pos@6.64.0
+  - @tallyui/core@6.64.0
+  - @tallyui/primitives@6.64.0
+  - @tallyui/theme@6.64.0
+
 ## 6.63.0
 
 ### Minor Changes
