@@ -770,6 +770,10 @@ describe('useSale carried coupons', () => {
         await act(async () => { answer(false); await done; });
         const sentence = await found(result);
         expect(result.current).toMatchObject({ saving: false, error: sentence });
+        act(() => { done = Promise.resolve(result.current.complete()); });
+        expect(result.current).toMatchObject({ saving: true, error: null }); // nor does a second Complete bring it back while it reads
+        await act(async () => { answer(false); await done; });
+        expect(result.current).toMatchObject({ saving: false, error: sentence });
       });
 
       it('SCP43: any other message stays when the other order arrives', async () => {
