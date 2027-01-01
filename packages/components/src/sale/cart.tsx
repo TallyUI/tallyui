@@ -267,6 +267,11 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       && line?.quantity === quantity && line.unitPriceMinor === unitPriceMinor
       // Another tax, or another sale (also this one parked and resumed), can give back more than what was approved.
       && held.taxContext === then.taxContext && held.epoch === then.epoch
+      // A resumed sale's held rates end with its payment.
+      && line.taxLines.length === was.taxLines.length && line.taxLines.every((rate, i) => {
+        const previous = was.taxLines[i];
+        return rate.ratePpm === previous?.ratePpm && (rate.compound ?? false) === (previous.compound ?? false);
+      })
       && line.taxClass === was.taxClass && line.taxStatus === was.taxStatus && now.taxExempt === sale.taxExempt) write(now);
   };
   const setQuantity = (line: typeof order.lineItems[number], quantity: number) => {
