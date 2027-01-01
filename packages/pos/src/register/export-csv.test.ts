@@ -62,9 +62,25 @@ it.each(['\tname', '\rname', '\nname', ' =cmd', '\u0000+cmd', '\t\r\n @cmd', ' -
 );
 
 // Revert: discover columns only from submitted counts/variance, hiding an omitted tender.
-it('exports an expected-only tender with zero counted and its shortage', () => {
+it('leaves a method nobody counted empty, with its expected amount (TallyUI-only; WCPOS writes 0.00 and a shortage)', () => {
   const csv = exportCsv([{ ...row, expected: { voucher: 4000 }, counted: {}, variance: {} }], 2, t);
   expect(csv.split('\r\n')[0]).toContain('"reports.document.expected (voucher)","register.counted (voucher)","register.variance (voucher)"');
+  expect(csv).toContain('"40.00","","",');
+  expect(csv).not.toContain('register.short');
+});
+
+it('keeps a count of zero that was entered, with its shortage', () => {
+  const csv = exportCsv([{ ...row, expected: { voucher: 4000 }, counted: { voucher: 0 }, variance: {} }], 2, t);
+  expect(csv).toContain('"40.00","0.00","40.00 register.short"');
+});
+
+it('keeps a stored difference of a method without a count', () => {
+  const csv = exportCsv([{ ...row, expected: { voucher: 4000 }, counted: {}, variance: { voucher: -100 } }], 2, t);
+  expect(csv).toContain('"40.00","","1.00 register.short"');
+});
+
+it('writes cash without a count as zero, as the closures list does', () => {
+  const csv = exportCsv([{ ...row, expected: { cash: 4000 }, counted: {}, variance: {} }], 2, t);
   expect(csv).toContain('"40.00","0.00","40.00 register.short"');
 });
 

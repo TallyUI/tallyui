@@ -1,7 +1,10 @@
 /**
- * A CSV export of the closures currently shown: one column per tender the visible rows use, an
- * expected-only tender kept as a zero-counted shortage, quoting and formula guarding from
- * `../csv`, and CRLF between lines (LEDGER.md #26, #27).
+ * A CSV export of the closures currently shown: expected, counted and variance columns for each
+ * tender the visible rows use, quoting and formula guarding from `../csv`, and CRLF between lines
+ * (LEDGER.md #26, #27).
+ * Expected cash without a count is written as a zero count with its shortage. Any other tender
+ * nobody counted keeps its count empty, and its variance too unless one is stored. This differs
+ * from WCPOS on purpose, which writes a zero count and a shortage for every tender (#3675).
  * The last column is the count note (register contract 5, #1218), cleaned by `countNoteOf` and empty when the closure has none.
  * Port provenance (ADR-032 amendment 1): WCPOS `next` `3b5331b5c`
  * `export-csv.ts`. Money is a2's integer minor units: an `exponent` parameter (as in a1's
@@ -43,8 +46,8 @@ export function exportCsv(
     ...tenders.flatMap((method): CsvColumn<Closure>[] => {
       const values = (row: Closure) => {
         const expected = at(row.expected, method);
-        const counted = at(row.counted, method) ?? (expected === undefined ? undefined : 0);
-        const value = at(row.variance, method) ?? (expected === undefined ? undefined : (counted ?? 0) - expected);
+        const counted = at(row.counted, method) ?? (method === 'cash' && expected !== undefined ? 0 : undefined);
+        const value = at(row.variance, method) ?? (expected === undefined || counted === undefined ? undefined : counted - expected);
         return [
           expected === undefined ? '' : minorToDecimal(expected, exponent),
           counted === undefined ? '' : minorToDecimal(counted, exponent),
