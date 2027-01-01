@@ -262,7 +262,8 @@ describe('a card payment of S1 whose capture is not known', () => {
   const warn = (code: 'payment_capture_uncertain' | 'payment_capture_failed') => (order: PosOrder) => {
     order.syncStatus = 'applied';
     order.serverRefs = { orderId: 'store-sale', totalMinor: 400 };
-    order.warnings = [{ code, clientPaymentId: order.payments[0].id, paymentIntentId: 'pi' } as NonNullable<PosOrder['warnings']>[number]];
+    const leg = { clientPaymentId: order.payments[0].id, paymentIntentId: 'pi' };
+    order.warnings = [code === 'payment_capture_failed' ? { code, ...leg, holdReleased: false } : { code, ...leg }];
     order.captureChangedAt = at;
   };
   it.each(finishes)('PSX17 finished %s: S1 lists it to check and as left out, and counts nothing', async (where) => {

@@ -72,7 +72,7 @@ it('the fixture and its snapshots are present', () => {
           // Two older stores (v2 and v4, a main build rolled back): an open migrates one, so the first rejects DM4
           // with the v4 store left, and the reopen recovers the rest (ADR-069). A 2.0.0 till's v2 store takes one open.
           await expect(addPosOrderCollection(db)).rejects.toMatchObject({ code: 'DM4' });
-          expect(storedCollections(copyPath).tables).toEqual(['pos_orders-40', 'pos_orders-4']);
+          expect(storedCollections(copyPath).tables).toEqual(['pos_orders-4', 'pos_orders-40']);
           const collection = await addPosOrderCollection(db);
           expect(collection.schema.version).toBe(40);
           expect(await readFresh(collection, { selector: {}, sort: [{ id: 'asc' }] })).toStrictEqual(expected);
