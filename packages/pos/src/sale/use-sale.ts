@@ -1043,6 +1043,17 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (order.couponPricesStale && applied.current.size > 0 && !repricing.current
       && stageNow.current.kind !== 'receipt' && !busy() && moving.current === 0 && !liveLeg() && stopped.current?.order !== order) void (appliedWith.current ? reprice() : dropKept());
   });
+  // #3652: a change on the payment screen that makes the carried coupon stale is told at once, before a card is charged for a payment the sale then refuses.
+  // Undone there, only that sentence goes. A returned line's sentence, set as the screen opened, stays.
+  const takingPayment = stage.kind === 'tender' && !settleOnly;
+  const carryStale = !!order.couponPricesStale && !!order.coupons?.some((coupon) => coupon.carried);
+  const carryStaleTold = useRef(false); // with nothing to take back, a payment screen that opens sets no state
+  useEffect(() => {
+    if (!takingPayment || (!carryStale && !carryStaleTold.current)) return;
+    carryStaleTold.current = carryStale;
+    setError((current) => !carryStale ? (current === COUPON_CARRY_STALE ? null : current)
+      : current === RETURN_WITH_COUPON || current === RETURN_LINES_UNAVAILABLE || current === SALE_BELOW_ZERO ? current : COUPON_CARRY_STALE);
+  }, [takingPayment, carryStale]);
   // #3222: however the last payment that holds the parked rates ends, the order shows it, and its total may be another.
   function tellHoldEnded() {
     const hold = parkedHold.current;

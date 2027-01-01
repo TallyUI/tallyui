@@ -13,7 +13,7 @@ import { reopenRefusedOrder } from '../pos-order/reopen';
 import { registerSessionCreator } from '../register/schemas';
 import { createTaxContext, TaxProvider } from '../tax';
 import { createStorePricedDiscountCodes } from './store-priced-discount-codes';
-import { COUPON_CARRIED, COUPON_CARRY_STALE, COUPONS_REPRICING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, useSale } from './use-sale';
+import { ADDRESS_CHANGE_REFUSED, COUPON_CARRIED, COUPON_CARRY_STALE, COUPONS_REPRICING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, useSale } from './use-sale';
 
 const currency = 'EUR', code = 'refused-save';
 const taxProps = { pricesIncludeTax: true, ratesPpm: { default: 190000 } };
@@ -439,6 +439,75 @@ describe('useSale carried coupons', () => {
       expect(result.current.error).toBe(COUPON_CARRY_STALE);
       act(() => { result.current.setTender(null); });
       expect(result.current).toMatchObject({ error: null, order: { payments: [], couponPricesStale: true } });
+    });
+
+    it('SCP15: a sale that goes stale on the payment screen says so at once', async () => {
+      const { result } = await staleOnScreen();
+      expect(result.current).toMatchObject({ stage: { kind: 'tender', method: 'cash' }, error: COUPON_CARRY_STALE, order: { payments: [] } });
+    });
+
+    it('SCP16: with the quantity put back the sentence goes, and the payment is taken', async () => {
+      const { result } = await staleOnScreen();
+      expect(result.current.error).toBe(COUPON_CARRY_STALE);
+      quantity(result, 1);
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null, order: { totalMinor: 1626 } });
+      act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 1626 })).not.toBeNull(); });
+      expect(result.current).toMatchObject({ error: null, order: { payments: [{ method: 'cash', amountMinor: 1626 }] } });
+    });
+
+    it('SCP17: with the quantity put back another message stays', async () => {
+      const { result } = await staleOnScreen();
+      act(() => { result.current.setTender(null); });
+      expect(result.current.error).toBeNull();
+      act(() => { expect(result.current.setAddresses({ country: 'DE' }, undefined)).toBe(false); });
+      expect(result.current.error).toBe(ADDRESS_CHANGE_REFUSED);
+      quantity(result, 1);
+      expect(result.current.order.couponPricesStale).toBeUndefined();
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: ADDRESS_CHANGE_REFUSED });
+    });
+
+    it('SCP18: on the cart the same change says nothing', async () => {
+      const { result } = await resume(draft({ unpaid: true }));
+      quantity(result, 2);
+      expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: null, order: { totalMinor: 2221, couponPricesStale: true } });
+    });
+
+    it('SCP19: a customer picked on the payment screen makes it stale, and it says so at once', async () => {
+      const { result } = await resume(draft({ unpaid: true }));
+      act(() => { result.current.startTender('cash'); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null });
+      act(() => { result.current.setCustomer({ id: 'customer-2', name: 'Ada' }); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender', method: 'cash' }, error: COUPON_CARRY_STALE,
+        order: { customer: { id: 'customer-2' }, couponPricesStale: true, payments: [] } });
+    });
+
+    it('SCP21: a coupon that is not carried goes stale on the payment screen without a sentence', async () => {
+      const builder = createOrderBuilder({ currency, taxContext });
+      const lineId = builder.addLine({ productId: 'p1', variantId: 'v1', name: 'Inclusive', unitPrice: { amount: 1190, currency, taxInclusive: true } });
+      const price = vi.fn().mockResolvedValueOnce({ priced: new Map([['ten', { couponId: 'promo_2', lines: [{ lineId, amountMinor: 100 }] }]]) })
+        .mockReturnValue(new Promise(() => {})); // the second answer never comes
+      const { result } = await resume(builder.getSnapshot(), { discountCodes: createStorePricedDiscountCodes({ price }) });
+      await act(async () => { expect(await result.current.applyCoupon('ten')).toBeNull(); });
+      act(() => { result.current.startTender('cash'); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null });
+      act(() => { expect(result.current.setQuantity(lineId, 2)).toBeNull(); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null, order: { couponPricesStale: true, coupons: [{ code: 'ten' }] } });
+    });
+
+    it('SCP22: told, then put back on the cart, Pay again says nothing of it and another message stays', async () => {
+      const { result } = await staleOnScreen();
+      expect(result.current.error).toBe(COUPON_CARRY_STALE);
+      act(() => { result.current.cancelTender(); });
+      quantity(result, 1);
+      expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: null });
+      act(() => {
+        result.current.startTender('cash');
+        expect(result.current.setAddresses({ country: 'DE' }, undefined)).toBe(false); // in the same tick, so it stands when the effect runs
+      });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender', method: 'cash' }, error: ADDRESS_CHANGE_REFUSED });
+      act(() => { result.current.cancelTender(); });
+      act(() => { result.current.startTender('cash'); });
+      expect(result.current).toMatchObject({ stage: { kind: 'tender', method: 'cash' }, error: null, order: { totalMinor: 1626, payments: [] } });
     });
   });
 });
