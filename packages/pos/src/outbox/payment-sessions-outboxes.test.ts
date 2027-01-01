@@ -329,7 +329,8 @@ describe('the closing report and a sale that holds a payment of its session', ()
     expect(log).toEqual(['sale', report]);
     await minutes(10);
     expect(log).toEqual(['sale', report, 'sale']);
-    expect(saleBatches.map(([{ id, version }]) => [id, version])).toEqual([[order.commandId, 3], [order.commandId, 3]]);
+    // No store version is given here, so the version is the lowest one. Naming S1, or not, moves it on neither attempt.
+    expect(saleBatches.map(([{ id, version }]) => [id, version])).toEqual([[order.commandId, 1], [order.commandId, 1]]);
     expect(sentPayments()).toEqual([wire(order, 's1'), wire(order)]);
   });
 
