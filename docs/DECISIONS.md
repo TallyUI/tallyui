@@ -8046,6 +8046,9 @@ another sale without any of these.
 exception: on a sale held on its saved rates the edited line takes today's rate and the other lines keep theirs. There a
 shipping charge that inherits its class keeps its saved rate only while that class is unchanged, also when a line is added
 or removed. A patch that leaves the tax as it is never works the rate out again, so a sale on its saved rates keeps them.
+Amended 2027-01-01: the same holds for a fee and a shipping charge on such a sale. One whose tax status or class is edited
+takes today's rate from then on, also when the edit is put back; the other lines and charges keep theirs. A WooCommerce
+shipping charge has no class of its own, so there only its tax status counts.
 A product line refuses these fields: its tax is the store's, and order.create has no field to say otherwise.
 
 ## ADR-093 Store closures as an optional, online `TallyConnector.closures?` surface

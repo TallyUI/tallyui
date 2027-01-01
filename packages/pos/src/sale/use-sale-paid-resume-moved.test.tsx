@@ -1010,5 +1010,16 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       expect(result.current.stage.kind).toBe('receipt');
       expect(result.current.error).toBeNull();
     });
+
+    it('E15: a fee of a store order on its saved rates, set to No tax and back, takes the rate of today (#3575)', async () => {
+      const { result } = await held({ ...lockedOnly, leg: { ...lockedLeg, amountMinor: 500 } });
+      const fee = result.current.order.fees![0].id;
+      const edit = (taxStatus: 'none' | 'taxable') => act(() => { expect(result.current.updateFee(fee, { taxStatus })).toBeNull(); });
+      edit('none');
+      expect(result.current.order).toMatchObject({ taxMinor: 190, totalMinor: 2190 });
+      edit('taxable');
+      expect(result.current.order).toMatchObject({ taxMinor: 390, totalMinor: 2390, paidMinor: 500, balanceDueMinor: 1890 });
+      expect(result.current.order.lineItems[0].taxLines[0].ratePpm).toBe(190000);
+    });
   });
 });
