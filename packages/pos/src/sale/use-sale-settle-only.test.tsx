@@ -211,6 +211,17 @@ describe('a parked sale with a payment in progress whose figures moved opens set
     expect(await park(result)).toBeNull();
   });
 
+  it('SCP34: with a stale carried coupon, one of two cards voided on the payment screen leaves no message', async () => {
+    const saved = sale(OLD, [card, card], (builder) => {
+      const now = builder.getSnapshot();
+      builder.setCoupons(['save'], { kind: 'store-priced', carried: true, basis: couponPricingBasis(now), priced: new Map([['save', { couponId: 'c1', lines: [{ lineId: now.lineItems[0].id, amountMinor: 100 }] }]]) });
+    });
+    const { result } = await settling({ ...saved, couponPricesStale: true });
+    act(() => result.current.startTender('external'));
+    cancel(result);
+    expect(result.current).toMatchObject({ settleOnly: true, stage: { kind: 'tender' }, error: null, order: { couponPricesStale: true } });
+  });
+
   it('SCP13: with a stale carried coupon it gives its own sentence, and its payment screen opens without one', async () => {
     const saved = sale(OLD, [card], (builder) => {
       const now = builder.getSnapshot();

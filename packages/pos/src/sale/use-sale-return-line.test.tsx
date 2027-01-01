@@ -575,6 +575,13 @@ describe('RLS11 a payment in motion on a sale whose returned line stops new mone
     await reaches(t, payments, RETURN_WITH_COUPON, method);
   });
 
+  it('R: with a stale coupon as well, a cancelled payment leaves no message, as without one', async () => {
+    const { t, payments } = await opened(couponAndCard, 600, {}, true);
+    await reaches(t, payments, RETURN_WITH_COUPON);
+    act(() => { expect(t.sale().voidTender(t.sale().order.payments[0].id)).toBe(true); });
+    expect(t.sale()).toMatchObject({ stage: { kind: 'tender' }, error: null });
+  });
+
   it('B: takes no new payment there and is not completed', async () => {
     const { t, payments } = await opened(couponAndCard, 600);
     await reaches(t, payments, RETURN_WITH_COUPON);

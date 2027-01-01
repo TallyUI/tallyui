@@ -573,6 +573,13 @@ describe('useSale carried coupons', () => {
       expect(result.current).toMatchObject({ stage: { kind: 'tender' }, error: null, order: { payments: [{ status: 'voided' }] } });
     });
 
+    it('SCP33: the card voided on the cart leaves no message: the sentence is for the payment screen', async () => {
+      const { result } = await resume(draft({ unpaid: true }, 'pending'));
+      expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: null, order: { couponPricesStale: true } });
+      voidCard(result);
+      expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: null, order: { couponPricesStale: true } });
+    });
+
     /** A fresh carried sale on the payment screen and a press on Send, held at the read of the stored orders just before the reader is asked. */
     async function sent() {
       const till = await resume(draft({ unpaid: true }), { orders: db.pos_orders }), { result } = till;
