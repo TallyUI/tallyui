@@ -31,7 +31,7 @@ import { EnteredPaymentAlert } from './entered-payment-alert';
 // v2's empty cart draws its cart glyph at Icon size 3xl (size-8, 32 px).
 const EMPTY_ICON_SIZE = 32;
 
-// An exempt sale shows no rates, but an amount that includes its tax is still less that tax.
+// An exempt sale shows no rates, but a fee that includes its tax is still less that tax.
 function beforeExemption(order: Order) {
   return order.exemptedFrom ?? order;
 }
@@ -284,8 +284,6 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     asking.current = false;
     // `removal` reads the sale as it is now, not as last drawn.
     const now = latestSale.current, held = now?.removal('line', id), line = held?.item as typeof order.lineItems[number] | undefined;
-    const taxedLine = now && beforeExemption(now.order).lineItems.find((item) => item.id === id);
-    const taxedWas = beforeExemption(sale.order).lineItems.find((item) => item.id === id);
     // `returnLines` too: without it the write would remove the line.
     if (approved && now?.returnLines && now.stage.kind !== 'receipt' && now.stage.kind === sale.stage.kind && held?.orderId === order.id
       && line?.quantity === quantity && line.unitPriceMinor === unitPriceMinor
@@ -293,7 +291,6 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       && held.taxContext === then.taxContext && held.epoch === then.epoch
       // A resumed sale's held rates end with its payment.
       && sameTaxRates(line.taxLines, was.taxLines)
-      && taxedLine && taxedWas && sameTaxRates(taxedLine.taxLines, taxedWas.taxLines)
       // A returned line takes its part of a percent fee down with it.
       && samePercentFees(beforeExemption(now.order), beforeExemption(sale.order))
       && line.taxClass === was.taxClass && line.taxStatus === was.taxStatus && now.taxExempt === sale.taxExempt) write(now);
