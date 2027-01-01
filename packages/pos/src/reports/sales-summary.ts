@@ -27,6 +27,7 @@ export function salesSummaryTable(
   const dated = totals.refundBasis === 'dated';
   const refunded = dated ? totals.refundsMinor : totals.embeddedRefundsMinor;
   const refundCount = dated ? figures.refunds.count : figures.refunds.embedded?.count ?? '';
+  const refundsNotCounted = (totals.uncountedRefunds ?? 0) + (totals.unscopedRefunds ?? 0);
   // A host that translated only `refunded` gets that word, not English.
   const refundedLabel = dated ? labels.refunded : options.labels?.refundedOnSales ?? options.labels?.refunded ?? ENGLISH.refundedOnSales;
   const row = (key: string, label: string, count: number | '', minor: number | '') => ({
@@ -47,7 +48,7 @@ export function salesSummaryTable(
         row('tax', labels.tax, '', totals.taxMinor),
         ...(refunded !== 0 || refundCount
           ? [row('refunded', refundedLabel, refundCount, refunded === 0 ? 0 : -refunded)] : []),
-        ...(totals.uncountedRefunds ? [row('refunds_not_counted', labels.refundsNotCounted, totals.uncountedRefunds, '')] : []),
+        ...(refundsNotCounted > 0 ? [row('refunds_not_counted', labels.refundsNotCounted, refundsNotCounted, '')] : []),
         row('discounts', labels.discounts, '', totals.discountMinor),
       ] },
       { key: 'payments', label: labels.paymentMethods, ...total(labels.taken, payments.takenMinor),

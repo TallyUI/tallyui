@@ -6642,7 +6642,9 @@ another sale without any of these.
        or whose register, cashier or store is not known adds to `unreadable`, and one of another register, cashier
        or store is counted nowhere. The app passes `unreadable` to `salesFigures`
        as `unreadableRefunds`, which adds it to the report period's `uncountedRefunds` only, because the count does
-       not say which day a row is from. `StoreOrder.refunds` leaves out a failed refund and its
+       not say which day a row is from. Since 1 January 2027 the app also passes the number of `unscoped` refunds
+       and of `unreadableOrders`, as `unscopedRefunds` and `unreadableRefundOrders`; each has its own count on the
+       report period and its own line under the refund figure. `StoreOrder.refunds` leaves out a failed refund and its
        correction, because the refund form reads it. Finished totals an app passes in `SalesFigures` keep their sign:
        no absolute value and no clamp at zero. TallyUI before this version adds a correction as a second refund, so a
        connector sends one only in an app that knows the kind.

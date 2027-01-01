@@ -84,6 +84,15 @@ describe('salesSummaryTable', () => {
     expect(rows[3].cells).toEqual(['Unread', '2', '']);
   });
 
+  it.each([
+    ['LO4 an unscoped refund alone', { unscopedRefunds: 1 }, 1],
+    ['LO5 unscoped and unreadable refunds together', { unscopedRefunds: 2, unreadableRefunds: 3 }, 5],
+    ['LO6 unreadable orders alone, whose refunds are counted or in the other two', { unreadableRefundOrders: 2 }, undefined],
+  ])('%s: the row Refunds not counted', (_, counts, count) => {
+    const rows = salesRows(salesFigures({ ...period, orders: [order()], refunds: [], ...counts }));
+    expect(rows.find((row) => row.key === 'refunds_not_counted')?.raw).toEqual(count && ['Refunds not counted', count, '']);
+  });
+
   it('V13 names unreadable refunds on the embedded basis', () => {
     const rows = salesRows(salesFigures({ ...period, orders: [order()], unreadableRefunds: 2 }));
     expect(rows.find((row) => row.key === 'refunds_not_counted')?.raw).toEqual(['Refunds not counted', 2, '']);
