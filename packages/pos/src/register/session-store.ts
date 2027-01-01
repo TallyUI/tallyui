@@ -17,8 +17,9 @@ import { DEFAULT_TAX_ROUNDING } from '../tax/exact';
 import { captureStates } from '../pos-order/capture-state';
 import type { PosOrder } from '../pos-order/types';
 import { adminRejectedOrderIds } from '../pos-order/admin-rejected';
+import { markOtherSession } from '../pos-order/other-session';
 import { replacedOrderIds } from '../pos-order/reopened';
-import { countedTillPayments, drawerCountedPayments, excludedSale, paymentsToCheck, saleFigures, salePayments, tillPayments } from '../pos-order/till-payments';
+import { countedSessionOf, countedTillPayments, drawerCountedPayments, excludedSale, paymentsToCheck, saleFigures, salePayments, tillPayments } from '../pos-order/till-payments';
 import type { PosRefund } from '../refund/pos-refund';
 import { readFresh } from '../rxdb';
 import { discardedRecord, outsideSessionLegs, parkedCashRoundings, parkedCurrency, parkedTakenLegs } from '../order/order-drafts';
@@ -40,6 +41,7 @@ import { minorToDecimal } from './money';
 import { countVariance } from './register-count.helpers';
 import { advancePerpetual, markClosuresSwept, mintClosureNumber, mintUuid as uuid, readRegister, type RegisterHost } from './register-document';
 import type { CashMovement, ClosedWithoutSale, Closure, RegisterSession } from './schemas';
+import { sessionMoney } from './visiting-orders';
 
 export type RegisterSessionCollection = RxCollection<RegisterSession>;
 export type CashMovementCollection = RxCollection<CashMovement>;
@@ -210,7 +212,7 @@ export async function stampSession(order: PosOrder, sessionId: string, sessions:
   if (order.countedInClosureOf !== undefined) return order;
   if (order.sessionId !== undefined && order.sessionId !== sessionId) throw new Error('session_already_stamped');
   const session = await requireLiveSession(sessions, sessionId);
-  return { ...order, sessionId: session.id };
+  return markOtherSession({ ...order, sessionId: session.id });
 }
 
 /**
@@ -259,7 +261,7 @@ export async function sweepOrphanStamps({ sessions, closures, orders, registerId
       late = doc.sessionId === sessionId && doc.lateSessionId === undefined;
       if (!late) return doc;
       delete doc.sessionId;
-      return { ...doc, lateSessionId: sessionId };
+      return markOtherSession({ ...doc, lateSessionId: sessionId });
     });
     if (!late) continue;
     patched.push(id);
@@ -650,6 +652,7 @@ export async function writeClosure({
   liveLegs,
   liveRoundings,
   outsideSessionOrders = [],
+  otherSessionOrders = [],
   registerSessions = [],
   liveOutsideLegs,
   refunds,
@@ -690,6 +693,8 @@ export async function writeClosure({
   liveRoundings?: readonly CashRounding[];
   /** Orders of any session holding payments taken with no session known (`noSessionTakenAt`), for the Z's list of them only. */
   outsideSessionOrders?: readonly PosOrder[];
+  /** Orders holding another session's payments (`otherSessionTakenAt`): those sold elsewhere with a payment of this session count here for that money only. */
+  otherSessionOrders?: readonly PosOrder[];
   /** This register's session rows on this till, for the first opening the outside-session list reaches back to. */
   registerSessions?: readonly RegisterSession[];
   /** The live sale's payments taken with no session known (`registerView().outsideSessionLegs`), for the same list. Left out, the sale's saved copy answers. */
@@ -719,7 +724,13 @@ export async function writeClosure({
     });
     return existing;
   }
-  const rejected = new Set([...adminRejectedOrderIds(orders), ...(rejectedOrderIds ?? [])]);
+  const own = orders.filter((order) => order.sessionId === session.id);
+  // `own` and `bound` are this session's sales; `money` is every order its payments are on.
+  // An order read twice (carried here and visiting) is taken from `orders`, so every figure reads one copy of it.
+  const given = new Map(orders.map((order) => [order.id, order]));
+  const { visiting, money } = sessionMoney(session.id, own, otherSessionOrders.map((order) => given.get(order.id) ?? order), refusedOrders);
+  const known = [...new Map([...visiting, ...orders].map((order) => [order.id, order])).values()];
+  const rejected = new Set([...adminRejectedOrderIds(known), ...(rejectedOrderIds ?? [])]);
   const knownOrders = [...orders, ...refundedOrders];
   const standing = refundsOfStandingSales(refunds ?? [], rejected, knownOrders);
   const { refunds: standingRefunds, pageRefundRows } = splitPageRefunds(standing, knownOrders);
@@ -727,10 +738,11 @@ export async function writeClosure({
   for (const row of pageRefundRows) {
     pageMinorByRefund.set(row.refund_id, (pageMinorByRefund.get(row.refund_id) ?? 0) + row.amountMinor);
   }
-  const replaced = replacedOrderIds(orders.filter((order) => order.sessionId === session.id), refusedOrders); // For the money: an order carried here takes none out.
-  const replacedForChecks = replacedOrderIds(orders, refusedOrders); // For the cards to check: a carried order counts too. A safeguard: a refused order has no card to check.
-  const bound = orders.filter((order) => order.sessionId === session.id && !replaced.has(order.id));
-  const toCheck = toCheckLedgerRows(orders.filter((order) => !replacedForChecks.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id)))
+  const replaced = replacedOrderIds(own, refusedOrders); // For the sales: an order carried or visiting here takes none out.
+  const replacedForChecks = replacedOrderIds(known, refusedOrders); // For the cards to check: a carried order counts too. A safeguard: a refused order has no card to check.
+  const bound = own.filter((order) => !replaced.has(order.id));
+  const visitingIds = new Set(visiting.map((order) => order.id));
+  const toCheck = toCheckLedgerRows(known.filter((order) => !replacedForChecks.has(order.id) && (order.sessionId === session.id || order.toCheckSessionId === session.id || visitingIds.has(order.id))))
     .filter((row) => row.session_id === session.id);
   let allClosures: readonly Closure[] | undefined;
   const readAll = async () => (allClosures ??= await readFresh(closures, { selector: {} }));
@@ -747,7 +759,7 @@ export async function writeClosure({
         ...(origin ? { closure_number: origin.number, closed_at: origin.closed_at } : {}), amount_minor: payment.amountMinor });
     }
   }
-  const owed = terminalRefundsOwedRows(orders.filter((order) => !replaced.has(order.id) && order.sessionId === session.id))
+  const owed = terminalRefundsOwedRows(money)
     .concat(refundOwedRows(standing))
     .filter((row) => row.session_id === session.id);
   // #1537, Front desk 30 Nov: "the cash leaves B's drawer, so B counts it." A late refund is in till_expected (deriveExpected
@@ -755,7 +767,7 @@ export async function writeClosure({
   // cash_rounding_minor, period_refunds_total_minor and the refund lists, which stay this session's own refunds.
   const { countedRefunds, lateRefunds } = closureRefunds(standingRefunds, pageRefundRows, session.id);
   // S3: a leg counts in the session that took it, here or on another session's Z, never on both.
-  const countedSale = countEachSaleOnce({ sessionId: session.id, currency, orders, drafts: drafts ?? [], liveSaleId, liveLegs: liveLegs ?? [], liveRoundings: liveRoundings ?? [] });
+  const countedSale = countEachSaleOnce({ sessionId: session.id, currency, orders: known, drafts: drafts ?? [], liveSaleId, liveLegs: liveLegs ?? [], liveRoundings: liveRoundings ?? [] });
   // Information only: these parked amounts are in no tender sum.
   const other_currency_parked = countedSale.otherCurrencyDrafts.flatMap(({ id, data }) => {
     const legs = parkedTakenLegs(data).filter((leg) => leg.sessionId === session.id);
@@ -790,12 +802,12 @@ export async function writeClosure({
   }).sort((left, right) => left.discarded_at.localeCompare(right.discarded_at) || left.draft_id.localeCompare(right.draft_id));
   const taken_outside_session = await takenOutsideSession({
     closures, session, registerSessions, currency, orders, refusedOrders, outsideSessionOrders, drafts: drafts ?? [], liveSaleId, liveOutsideLegs, bound,
-    counted: ledgerPaymentIds(session.id, countedSale, bound),
+    counted: ledgerPaymentIds(session.id, countedSale, money),
   });
-  const rows = [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]
+  const rows = [...paymentLedgerRows(money), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)]
     .filter((row) => row.session_id === session.id);
-  const pageRows = pagePaymentRows(bound);
-  const tenderChanges = closureTenderChanges(orders, session.id, currency, replacedForChecks);
+  const pageRows = pagePaymentRows(money.filter((order) => order.sessionId === session.id));
+  const tenderChanges = closureTenderChanges(known, session.id, currency, replacedForChecks);
   const entries = movements.filter((row) => row.session_id === session.id);
   const till_expected =
     tillExpected ??
@@ -822,15 +834,25 @@ export async function writeClosure({
     const states = captureStates(order);
     for (const payment of tillPayments(order.payments)) {
       const state = states.get(payment.id)?.state;
-      // What a sales total left out follows the sale's session, as its later correction does.
+      // A payment left out of a sales total follows its own session; the sale left out (`order_ids`) follows the sale's.
       if ((payment.sessionId ?? order.sessionId) === session.id && (state === 'uncertain' || state === 'failed')) {
         left_out.payment_ids.push(payment.id);
       }
     }
     return counts;
   });
+  // The money this report holds of sales of other sessions, so that a later answer about a card corrects it once (`lateCardPayments`).
+  const payments_of_other_sales: { order_id: string; payment_id: string; amount_minor: number }[] = [];
+  for (const order of money.filter(({ id }) => visitingIds.has(id))) {
+    const states = captureStates(order), countedIds = new Set(ledgerPayments(order).map(({ id }) => id));
+    for (const payment of tillPayments(order.payments).filter((payment) => countedSessionOf(order, payment) === session.id)) {
+      const state = states.get(payment.id)?.state, unpaid = state === 'uncertain' || state === 'failed';
+      if (unpaid) left_out.payment_ids.push(payment.id);
+      if (unpaid || countedIds.has(payment.id)) payments_of_other_sales.push({ order_id: order.id, payment_id: payment.id, amount_minor: unpaid ? 0 : payment.amountMinor });
+    }
+  }
   // The lists are read one after the other, so use one copy per Z to avoid listing a payment as both open and decided.
-  const ordersById = new Map(orders.map(order => [order.id, order]));
+  const ordersById = new Map(known.map(order => [order.id, order]));
   const late_card_payments = decidedOrders?.length
     ? lateCardPayments(decidedOrders.map(order => ordersById.get(order.id) ?? order),
       await readFresh(closures, { selector: {} }), session, currency) : undefined;
@@ -869,16 +891,18 @@ export async function writeClosure({
   const unsynced = bound.filter((order) => order.syncStatus === 'pending');
   const refundedCashRoundingMinor = sum(countedRefunds.map(({ envelope }) =>
     envelope.version >= 2 ? envelope.payload.cashRoundingMinor ?? 0 : 0));
-  // ADR-094: a bound order's rounding counts as its leg's money does (S3): a till leg, in the session that took it.
+  // ADR-094: an order's rounding counts as its leg's money does (S3): a till leg, in the session that took it, whatever session sold the order.
   // A parked or live sale's entries count by the same rule, against that sale's own taken legs (#1281).
   // ADR-107: a payment sent without a session is in one report, and so is its rounding: not here when another closure sold it.
   const soldElsewhere = bound.some((order) => order.cashRoundings?.some((entry) => order.payments.some((leg) => leg.id === entry.paymentId && leg.sentWithoutSession)))
     ? inSalesElsewhere(session.id, await readAll()) : undefined;
-  const cashRoundingMinor = sum(bound.flatMap((order) => {
+  // Such a payment is sold by the order's own session, so its rounding stays with `bound` also when a sale elsewhere replaced the order.
+  const moneyIds = new Set(money.map(({ id }) => id)), boundIds = new Set(bound.map(({ id }) => id));
+  const cashRoundingMinor = sum([...new Set([...bound, ...money])].flatMap((order) => {
     const legs = new Map(countedTillPayments(order).map((payment) => [payment.id, payment]));
     return (order.cashRoundings ?? []).filter((entry) => {
       const leg = legs.get(entry.paymentId);
-      return leg !== undefined && (leg.sessionId ?? order.sessionId) === session.id && !(leg.sentWithoutSession && soldElsewhere?.has(leg.id));
+      return leg !== undefined && (leg.sentWithoutSession ? boundIds : moneyIds).has(order.id) && (leg.sessionId ?? order.sessionId) === session.id && !(leg.sentWithoutSession && soldElsewhere?.has(leg.id));
     }).map((entry) => entry.minor);
   })) + sum([
     ...countedSale.drafts.map((row) => ({ legs: parkedTakenLegs(row.data), entries: parkedCashRoundings(row.data) })),
@@ -951,8 +975,9 @@ export async function writeClosure({
       // v2's key; the Z shows it when it is not blank.
       ...(session.count_note?.trim() ? { variance_note: session.count_note } : {}),
       payment_methods,
-      held_payments: heldPaymentsOf(session.id, countedSale, bound),
+      held_payments: heldPaymentsOf(session.id, countedSale, money),
       left_out,
+      ...(payments_of_other_sales.length ? { payments_of_other_sales } : {}),
       ...(late_card_payments ? { late_card_payments } : {}),
       ...(held_out_sales.length ? { held_out_sales } : {}),
       ...(heldNotInSales > 0 ? { held_cash_not_in_sales: { amount_minor: heldNotInSales, order_ids: missingCashIds } } : {}),

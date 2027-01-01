@@ -18,8 +18,15 @@ import { posOrderSchema } from './schema';
 import type { PosOrder } from './types';
 import { uuidv7 } from './uuidv7';
 
-export function versionThirtyEight(): RxJsonSchema<PosOrder> {
+export function versionThirtyNine(): RxJsonSchema<PosOrder> {
   const schema = structuredClone(posOrderSchema);
+  delete (schema.properties as Record<string, unknown>).otherSessionTakenAt;
+  schema.indexes = schema.indexes!.filter(index => index !== 'otherSessionTakenAt');
+  return { ...schema, version: 39 };
+}
+
+export function versionThirtyEight(): RxJsonSchema<PosOrder> {
+  const schema = versionThirtyNine();
   delete (schema.properties as Record<string, unknown>).sendAt;
   return { ...schema, version: 38 };
 }
