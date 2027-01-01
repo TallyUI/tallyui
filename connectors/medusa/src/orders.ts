@@ -463,6 +463,7 @@ export function createMedusaOrders(): Required<Pick<TallyConnector, 'listOrders'
       for (const id of new Set(ids.filter((id) => id.length > 0))) {
         const body = await ordersRequest(context, `/admin/orders/${encodeURIComponent(id)}`, new URLSearchParams({ fields: ORDER_FIELDS }), 'null');
         if (!body) continue;
+        if (!isRow(body.order)) throw unexpected();
         let mapped: StoreOrder;
         try {
           mapped = toMedusaStoreOrder(body.order);
