@@ -11,7 +11,7 @@ import { FontTextInput } from '../ui/input/font-text-input';
 import { useFormatMoney, minorUnitDigits, wireMethodOf, type PaymentMethodDescriptor } from '@tallyui/core';
 import {
   goneLineWayOut,
-  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK, settleOnlySentence, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
+  activePlan, CASH_PICK_ENTRIES_MAX, changeMinor, countsTowardPaid, driverForMethod, evenSplitShareMinor, inMotionMinor, isInMotion, legStatus, nearestPayableCash, percentOfMinor, planLegs, quickTenderedAmounts, remainderEntriesMinor, roundedPickTarget, SALE_FINISHED_ELSEWHERE_IN_MOTION, SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK, settleOnlySentence, TENDER_GATE_NOT_ASKED, tenderRounding, tillLegsTheStoreRefuses, writeOffLeg,
   type PaymentDriver, type PaymentDriverRegistry, type TenderAction, type TenderKey, type TenderPlan, type TenderState, type useSale,
 } from '@tallyui/pos';
 import { cn } from '@tallyui/theme';
@@ -65,8 +65,8 @@ export interface TenderPaneProps {
   methods?: PaymentMethodDescriptor[];
   /** Draws the payments ledger in the pane. Pass `false` when the host shows it in the cart column, as v2 does (Cart's `tenderLedger`). Default `true`. */
   ledger?: boolean;
-  /** Draws the Back button. With no money taken here it calls `sale.cancelTender`. Otherwise it completes a fully paid sale once when `offline` is unset and nothing is saving. It ignores presses during that save and opens the cancel-payment view when completion is unavailable. Pass `false` when the host leaves the tender stage itself, as v2's phone checkout does. Default `true`. */ back?: boolean;
-  /** Each change to a defined value after the pane mounts acts as a press of Back. With money taken here it completes a fully paid sale once when `offline` is unset and nothing is saving, ignores presses during that save and opens the cancel-payment view when completion is unavailable. Otherwise it calls `sale.cancelTender`. The pane mounts at each tender start, so a value set before or between tenders does nothing. Ignored while a take is in flight and while the view is open. For a host exit drawn with back={false}, such as v2's phone header close. */ backRequest?: number;
+  /** Draws the Back button. With no money taken here, or while the sale's error is `TENDER_GATE_NOT_ASKED` and it can't be completed, it calls `sale.cancelTender`. Otherwise it completes a fully paid sale once when `offline` is unset and nothing is saving. It ignores presses during that save and opens the cancel-payment view when completion is unavailable. Pass `false` when the host leaves the tender stage itself, as v2's phone checkout does. Default `true`. */ back?: boolean;
+  /** Each change to a defined value after the pane mounts acts as a press of Back. With money taken here it completes a fully paid sale once when `offline` is unset and nothing is saving, ignores presses during that save and opens the cancel-payment view when completion is unavailable. Otherwise, or while the sale's error is `TENDER_GATE_NOT_ASKED` and it can't be completed, it calls `sale.cancelTender`. The pane mounts at each tender start, so a value set before or between tenders does nothing. Ignored while a take is in flight and while the view is open. For a host exit drawn with back={false}, such as v2's phone header close. */ backRequest?: number;
   /** Passed to the ledger: v2's "Cancel this payment?" before a leg is voided. Default `false`: Cancel payment voids at once. */
   confirmVoid?: boolean;
   /** Passed to the ledger: runs before Cancel payment voids a leg; the void waits for it, and `false` or a throw keeps the leg. */
@@ -309,8 +309,9 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
         return;
       }
     }
-    // The finished order holds every payment here too, so there is nothing to void.
-    if (!cancelLegs(order, sale.heldElsewhere).length) return sale.cancelTender();
+    // The finished order holds every payment here too, so there is nothing to void. And the sentence that sends the cashier
+    // back to the sale must not lead to voiding: the payments stay on the sale (#3653).
+    if (!cancelLegs(order, sale.heldElsewhere).length || sale.error === TENDER_GATE_NOT_ASKED) return sale.cancelTender();
     setCancelling(true);
   };
   const latest = useRef({ sale, state, dispatch, legsKey, pressBack, pending, cancelling, completeOnPaid, input: null as Parameters<Sale['addTender']>[0] | null });
@@ -483,8 +484,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   // ADR-072: change comes only from cash, so a non-cash method's `change: true` gives none (take() records no change for it).
   const givesChange = method !== null && wireMethodOf(method) === 'cash' && method.capabilities.change === true;
-  // v2 split-payments #by-item greys out Pick items while the sale has a returned item; TallyUI's return line is a negative-priced line (order-builder never holds a negative quantity).
-  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
+  // v2 split-payments #by-item greys out Pick items while the sale has a returned item; TallyUI's is a line with a negative quantity (a returned item) or a negative price.
+  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0 || line.quantity < 0);
   // Picks are never charged on a return sale, whichever reducer drives the pane.
   const pick = state.plan || hasReturn || Object.keys(state.pickedUnits).length === 0 ? null : pickFigure(order, state.pickedUnits);
   const target = pick ? Math.min(pick.minor, balance - inMotionMinor(order.payments)) : balance;
@@ -633,7 +634,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       const due = Math.max(0, currentOrder.balanceDueMinor - inMotionMinor(currentOrder.payments));
       if (amountMinor > due) return false;
       if (!units) return true;
-      if (currentOrder.lineItems.some((line) => line.unitPriceMinor < 0)) return false;
+      if (currentOrder.lineItems.some((line) => line.unitPriceMinor < 0 || line.quantity < 0)) return false;
       const current = pickFigure(currentOrder, units);
       return current !== null && Object.entries(units).every(([id, n]) => current.picks[id] === n) && Math.min(current.minor, due) === amountMinor;
     }

@@ -45,7 +45,7 @@ Complete sale is enabled once nothing is due and no leg is in motion, and calls 
 When money was taken here, Back depends on whether the sale is paid, as in WCPOS v2:
 
 - Back completes a fully paid sale once, only when every payment was taken. While the save it started runs, Back does nothing.
-- A payment that is only filled in counts as part paid. Back opens the cancel-payment view for a part-paid sale, when `offline`, when a sale cannot complete, or when its save failed or was refused.
+- A payment that is only filled in counts as part paid. Back opens the cancel-payment view for a part-paid sale, when `offline`, when a sale cannot complete, or when its save failed or was refused. While the sale's error is `TENDER_GATE_NOT_ASKED` (the payment screen was opened without asking the app's `tenderGate`) and the sale cannot complete, Back returns to the cart instead and keeps every payment.
 
 On a fully paid sale, a payment is still cancelled from its own Cancel payment in the payments ledger. A host that passes `ledger={false}` shows that ledger elsewhere, such as Cart's `tenderLedger`.
 

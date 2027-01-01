@@ -281,6 +281,8 @@ export const COUPON_CARRY_STALE = 'The sale changed after the store refused its 
 export const TENDER_GATE_FAILED = 'The checkout check failed, so the tender did not start';
 /** 5.2 backlog F5: startTender shows this when a re-tax swapped the sale while the tender gate ran; the tender does not start. */
 export const TENDER_SALE_CHANGED = 'The sale changed while the checkout check ran; start the payment again.';
+/** #3653: addTender and setTender refuse with this on a payment screen that startTender opened without asking the app's tenderGate. */
+export const TENDER_GATE_NOT_ASKED = 'Go back to the sale and start the payment again before you take more money.';
 /** #722: setCustomer's refusal of a customer whose address moves the sale's rates once they can no longer change (tender, receipt, money live); interim until #759 re-taxes like v2. */
 export const CUSTOMER_RETAX_REFUSED = 'This customer would change the tax on this sale. To use them, cancel the payment and change the customer in the cart, or start a new order.';
 /** Desk Q7.4 (19 Nov): setAddresses' refusal once the sale left the cart or money is live; the address changes only in the cart. */
@@ -384,6 +386,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   registerId: string; cashierRef: string;
   /** The store's cashier check id for the cashier on this register, sent at order.create 15; an empty string is no id. */
   cashierCheckId?: string; capabilities?: ServerCapabilities;
+  /** The app offers returned items: a line may have a whole quantity of -1 or less, when the store's `returnLines` capability takes them too. Off by default. */
+  returnLines?: boolean;
   /** The methods the till offers (uvp): the pay-back's refund rules and the cash rounding rule on a reopened unknown_variant sale. Absent is defaultPaymentMethods(). */
   paymentMethods?: readonly PaymentMethodDescriptor[];
   /** Restored card payments with no intent are looked up with the store through these drivers (#2466). Absent: today's Release. */
@@ -487,8 +491,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The latest capabilities, for a check that runs from an older render's closure (a tender gate's answer).
   const capabilitiesNow = useRef(opts.capabilities);
   capabilitiesNow.current = opts.capabilities;
-  /** The store takes a returned line in a sale, asked anew at each use: every builder of this sale gets the function. */
-  const allowReturnLines = () => capabilitiesNow.current?.returnLines === true;
+  const returnLinesNow = useRef(opts.returnLines);
+  returnLinesNow.current = opts.returnLines;
+  /** The app offers returned lines and the store takes them, asked anew at each use: every builder of this sale gets the function. */
+  const allowReturnLines = () => returnLinesNow.current === true && capabilitiesNow.current?.returnLines === true;
   /**
    * A picked or default customer with its `taxIdSource`, a caller's own replaced. For a store that copies the customer's ids
    * (`customerTaxIdsCopied`), its list is marked `'customer'`, cleaned, or left out when it does not clean: the store has it. A reopened store order gets no mark.
@@ -579,6 +585,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The session pinned by startTender for this tender (`undefined` inside: none); null until a tender starts.
   const tenderSession = useRef<{ session: typeof opts.session } | null>(null);
   const tenderGatePending = useRef(false);
+  // #3653: the payment screen was opened without asking the app's tenderGate, so it takes no new money until startTender has asked it.
+  const gateOwed = useRef(false);
   // The ids, at the tender, of payments whose terminal references were dropped.
   const droppedReferences = useRef<Set<string>>(new Set());
   // The pending completion isStored confirmed stored after its save failed; `canContinue` mirrors it for
@@ -1209,6 +1217,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   /** #3648: that refusal beside a payment in motion. The payment screen still opens, adding none, for only there can that payment be checked or cancelled. */
   function returnBlocksInMotion() { return returnRefusal() !== null && paymentInMotion(builderNow.current.getSnapshot()); }
+  /** Only on the payment screen: a payment added from the cart is not judged by the gate. */
+  function gateRefusal(): string | null { return gateOwed.current && stageNow.current.kind === 'tender' ? TENDER_GATE_NOT_ASKED : null; }
   /** A returned line is refused while a coupon is applied, carried or being priced again. */
   function couponOnSale(): boolean {
     return applied.current.size > 0 || !!repricing.current || holdsCoupon(builderNow.current.getSnapshot());
@@ -1241,6 +1251,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (returnRefused) return setError(returnRefused);
     const addressRefused = tender && tenderZoneRefusal();
     if (addressRefused) return setError(addressRefused);
+    const gateRefused = tender && gateRefusal();
+    if (gateRefused) return setError(gateRefused);
     // An after-close sale's money is what its closure counted, so the sale takes and gives none (ADR-077).
     if (tender && builderNow.current.getSnapshot().afterClose) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     const builder = builderNow.current;
@@ -1468,7 +1480,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     };
   }
 
-  function begin(method: 'cash' | 'external', options?: { session?: { id: string; sessions: RegisterSessionCollection } }) {
+  function begin(method: 'cash' | 'external', options?: { session?: { id: string; sessions: RegisterSessionCollection } }, gatePassed = false) {
     if (stageNow.current.kind === 'receipt') return setError(SALE_FINISHED); // a tender gate that answers after complete()
     if (locked()) return;
     const current = builderNow.current.getSnapshot();
@@ -1481,6 +1493,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
     clearHoldEnded('payment');
+    gateOwed.current = !!opts.tenderGate && !gatePassed && !settleOnlyNow.current; // before setTender, which asks it
     if (current.afterClose || addsNone || finishedElsewhereNow.current !== null) setTender(null); // its legs are all counted, or it takes no new one
     else if (heldMinor === 0) setTender(method === 'external' && current.totalMinor !== 0 ? { method, amountMinor: current.totalMinor } : null);
     else setTender(method === 'external' && current.totalMinor - heldMinor > 0 ? { method, amountMinor: current.totalMinor - heldMinor } : null);
@@ -1688,6 +1701,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /** The store's capabilities as passed in: a component offers fees, shipping and custom lines
      * only when `orderCreate >= 5`, and their tax status and class only as `lineTax` allows. */
     capabilities: opts.capabilities,
+    /** A line may be a returned item now: the `returnLines` option is on and the store declares the capability. */
+    returnLines: allowReturnLines(),
     /** uvp4c: the payment methods line removal and finalize plan a pay-back with (`opts.paymentMethods`, else the defaults); the tender pane plans from it. */
     paymentMethods: opts.paymentMethods ?? defaultPaymentMethods(),
     earlierCash: opts.earlierCash,
@@ -1749,7 +1764,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return error.message;
       }
     },
-    /** Sets a line's quantity (a finite 0 or less removes it; a positive part or non-finite quantity is refused with INVALID_QUANTITY); returns the refusal `error` now shows, or null. With the store's `returnLines`, a whole -1 or less makes it a returned line (refused with RETURN_WITH_COUPON while a coupon is on the sale) and a negative part quantity is refused. With the store's `preventOverselling` and `stockFor`, a raise beyond the variant's stock is refused and the line is left as it was. */
+    /** Sets a line's quantity (a finite 0 or less removes it; a positive part or non-finite quantity is refused with INVALID_QUANTITY); returns the refusal `error` now shows, or null. While `returnLines` is true, a whole -1 or less makes it a returned line (refused with RETURN_WITH_COUPON while a coupon is on the sale) and a negative part quantity is refused. With the store's `preventOverselling` and `stockFor`, a raise beyond the variant's stock is refused and the line is left as it was. */
     setQuantity(lineId: string, quantity: number): string | null {
       const held = editRefusal(); if (held) return held;
       const refuse = (message: string) => { stockRefused.current = message; setError(message); return message; };
@@ -2152,7 +2167,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const addressRefused = zoneRefusal();
         if (addressRefused) return setError(addressRefused);
         if (refusal !== null) setError(refusal);
-        else begin(method, options);
+        else begin(method, options, true);
       });
     },
     setTender,
@@ -2216,6 +2231,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (returnRefused) return refuseTender(returnRefused);
       const addressRefused = tenderZoneRefusal();
       if (addressRefused) return refuseTender(addressRefused);
+      const gateRefused = gateRefusal();
+      if (gateRefused) return refuseTender(gateRefused);
       if (tender.method === 'cash' && tender.status !== undefined && tender.status !== 'captured') return null;
       if (tender.units) {
         const { lineItems, payments } = builderNow.current.getSnapshot();
