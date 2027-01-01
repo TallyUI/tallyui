@@ -1,0 +1,384 @@
+import type { ReactNode } from 'react';
+import { act, cleanup, renderHook, waitFor } from '@testing-library/react';
+import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
+import { createRxDatabase, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
+import { paymentMethodOf } from '@tallyui/core';
+import { createOrderBuilder, orderDraftSchema, writeOrderDraft } from '../order';
+import { couponPricingBasis } from '../order/order-builder';
+import { posOrderCollection, type PosOrder } from '../pos-order';
+import { createTaxContext, TaxProvider } from '../tax';
+import { catalogueEntries } from './catalogue';
+import type { SaleCoupon } from './woocommerce/coupons';
+import { createDiscountCodes } from './woocommerce/discount-codes';
+import { COUPON_WITH_RETURN, INVALID_QUANTITY, PARKED_SALE_SETTINGS_CHANGED_DISCARD, RETURN_LINES_UNAVAILABLE, RETURN_WITH_COUPON, SALE_BELOW_ZERO, useSale } from './use-sale';
+
+type Settings = Parameters<typeof useSale>[0];
+type SaleOptions = Parameters<typeof useSale>[1];
+const [shirt, mug] = catalogueEntries([{ id: 10, name: 'Shirt', price: '12.00' }, { id: 20, name: 'Mug', price: '5.00' }], traits, { currency: 'EUR' });
+const tax = { pricesIncludeTax: false, ratesPpm: { default: 0 }, rounding: { granularity: 'woocommerce' as const, roundAtSubtotal: false }, taxRates: { standard: [] } };
+const on = { orderCreate: 14, returnLines: true, coupons: true } as SaleOptions['capabilities'];
+const off = { orderCreate: 14, coupons: true } as SaleOptions['capabilities'];
+const ten: SaleCoupon = { id: 101, code: 'ten', discount_type: 'percent', amount: '10' };
+
+let db: RxDatabase;
+beforeEach(async () => {
+  db = await createRxDatabase({ name: `returnsale${Math.random().toString(36).slice(2)}`, multiInstance: false,
+    storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+  await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
+});
+afterEach(async () => { cleanup(); await db.remove(); });
+
+function till(overrides: Partial<SaleOptions> = {}, settings: Partial<Settings> = {}) {
+  const onSaleCompleted = vi.fn(async (_order: PosOrder) => {});
+  const options: SaleOptions = { registerId: 'r', cashierRef: '7', capabilities: on, drafts: db.pos_drafts, autosave: false, onSaleCompleted, ...overrides };
+  const { result, rerender } = renderHook((opts: SaleOptions) => useSale({ currency: 'EUR', ...settings }, opts), {
+    initialProps: options, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...tax}>{children}</TaxProvider> });
+  const t = {
+    sale: () => result.current, onSaleCompleted,
+    use: (capabilities: SaleOptions['capabilities']) => rerender({ ...options, capabilities }),
+    quantities: () => result.current.order.lineItems.map((line) => line.quantity),
+    /** Adds the product as its own line and gives the line's id. */
+    add(entry = shirt) { act(() => { result.current.add(entry, traits); }); return result.current.order.lineItems.at(-1)!.id; },
+    set(id: string, quantity: number) {
+      let refusal: string | null = null;
+      act(() => { refusal = result.current.setQuantity(id, quantity); });
+      return refusal;
+    },
+    /** `sold` shirts and one mug back: 5.00 comes off. */
+    exchange(sold = 1) { const id = t.add(); if (sold !== 1) t.set(id, sold); const back = t.add(mug); expect(t.set(back, -1)).toBeNull(); return { id, back }; },
+    /** One mug sold, one shirt back: 7.00 below zero. */
+    belowZero() { t.add(mug); const back = t.add(); expect(t.set(back, -1)).toBeNull(); expect(result.current.order.totalMinor).toBe(-700); return back; },
+    /** Opens the payment and adds a cash one; gives its id, or null. */
+    pay(amountMinor: number, units?: Record<string, number>) {
+      let id: string | null = null;
+      act(() => { result.current.startTender('cash'); });
+      act(() => { id = result.current.addTender({ method: 'cash', amountMinor, units }); });
+      return id;
+    },
+    complete: () => act(async () => { result.current.complete(); }),
+    coupon: (answer: string | null) => act(async () => { expect(await result.current.applyCoupon('ten')).toBe(answer); }),
+    /** Nothing was paid and the cart is where it was, with the sentence shown. */
+    refused(sentence: string) {
+      expect(result.current.error).toBe(sentence);
+      expect(result.current.order.payments).toEqual([]);
+      expect(result.current.stage.kind).toBe('cart');
+    },
+  };
+  return t;
+}
+type Till = ReturnType<typeof till>;
+/** Every way a new payment enters a sale in the cart. */
+const entries: [string, (t: Till) => void][] = [
+  ['startTender cash', (t) => t.sale().startTender('cash')],
+  ['startTender external', (t) => t.sale().startTender('external')],
+  ['addTender cash', (t) => { expect(t.sale().addTender({ method: 'cash', amountMinor: 100 })).toBeNull(); }],
+  ['addTender external', (t) => { expect(t.sale().addTender({ method: 'external', amountMinor: 100 })).toBeNull(); }],
+  ['setTender', (t) => t.sale().setTender({ method: 'cash', amountMinor: 100 })],
+];
+
+describe('RLS1 setQuantity', () => {
+  it('makes a line a returned one, and a sold one again', () => {
+    const t = till(), { back } = t.exchange(2);
+    expect(t.quantities()).toEqual([2, -1]);
+    expect(t.sale().order.totalMinor).toBe(1900);
+    expect(t.set(back, 3)).toBeNull();
+    expect(t.sale().order.totalMinor).toBe(3900);
+    expect(t.set(back, 0)).toBeNull();
+    expect(t.quantities()).toEqual([2]);
+  });
+
+  it('a scan of the returned product makes a new sold line, and the next one raises that', () => {
+    const t = till(), id = t.add();
+    t.set(id, -2);
+    t.add();
+    expect(t.quantities()).toEqual([-2, 1]);
+    t.add();
+    expect(t.quantities()).toEqual([-2, 2]);
+  });
+
+  it('refuses a negative part quantity; without the capability any negative removes the line, as before', () => {
+    const t = till(), id = t.add();
+    expect(t.set(id, -1.5)).toBe(INVALID_QUANTITY);
+    expect(t.sale().error).toBe(INVALID_QUANTITY);
+    expect(t.quantities()).toEqual([1]);
+    const without = till({ capabilities: off });
+    for (const quantity of [-1, -1.5]) expect(without.set(without.add(), quantity)).toBeNull();
+    expect(without.quantities()).toEqual([]);
+  });
+});
+
+describe('RLS2 a returned line and a coupon', () => {
+  const discountCodes = (find = async (code: string) => code === 'ten' ? ten : null) =>
+    createDiscountCodes({ find, productCategories: async () => new Map<number, { id: number }[]>() });
+
+  it('refuses the return while a coupon is on the sale, and takes it once the coupon is off', async () => {
+    const t = till({ discountCodes: discountCodes() }), id = t.add();
+    await t.coupon(null);
+    const before = t.sale().order;
+    expect(t.set(id, -1)).toBe(RETURN_WITH_COUPON);
+    expect(t.sale().error).toBe(RETURN_WITH_COUPON);
+    expect(t.sale().order).toBe(before);
+    act(() => { expect(t.sale().addCustomLine({ name: 'Item', priceMinor: 100, quantity: -1 })).toBe(RETURN_WITH_COUPON); });
+    expect(t.sale().order).toBe(before);
+    act(() => { t.sale().removeCoupon('ten'); });
+    expect(t.set(id, -1)).toBeNull();
+    expect(t.quantities()).toEqual([-1]);
+  });
+
+  it('refuses the return on a parked sale that carries its coupon', async () => {
+    const plain = { pricesIncludeTax: false, ratesPpm: { default: 0 } };
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(plain) });
+    const id = builder.addLine({ productId: '10', name: 'Shirt', unitPrice: { amount: 1200, currency: 'EUR', taxInclusive: false } });
+    builder.setCoupons(['ten'], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([['ten', { couponId: '101', lines: [{ lineId: id, amountMinor: 100 }] }]]) });
+    const saved = builder.getSnapshot();
+    await writeOrderDraft(db.pos_drafts, saved);
+    const { result } = renderHook(() => useSale({ currency: 'EUR' }, { registerId: 'r', cashierRef: '7', capabilities: on, drafts: db.pos_drafts, autosave: false }),
+      { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...plain}>{children}</TaxProvider> });
+    await act(async () => { expect(await result.current.resume(saved.id)).toBeNull(); });
+    expect(result.current.order).toMatchObject({ totalMinor: 1100, coupons: [{ code: 'ten', carried: true }] });
+    act(() => { expect(result.current.setQuantity(id, -1)).toBe(RETURN_WITH_COUPON); });
+    expect(result.current.order.lineItems.map((line) => line.quantity)).toEqual([1]);
+    expect(result.current.order.totalMinor).toBe(1100);
+  });
+
+  it('does not put a removed returned line back beside a coupon', async () => {
+    const t = till({ discountCodes: discountCodes() }), { back } = t.exchange();
+    const removal = t.sale().removal('line', back)!;
+    act(() => { t.sale().remove(back); });
+    await t.coupon(null);
+    act(() => { expect(t.sale().restore(removal)).toBe(RETURN_WITH_COUPON); });
+    expect(t.quantities()).toEqual([1]);
+  });
+
+  it('refuses a coupon while a line is returned, before looking it up', async () => {
+    const find = vi.fn(async () => ten), t = till({ discountCodes: discountCodes(find) });
+    t.exchange();
+    await t.coupon(COUPON_WITH_RETURN);
+    expect(find).not.toHaveBeenCalled();
+    expect(t.sale().order.coupons).toBeUndefined();
+  });
+
+  it('refuses a coupon found after the line was returned', async () => {
+    let found!: (coupon: SaleCoupon) => void;
+    const t = till({ discountCodes: discountCodes(() => new Promise<SaleCoupon>((resolve) => { found = resolve; })) }), id = t.add();
+    let answer!: Promise<string | null>;
+    act(() => { answer = t.sale().applyCoupon('ten'); });
+    await waitFor(() => expect(found).toBeDefined());
+    expect(t.set(id, -1)).toBeNull();
+    await act(async () => { found(ten); expect(await answer).toBe(COUPON_WITH_RETURN); });
+    expect(t.sale().order.coupons).toBeUndefined();
+    expect(t.quantities()).toEqual([-1]);
+  });
+});
+
+describe('RLS3 below zero, and exactly zero', () => {
+  it.each(entries)('no payment by %s, nor once the store takes no returned line', (_name, enter) => {
+    const below = till(), gone = till();
+    below.belowZero();
+    act(() => enter(below));
+    below.refused(SALE_BELOW_ZERO);
+    gone.exchange();
+    gone.use(off);
+    act(() => enter(gone));
+    gone.refused(RETURN_LINES_UNAVAILABLE);
+  });
+
+  it('no payment through a tender gate, before it is asked or while it runs', async () => {
+    const tenderGate = vi.fn(async (): Promise<string | null> => null), t = till({ tenderGate });
+    const back = t.belowZero();
+    await act(async () => { t.sale().startTender('cash'); });
+    t.refused(SALE_BELOW_ZERO);
+    expect(tenderGate).not.toHaveBeenCalled();
+    t.set(back, 1);
+    tenderGate.mockImplementation(async () => { t.sale().setQuantity(back, -1); return null; });
+    await act(async () => { t.sale().startTender('cash'); });
+    await waitFor(() => t.refused(SALE_BELOW_ZERO));
+    expect(tenderGate).toHaveBeenCalledOnce();
+  });
+
+  it('no payment by an entered payment the cashier confirms on a resumed sale', async () => {
+    const t = till();
+    t.belowZero();
+    const { order } = t.sale();
+    await writeOrderDraft(db.pos_drafts, order, undefined, { enteredPayment: { paymentId: 'pay', registerId: 'r', method: 'external', amountMinor: 100, at: new Date().toISOString() } });
+    const next = till();
+    await act(async () => { expect(await next.sale().resume(order.id)).toBeNull(); });
+    act(() => { expect(next.sale().settleEnteredPayment(true)).toBe(SALE_BELOW_ZERO); });
+    expect(next.sale().order.payments).toEqual([]);
+  });
+
+  it('is not completed', async () => {
+    const t = till();
+    t.belowZero();
+    await t.complete();
+    t.refused(SALE_BELOW_ZERO);
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+  });
+
+  it('exactly 0 completes without a payment', async () => {
+    const t = till();
+    t.add();
+    t.set(t.add(mug), -1);
+    act(() => { t.sale().addCustomLine({ name: 'Back', priceMinor: 700, quantity: -1 }); });
+    expect(t.sale().order.totalMinor).toBe(0);
+    await act(async () => { t.sale().startTender('cash'); });
+    await t.complete();
+    await waitFor(() => expect(t.onSaleCompleted).toHaveBeenCalledOnce());
+    expect(t.onSaleCompleted.mock.calls[0][0]).toMatchObject({ totalMinor: 0, payments: [] });
+  });
+
+  it('above 0 takes cash and completes', async () => {
+    const t = till();
+    t.exchange();
+    expect(t.pay(700)).not.toBeNull();
+    await t.complete();
+    await waitFor(() => expect(t.onSaleCompleted).toHaveBeenCalledOnce());
+    expect(t.onSaleCompleted.mock.calls[0][0].lines.map((line) => [line.quantity, line.netMinor])).toEqual([[1, 1200], [-1, -500]]);
+  });
+});
+
+describe('RLS4 the store stops taking returned lines', () => {
+  it('no completion, a held payment can be cancelled, and the sale goes on without the line', async () => {
+    const t = till(), { back } = t.exchange(), paid = t.pay(700)!;
+    t.use(off);
+    await t.complete();
+    expect(t.sale().error).toBe(RETURN_LINES_UNAVAILABLE);
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+    act(() => { expect(t.sale().voidTender(paid)).toBe(true); });
+    act(() => { t.sale().cancelTender(); });
+    expect(t.set(back, 0)).toBeNull();
+    expect(t.pay(1200)).not.toBeNull();
+  });
+
+  it('a new customer keeps the returned line in the cart', () => {
+    const t = till();
+    t.exchange();
+    t.use(off);
+    act(() => { t.sale().setCustomer({ id: '1', name: 'Pat', taxExempt: true } as never); });
+    expect(t.quantities()).toEqual([1, -1]);
+    expect(t.sale().order.totalMinor).toBe(700);
+  });
+});
+
+describe('RLS5 stock and split by items', () => {
+  it('asks no stock for a returned line, and makes no room with it', () => {
+    const t = till({ stockFor: () => ({ manage: true, quantity: 1, inStock: true, backorders: 'no' }) as never }, { preventOverselling: true });
+    const back = t.add();
+    expect(t.set(back, -5)).toBeNull();
+    const sold = t.add();
+    expect(t.quantities()).toEqual([-5, 1]);
+    expect(t.set(sold, 2)).toMatch(/1/);
+    expect(t.quantities()).toEqual([-5, 1]);
+    expect(t.set(back, 1)).not.toBeNull();
+    expect(t.quantities()).toEqual([-5, 1]);
+  });
+
+  it('takes no payment by items', () => {
+    const t = till(), { id } = t.exchange(2);
+    expect(t.pay(1200, { [id]: 1 })).toBeNull();
+    expect(t.sale().order.payments).toEqual([]);
+    expect(t.pay(1200)).not.toBeNull();
+  });
+});
+
+describe('RLS6 park and resume', () => {
+  async function parked() {
+    const t = till();
+    t.exchange(2);
+    const { order } = t.sale();
+    await act(async () => { expect(await t.sale().park()).toBeNull(); });
+    return order;
+  }
+
+  it('comes back with the same figures', async () => {
+    const saved = await parked(), t = till();
+    await act(async () => { expect(await t.sale().resume(saved.id)).toBeNull(); });
+    expect(t.quantities()).toEqual([2, -1]);
+    expect(t.sale().order).toMatchObject({ id: saved.id, totalMinor: 1900, taxMinor: 0, display: saved.display });
+  });
+
+  it('stays parked when the store takes no returned line', async () => {
+    const saved = await parked(), t = till({ capabilities: off });
+    await act(async () => { expect(await t.sale().resume(saved.id)).toBe(PARKED_SALE_SETTINGS_CHANGED_DISCARD); });
+    expect(t.quantities()).toEqual([]);
+    expect(await db.pos_drafts.findOne(saved.id).exec()).not.toBeNull();
+  });
+});
+
+describe('RLS7 cash rounding to 5 with a returned line', () => {
+  const cash = paymentMethodOf('cash'), rounding = { mode: 'nearest' as const, incrementMinor: 5 };
+  const paymentMethods = [{ ...cash, defaults: { ...cash.defaults, rounding } }];
+  const pay = (t: Till, amountMinor: number) => act(() => { t.sale().startTender('cash'); t.sale().addTender({ method: 'cash', amountMinor, rounding }); });
+  /** One shirt at 12.00 sold and `back` given back at that price. */
+  function rounded(back: number) {
+    const t = till({ paymentMethods, capabilities: { ...on, cashRounding: true } as never });
+    t.add();
+    act(() => { t.sale().addCustomLine({ name: 'Back', priceMinor: back, quantity: -1 }); });
+    return t;
+  }
+
+  it('takes the rounded amount for what is left and completes', async () => {
+    const t = rounded(498);
+    expect(t.sale().order.totalMinor).toBe(702);
+    pay(t, 702);
+    expect(t.sale().order).toMatchObject({ balanceDueMinor: 0, totalMinor: 700, payments: [{ method: 'cash', amountMinor: 700 }], cashRoundings: [{ minor: -2 }] });
+    await t.complete();
+    await waitFor(() => expect(t.onSaleCompleted).toHaveBeenCalledOnce());
+    expect(t.onSaleCompleted.mock.calls[0][0]).toMatchObject({ totalMinor: 700 });
+  });
+
+  it('a total that rounding takes to 0 takes no cash, says so, and is not completed unpaid (#3183)', async () => {
+    const t = rounded(1198);
+    expect(t.sale().order.totalMinor).toBe(2);
+    pay(t, 2);
+    expect(t.sale().error).toBe('This sale rounds to nothing in cash: take it by another method.');
+    expect(t.sale().order).toMatchObject({ totalMinor: 2, payments: [] });
+    await t.complete();
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+  });
+
+  it('a total just below 0 that rounding would take to 0 is still refused', async () => {
+    const t = rounded(1202);
+    expect(t.sale().order.totalMinor).toBe(-2);
+    act(() => { t.sale().startTender('cash'); });
+    t.refused(SALE_BELOW_ZERO);
+    await t.complete();
+    t.refused(SALE_BELOW_ZERO);
+  });
+});
+
+describe('RLS8 the app starts again with the sale open', () => {
+  const live = { session: { id: 's1', sessions: {} as never }, autosave: true };
+  async function left() {
+    await db.addCollections({ pos_orders: posOrderCollection() });
+    const t = till({ ...live, orders: db.pos_orders as never });
+    t.exchange(2);
+    const { order } = t.sale();
+    await waitFor(async () => {
+      const saved = JSON.parse((await db.pos_drafts.findOne(order.id).exec())!.data);
+      expect(saved.lineItems.map((line: { quantity: number }) => line.quantity)).toEqual([2, -1]);
+    });
+    cleanup();
+    return order;
+  }
+
+  it('comes back in the cart', async () => {
+    const order = await left(), t = till({ ...live, orders: db.pos_orders as never });
+    await waitFor(() => expect(t.quantities()).toEqual([2, -1]));
+    expect(t.sale().order).toMatchObject({ id: order.id, totalMinor: 1900 });
+  });
+
+  it('goes to Parked when the app does not yet know what the store takes, and opens from there once it does', async () => {
+    const order = await left(), t = till({ ...live, orders: db.pos_orders as never, capabilities: undefined });
+    await waitFor(() => expect(t.sale().demoted).toEqual([{ id: order.id, reason: 'not-restored' }]));
+    expect(t.quantities()).toEqual([]);
+    t.use(on);
+    await act(async () => { expect(await t.sale().resume(order.id)).toBeNull(); });
+    expect(t.quantities()).toEqual([2, -1]);
+    expect(t.sale().order.totalMinor).toBe(1900);
+  });
+});

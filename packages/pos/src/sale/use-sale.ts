@@ -11,8 +11,8 @@ import { createOrderBuilder, writeOrderDraft, restoreOrderDraft, type ChargeInpu
 import type { SaleAddresses, SaleAddressSource, SaleTaxInput } from '../order';
 import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
-import { DisplayFiguresError, isLiveLeg, takenWhere } from '../order/order-builder';
-import { isValidQuantity } from '../order/quantity';
+import { DisplayFiguresError, holdsCoupon, isLiveLeg, takenWhere } from '../order/order-builder';
+import { isReturnQuantity, isValidQuantity } from '../order/quantity';
 import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
 import { demoteLiveDraft, discardedRecord, isCartCopy, mountedLiveDraft, openRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, outsideSessionLegs, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, unfinishedRecord, type RestartLegs, type UnfinishedRecord } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
@@ -311,6 +311,14 @@ export const CUSTOM_FACT_REFUSED = 'This store does not record a custom item as 
 export const LINE_EDIT_REFUSED = 'A line can only be edited in the cart. Cancel the payment to edit it, or start a new order.';
 /** setQuantity's refusal of a part or non-finite quantity (ADR-091; part quantities need the store's decimal setting, a later step). */
 export const INVALID_QUANTITY = 'Enter a whole number for the quantity.';
+/** No payment and no completion while a sale with a returned line totals below 0. */
+export const SALE_BELOW_ZERO = 'This sale totals less than zero. Use Refund on the original order to give money back.';
+/** Refusal of a returned line while a coupon is on the sale: the store cannot price both together. */
+export const RETURN_WITH_COUPON = "Remove the coupon before you return an item. The store can't take both in one sale.";
+/** Refusal of a coupon while a returned line is in the sale. */
+export const COUPON_WITH_RETURN = "Remove the returned item before you add a coupon. The store can't take both in one sale.";
+/** No payment and no completion while the sale holds a returned line the store no longer declares `returnLines` for. */
+export const RETURN_LINES_UNAVAILABLE = "This store can't take a returned item in a sale. Remove it before you take payment.";
 /** #1095: restore()'s refusal of a removal whose sale moved on (reset, parked, resumed, finished), whose customer changed or whose sale was re-taxed since, or that is already back. */
 export const RESTORE_STALE = 'This item can no longer be put back. Add it again.';
 /** Taken by `removal()` before a remove; pass it to `restore()`. Hosts never build one. */
@@ -479,6 +487,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The latest capabilities, for a check that runs from an older render's closure (a tender gate's answer).
   const capabilitiesNow = useRef(opts.capabilities);
   capabilitiesNow.current = opts.capabilities;
+  /** The store takes a returned line in a sale, asked anew at each use: every builder of this sale gets the function. */
+  const allowReturnLines = () => capabilitiesNow.current?.returnLines === true;
   /**
    * A picked or default customer with its `taxIdSource`, a caller's own replaced. For a store that copies the customer's ids
    * (`customerTaxIdsCopied`), its list is marked `'customer'`, cleaned, or left out when it does not clean: the store has it. A reopened store order gets no mark.
@@ -500,7 +510,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [rendered, setBuilder] = useState(() => {
     const customer = defaulted();
     taxNow.current = contextFor(customer);
-    const first = createOrderBuilder({ currency: settings.currency, taxContext: taxNow.current.taxContext });
+    const first = createOrderBuilder({ currency: settings.currency, taxContext: taxNow.current.taxContext, allowReturnLines });
     if (customer) first.setCustomer(customer);
     return first;
   });
@@ -664,7 +674,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   function unitsInPool(poolId: string, exceptLineId?: string, variantId?: string): number {
     return builderNow.current.getSnapshot().lineItems.reduce((units, line) =>
       !line.custom && line.id !== exceptLineId && line.variantId !== undefined
-        && (line.variantId === variantId || poolOf(line.variantId, line.stockPoolId) === poolId) ? units + line.quantity : units, 0);
+        && (line.variantId === variantId || poolOf(line.variantId, line.stockPoolId) === poolId) ? units + Math.max(0, line.quantity) : units, 0); // a returned line takes no stock
   }
   function lookupFor(leg: Payment) {
     const lookup = opts.restartLookup;
@@ -945,7 +955,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setSaving(false);
     madeWith.current = { taxContext, currency: settings.currency, taxContextFor: opts.taxContextFor };
     const tax = restoredTax ?? contextFor(taxInput(customer, kept?.addresses));
-    let next = restored ?? createOrderBuilder({ currency: settings.currency, taxContext: tax.taxContext });
+    let next = restored ?? createOrderBuilder({ currency: settings.currency, taxContext: tax.taxContext, allowReturnLines });
     if (customer !== null) next.setCustomer(customer);
     if (!restored && kept?.addresses) next.setAddresses(kept.addresses, kept.addressSource ?? 'entered');
     let exemptTold: string | null = null;
@@ -979,7 +989,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         // Not checked again, as retax() does: an empty cart would fail a minimum spend the coupon passed.
         try { codes!.apply(next, discountState(bare, accepted)); }
         catch { // it may have put a part of a coupon on: back to the sale without any
-          next = restoreOrderDraft(bare, { currency: settings.currency, taxContext: tax.taxContext });
+          next = restoreOrderDraft(bare, { currency: settings.currency, taxContext: tax.taxContext, allowReturnLines });
           accepted = new Map();
         }
       }
@@ -1095,7 +1105,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
    */
   function retax(customer: CustomerSummary | null, next: SaleTax, addresses?: SaleAddresses, addressSource?: SaleAddressSource) {
     const snapshot = patchSale(builderNow.current.getSnapshot(), { customer, addresses, addressSource, ...(carriedCoupon() ? { couponPricesStale: true } : {}) });
-    const rebuilt = restoreOrderDraft(snapshot, { currency: snapshot.currency, taxContext: next.taxContext });
+    // A returned line held since the store took it stays through the rebuild; paymentRefusal() stops the money.
+    let rebuilding = true;
+    const rebuilt = restoreOrderDraft(snapshot, { currency: snapshot.currency, taxContext: next.taxContext, allowReturnLines: () => rebuilding || allowReturnLines() });
+    rebuilding = false;
     if (appliedWith.current && applied.current.size) appliedWith.current.apply(rebuilt, discountState(rebuilt.getSnapshot(), applied.current));
     builderNow.current = rebuilt;
     taxNow.current = next;
@@ -1187,6 +1200,18 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return builderNow.current.getSnapshot().taxExempt && capabilitiesNow.current?.taxExempt !== true ? TAX_EXEMPT_UNAVAILABLE : null;
   }
 
+  /** No payment starts, is added or completes the sale: a returned line the store no longer takes, or a total below 0. */
+  function returnRefusal(): string | null {
+    const { lineItems, totalMinor } = builderNow.current.getSnapshot();
+    if (!allowReturnLines() && lineItems.some((line) => line.quantity < 0)) return RETURN_LINES_UNAVAILABLE;
+    return totalMinor < 0 ? SALE_BELOW_ZERO : null;
+  }
+  /** A returned line is refused while a coupon is applied, carried or being priced again. */
+  function couponOnSale(): boolean {
+    return applied.current.size > 0 || !!repricing.current || holdsCoupon(builderNow.current.getSnapshot());
+  }
+  function holdsReturn(): boolean { return builderNow.current.getSnapshot().lineItems.some((line) => line.quantity < 0); }
+
   function zoneRefusal(stage: { kind: string } = stageNow.current, legs?: Order['payments']) {
     const snapshot = builderNow.current.getSnapshot(), { customer, payments } = snapshot, addresses = saleAddresses(snapshot);
     return addressTenderRefusal({ stage, payments: legs ?? payments, addresses, addressSource: snapshot.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' : undefined) },
@@ -1209,6 +1234,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (reasonRefused) return setError(reasonRefused);
     const exemptRefused = tender && taxExemptUnavailableRefusal();
     if (exemptRefused) return setError(exemptRefused);
+    const returnRefused = tender && returnRefusal();
+    if (returnRefused) return setError(returnRefused);
     const addressRefused = tender && tenderZoneRefusal();
     if (addressRefused) return setError(addressRefused);
     // An after-close sale's money is what its closure counted, so the sale takes and gives none (ADR-077).
@@ -1444,6 +1471,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     const current = builderNow.current.getSnapshot();
     if (!current.lineItems.length) return;
     if (!settleOnlyNow.current && couponsUnpriced()) return setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING);
+    const returnRefused = settleOnlyNow.current ? null : returnRefusal(); // asked again after a tender gate
+    if (returnRefused) return setError(returnRefused);
     if (afterCloseChanged(current)) return setError(AFTER_CLOSE_PAYMENTS_CHANGED);
     tenderSession.current ??= { session: options?.session ?? opts.session }; // a repeat call mid-tender keeps the pin
     const heldMinor = current.payments.reduce((sum, payment) => sum + (heldLeg(payment) && legStatus(payment) !== 'voided' && !payment.partial?.resolution ? payment.amountMinor : 0), 0);
@@ -1715,24 +1744,24 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return error.message;
       }
     },
-    /** Sets a line's quantity (a finite 0 or less removes it; a positive part or non-finite quantity is refused with INVALID_QUANTITY); returns the refusal `error` now shows, or null. With the store's `preventOverselling` and `stockFor`, a raise beyond the variant's stock is refused and the line is left as it was. */
+    /** Sets a line's quantity (a finite 0 or less removes it; a positive part or non-finite quantity is refused with INVALID_QUANTITY); returns the refusal `error` now shows, or null. With the store's `returnLines`, a whole -1 or less makes it a returned line (refused with RETURN_WITH_COUPON while a coupon is on the sale) and a negative part quantity is refused. With the store's `preventOverselling` and `stockFor`, a raise beyond the variant's stock is refused and the line is left as it was. */
     setQuantity(lineId: string, quantity: number): string | null {
       const held = editRefusal(); if (held) return held;
-      if (!Number.isFinite(quantity) || (quantity > 0 && !isValidQuantity(quantity))) {
-        stockRefused.current = INVALID_QUANTITY;
-        setError(INVALID_QUANTITY);
-        return INVALID_QUANTITY;
-      }
+      const refuse = (message: string) => { stockRefused.current = message; setError(message); return message; };
+      if (!Number.isFinite(quantity) || (quantity > 0 && !isValidQuantity(quantity))
+        || (quantity < 0 && allowReturnLines() && !isReturnQuantity(quantity))) return refuse(INVALID_QUANTITY);
+      if (quantity < 0 && allowReturnLines() && couponOnSale()) return refuse(RETURN_WITH_COUPON);
       const line = builderNow.current.getSnapshot().lineItems.find((item) => item.id === lineId);
       let pendingWarning: 'backorder' | null = null;
-      if (settings.preventOverselling && opts.stockFor && line && !line.custom && line.variantId !== undefined && quantity > line.quantity) {
+      if (settings.preventOverselling && opts.stockFor && line && !line.custom && line.variantId !== undefined && quantity > 0 && quantity > line.quantity) {
         const stock = opts.stockFor(line.variantId);
         const requested = unitsInPool(poolOf(line.variantId, line.stockPoolId), lineId) + quantity;
         const refused = stockRefusal(stock, requested, line.name);
-        if (refused) { stockRefused.current = refused; setError(refused); return refused; }
+        if (refused) return refuse(refused);
         pendingWarning = stockWarning(stock, requested);
       }
-      builderNow.current.updateQuantity(lineId, quantity);
+      try { builderNow.current.updateQuantity(lineId, quantity); }
+      catch (error) { if (error instanceof RangeError) return refuse(error.message); throw error; } // a returned line with a negative price
       if (pendingWarning === 'backorder' && line) warn(line.name);
       setError((current) => current !== null && current === stockRefused.current ? null : current); // any other error stays
       return null;
@@ -1781,6 +1810,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       virtual?: boolean; downloadable?: boolean }): { id: string } | string {
       const held = editRefusal(); if (held) return held;
       const unrecorded = factRefusal({ virtual, downloadable }); if (unrecorded) return unrecorded;
+      if ((input.quantity ?? 1) < 0 && allowReturnLines() && couponOnSale()) return RETURN_WITH_COUPON;
       return refusalOf(() => ({ id: builderNow.current.addLine({ ...input, custom: true, productId: `custom:${uuidv7()}`,
         ...(virtual ? { virtual: true as const } : {}), ...(downloadable ? { downloadable: true as const } : {}),
         unitPrice: { amount: input.priceMinor, currency: madeWith.current.currency.toUpperCase() } }) }));
@@ -1838,8 +1868,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if ([...order.lineItems.flatMap((li) => [li, ...li.discounts]), ...order.fees ?? [], ...order.shipping ?? [], ...order.discounts, ...order.payments]
         .some((entry) => ids.includes(entry.id))) return RESTORE_STALE; // already back
       const line = removal.kind === 'line' ? removal.item as LineItem : undefined;
+      if (line && line.quantity < 0 && couponOnSale()) return RETURN_WITH_COUPON;
       let pendingWarning: 'backorder' | null | undefined; // undefined when stock was not checked
-      if (settings.preventOverselling && opts.stockFor && line && !line.custom && line.variantId !== undefined) {
+      if (settings.preventOverselling && opts.stockFor && line && line.quantity > 0 && !line.custom && line.variantId !== undefined) {
         const stock = opts.stockFor(line.variantId);
         const requested = unitsInPool(poolOf(line.variantId, line.stockPoolId), undefined, line.variantId) + line.quantity;
         const refused = stockRefusal(stock, requested, line.name);
@@ -1881,6 +1912,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     async applyCouponDetailed(code: string): Promise<CouponRefusal | null> {
       const held = editRefusal(); if (held) return { refusal: held };
       if (builderNow.current.getSnapshot().taxExempt && opts.capabilities?.taxExemptCoupons !== true) return { refusal: TAX_EXEMPT_COUPONS };
+      if (holdsReturn()) return { refusal: COUPON_WITH_RETURN };
       if (carriedCoupon()) return { refusal: COUPON_CARRIED };
       if (keptCodes()) return { refusal: COUPONS_REPRICING };
       const codes = codesFor();
@@ -1892,6 +1924,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const heldNow = editRefusal(); if (heldNow) return { refusal: heldNow };
       if (builderNow.current.getSnapshot().taxExempt && opts.capabilities?.taxExemptCoupons !== true) return { refusal: TAX_EXEMPT_COUPONS };
       if (builderNow.current !== builder || stageNow.current.kind === 'receipt') return { refusal: COUPON_SALE_CHANGED };
+      if (holdsReturn()) return { refusal: COUPON_WITH_RETURN }; // returned while the code was looked up
       const refusal = codes.check(normalized, result.found, discountState(builder.getSnapshot(), applied.current));
       if (refusal !== null) return asCouponRefusal(refusal);
       const next = new Map([...applied.current, [normalized, result.found]]);
@@ -2096,6 +2129,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const addressRefused = zoneRefusal();
       if (addressRefused) return setError(addressRefused);
       if (!opts.tenderGate) return begin(method, options);
+      const returnRefused = returnRefusal();
+      if (returnRefused) return setError(returnRefused);
       if (locked()) return;
       const current = builderNow.current.getSnapshot();
       if (!current.lineItems.length) return;
@@ -2128,6 +2163,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         const refusal = carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING;
         setError(refusal); return refusal;
       }
+      const returnRefused = returnRefusal();
+      if (returnRefused) { setError(returnRefused); return returnRefused; }
       const { method, methodId, amountMinor, reference } = note;
       const snapshot = builderNow.current.getSnapshot();
       if (method === 'external' && amountMinor > snapshot.balanceDueMinor - inMotionMinor(snapshot.payments)) {
@@ -2170,11 +2207,14 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (reasonRefused) return refuseTender(reasonRefused);
       const exemptRefused = taxExemptUnavailableRefusal();
       if (exemptRefused) return refuseTender(exemptRefused);
+      const returnRefused = returnRefusal();
+      if (returnRefused) return refuseTender(returnRefused);
       const addressRefused = tenderZoneRefusal();
       if (addressRefused) return refuseTender(addressRefused);
       if (tender.method === 'cash' && tender.status !== undefined && tender.status !== 'captured') return null;
       if (tender.units) {
         const { lineItems, payments } = builderNow.current.getSnapshot();
+        if (holdsReturn()) return null; // no split by items with a returned line
         // unpaidUnitsByLine reads only id and quantity, so totalMinor can be 0.
         const unpaid = unpaidUnitsByLine(lineItems.map(({ id, quantity }) => ({ id, quantity, totalMinor: 0 })), heldUnitsByLine(payments));
         if (Object.entries(tender.units).some(([id, units]) => !id || !Number.isInteger(units) || units <= 0 || !Object.hasOwn(unpaid, id) || units > unpaid[id])) return null;
@@ -2808,6 +2848,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const counted = { ...snapshot, payments: snapshot.payments.filter(countsTowardPaid) };
       if (counted.payments.some(leg => overCapturedLegOf(leg.id))) { setSaving(false); setError(SERVER_AMOUNT_OVER); return; }
       if (couponsUnpriced()) { setSaving(false); setError(carriedCoupon() ? COUPON_CARRY_STALE : COUPONS_REPRICING); return; }
+      const returnRefused = returnRefusal(); if (returnRefused) { setSaving(false); setError(returnRefused); return; }
       if (snapshot.payments.some(legacyServerLeg)) { setSaving(false); setError(SERVER_LEG_BEFORE_UPDATE); return; }
       if (snapshot.payments.some((leg) => leg.captureBarred === true && countsTowardPaid(leg))) { setSaving(false); setError(HOLD_CANCEL_UNFINISHED); return; }
       const addressRefused = tenderZoneRefusal(); if (addressRefused) { setSaving(false); setError(addressRefused); return; } // #1911: finalizing takes the pre-filled leg
@@ -3019,7 +3060,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       if (holdsTakenPayment()) return SALE_PARTLY_PAID;
       if (order.currency.toUpperCase() !== settings.currency.toUpperCase()) return 'That order is in another currency';
       const restoredTax = contextFor(taxInput(order.customer && !customerRefusal(order.customer) ? order.customer : null, order.addresses));
-      const builder = restoreOrderDraft(order, { currency: settings.currency, taxContext: restoredTax.taxContext });
+      const builder = restoreOrderDraft(order, { currency: settings.currency, taxContext: restoredTax.taxContext, allowReturnLines });
       const snapshot = builder.getSnapshot();
       if (snapshot.totalMinor !== order.totalMinor || snapshot.taxMinor !== order.taxMinor) return STORE_ORDER_REBUILD_REFUSALS.totals;
       const { drafts } = opts, again = !!drafts && isLeft(drafts, snapshot.id);
@@ -3070,10 +3111,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return inMotion ? PARKED_PENDING_SETTINGS_CHANGED : draftNeedsDiscardApproval(data) ? PARKED_SALE_SETTINGS_CHANGED : PARKED_SALE_SETTINGS_CHANGED_DISCARD;
         };
         // Nobody can discard a payment in motion, so its sale opens at its own figures to settle it.
-        const ownFigures = () => inMotion ? restoreSettleOnly(saved, settings.currency, restoredTax.taxContext) : null;
+        const ownFigures = () => inMotion ? restoreSettleOnly(saved, settings.currency, restoredTax.taxContext, allowReturnLines) : null;
         let builder: OrderBuilder | null;
         try {
-          builder = restoreOrderDraft(source, { currency: settings.currency, taxContext: restoredTax.taxContext, keepTaxRates, keepCoupons: keep });
+          builder = restoreOrderDraft(source, { currency: settings.currency, taxContext: restoredTax.taxContext, keepTaxRates, keepCoupons: keep, allowReturnLines });
         } catch (error) {
           if (!(error instanceof DisplayFiguresError)) throw error;
           refuse = refusal('a parked sale does not add up under the settings of today', { error: error.message });

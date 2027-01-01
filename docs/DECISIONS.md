@@ -7789,6 +7789,21 @@ another sale without any of these.
   when the store's `customLineFacts` trait does not list them, so an order sent at 14 or later always carried its
   facts and the till's "not sent" notice stays empty for it. The WooCommerce connector lists both facts on its 16
   lane.
+- **Amended 2027-01-01 (front desk ruling on the #3641 design note): a sale can hold a returned line.** The rule
+  "above 0" holds for a sold line. Where the store declares `returnLines`, a line may also have a whole quantity of -1
+  or less at its positive price. Its net and tax are negative and rounded like a sold line's.
+  - Declared for WooCommerce from WCPOS 2.0.11; absent means off, and Medusa and Vendure do not declare it.
+  - A returned line carries no discount and takes no share of an order discount, whose cap is what was sold. A percent
+    fee has a basis of at least 0.
+  - Never in one sale with a coupon: WooCommerce sets the total of a line below 0 to 0 when it applies one. Refused at
+    the till both ways, by `finalizeOrder` and by the connector.
+  - A total below 0 takes no payment and does not complete. `useSale`, `finalizeOrder` and the connector each refuse it.
+    A total of exactly 0 completes without a payment. Cash rounding does not lift a total from below 0.
+  - `addEntryToCart` matches sold lines only, so a scan never raises a returned line.
+  - Limits, accepted: the return is not tied to the old sale, so the same item can be refunded again on its original
+    order; a build from before this counts a parked returned line as 0 and asks too much; the returned line itself
+    cannot be refunded, and an order that holds one is not reopened.
+  - Item counts (closing report, sales reports, badges, order list) add the quantities as they are, so they are net.
 - **Amended 2026-12-27 (Front desk): a part of a part-quantity line can be refunded, WooCommerce only.** The ruling:
   "Part-quantity refunds: yes, in proportion as v2 does, WooCommerce only. Other connectors keep what they do until a
   store run says otherwise." For a store with the `decimalQuantity` capability it replaces decision 8 and the

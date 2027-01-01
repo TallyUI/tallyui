@@ -91,6 +91,11 @@ export function wooPluginSupportsStockDelta(version: unknown): boolean {
   return atLeast(version, [2, 0, 8]);
 }
 
+/** WCPOS 2.0.11 is the first version declared for a returned line in a sale (quantity -1 or less); the store runs were on 2.0.12, to the cent. */
+export function wooPluginSupportsReturnLines(version: unknown): boolean {
+  return atLeast(version, [2, 0, 11]);
+}
+
 /** A plain `1.10.N` with N >= 20 and no prerelease or build suffix: the stock 1.10 line the version route serves. */
 export function wooOnOrderLinesLine(version: unknown): boolean {
   return typeof version === 'string' && /^1\.10\.\d+$/.test(version.trim()) && atLeast(version, WOO_ORDER_LINES_FLOOR);
@@ -305,6 +310,7 @@ export async function readWooCapabilities(context: SyncContext): Promise<ServerC
         ? wooPaymentStep(stores[0].price_num_decimals, minorUnitDigits(String(stores[0].currency))) === 1 : multiplePayments,
       // The store lists it only where it works, so no plugin version is read (#3618).
       ...(capabilities.includes('tender_correction') ? { tenderCorrection: true as const } : {}),
+      ...(!fork && wooPluginSupportsReturnLines(wcposVersion) ? { returnLines: true as const } : {}),
       coupons,
       ...(wooTaxExemptGate({ flagged, fork, pricesIncludeTax: stores[0].prices_include_tax === 'yes', wcposVersion }) ? { taxExempt: true } : {}),
       // WCPOS v5 takes a fee's, shipping line's and custom line's tax_status and tax_class (orders #146, #161); it has no /tally/v1/info.

@@ -16,6 +16,11 @@ export function isValidQuantity(quantity: number, allowDecimal = false): boolean
   return Math.abs(scaled - Math.round(scaled)) < 1e-6 || decimalPlaces(quantity) <= QUANTITY_PLACES;
 }
 
+/** A returned line's quantity: a safe whole number of -1 or less. */
+export function isReturnQuantity(quantity: number): boolean {
+  return Number.isSafeInteger(quantity) && quantity < 0;
+}
+
 /** ADR-091: a quantity as the order.create wire carries it — finite, above 0, at most QUANTITY_PLACES places in its shortest decimal (never an exponent form), and below 2^33 when fractional. Stricter than isValidQuantity, which tolerates a float sum such as 0.1 + 0.2. */
 export function isWireQuantity(quantity: number): boolean {
   return Number.isFinite(quantity) && quantity > 0 && decimalPlaces(quantity) <= QUANTITY_PLACES

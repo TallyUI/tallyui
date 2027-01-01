@@ -13,8 +13,9 @@ export interface SplitUnitLine {
 export type UnitAllocations = Record<string, Record<string, number>>;
 
 /** Each line as a unit split prices it: its charged money with tax inside, in lineItems order. A line whose figure is
- *  negative is left out (unitsMinor refuses it). Fees, shipping and cash rounding are never in a figure. */
+ *  negative is left out (unitsMinor refuses it), and a sale with a returned line has no lines to split. Fees, shipping and cash rounding are never in a figure. */
 export function splitUnitLines(order: Pick<Order, 'lineItems' | 'pricesIncludeTax' | 'taxRounding'>): SplitUnitLine[] {
+  if (order.lineItems.some((li) => li.quantity < 0)) return [];
   let taxSoFar = 0n;
   const mode = order.taxRounding?.granularity === 'per_order' ? order.taxRounding.mode : undefined;
   return order.lineItems.map((li) => {

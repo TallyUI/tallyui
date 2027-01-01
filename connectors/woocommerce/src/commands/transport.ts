@@ -149,21 +149,29 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
       return { error: { code: 'invalid_payload', message: `Line ${line.clientLineId} has no WooCommerce product id.` } };
     }
   }
+  // A returned line: a negative quantity at its positive price. finalizeOrder refuses these too.
+  for (const line of p.lines) {
+    if (line.quantity >= 0) continue;
+    const refused = line.unitPriceMinor < 0 ? 'has a negative price' : (line.discountMinor ?? 0) > 0 ? 'has a discount' : p.coupons?.length ? 'is in a sale with a coupon' : undefined;
+    if (refused) return { error: { code: 'invalid_payload', message: `Returned line ${line.clientLineId} ${refused}.` } };
+  }
+  if (p.totalMinor < 0) return { error: { code: 'invalid_payload', message: 'The order totals less than zero.' } };
   const digits = wooDigits(p);
   const major = (minor: number) => wooMajor(minor, digits);
-  const inclusiveNet = (netMicros: string | undefined, id: string) => {
+  const inclusiveNet = (netMicros: string | undefined, id: string, returned = false) => {
     if (netMicros === undefined) {
       return { error: { code: 'unsupported_tax_mode', message: "Tax-inclusive prices need the till's WooCommerce tax figures; update the till." } };
     }
-    const net = BigInt(netMicros), divisor = 10n ** BigInt(digits);
+    // A returned line's net is negative or 0: its size is formatted and the sign goes in front.
+    const signed = BigInt(netMicros), net = returned ? -signed : signed, divisor = 10n ** BigInt(digits);
     if (net < 0n) {
-      return { error: { code: 'invalid_payload', message: `Line ${id} has a negative net.` } };
+      return { error: { code: 'invalid_payload', message: `Line ${id} has a ${returned ? 'positive' : 'negative'} net.` } };
     }
     if (net % divisor !== 0n) {
       return { error: { code: 'invalid_payload', message: `Line ${id} has a net finer than 6 decimals.` } };
     }
     const micros = net / divisor;
-    return `${micros / 1000000n}.${(micros % 1000000n).toString().padStart(6, '0')}`;
+    return `${returned && micros > 0n ? '-' : ''}${micros / 1000000n}.${(micros % 1000000n).toString().padStart(6, '0')}`;
   };
   // 2.10 PR4: an exclusive store gets a charge's 6-dp net when it is not a whole cent.
   const chargeTotal = (amountMinor: number, netMicros: string | undefined, id: string) =>
@@ -178,7 +186,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
     const stored = local?.lines.find((entry) => entry.id === line.clientLineId);
     let total: string;
     if (inclusive) {
-      const net = inclusiveNet(stored?.netMicros, line.clientLineId);
+      const net = inclusiveNet(stored?.netMicros, line.clientLineId, line.quantity < 0);
       if (typeof net !== 'string') return net;
       total = net;
     } else {

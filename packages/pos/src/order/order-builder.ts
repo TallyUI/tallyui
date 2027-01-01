@@ -6,7 +6,7 @@ import { taxLogger } from '../tax/tax-provider';
 import { capturedMinor, canMoveLeg, countsTowardPaid, isInMotion, legStatus, type PaymentLegStatus } from '../tender/payment-legs';
 import { rederiveParts } from '../tender/cash-rounding';
 import { allocateOrderDiscount } from './allocate-order-discount';
-import { addQuantities, isValidQuantity, lineGrossMinor } from './quantity';
+import { addQuantities, isReturnQuantity, isValidQuantity, lineGrossMinor } from './quantity';
 import { exemptOrder } from './tax-exempt';
 import { apportionLargestRemainders } from './apportion';
 import { hasUnresolvedPartial } from './types';
@@ -51,11 +51,12 @@ function exTaxMicros(line: LineItem, woo: boolean): bigint {
   return BigInt(line.netMinor) * MICROS_PER_MINOR - (line.taxInclusive ? BigInt(line.taxMicros) : 0n);
 }
 
-/** The settlement totals of recalculated lines; the display figures derive from them (ADR-063). */
-function sumLines(lines: Pick<LineItem, 'netMinor' | 'taxMicros' | 'taxInclusive' | 'taxLines'>[], rounding?: TaxRounding): { subtotalMinor: number; taxMinor: number; totalMinor: number } {
+/** The settlement totals of recalculated lines; the display figures derive from them (ADR-063). With `returns` (a returned line is in the sale) a total below 0 is kept, so it can be refused. */
+function sumLines(lines: Pick<LineItem, 'netMinor' | 'taxMicros' | 'taxInclusive' | 'taxLines'>[], rounding?: TaxRounding, returns = false): { subtotalMinor: number; taxMinor: number; totalMinor: number } {
+  const floor = (minor: number) => returns ? minor : Math.max(0, minor);
   // per_line_items, per_rate_group_items (#287): total = Σ rounded nets + tax (order-level-tax-calculation-strategy.js:44-49, order.entity.js:88-89).
   const rounded = roundedTaxByRate(lines, rounding);
-  if (rounded) return { subtotalMinor: rounded.baseMinor, taxMinor: rounded.taxMinor, totalMinor: Math.max(0, rounded.baseMinor + rounded.taxMinor) };
+  if (rounded) return { subtotalMinor: rounded.baseMinor, taxMinor: rounded.taxMinor, totalMinor: floor(rounded.baseMinor + rounded.taxMinor) };
   const mode = rounding?.granularity === 'per_order' ? rounding.mode : undefined;
   const netMinor = lines.reduce((sum, li) => sum + li.netMinor, 0);
   const lineTaxMicros = lines.reduce((sum, li) => sum + BigInt(li.taxMicros), 0n);
@@ -64,7 +65,7 @@ function sumLines(lines: Pick<LineItem, 'netMinor' | 'taxMicros' | 'taxInclusive
   // Each line pays in its own mode: an inclusive line its gross, an exclusive line its net plus tax.
   // The totals sum the lines as recalculated; nothing is subtracted after tax.
   const linesTotal = netMinor + roundMicrosToMinor(exclusiveTaxMicros, mode);
-  return { subtotalMinor: linesTotal - taxMinor, taxMinor, totalMinor: Math.max(0, linesTotal) };
+  return { subtotalMinor: linesTotal - taxMinor, taxMinor, totalMinor: floor(linesTotal) };
 }
 
 /** A charge's amount in the order's tax mode, from its exact figures (vendurepos gap 2.10). */
@@ -102,7 +103,7 @@ export function displayLineOriginalMinor(order: Order, lineId: string): number |
   const index = order.lineItems.findIndex((li) => li.id === lineId);
   if (index === -1) throw new Error(`No line ${lineId} in the order`);
   const li = order.lineItems[index];
-  if (li.unitPriceMinor < 0) return undefined;
+  if (li.unitPriceMinor < 0 || li.quantity < 0) return undefined;
   const sold = BigInt(lineGrossMinor(li.unitPriceMinor, li.quantity)) * MICROS_PER_MINOR;
   const settled = order.taxRounding?.granularity === 'woocommerce'
     ? BigInt(li.netMicros!) + (li.taxInclusive ? BigInt(li.taxMicros) : 0n)
@@ -115,6 +116,9 @@ export function displayLineOriginalMinor(order: Order, lineId: string): number |
 
 /** A sale whose display figures do not add up (ADR-063). Its own class so `resume` refuses that draft and lets every other error through (#3202). */
 export class DisplayFiguresError extends Error {}
+
+/** Whether a coupon is on the order, carried ones and older coupon-made discounts included. */
+export const holdsCoupon = (order: Pick<Order, 'coupons' | 'discounts'>) => !!order.coupons?.length || order.discounts.some((discount) => discount.couponCode !== undefined);
 
 /**
  * The display residue's guard (ADR-063); throws when the arithmetic is wrong rather than rounded. With no converted
@@ -199,6 +203,8 @@ export interface OrderBuilderOptions {
   taxContext: TaxContext;
   /** ADR-091: a part quantity on the 10^-6 grid may enter a line (the store's decimalQuantity capability). Off by default; nothing sets it until the keypad and wire PRs. */
   allowDecimalQuantity?: boolean;
+  /** A line may have a whole quantity of -1 or less, a returned item that takes money off the sale (the store's `returnLines` capability). A function is asked at each change. Off by default: such a quantity is refused, or removes the line. */
+  allowReturnLines?: boolean | (() => boolean);
   taxExempt?: true;
   id?: string;
   createdAt?: string; // a restored order's own (#742); absent is now
@@ -224,7 +230,7 @@ export interface OrderBuilder {
   addShipping(input: ChargeInput & { methodId?: string }): string;
   updateShipping(id: string, patch: Partial<ChargeInput & { methodId?: string }>): void;
   removeShipping(id: string): void;
-  /** Sets a line's quantity; a finite 0 or less removes the line. Throws a RangeError for a quantity outside the configured grid (ADR-091). */
+  /** Sets a line's quantity; a finite 0 or less removes the line, but with `allowReturnLines` a whole -1 or less makes it a returned one. Throws a RangeError for a quantity outside the configured grid (ADR-091). */
   updateQuantity(lineId: string, quantity: number): void;
   /**
    * Splits a line of quantity N into N lines of quantity 1 (v2's cart Split): the line keeps its id at quantity 1 and
@@ -303,6 +309,13 @@ export interface OrderBuilder {
 export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   const { taxContext, allowDecimalQuantity } = options;
   const quantityError = allowDecimalQuantity ? 'Quantity must be on the 10^-6 grid and > 0' : 'Quantity must be an integer >= 1';
+  const returnsAllowed = () => typeof options.allowReturnLines === 'function' ? options.allowReturnLines() : options.allowReturnLines === true;
+  /** Whether `quantity` makes a returned line; refuses one with a negative price. */
+  function returnedLine(quantity: number, unitPriceMinor: number): boolean {
+    if (!isReturnQuantity(quantity) || !returnsAllowed()) return false;
+    if (unitPriceMinor < 0) throw new RangeError('Price must be >= 0');
+    return true;
+  }
   const unavailable = 'order builder: tax exemption is not available on a prices-include-tax store';
   let taxExempt = options.taxExempt === true;
   let taxExemptReason: OrderCreateTaxExemptReason | null = null;
@@ -378,10 +391,12 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     const grossMinor = lineGrossMinor(line.unitPriceMinor, line.quantity);
 
     // Each amount is what that discount actually removed, capped at what's left, matching buildOrder's order-discount path (ADR-062).
-    const recalcedDiscounts = capSequentially(line.discounts, grossMinor);
+    // A returned line's discounts stay on it and count 0 until it is sold again.
+    const returned = line.quantity < 0;
+    const recalcedDiscounts = returned ? line.discounts.map((d) => ({ ...d, amountMinor: 0 })) : capSequentially(line.discounts, grossMinor);
 
     // The order share never exceeds what the line discounts leave (allocateOrderDiscount's bound).
-    const lineDiscountMinor = Math.min(grossMinor, recalcedDiscounts.reduce((sum, d) => sum + d.amountMinor, 0));
+    const lineDiscountMinor = returned ? 0 : Math.min(grossMinor, recalcedDiscounts.reduce((sum, d) => sum + d.amountMinor, 0));
     const discountMinor = lineDiscountMinor + orderDiscountMinor;
     // Store-priced coupons (#709) come off what the discounts leave, capped there; discountMinor never includes them (v6).
     const netMinor = grossMinor - discountMinor - Math.max(0, Math.min(couponMinor, grossMinor - discountMinor));
@@ -476,7 +491,9 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       if (store) for (const code of couponCodes)
         for (const { lineId, amountMinor } of store.priced.get(code)?.lines ?? []) taken.set(lineId, (taken.get(lineId) ?? 0) + amountMinor);
       const basisLines = taken.size ? lineItems.map((li, index) => taken.has(li.id) ? recalculateLine(li, shares[index], taken.get(li.id)) : displaySourceLines[index]) : lines;
-      const basis = BigInt(basisLines.reduce((sum, li) => sum + storeModeMinor(li), 0));
+      const net = basisLines.reduce((sum, li) => sum + storeModeMinor(li), 0);
+      // More returned than sold: no fee, since a charge below 0 is refused.
+      const basis = BigInt(lineItems.some((li) => li.quantity < 0) ? Math.max(0, net) : net);
       // Exact: the percent in ten-thousandths (validated to 4 places), so 100% is 1_000_000n.
       fees = fees.map((fee) => fee.percent === undefined ? fee : recalculateCharge(fee.id, { ...fee,
         amountMinor: Number((basis * BigInt(Math.round(fee.percent * 10000)) + 500000n) / 1000000n) }));
@@ -486,10 +503,11 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     if (options.heldRates) fees = fees.map((fee) => fee.percent !== undefined ? fee : { ...fee, ...recalculateCharge(fee.id, fee) });
     if (woo || options.heldRates) shipping =shipping.map((charge) => ({ ...charge, ...recalculateCharge(charge.id, charge, true) }));
     const charges = [...fees, ...shipping];
+    const returns = lineItems.some((li) => li.quantity < 0);
     const taxedCharges = charges.map((charge) => ({ ...charge, taxInclusive: charge.amountIncludesTax ?? taxContext.pricesIncludeTax,
       taxMicros: charge.taxLines.reduce((sum, tax) => sum + BigInt(tax.taxMicros), 0n).toString() }));
     const settle = (items: LineItem[]) => woo ? woocommerceTotals(items, fees, shipping, currency, woo.roundAtSubtotal, taxContext.pricesIncludeTax)
-      : { ...sumLines([...items, ...taxedCharges], taxContext.rounding), subtotalMinor: sumLines(items, taxContext.rounding).subtotalMinor };
+      : { ...sumLines([...items, ...taxedCharges], taxContext.rounding, returns), subtotalMinor: sumLines(items, taxContext.rounding).subtotalMinor };
     let totals = settle(lines);
     let coupons = replay?.coupons ?? keptOn?.coupons.map((coupon) => ({ ...coupon }));
     const displayBasis = (t: typeof totals) => taxContext.pricesIncludeTax ? t.totalMinor : t.totalMinor - t.taxMinor;
@@ -540,8 +558,8 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     const taxInclusive = taxContext.pricesIncludeTax;
     const figures = displaySourceLines.map((li) => {
       // A negative-priced (return) line shows what settlement charges for it (recalculateLine caps it at 0 today),
-      // with no rows: its capped "discounts" are the negative gross cancelled, not money off.
-      const returned = li.unitPriceMinor < 0;
+      // with no rows: its capped "discounts" are the negative gross cancelled, not money off. A returned item's count 0.
+      const returned = li.unitPriceMinor < 0 || li.quantity < 0;
       const discounts = returned ? [] : li.discounts.map((d) => ({
         discountId: d.id, ...(d.label !== undefined ? { label: d.label } : {}), amountMinor: displayAmount(li, d.amountMinor),
       }));
@@ -759,7 +777,8 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     const quantity = input.quantity ?? 1;
     if (unitPrice.currency !== currency) throw new RangeError('Line currency must match ' + currency);
     if (!Number.isInteger(unitPrice.amount)) throw new RangeError('Price must be integer minor units');
-    if (!isValidQuantity(quantity, allowDecimalQuantity)) throw new RangeError(quantityError);
+    const returned = returnedLine(quantity, unitPrice.amount);
+    if (!returned && !isValidQuantity(quantity, allowDecimalQuantity)) throw new RangeError(quantityError);
     if (input.regularUnitPriceMinor !== undefined && (!Number.isInteger(input.regularUnitPriceMinor) || input.regularUnitPriceMinor < 0))
       throw new RangeError('Regular price must be integer minor units >= 0');
     if (!input.custom && (input.virtual || input.downloadable)) throw new RangeError('Only a custom line has virtual or downloadable');
@@ -772,7 +791,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     const fromClass = !woo && input.taxRates === undefined;
 
     const existing = lineItems.find(
-      (li) => input.storeLineId === undefined && !input.separate && !input.custom && !li.custom && li.productId === productId && li.variantId === variantId && li.taxInclusive === taxInclusive
+      (li) => !returned && li.quantity > 0 && input.storeLineId === undefined && !input.separate && !input.custom && !li.custom && li.productId === productId && li.variantId === variantId && li.taxInclusive === taxInclusive
         && (!woo || li.taxClass === input.taxClass && (li.taxStatus === 'none') === (input.taxStatus === 'none'))
         && (li.taxFromClass === true) === fromClass
         && li.regularUnitPriceMinor === input.regularUnitPriceMinor && samePicks(li, input)
@@ -905,11 +924,12 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
 
     updateQuantity(lineId, quantity) {
       if (!Number.isFinite(quantity)) throw new RangeError(quantityError);
-      if (quantity <= 0) {
-        // Treat zero/negative as removal
+      const returned = returnedLine(quantity, lineItems.find((li) => li.id === lineId)?.unitPriceMinor ?? 0);
+      if (quantity === 0 || (quantity < 0 && !returnsAllowed())) {
+        // Treat zero, and a negative without returned lines, as removal
         lineItems = lineItems.filter((li) => li.id !== lineId);
       } else {
-        if (!isValidQuantity(quantity, allowDecimalQuantity)) throw new RangeError(quantityError);
+        if (!returned && !isValidQuantity(quantity, allowDecimalQuantity)) throw new RangeError(quantityError);
         lineItems = lineItems.map((li) =>
           li.id === lineId ? recalculateLine({ ...li, quantity }) : li,
         );
