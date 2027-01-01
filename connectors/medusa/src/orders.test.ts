@@ -372,6 +372,15 @@ describe('Medusa order history', () => {
     expect(told).not.toHaveBeenCalled();
   });
 
+  it.each(['{}', '{"order":null}', '{"order":[]}', '{"message":"Down for maintenance"}'])('GO18 an answer without an order (%s) still rejects with onUnreadable, and names no order', async (body) => {
+    const told = vi.fn();
+    vi.spyOn(globalThis, 'fetch').mockImplementation(async () => new Response(body, { status: 200 }));
+    const plain = await getOrders(context, ['order_1']).catch((error: unknown) => error);
+    expect(plain).toBeInstanceOf(CustomerServiceError);
+    await expect(getOrders(context, ['order_1', 'order_2'], { onUnreadable: told })).rejects.toEqual(plain);
+    expect(told).not.toHaveBeenCalled();
+  });
+
   it('maps credentials and server failures', async () => {
     const spy = vi.spyOn(globalThis, 'fetch');
     spy.mockResolvedValueOnce(new Response('{}', { status: 401 }));
