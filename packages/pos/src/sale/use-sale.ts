@@ -1200,10 +1200,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     return builderNow.current.getSnapshot().taxExempt && capabilitiesNow.current?.taxExempt !== true ? TAX_EXEMPT_UNAVAILABLE : null;
   }
 
-  /** No payment starts, is added or completes the sale: a returned line the store no longer takes, or a total below 0. */
+  /** No payment starts, is added or completes the sale: a returned line the store no longer takes or beside a coupon (only a stored draft holds both), or a total below 0. */
   function returnRefusal(): string | null {
     const { lineItems, totalMinor } = builderNow.current.getSnapshot();
     if (!allowReturnLines() && lineItems.some((line) => line.quantity < 0)) return RETURN_LINES_UNAVAILABLE;
+    if (holdsReturn() && couponOnSale()) return RETURN_WITH_COUPON;
     return totalMinor < 0 ? SALE_BELOW_ZERO : null;
   }
   /** A returned line is refused while a coupon is applied, carried or being priced again. */
@@ -3111,7 +3112,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           return inMotion ? PARKED_PENDING_SETTINGS_CHANGED : draftNeedsDiscardApproval(data) ? PARKED_SALE_SETTINGS_CHANGED : PARKED_SALE_SETTINGS_CHANGED_DISCARD;
         };
         // Nobody can discard a payment in motion, so its sale opens at its own figures to settle it.
-        const ownFigures = () => inMotion ? restoreSettleOnly(saved, settings.currency, restoredTax.taxContext, allowReturnLines) : null;
+        const ownFigures = () => inMotion ? restoreSettleOnly(saved, settings.currency, restoredTax.taxContext) : null;
         let builder: OrderBuilder | null;
         try {
           builder = restoreOrderDraft(source, { currency: settings.currency, taxContext: restoredTax.taxContext, keepTaxRates, keepCoupons: keep, allowReturnLines });

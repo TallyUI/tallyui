@@ -5454,6 +5454,8 @@ interface OrderCreatePayload {
       - `carried_draft_exists` (same amendment);
       - `open_in_cart` (2026-12-23, #3216), when a mounted `useSale` holds the sale. It comes right after
         `already_replaced`, and is asked again directly before a draft is written.
+      - `returned_line` (#3648), when a line has a quantity below 0. It comes before the session and the parked draft
+        are read.
     - **The parked sale.**
       - **Its id is the refused order's id.** A second call returns the draft already written, unchanged (except
         `withoutCoupons` against a carried draft; see the coupon amendment). When the sale is finalized, its `saleId`
@@ -7796,7 +7798,10 @@ another sale without any of these.
   - A returned line carries no discount and takes no share of an order discount, whose cap is what was sold. A percent
     fee has a basis of at least 0.
   - Never in one sale with a coupon: WooCommerce sets the total of a line below 0 to 0 when it applies one. Refused at
-    the till both ways, by `finalizeOrder` and by the connector.
+    the till both ways, by `finalizeOrder` and by the connector. A stored draft that holds both opens, but takes no
+    payment and does not complete (#3648).
+  - A parked sale with a payment in motion opens settle only when the store no longer takes returned lines, so that
+    payment always has a way out (#3648).
   - A total below 0 takes no payment and does not complete. `useSale`, `finalizeOrder` and the connector each refuse it.
     A total of exactly 0 completes without a payment. Cash rounding does not lift a total from below 0.
   - `addEntryToCart` matches sold lines only, so a scan never raises a returned line.

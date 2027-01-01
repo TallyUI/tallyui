@@ -13,7 +13,7 @@ import { createTaxContext, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import type { SaleCoupon } from './woocommerce/coupons';
 import { createDiscountCodes } from './woocommerce/discount-codes';
-import { COUPON_WITH_RETURN, INVALID_QUANTITY, PARKED_SALE_SETTINGS_CHANGED_DISCARD, RETURN_LINES_UNAVAILABLE, RETURN_WITH_COUPON, SALE_BELOW_ZERO, useSale } from './use-sale';
+import { COUPON_CARRY_STALE, COUPON_WITH_RETURN, INVALID_QUANTITY, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, RETURN_LINES_UNAVAILABLE, RETURN_WITH_COUPON, SALE_BELOW_ZERO, SALE_SETTLE_ONLY, useSale } from './use-sale';
 
 type Settings = Parameters<typeof useSale>[0];
 type SaleOptions = Parameters<typeof useSale>[1];
@@ -380,5 +380,132 @@ describe('RLS8 the app starts again with the sale open', () => {
     await act(async () => { expect(await t.sale().resume(order.id)).toBeNull(); });
     expect(t.quantities()).toEqual([2, -1]);
     expect(t.sale().order.totalMinor).toBe(1900);
+  });
+});
+
+/** Writes a parked sale of `sold` shirts and one mug given back; `change` puts more on it. Gives it as it reads back. */
+async function stored(sold: number, taxed: Parameters<typeof createTaxContext>[0], change?: (builder: ReturnType<typeof createOrderBuilder>, shirtLine: string) => void, options?: Parameters<typeof writeOrderDraft>[3]) {
+  const builder = createOrderBuilder({ currency: 'EUR', taxContext: createTaxContext(taxed), allowReturnLines: true });
+  const id = builder.addLine({ productId: '10', name: 'Shirt', unitPrice: { amount: 1200, currency: 'EUR' }, quantity: sold });
+  builder.addLine({ productId: '20', name: 'Mug', unitPrice: { amount: 500, currency: 'EUR' }, quantity: -1 });
+  change?.(builder, id);
+  const saved = builder.getSnapshot();
+  await writeOrderDraft(db.pos_drafts, saved, undefined, options);
+  return JSON.parse(JSON.stringify(saved)) as typeof saved;
+}
+const resume = (t: Till, id: string, answer: string | null = null) => act(async () => { expect(await t.sale().resume(id)).toBe(answer); });
+
+describe('RLS9 a parked sale that holds a returned line and a carried coupon', () => {
+  /** The order builder makes this draft as it is; only the till refuses the pair. 12.00 less the coupon's 1.00, less 5.00 back. */
+  async function opened(overrides: Partial<SaleOptions> = {}, options?: Parameters<typeof writeOrderDraft>[3]) {
+    const saved = await stored(1, tax, (builder, shirtLine) => builder.setCoupons(['ten'], { kind: 'store-priced', carried: true, basis: couponPricingBasis(builder.getSnapshot()),
+      priced: new Map([['ten', { couponId: '101', lines: [{ lineId: shirtLine, amountMinor: 100 }] }]]) }), options);
+    const t = till(overrides);
+    await resume(t, saved.id);
+    expect(t.quantities()).toEqual([1, -1]);
+    expect(t.sale().order).toMatchObject({ totalMinor: 600, coupons: [{ code: 'ten', carried: true }] });
+    return t;
+  }
+
+  it.each(entries)('opens, and takes no payment by %s', async (_name, enter) => {
+    const t = await opened();
+    act(() => enter(t));
+    t.refused(RETURN_WITH_COUPON);
+  });
+
+  it('takes no payment through a tender gate, which is not asked, nor an entered one the cashier confirms', async () => {
+    const tenderGate = vi.fn(async (): Promise<string | null> => null), gated = await opened({ tenderGate });
+    await act(async () => { gated.sale().startTender('cash'); });
+    gated.refused(RETURN_WITH_COUPON);
+    expect(tenderGate).not.toHaveBeenCalled();
+    const t = await opened({}, { enteredPayment: { paymentId: 'pay', registerId: 'r', method: 'external', amountMinor: 100, at: new Date().toISOString() } });
+    act(() => { expect(t.sale().settleEnteredPayment(true)).toBe(RETURN_WITH_COUPON); });
+    t.refused(RETURN_WITH_COUPON);
+  });
+
+  it('is not completed', async () => {
+    const t = await opened();
+    await t.complete();
+    t.refused(RETURN_WITH_COUPON);
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+  });
+
+  it('without the returned line the carried coupon is stale, and that is what it says', async () => {
+    const t = await opened();
+    act(() => { t.sale().remove(t.sale().order.lineItems[1].id); });
+    expect(t.quantities()).toEqual([1]);
+    act(() => { t.sale().startTender('cash'); });
+    t.refused(COUPON_CARRY_STALE);
+    act(() => { t.sale().setTender(null); }); // clears the error, so complete() has to set it
+    expect(t.sale().error).toBeNull();
+    await t.complete();
+    t.refused(COUPON_CARRY_STALE);
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+  });
+});
+
+describe('RLS10 a parked sale with a returned line, once the store takes none', () => {
+  /** Parked at 20 % tax, where this till's rate is 0: 24.00 less 5.00 back, and 3.80 tax. */
+  const taxed = { ...tax, taxRates: { standard: [{ id: 1, code: 'VAT', label: 'VAT', rate: '20.0000', priority: 1, compound: false, shipping: true }] } };
+  const card = { method: 'external', methodId: 'card', captureMode: 'server', status: 'pending', amountMinor: 1000 } as const;
+  const pending = () => stored(2, taxed, (builder) => { builder.addPayment(card); });
+  function own(t: Till, saved: Awaited<ReturnType<typeof stored>>) {
+    expect(t.quantities()).toEqual([2, -1]);
+    expect(saved).toMatchObject({ totalMinor: 2280, taxMinor: 380, payments: [card] });
+    expect(t.sale().order).toMatchObject({ id: saved.id, totalMinor: 2280, taxMinor: 380, display: saved.display, payments: saved.payments });
+  }
+  async function settling() {
+    const saved = await pending(), t = till({ capabilities: off });
+    await resume(t, saved.id);
+    expect(t.sale()).toMatchObject({ settleOnly: true, error: SALE_SETTLE_ONLY });
+    own(t, saved);
+    return { saved, t };
+  }
+
+  it('opens settle only at its parked figures while a card payment is in motion', async () => { await settling(); });
+
+  it('then takes no new payment, no change of a line and no completion', async () => {
+    const { saved, t } = await settling(), before = t.sale().order, back = before.lineItems[1];
+    const changes: [string, (t: Till) => unknown][] = [
+      ...entries.filter(([name]) => !name.startsWith('startTender')), // opening the payment screen of a settle-only sale is allowed, and adds none
+      ['setQuantity', () => { expect(t.sale().setQuantity(back.id, -2)).toBe(SALE_SETTLE_ONLY); }],
+      ['remove', () => t.sale().remove(back.id)],
+      ['complete', () => t.sale().complete()],
+    ];
+    for (const [name, change] of changes) {
+      act(() => { t.sale().setTender(null); }); // clears the error, so each one has to set it
+      expect(t.sale().error, name).toBeNull();
+      await act(async () => change(t));
+      expect(t.sale().error, name).toBe(SALE_SETTLE_ONLY);
+      expect(t.sale().order, name).toEqual(before);
+    }
+    own(t, saved);
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+  });
+
+  it('is parked again as it was, and opens settle only again', async () => {
+    const { saved, t } = await settling();
+    await act(async () => { expect(await t.sale().park()).toBeNull(); });
+    expect(JSON.parse((await db.pos_drafts.findOne(saved.id).exec())!.data)).toMatchObject({ totalMinor: 2280, taxMinor: 380, lineItems: saved.lineItems, payments: saved.payments });
+    const next = till({ capabilities: off });
+    await resume(next, saved.id);
+    expect(next.sale()).toMatchObject({ settleOnly: true, error: SALE_SETTLE_ONLY });
+    own(next, saved);
+  });
+
+  it.each([['no payment', false, PARKED_SALE_SETTINGS_CHANGED_DISCARD], ['captured cash', true, PARKED_SALE_SETTINGS_CHANGED]] as const)('stays parked with %s on it', async (_name, paid, sentence) => {
+    const saved = await stored(2, taxed, (builder) => { if (paid) builder.addPayment({ method: 'cash', amountMinor: 1000 }); });
+    const copy = async () => (await db.pos_drafts.findOne(saved.id).exec())?.toJSON(), before = await copy(), t = till({ capabilities: off });
+    await resume(t, saved.id, sentence);
+    expect(t.sale().settleOnly).toBe(false);
+    expect(t.quantities()).toEqual([]);
+    expect(await copy()).toEqual(before);
+  });
+
+  it('opens as an ordinary sale where the store takes returned lines', async () => {
+    const saved = await pending(), t = till();
+    await resume(t, saved.id);
+    expect(t.sale()).toMatchObject({ settleOnly: false, error: null });
+    own(t, saved);
   });
 });

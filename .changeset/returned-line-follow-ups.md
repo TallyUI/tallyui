@@ -1,0 +1,10 @@
+---
+"@tallyui/pos": minor
+"@tallyui/components": patch
+---
+
+Three cases around a returned item in a sale.
+
+- A parked sale that holds a returned item and a card payment still in progress can be opened after the store stopped taking returned items. It opens at the figures it was parked with, only to check or cancel that payment. Before, it could be neither opened nor discarded.
+- A stored sale that holds both a returned item and a coupon takes no payment and is not completed; the till says which of the two to remove. No screen makes such a sale, so this is for damaged data.
+- Reopening a refused order that holds a returned item is refused with the new `ReopenRefusal` reason `returned_line`. Before, it failed with an unnamed error. An app that lists the reasons itself adds this one.
