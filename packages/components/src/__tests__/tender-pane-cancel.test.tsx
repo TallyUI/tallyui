@@ -300,7 +300,7 @@ describe('RLS12 Back on a payment screen opened without asking the tender gate (
     const drafts = db.pos_drafts, tenderGate = vi.fn(async (): Promise<string | null> => null);
     let held!: ReturnType<typeof useSale>;
     function Held({ returnLines }: { returnLines?: true }) {
-      held = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', drafts, tenderGate, capabilities: { orderCreate: 14, returnLines } });
+      held = useSale(settings, { registerId: 'register-1', cashierRef: 'cashier', drafts, tenderGate, returnLines: true, capabilities: { orderCreate: 14, returnLines } });
       return <Tender sale={held} />;
     }
     const screenFor = (returnLines?: true) => <TaxProvider {...taxProviderProps(settings)}><Held returnLines={returnLines} /></TaxProvider>;

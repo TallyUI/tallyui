@@ -20,6 +20,8 @@ export interface KeypadKey {
   icon?: ComponentType<SvgIconProps>;
   /** The cells the key takes in its row (default 1). */
   span?: number;
+  /** A key that is on or off: drawn lit and announced as pressed while true. Absent: a plain key. */
+  selected?: boolean;
 }
 
 export interface KeypadProps {
@@ -55,13 +57,16 @@ export function Keypad({ rows, onPress, testID, className, face = 'key', fit = '
     style={shrink ? { maxHeight: rows.length * tile + (rows.length - 1) * gap } : undefined}>
     {/* With maxHeight, Yoga measures flex-1 rows (basis 0) as zero height, so the next control overlaps the keys. */}
     {rows.map((row, index) => <View key={index} className={cn(flush ? 'flex-row' : 'flex-row gap-2', shrink && 'min-h-11 grow')}>
-      {row.map(({ name, label, text, icon: Icon, span }) => <Pressable key={name} testID={testID && `${testID}-key-${name}`} accessibilityRole="button"
+      {row.map(({ name, label, text, icon: Icon, span, selected }) => <Pressable key={name} testID={testID && `${testID}-key-${name}`} accessibilityRole="button"
         accessibilityLabel={label} onPress={() => onPress(name)}
+        // react-native-web does not render accessibilityState.selected.
+        accessibilityState={selected === undefined ? undefined : { selected }} aria-pressed={selected}
         style={height === undefined ? { flex: span ?? 1 } : { flex: span ?? 1, height }}
         className={cn(flush ? 'h-12 items-center justify-center' : 'min-h-11 items-center justify-center px-4 py-2',
-          cell ? 'rounded-md web:hover:bg-accent active:bg-accent' : 'rounded-lg bg-muted active:opacity-70', flush && insetFocus)}>
+          cell ? 'rounded-md web:hover:bg-accent active:bg-accent' : 'rounded-lg bg-muted active:opacity-70',
+          selected && 'bg-primary web:hover:bg-primary active:bg-primary', flush && insetFocus)}>
         {Icon ? <Icon size={18} className={ink} />
-          : <Text className={cell ? 'text-lg font-semibold text-popover-foreground' : 'text-xl font-semibold text-foreground'}>{text ?? label}</Text>}
+          : <Text className={cn(cell ? 'text-lg font-semibold text-popover-foreground' : 'text-xl font-semibold text-foreground', selected && 'text-primary-foreground')}>{text ?? label}</Text>}
       </Pressable>)}
     </View>)}
   </View>;

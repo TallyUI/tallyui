@@ -484,8 +484,8 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
   const money = (minor: number) => formatMoney({ amount: minor, currency: order.currency }) ?? '';
   // ADR-072: change comes only from cash, so a non-cash method's `change: true` gives none (take() records no change for it).
   const givesChange = method !== null && wireMethodOf(method) === 'cash' && method.capabilities.change === true;
-  // v2 split-payments #by-item greys out Pick items while the sale has a returned item; TallyUI's return line is a negative-priced line (order-builder never holds a negative quantity).
-  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0);
+  // v2 split-payments #by-item greys out Pick items while the sale has a returned item; TallyUI's is a line with a negative quantity (a returned item) or a negative price.
+  const hasReturn = order.lineItems.some((line) => line.unitPriceMinor < 0 || line.quantity < 0);
   // Picks are never charged on a return sale, whichever reducer drives the pane.
   const pick = state.plan || hasReturn || Object.keys(state.pickedUnits).length === 0 ? null : pickFigure(order, state.pickedUnits);
   const target = pick ? Math.min(pick.minor, balance - inMotionMinor(order.payments)) : balance;
@@ -634,7 +634,7 @@ export function TenderPane({ sale, state, dispatch, methods, ledger = true, back
       const due = Math.max(0, currentOrder.balanceDueMinor - inMotionMinor(currentOrder.payments));
       if (amountMinor > due) return false;
       if (!units) return true;
-      if (currentOrder.lineItems.some((line) => line.unitPriceMinor < 0)) return false;
+      if (currentOrder.lineItems.some((line) => line.unitPriceMinor < 0 || line.quantity < 0)) return false;
       const current = pickFigure(currentOrder, units);
       return current !== null && Object.entries(units).every(([id, n]) => current.picks[id] === n) && Math.min(current.minor, due) === amountMinor;
     }

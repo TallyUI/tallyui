@@ -386,6 +386,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   registerId: string; cashierRef: string;
   /** The store's cashier check id for the cashier on this register, sent at order.create 15; an empty string is no id. */
   cashierCheckId?: string; capabilities?: ServerCapabilities;
+  /** The app offers returned items: a line may have a whole quantity of -1 or less, when the store's `returnLines` capability takes them too. Off by default. */
+  returnLines?: boolean;
   /** The methods the till offers (uvp): the pay-back's refund rules and the cash rounding rule on a reopened unknown_variant sale. Absent is defaultPaymentMethods(). */
   paymentMethods?: readonly PaymentMethodDescriptor[];
   /** Restored card payments with no intent are looked up with the store through these drivers (#2466). Absent: today's Release. */
@@ -489,8 +491,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   // The latest capabilities, for a check that runs from an older render's closure (a tender gate's answer).
   const capabilitiesNow = useRef(opts.capabilities);
   capabilitiesNow.current = opts.capabilities;
-  /** The store takes a returned line in a sale, asked anew at each use: every builder of this sale gets the function. */
-  const allowReturnLines = () => capabilitiesNow.current?.returnLines === true;
+  const returnLinesNow = useRef(opts.returnLines);
+  returnLinesNow.current = opts.returnLines;
+  /** The app offers returned lines and the store takes them, asked anew at each use: every builder of this sale gets the function. */
+  const allowReturnLines = () => returnLinesNow.current === true && capabilitiesNow.current?.returnLines === true;
   /**
    * A picked or default customer with its `taxIdSource`, a caller's own replaced. For a store that copies the customer's ids
    * (`customerTaxIdsCopied`), its list is marked `'customer'`, cleaned, or left out when it does not clean: the store has it. A reopened store order gets no mark.
@@ -1697,6 +1701,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     /** The store's capabilities as passed in: a component offers fees, shipping and custom lines
      * only when `orderCreate >= 5`, and their tax status and class only as `lineTax` allows. */
     capabilities: opts.capabilities,
+    /** A line may be a returned item now: the `returnLines` option is on and the store declares the capability. */
+    returnLines: allowReturnLines(),
     /** uvp4c: the payment methods line removal and finalize plan a pay-back with (`opts.paymentMethods`, else the defaults); the tender pane plans from it. */
     paymentMethods: opts.paymentMethods ?? defaultPaymentMethods(),
     earlierCash: opts.earlierCash,
@@ -1758,7 +1764,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
         return error.message;
       }
     },
-    /** Sets a line's quantity (a finite 0 or less removes it; a positive part or non-finite quantity is refused with INVALID_QUANTITY); returns the refusal `error` now shows, or null. With the store's `returnLines`, a whole -1 or less makes it a returned line (refused with RETURN_WITH_COUPON while a coupon is on the sale) and a negative part quantity is refused. With the store's `preventOverselling` and `stockFor`, a raise beyond the variant's stock is refused and the line is left as it was. */
+    /** Sets a line's quantity (a finite 0 or less removes it; a positive part or non-finite quantity is refused with INVALID_QUANTITY); returns the refusal `error` now shows, or null. While `returnLines` is true, a whole -1 or less makes it a returned line (refused with RETURN_WITH_COUPON while a coupon is on the sale) and a negative part quantity is refused. With the store's `preventOverselling` and `stockFor`, a raise beyond the variant's stock is refused and the line is left as it was. */
     setQuantity(lineId: string, quantity: number): string | null {
       const held = editRefusal(); if (held) return held;
       const refuse = (message: string) => { stockRefused.current = message; setError(message); return message; };

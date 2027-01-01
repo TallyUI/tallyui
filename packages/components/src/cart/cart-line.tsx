@@ -73,7 +73,7 @@ export function CartLine({ name, attributes, quantity, unitPrice, pickedUnitPric
   const cells: Record<(typeof slots)[number], ReactElement<{ children?: ReactNode }>> = {
     fill: <View key="fill" className="flex-1" />,
     quantity: <View key="quantity" testID="cart-line-quantity" className={(picking ? CART_PICKING_QUANTITY : CART_COLUMNS.quantity).cell}>
-      {quantitySlot ?? <Text testID="cart-line-quantity-value" numberOfLines={1} className={cn(!picking && 'max-w-11', 'text-sm tabular-nums')}>{quantity}</Text>}
+      {quantitySlot ?? <Text testID="cart-line-quantity-value" numberOfLines={1} className={cn(!picking && 'max-w-11', 'text-sm tabular-nums')}>{quantity < 0 ? `−${-quantity}` : quantity}</Text>}
       {columns?.quantity?.split && quantity > 1 && onSplit ? <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.split_line', { name })}
         testID="cart-line-split" onPress={onSplit} className="min-h-11 justify-center">
         <Text className="text-xs text-primary">{t('pos_cart.split_qty')}</Text></Pressable> : null}

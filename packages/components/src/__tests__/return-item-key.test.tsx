@@ -1,0 +1,347 @@
+// The Return item key (#3641 PR 2). RK1 to RK13 are the rows of its spec: 2 shirts at 12.00 and a mug at 5.00, no tax, 29.00.
+import type { ComponentProps, ReactNode } from 'react';
+import { act, cleanup, fireEvent, render, screen } from '@testing-library/react';
+import { afterEach, describe, expect, it, vi } from 'vitest';
+import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
+import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
+import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
+import { wooProductTraits as traits } from '@tallyui/connector-woocommerce';
+import { catalogueEntries, orderDraftSchema, RETURN_WITH_COUPON, TaxProvider, useSale, woocommerceDiscountCodes } from '@tallyui/pos';
+import { PortalHost } from '@tallyui/primitives';
+import { Cart } from '../sale/cart';
+import { NUMBER_TOO_LARGE, READ_AS_SCAN } from '../sale/entry-limits';
+import { LinePopover } from '../sale/line-popover';
+import { Tender } from '../sale/tender';
+import { useTender } from '../sale/use-tender';
+import { click } from './sale-harness';
+
+vi.mock('react-native', async (importOriginal) => ({
+  ...(await importOriginal<typeof import('react-native')>()),
+  useWindowDimensions: () => ({ width: 1280, height: 800, scale: 1, fontScale: 1 }),
+}));
+
+type Sale = ReturnType<typeof useSale>;
+type Options = Partial<Parameters<typeof useSale>[1]>;
+type CartProps = Partial<ComponentProps<typeof Cart>>;
+type Approve = NonNullable<ComponentProps<typeof Cart>['approveReturn']>;
+const [shirt, mug] = catalogueEntries([{ id: 10, name: 'Shirt', price: '12.00' }, { id: 20, name: 'Mug', price: '5.00' }], traits, { currency: 'EUR' });
+const tax = { pricesIncludeTax: false, ratesPpm: { default: 0 }, rounding: { granularity: 'woocommerce' as const, roundAtSubtotal: false }, taxRates: { standard: [] } };
+const without = { orderCreate: 14, coupons: true } as Options['capabilities'];
+const store = { ...without, returnLines: true } as Options['capabilities'];
+const discountCodes = woocommerceDiscountCodes.createDiscountCodes({
+  find: async (code) => (code === 'ten' ? { id: 101, code: 'ten', discount_type: 'percent', amount: '10' } : null),
+  productCategories: async () => new Map<number, { id: number }[]>() });
+
+let db: RxDatabase<{ pos_drafts: RxCollection }> | undefined;
+afterEach(async () => { cleanup(); vi.useRealTimers(); await db?.remove(); db = undefined; });
+
+/** The base sale under the Cart; `options` go to useSale, `view` draws something else from the sale. */
+function till(options: Options = {}, cart: CartProps = {}, view?: (sale: Sale) => ReactNode) {
+  let latest!: Sale;
+  function Till({ now }: { now: Options }) {
+    latest = useSale({ currency: 'EUR' }, { registerId: 'r', cashierRef: '7', capabilities: store, returnLines: true, discountCodes, ...options, ...now });
+    return view ? view(latest) : <Cart sale={latest} lineEditor="popover" lineCommit="close" {...cart} />;
+  }
+  const tree = (now: Options = {}) => <><TaxProvider {...tax}><Till now={now} /></TaxProvider><PortalHost /></>;
+  const { rerender } = render(tree());
+  act(() => { latest.add(shirt, traits); });
+  act(() => { latest.add(mug, traits); });
+  const [shirts, id] = latest.order.lineItems.map((line) => line.id);
+  const set = (quantity: number, line = id) => act(() => { expect(latest.setQuantity(line, quantity)).toBeNull(); });
+  set(2, shirts);
+  return {
+    id, set, sale: () => latest, use: (now: Options) => rerender(tree(now)),
+    /** The mug's quantity (null: no mug) and the total, with no refusal shown. */
+    holds(quantity: number | null, totalMinor: number) {
+      expect(latest.order.lineItems.map((line) => line.quantity)).toEqual(quantity === null ? [2] : [2, quantity]);
+      expect(latest.order.totalMinor).toBe(totalMinor);
+      expect(latest.error).toBeNull();
+    },
+  };
+}
+const byId = (name: string) => screen.getByTestId(`quantity-popover-${name}`);
+const query = (name: string) => screen.queryByTestId(`quantity-popover-${name}`);
+const press = (...names: string[]) => names.forEach((name) => fireEvent.click(byId(name)));
+const SIGN = 'keypad-key-sign';
+const open = () => click('Edit quantity of Mug');
+const key = (name: string) => fireEvent.keyDown(document.activeElement!, { key: name });
+const lit = () => byId(SIGN).getAttribute('aria-pressed');
+const disabled = (element: HTMLElement) => element.getAttribute('aria-disabled') === 'true';
+const COMMITS = [['close', 'done', 'qty-value'], ['apply', 'apply', 'value']] as const;
+
+/** `approveReturn` with its answers held back. */
+interface Answer { resolve: (yes: boolean) => void; reject: (error: Error) => void }
+function question() {
+  let last!: Answer;
+  const approveReturn = vi.fn<Approve>(() => new Promise<boolean>((resolve, reject) => { last = { resolve, reject }; }));
+  return { approveReturn, answer: (say: (answer: Answer) => void) => act(async () => { say(last); }) };
+}
+const yes = (answer: Answer) => answer.resolve(true);
+
+describe.each(COMMITS)('with lineCommit="%s"', (lineCommit, done, value) => {
+  it('RK1, RK2: Return item turns the line into a returned item, and back', () => {
+    const t = till({}, { lineCommit });
+    open();
+    expect(byId(SIGN).textContent).toBe('Return item');
+    expect(lit()).toBe('false');
+    expect(query('action-discount')).not.toBeNull();
+    press(SIGN);
+    expect(lit()).toBe('true');
+    expect(byId(value).textContent).toBe('−1');
+    t.holds(1, 2900);
+    press(done);
+    t.holds(-1, 1900);
+    open();
+    expect(lit()).toBe('true');
+    expect(query('action-discount')).toBeNull();
+    press(SIGN);
+    expect(lit()).toBe('false');
+    press(done);
+    t.holds(1, 2900);
+  });
+  it('RK5: turns the sign of a typed number; a digit keeps the sign, and the last Backspace clears it', () => {
+    const t = till({}, { lineCommit });
+    open();
+    const shows = (text: string, ...keys: string[]) => { press(...keys); expect(byId(value).textContent).toBe(text); };
+    shows('−12', SIGN, 'keypad-key-1', 'keypad-key-2');
+    shows('1', 'keypad-key-backspace', 'keypad-key-backspace');
+    shows('1', SIGN, SIGN);
+    shows('−3', 'keypad-key-3', SIGN);
+    t.holds(1, 2900);
+    press(done);
+    t.holds(-3, 900);
+  });
+  it('RK6: Escape writes nothing', () => {
+    const t = till({}, { lineCommit }), before = t.sale().order;
+    open();
+    press(SIGN);
+    expect(lit()).toBe('true');
+    key('Escape');
+    expect(t.sale().order).toBe(before);
+    t.holds(1, 2900);
+  });
+});
+
+it('RK3, RK4: minus goes on from -1; plus stops there and the line stays', () => {
+  const t = till();
+  t.set(-1);
+  open();
+  expect(query('remove')).toBeNull();
+  press('step-down');
+  t.holds(-2, 1400);
+  press('step-up');
+  t.holds(-1, 1900);
+  expect(disabled(byId('step-up'))).toBe(true);
+  press('step-up');
+  t.holds(-1, 1900);
+});
+
+it('RK4b: so does the inline plus', () => {
+  const t = till({}, { lineEditor: 'inline' });
+  t.set(-2);
+  click('Increase Mug');
+  t.holds(-1, 1900);
+  expect(disabled(screen.getByRole('button', { name: 'Increase Mug' }))).toBe(true);
+  click('Increase Mug');
+  t.holds(-1, 1900);
+  expect(screen.getAllByTestId('cart-line-quantity-value').map((node) => node.textContent)).toEqual(['2', '−1']);
+});
+
+it('RK7: refused while the sale holds a coupon', async () => {
+  const t = till();
+  await act(async () => { expect(await t.sale().applyCoupon('ten')).toBeNull(); });
+  expect(t.sale().order.totalMinor).toBe(2610);
+  open();
+  press(SIGN, 'done');
+  expect(t.sale().order.lineItems.map((line) => line.quantity)).toEqual([2, 1]);
+  expect(t.sale().order.totalMinor).toBe(2610);
+  expect(t.sale().error).toBe(RETURN_WITH_COUPON);
+  expect(screen.getAllByText(RETURN_WITH_COUPON).length).toBeGreaterThan(0);
+});
+
+it.each<[string, Options]>([['RK8: the app did not ask', { returnLines: undefined }], ['RK8: the app said no', { returnLines: false }],
+  ['RK9: the store does not take them', { capabilities: without }]])('%s: no key, and a negative quantity removes the line', (_row, options) => {
+  const t = till(options);
+  expect(t.sale().returnLines).toBe(false);
+  open();
+  expect(query(SIGN)).toBeNull();
+  key('-');
+  expect(byId('qty-value').textContent).toBe('1');
+  press('done');
+  t.holds(1, 2900);
+  t.set(-1);
+  t.holds(null, 2400);
+});
+
+describe('approveReturn', () => {
+  it.each<[string, (answer: Answer) => void, number, number]>([
+    ['yes', yes, -1, 1900], ['no', (answer) => answer.resolve(false), 1, 2900],
+    ['an error', (answer) => answer.reject(new Error('offline')), 1, 2900]])('RK10: nothing is written before the answer; %s', async (_answer, say, quantity, total) => {
+    const { approveReturn, answer } = question(), t = till({}, { approveReturn });
+    open();
+    press(SIGN);
+    expect(approveReturn).not.toHaveBeenCalled();
+    press('done');
+    t.holds(1, 2900);
+    expect(approveReturn.mock.calls).toEqual([[{ orderId: t.sale().order.id, lineId: t.id, name: 'Mug', quantity: -1 }]]);
+    await answer(say);
+    t.holds(quantity, total);
+  });
+  it('RK10b: a throw is a no', async () => {
+    const approveReturn = vi.fn<Approve>(() => { throw new Error('broken'); }), t = till({}, { approveReturn });
+    open();
+    press(SIGN);
+    await act(async () => { press('done'); });
+    expect(approveReturn).toHaveBeenCalledTimes(1);
+    t.holds(1, 2900);
+  });
+  it.each(['popover', 'inline'] as const)('RK10c: the %s minus asks when it gives back more', async (lineEditor) => {
+    const { approveReturn, answer } = question(), t = till({}, { lineEditor, approveReturn });
+    t.set(-1);
+    if (lineEditor === 'inline') click('Decrease Mug');
+    else { open(); press('step-down'); }
+    t.holds(-1, 1900);
+    expect(approveReturn.mock.calls.map(([input]) => input.quantity)).toEqual([-2]);
+    await answer(yes);
+    t.holds(-2, 1400);
+  });
+  it('RK11: plus gives back less and is written at once', () => {
+    const { approveReturn } = question(), t = till({}, { approveReturn });
+    t.set(-2);
+    open();
+    press('step-up');
+    t.holds(-1, 1900);
+    expect(approveReturn).not.toHaveBeenCalled();
+  });
+
+  type Till = ReturnType<typeof till>;
+  it.each<[string, (t: Till) => unknown]>([
+    ['the quantity changed', (t) => t.set(3)],
+    ['the price changed', (t) => act(() => { expect(t.sale().setUnitPrice(t.id, 900)).toBeNull(); })],
+    ['the line was removed', (t) => act(() => { t.sale().remove(t.id); })],
+    ['the sale was parked', (t) => act(async () => { expect(await t.sale().park()).toBeNull(); })],
+    ['the payment started', (t) => { act(() => { t.sale().startTender('cash'); }); expect(t.sale().stage.kind).toBe('tender'); }],
+    ['returned lines went off', (t) => t.use({ returnLines: false })],
+  ])('RK12: a yes writes nothing once %s', async (_change, change) => {
+    db = await createRxDatabase<{ pos_drafts: RxCollection }>({ name: `returnkey${Math.random().toString(36).slice(2)}`, multiInstance: false,
+      storage: wrappedValidateAjvStorage({ storage: getRxStorageMemory() }) });
+    await db.addCollections({ pos_drafts: { schema: orderDraftSchema } });
+    const { approveReturn, answer } = question(), t = till({ drafts: db.pos_drafts, autosave: false }, { approveReturn });
+    open();
+    press(SIGN, 'done');
+    expect(approveReturn).toHaveBeenCalledTimes(1);
+    await change(t);
+    const before = t.sale().order;
+    await answer(yes);
+    expect(t.sale().order).toEqual(before);
+    expect(t.sale().order.lineItems.every((line) => line.quantity > 0)).toBe(true);
+    expect(t.sale().error).toBeNull();
+  });
+  it('RK19: one question at a time', async () => {
+    const { approveReturn, answer } = question(), t = till({}, { approveReturn });
+    open();
+    press(SIGN, 'done');
+    open();
+    press('keypad-key-4', SIGN, 'done');
+    expect(approveReturn).toHaveBeenCalledTimes(1);
+    t.holds(1, 2900);
+    await answer(yes);
+    t.holds(-1, 1900);
+    open();
+    press('step-down');
+    expect(approveReturn).toHaveBeenCalledTimes(2);
+  });
+});
+
+it('RK13: returned lines go off while the mug is at -2: plus is disabled, and the line can be removed', () => {
+  const t = till();
+  t.set(-2);
+  t.use({ returnLines: false });
+  open();
+  expect(query(SIGN)).toBeNull();
+  expect(disabled(byId('step-up'))).toBe(true);
+  press('step-up');
+  t.holds(-2, 1400);
+  press('remove');
+  t.holds(null, 2400);
+});
+
+describe('RK14: the keyboard', () => {
+  const wait = (ms: number) => act(() => { vi.advanceTimersByTime(ms); });
+
+  it.each(['-', '−'])('"%s" turns the sign', (sign) => {
+    vi.useFakeTimers();
+    const t = till();
+    open();
+    for (const shown of ['−1', '1', '−1']) {
+      wait(300);
+      key(sign);
+      expect(byId('qty-value').textContent).toBe(shown);
+    }
+    t.holds(1, 2900);
+    press('done');
+    t.holds(-1, 1900);
+  });
+
+  it('a scan whose code holds a - writes nothing', () => {
+    vi.useFakeTimers();
+    const t = till(), before = t.sale().order;
+    open();
+    wait(300);
+    for (const name of [...'400-638-1333', 'Enter']) { key(name); wait(4); }
+    wait(1000);
+    expect(t.sale().order).toBe(before);
+    t.holds(1, 2900);
+    expect(screen.getByTestId('cart-line-price-error').textContent).toBe(READ_AS_SCAN);
+  });
+});
+
+it('RK15: a number over the limit is refused with the sign too', () => {
+  const t = till(), before = t.sale().order;
+  open();
+  press(...Array.from({ length: 7 }, () => 'keypad-key-9'), SIGN);
+  expect(byId('qty-value').textContent).toBe('−9999999');
+  press('done');
+  expect(screen.getByText(NUMBER_TOO_LARGE)).toBeTruthy();
+  expect(t.sale().order).toBe(before);
+});
+
+// The sale takes whole quantities only, so the part quantity is drawn from a changed copy.
+it.each([['a negative price', { unitPriceMinor: -500 }], ['a part quantity', { quantity: 0.5 }]])('RK16: no key on a line with %s', (_row, change) => {
+  till({}, {}, (sale) => <Cart lineEditor="popover" lineCommit="close" sale={{ ...sale, order: { ...sale.order,
+    lineItems: sale.order.lineItems.map((line) => (line.name === 'Mug' ? { ...line, ...change } : line)) } }} />);
+  open();
+  expect(query('keypad-key-3')).not.toBeNull();
+  expect(query(SIGN)).toBeNull();
+});
+
+it('RK17: no picking by item on the payment screen while an item is returned', () => {
+  function Pay({ sale }: { sale: Sale }) {
+    const tender = useTender(sale);
+    return <Tender sale={sale} tender={tender} pickList={<Cart sale={sale} showTotal={false} picker={tender.picker} />} />;
+  }
+  const t = till({}, {}, (sale) => <Pay sale={sale} />), toggle = () => screen.getByTestId('tender-pick-items');
+  const split = () => { act(() => { t.sale().startTender('cash'); }); fireEvent.click(screen.getByTestId('tender-split-chip')); };
+  split();
+  expect(disabled(toggle())).toBe(false);
+  act(() => { t.sale().cancelTender(); });
+  t.set(-1);
+  split();
+  expect(t.sale().order.totalMinor).toBe(1900);
+  expect(disabled(toggle())).toBe(true);
+  fireEvent.click(toggle());
+  expect(screen.queryByTestId('tender-pick-list')).toBeNull();
+});
+
+it('RK18: draws a true minus sign and hands over the number', () => {
+  const onApply = vi.fn(() => null);
+  const line = (value: number) => <><LinePopover kind="quantity" lineName="Mug" currency="EUR" value={value} commit="close" signed onApply={onApply} /><PortalHost /></>;
+  const { rerender } = render(line(1));
+  open();
+  press(SIGN);
+  expect(byId('qty-value').textContent).toBe('\u22121');
+  press('done');
+  expect(onApply.mock.calls).toEqual([[-1]]);
+  rerender(line(-1));
+  expect(byId('trigger-value').textContent).toBe('\u22121');
+});

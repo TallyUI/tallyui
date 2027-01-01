@@ -33,7 +33,7 @@ afterEach(async () => { cleanup(); await db.remove(); });
 
 function till(overrides: Partial<SaleOptions> = {}, settings: Partial<Settings> = {}) {
   const onSaleCompleted = vi.fn(async (_order: PosOrder) => {});
-  const options: SaleOptions = { registerId: 'r', cashierRef: '7', capabilities: on, drafts: db.pos_drafts, autosave: false, onSaleCompleted, ...overrides };
+  const options: SaleOptions = { registerId: 'r', cashierRef: '7', capabilities: on, returnLines: true, drafts: db.pos_drafts, autosave: false, onSaleCompleted, ...overrides };
   const { result, rerender } = renderHook((opts: SaleOptions) => useSale({ currency: 'EUR', ...settings }, opts), {
     initialProps: options, wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...tax}>{children}</TaxProvider> });
   const t = {
@@ -136,7 +136,7 @@ describe('RLS2 a returned line and a coupon', () => {
       priced: new Map([['ten', { couponId: '101', lines: [{ lineId: id, amountMinor: 100 }] }]]) });
     const saved = builder.getSnapshot();
     await writeOrderDraft(db.pos_drafts, saved);
-    const { result } = renderHook(() => useSale({ currency: 'EUR' }, { registerId: 'r', cashierRef: '7', capabilities: on, drafts: db.pos_drafts, autosave: false }),
+    const { result } = renderHook(() => useSale({ currency: 'EUR' }, { registerId: 'r', cashierRef: '7', capabilities: on, returnLines: true, drafts: db.pos_drafts, autosave: false }),
       { wrapper: ({ children }: { children: ReactNode }) => <TaxProvider {...plain}>{children}</TaxProvider> });
     await act(async () => { expect(await result.current.resume(saved.id)).toBeNull(); });
     expect(result.current.order).toMatchObject({ totalMinor: 1100, coupons: [{ code: 'ten', carried: true }] });
@@ -799,5 +799,27 @@ describe('RLS11 a payment in motion on a sale whose returned line stops new mone
       expect(t.sale().stage.kind).toBe('cart');
       expect(tenderGate).not.toHaveBeenCalled();
     });
+  });
+});
+
+describe('RLS13 the app asks for returned lines and the store takes them', () => {
+  it.each<[string, Partial<SaleOptions>]>([
+    ['row 8: the app says nothing', { returnLines: undefined }], ['row 8: the app says no', { returnLines: false }],
+    ['row 9: the store takes none', { capabilities: off }],
+  ])('%s: a negative quantity removes the line', (_row, options) => {
+    const t = till(options);
+    t.set(t.add(), 2);
+    expect(t.sale().returnLines).toBe(false);
+    expect(t.set(t.add(mug), -1)).toBeNull();
+    expect(t.quantities()).toEqual([2]);
+    expect(t.sale().order.totalMinor).toBe(2400);
+  });
+  it('both: the result says so, and follows the store', () => {
+    const t = till(), { back } = t.exchange(2);
+    expect(t.sale().returnLines).toBe(true);
+    t.use(off);
+    expect(t.sale().returnLines).toBe(false);
+    expect(t.set(back, -2)).toBeNull();
+    expect(t.quantities()).toEqual([2]);
   });
 });

@@ -1,4 +1,4 @@
-import { useEffect, useState, type ComponentProps, type ReactNode } from 'react';
+import { useEffect, useLayoutEffect, useRef, useState, type ComponentProps, type ReactNode } from 'react';
 import { Pressable, Text, View } from 'react-native';
 import { buildReceiptData, capturedMinor, displayLineOriginalMinor, displayLineTotalMinor, goneLineWayOut, isInMotion, META_CHANGE_REFUSED, META_INVALID, SALE_SETTLE_ONLY, SALE_SETTLE_ONLY_PARK, settleOnlySentence, TAX_EXEMPT_REASON_LOCKED, TAX_EXEMPT_REASON_NEEDS_TEXT, TAX_EXEMPT_REASON_NOT_EXEMPT, TAX_EXEMPT_REASON_UNAVAILABLE } from '@tallyui/pos';
 import type { useSale } from '@tallyui/pos';
@@ -33,11 +33,13 @@ const EMPTY_ICON_SIZE = 32;
 
 /** `taxLabel` names each tax row; VAT isn't universal, so a platform passes its own (medusapos passes `VAT ${rate}%`). */
 export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = false, canDiscount = true, canEditChargeAmount = true, canEditTax = true, onPriceChange, quickDiscounts, taxClasses, afterSubtotal, showTotal = true, couponDiscountMinor, orderActions = true, orderDiscountChips = true, checkout, noteSheet, tenderLedger, picker, lineEditor = 'inline',
-  lineCommit = 'apply', onRemoved, onOpenParked, columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false, skuMaxLength,
+  lineCommit = 'apply', onRemoved, approveReturn, onOpenParked, columns, chargeTaxSwitch = true, shippingMethods, checkoutTitle = false, skuMaxLength,
   emptyIcon = <ShoppingCartIcon size={EMPTY_ICON_SIZE} />, emptyText }:
   { sale: ReturnType<typeof useSale>;
     /** v2's Undo toast: called after one of the Cart's own controls removed a line, fee or shipping row (Remove, the strip's swipe, the popover's Remove or trash, − or a quantity of 0), with the row as it was just before. Pass it to `sale.restore()` to put the row back. Not called when the sale refused the remove, nor for removes the host makes itself. */
     onRemoved?: (removal: SaleRemoval) => void;
+    /** Asked before a write from the Cart gives back more than now (a line's quantity goes below 0, or further below), e.g. for a manager's approval. Nothing is written until it answers `true`, and then only if the line is still as it was. Absent: no question. */
+    approveReturn?: (input: { orderId: string; lineId: string; name: string; quantity: number }) => Promise<boolean>;
     /** #2497: Open Parked on the notice that the till moved unfinished sales to Parked (sale.demoted). Absent: the notice offers Dismiss only. */
     onOpenParked?: () => void;
     /** Names each tax row from its rate. The second argument carries the row's own tax `code` (when it has one) and `ratePpm`, so two rates with the same percentage can be told apart. */
@@ -239,7 +241,27 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
     if (before) onRemoved?.(before);
     return null;
   };
-  const setQuantity = (id: string, quantity: number) => {
+  // The sale to write to when approveReturn's answer arrives; null while the cart is read-only or gone.
+  const latestSale = useRef<typeof sale | null>(null);
+  useLayoutEffect(() => { latestSale.current = readOnly ? null : sale; return () => { latestSale.current = null; }; });
+  const asking = useRef(false);
+  const askReturn = async (ask: NonNullable<typeof approveReturn>, { id, name, quantity: from, unitPriceMinor }: typeof order.lineItems[number], quantity: number) => {
+    asking.current = true;
+    let approved = false;
+    try { approved = await ask({ orderId: order.id, lineId: id, name, quantity }) === true; } catch { /* No answer is a no. */ }
+    asking.current = false;
+    // `removal` reads the sale as it is now, not as last drawn.
+    const now = latestSale.current, held = now?.removal('line', id), line = held?.item as typeof order.lineItems[number] | undefined;
+    // `returnLines` too: without it the write would remove the line.
+    if (approved && now?.returnLines && now.stage.kind === 'cart' && held?.orderId === order.id
+      && line?.quantity === from && line.unitPriceMinor === unitPriceMinor) now.setQuantity(id, quantity);
+  };
+  const setQuantity = (line: typeof order.lineItems[number], quantity: number) => {
+    const { id } = line;
+    if (approveReturn && sale.returnLines && quantity < 0 && quantity < line.quantity) {
+      if (!asking.current) void askReturn(approveReturn, line, quantity);
+      return null;
+    }
     const before = quantity <= 0 ? sale.removal('line', id) : null;
     const refused = sale.setQuantity(id, quantity);
     if (before && !sale.removal('line', id)) onRemoved?.(before);
@@ -258,6 +280,9 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   const renderItem = (line: typeof order.lineItems[number]) => {
     const lineTotal = money(displayLineTotalMinor(order, line.id));
     const original = displayLineOriginalMinor(order, line.id);
+    // A returned line has no discount of its own.
+    const discountable = canDiscount && line.quantity >= 0;
+    const plusDisabled = line.quantity < 0 && (!sale.returnLines || line.quantity + 1 >= 0);
     const pickedUnitPrice = picker && (picker.picked[line.id] ?? 0) > 0 ? money(picker.unitMinor(line.id, 1)) : undefined;
     return <View testID="cart-line-block" className={pickedUnitPrice ? 'rounded-md border border-primary bg-muted' : 'border-b border-border bg-card'}>
     <Strip name={line.name} amount={showTotalColumn ? formatMoney(lineTotal) ?? undefined : undefined} onEdit={() => setForm({ type: 'edit-line', lineId: line.id })} onRemove={() => removeLine(line.id)}>{(wrapTotal) => <CartLine name={line.name} attributes={line.attributes} quantity={line.quantity} unitPrice={money(line.unitPriceMinor)}
@@ -269,18 +294,18 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
         currency={order.currency} /> : undefined : !stilled && lineEditor === 'popover' ? <LinePopover kind="quantity" lineName={line.name} currency={order.currency}
         // A refused write already shows in the cart's sale.error alert. A number refused for its digits is never sent, so the line shows it until its quantity is written.
         value={line.quantity} onApply={(quantity) => {
-          const refused = setQuantity(line.id, quantity);
+          const refused = setQuantity(line, quantity);
           if (refused === null) setPriceError((now) => (now?.lineId === line.id && (refusesDigits(now.message) || now.message === READ_AS_SCAN) ? null : now));
           return refused;
-        }} commit={lineCommit}
+        }} commit={lineCommit} signed={sale.returnLines && line.unitPriceMinor >= 0 && Number.isInteger(line.quantity)}
         onCloseRefused={(message) => { if (message === NUMBER_TOO_LARGE || message === READ_AS_SCAN) setPriceError({ lineId: line.id, message }); }}
         onRemove={lineCommit === 'close' ? () => removeLine(line.id) : undefined} actions={[
-          ...(canDiscount && !pricePopover ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
+          ...(discountable && !pricePopover ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
           ...(canEditPrice && !pricePopover ? [{ id: 'price', label: t('common.price'), onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
           ...(lineCommit === 'close' ? [] : [{ id: 'remove', label: t('pos_cart.remove_line'), destructive: true, onPress: () => removeLine(line.id) }]),
         ]} /> : undefined}
       priceSlot={pricePopover && !readOnly ? <LinePopover kind="price" lineName={line.name} currency={order.currency} value={line.unitPriceMinor}
-        regularValue={line.regularUnitPriceMinor} actions={canDiscount ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []}
+        regularValue={line.regularUnitPriceMinor} actions={discountable ? [{ id: 'discount', label: t('common.discount'), onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []}
         quickDiscounts={quickKeys} textClassName="text-right text-base text-muted-foreground" onApply={(amount) => applyPrice(line, amount)}
         commit={lineCommit} onCloseRefused={(message) => setPriceError({ lineId: line.id, message })} /> : undefined} wrapTotal={wrapTotal} />}
     </Strip>
@@ -291,19 +316,20 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       className="px-3 text-sm text-destructive">{saleErrorText(t, priceError.message)}</Text> : null}
     {readOnly ? null : <DiscountChips discounts={line.discounts} amounts={display(line.id).discounts} currency={order.currency} onRemove={removeDiscount} />}
     {lineEditor === 'inline' && !readOnly ? <CartLineActions actions={[
-      ...(canDiscount ? [{ id: 'discount', label: t('common.discount'), color: 'text-primary', onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
+      ...(discountable ? [{ id: 'discount', label: t('common.discount'), color: 'text-primary', onPress: () => setForm({ type: 'discount', lineId: line.id }) }] : []),
       ...(canEditPrice && !pricePopover ? [{ id: 'price', label: t('common.price'), color: 'text-primary', onPress: () => setForm({ type: 'price', lineId: line.id }) }] : []),
     ]}>
       <View className="flex-row gap-4 px-3 py-2">
         <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.decrease_line', { name: line.name })}
-          onPress={() => setQuantity(line.id, line.quantity - 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">−</Text></Pressable>
+          onPress={() => setQuantity(line, line.quantity - 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">−</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t('pos_cart.increase_line', { name: line.name })}
-          onPress={() => sale.setQuantity(line.id, line.quantity + 1)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">+</Text></Pressable>
+          disabled={plusDisabled} accessibilityState={{ disabled: plusDisabled }}
+          onPress={() => sale.setQuantity(line.id, line.quantity + 1)} className={`rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center${plusDisabled ? ' opacity-50' : ''}`}><Text className="text-center text-foreground">+</Text></Pressable>
         <Pressable accessibilityRole="button" accessibilityLabel={t('common.remove_2', { name: line.name })}
           onPress={() => removeLine(line.id)} className="rounded-md border border-border bg-card px-3 py-2 min-h-11 min-w-11 items-center justify-center"><Text className="text-center text-foreground">{t('pos_cart.remove_line')}</Text></Pressable>
       </View>
     </CartLineActions> : null}
-    {discountForm(line.id, t('pos_cart.discount_on', { name: line.name }))}
+    {line.quantity < 0 ? null : discountForm(line.id, t('pos_cart.discount_on', { name: line.name }))}
     {canEditPrice && !pricePopover && form?.type === 'price' && form.lineId === line.id ? <PriceForm key={line.id} lineName={line.name}
       currency={order.currency} currentMinor={line.unitPriceMinor} quickDiscounts={quickKeys} onClose={() => setForm(null)}
       onApply={(amount, reason) => applyPrice(line, amount, reason)} /> : null}
