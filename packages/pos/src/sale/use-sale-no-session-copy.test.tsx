@@ -335,4 +335,44 @@ describe('useSale: a new sale with a payment and no session (#2898)', () => {
     await reload(till);
     expect(await summaries()).toMatchObject([{ id, paidMinor: 1000 }]);
   });
+
+  // #3645 item 2, a named limit: `drafts` coming back is not a change of a sale that holds a payment, with or without a session.
+  it.each([['NSC26', 'no session', off], ['NSC27', 'a session', {}]] as const)(
+    '%s with %s, a payment taken while `drafts` is missing is stored at the next change of the sale, not before', async (_row, _label, props) => {
+      const till = renderSale({ ...props, drafts: undefined, onSaleCompleted: failing }), id = await pay(till);
+      await act(async () => { till.rerender({ ...props, onSaleCompleted: failing }); });
+      await pause(200);
+      expect(await stored()).toEqual([]);
+      await complete(till); // the save fails: the sale and its cash stay in the till
+      expect(till.result.current.error).toContain('disk');
+      await pause();
+      expect((await stored()).map(data => JSON.parse(data))).toMatchObject([{ id, payments: [{ method: 'cash', amountMinor: 1000 }] }]);
+    });
+
+  // #3645 item 3, a named limit: the copy is the live copy of a session that is over.
+  it('NSC28 a session opens and closes during the sale: after a page load no list names the copy until the next session opens', async () => {
+    const first = renderSale(off), id = await pay(first);
+    await act(async () => { first.rerender({ session }); });
+    await pause();
+    await act(async () => { first.rerender(off); });
+    await pause();
+    const till = await reload(first);
+    await pause(200);
+    expect(await summaries()).toEqual([]);
+    expect(till.result.current).toMatchObject({ demoted: [], restored: null, order: { payments: [] } });
+    expect((await stored()).map(data => JSON.parse(data))).toMatchObject([{ id, payments: [{ amountMinor: 1000, noSessionRegisterId: 'register-1' }] }]);
+    await act(async () => { till.rerender({ session: { ...session, id: 's2' } }); });
+    await waitFor(() => expect(till.result.current.demoted).toEqual([{ id, reason: 'other-session' }]));
+    expect(await summaries()).toMatchObject([{ id, paidMinor: 1000 }]);
+  });
+
+  // #3645 item 4: the first payment of a new sale need not be captured.
+  it.each([['NSC29', 'authorized'], ['NSC30', 'failed'], ['NSC31', 'cancelled']] as const)(
+    '%s a first payment that is %s keeps the sale', async (_row, status) => {
+      const first = renderSale(off), id = await pay(first, { ...pendingCard, status });
+      expect(first.result.current.order.payments).toMatchObject([{ status }]);
+      const till = await reload(first);
+      await waitFor(() => expect(till.result.current.demoted).toEqual([{ id, reason: 'not-restored' }]));
+      expect(await summaries()).toMatchObject([{ id, paidMinor: 0 }]);
+    });
 });
