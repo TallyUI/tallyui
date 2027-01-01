@@ -5416,7 +5416,8 @@ interface OrderCreatePayload {
         the answer of one already asked is never dropped because of the coupon. A payment in motion can still be
         reached (ADR-091's rule for a stopped sale). When the till knows that another order finished the sale, a press
         on Pay or Complete answers with the sentence for a finished sale, not the coupon one: a sale reopened then
-        could be paid twice. A coupon sentence shown before that order was found can stay until the next press.
+        could be paid twice. A coupon sentence already shown gives way as soon as that order is found, in the cart, on the
+        payment screen and on a card reader that was not asked (#3659).
       - Status: the closed-session part is implemented (PR B, D2). Until the Needs-attention reopen row lands, the explicit
         choice exists only at the pos API. That row is not parked; Front desk, 2026-11-21, set its place: "finish coupon B
         as planned; then take the gap items that unblock the most connector rows before the Needs-attention row".

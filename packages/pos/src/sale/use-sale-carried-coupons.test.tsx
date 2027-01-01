@@ -746,6 +746,46 @@ describe('useSale carried coupons', () => {
         expect(result.current.error).toBe(sentence);
         expect(result.current.order.payments).toEqual(saved.payments);
       });
+
+      it.each(['Pay', 'Complete'])('SCP41: %s pressed in the cart first: the coupon sentence gives way when the other order arrives', async (button) => {
+        const { result, saved } = await resume(reopened(), { orders: db.pos_orders });
+        await act(async () => { if (button === 'Pay') result.current.startTender('cash'); else await result.current.complete(); });
+        expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: COUPON_CARRY_STALE, finishedElsewhere: null });
+        await other(saved);
+        const sentence = await found(result);
+        expect(result.current).toMatchObject({ stage: { kind: 'cart' }, error: sentence });
+      });
+
+      it('SCP42: the other order arrives while Complete reads: the refusal is in the words of the finished sale', async () => {
+        const copy = reopened(), [{ reopened: _, ...cash }] = copy.payments;
+        const payments = [...copy.payments, { ...cash, id: '0d9a2f0e-7f43-4d0b-8a35-5b1c6c1e7a10', amountMinor: 100, sessionId: 'session-0' }];
+        let answer!: (returned: boolean) => void;
+        const earlierCashReturned = vi.fn(() => new Promise<boolean>((resolve) => { answer = resolve; }));
+        const earlierCash = { sessionsOff: () => false, earlierCashReturned } as unknown as SaleOptions['earlierCash'];
+        const { result, saved } = await resume({ ...copy, payments }, { orders: db.pos_orders, earlierCash });
+        let done!: Promise<unknown>;
+        act(() => { done = Promise.resolve(result.current.complete()); });
+        expect(result.current).toMatchObject({ saving: true, finishedElsewhere: null });
+        await other(saved);
+        await act(async () => { answer(false); await done; });
+        const sentence = await found(result);
+        expect(result.current).toMatchObject({ saving: false, error: sentence });
+        act(() => { done = Promise.resolve(result.current.complete()); });
+        expect(result.current).toMatchObject({ saving: true, error: null }); // nor does a second Complete bring it back while it reads
+        await act(async () => { answer(false); await done; });
+        expect(result.current).toMatchObject({ saving: false, error: sentence });
+      });
+
+      it('SCP43: any other message stays when the other order arrives', async () => {
+        const { result, saved } = await resume(reopened('pending'), { orders: db.pos_orders });
+        act(() => { result.current.remove(result.current.order.lineItems[0].id); });
+        const message = result.current.error;
+        expect(message).not.toBeNull();
+        expect(message).not.toBe(COUPON_CARRY_STALE);
+        await other(saved);
+        expect(await found(result)).not.toBe(message);
+        expect(result.current.error).toBe(message);
+      });
     });
   });
 });

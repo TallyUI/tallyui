@@ -550,8 +550,6 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [storedError, setError] = useState<string | null>(null);
   // #3203: the last resume message that ends in `parkedTotalChanged`, what it says without it, and the total it names.
   const [toldTotal, setToldTotal] = useState<{ message: string; others: string | null; totalMinor: number } | null>(null);
-  // While that message is up, its two totals are left out as soon as the sale has another total than the one they name.
-  const saleError = toldTotal && storedError === toldTotal.message && order.totalMinor !== toldTotal.totalMinor ? toldTotal.others : storedError;
   // #3222: the resumed sale's payments that hold its parked tax rates, with the last order they held; then, once the last of them ended, the message.
   // `told`: the total last told while the coupons wait for a price, without its cash roundings.
   const parkedHold = useRef<{ legIds: readonly string[]; last: Order; told?: number } | null>(null);
@@ -575,6 +573,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const successors = useSuccessors(opts.orders, canBeFinishedElsewhere(order) ? order.id : null);
   // While this till saves the sale, after a failed save and on the receipt, the stored order may be its own.
   const finishedElsewhere = !successors.length || saving || stage.kind === 'receipt' ? null : giveBackSentence(order, successors) ?? SALE_FINISHED_ELSEWHERE_OPEN;
+  // #3659: once another order finished the sale it can't be reopened, so the coupon sentence gives way to the finished sale's own (none while saving).
+  const currentError = storedError === COUPON_CARRY_STALE && successors.length !== 0 ? finishedElsewhere : storedError;
+  // While `toldTotal`'s message is up, its two totals are left out as soon as the sale has another total than the one they name.
+  const saleError = toldTotal && storedError === toldTotal.message && order.totalMinor !== toldTotal.totalMinor ? toldTotal.others : currentError;
   const toGiveBack = finishedElsewhere === null ? [] : paymentsToGiveBack(order.payments, successors.flatMap((row) => row.payments), paymentMadeFrom);
   const heldElsewhere: readonly string[] = finishedElsewhere === null ? [] : order.payments.filter((leg) => isLiveLeg(leg) && !leg.reopened && !toGiveBack.includes(leg)).map((leg) => leg.id);
   // While a completion is pending (a failed save), its own error comes first: Retry still delivers it.
