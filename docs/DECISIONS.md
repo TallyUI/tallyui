@@ -5707,6 +5707,11 @@ was removed. Check the sale before taking payment." (or the coupon with its code
 (`discountsRemoved`), not the sale's error, so nothing the cashier does next clears it: only dismissing it, another sale
 or the receipt. A host can't turn it off in `Cart`. The note and custom fields are never named.
 
+**Amended 2027-01-01 (#3638 item 3; front desk, 31 Dec: "the parked copy should carry it").** The notice is kept in the
+sale's stored copy, as a key of its `data` JSON next to `enteredPayment`, so no stored schema changes. Whoever resumes the
+parked sale, or opens the till again on a sale that was on the screen, sees it until it is dismissed. An app version from
+before this ignores the key, and drops it when it stores the sale again.
+
 A store order opened for editing gives nothing to the sale made after it was emptied: that is another sale. Its discount
 and coupons are named, its note and custom fields go without a word, as before. A new default customer still starts
 another sale without any of these.

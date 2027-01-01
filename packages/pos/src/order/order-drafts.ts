@@ -72,6 +72,9 @@ export interface EnteredPayment {
   at: string;
 }
 
+/** What new store settings took off the sale while it had no products. */
+export interface DiscountsRemoved { discount: boolean; coupons: readonly string[] }
+
 export type ParkedCashAnswer = { answer: 'given_back' | 'kept'; amountMinor: number };
 /** U6: who approved a discard of a parked sale that holds money, and on which open session it happened. */
 export interface ParkedDiscardApproval { sessionId: string; approvedBy: string; approvedByName?: string; reason?: string; cash?: ParkedCashAnswer }
@@ -186,6 +189,16 @@ export function enteredPaymentOf(data: string): EnteredPayment | undefined {
       && (methodId === undefined || typeof methodId === 'string')
       && (reference === undefined || typeof reference === 'string')) return enteredPayment;
   } catch { return undefined; }
+}
+
+export function discountsRemovedOf(data: string): DiscountsRemoved | null {
+  try {
+    const { discountsRemoved } = savedDraft(data) as { discountsRemoved?: DiscountsRemoved };
+    if (!discountsRemoved || typeof discountsRemoved !== 'object') return null;
+    const { discount, coupons } = discountsRemoved;
+    if (typeof discount !== 'boolean' || !Array.isArray(coupons) || !coupons.every(code => typeof code === 'string')) return null;
+    return discount || coupons.length ? { discount, coupons } : null;
+  } catch { return null; }
 }
 
 /** Payments that cannot be read need discard approval, and so does any payment taken here that no refused order holds, with or without a register session (#3517). */
@@ -305,7 +318,7 @@ export function parkedCashRoundings(data: unknown): CashRounding[] {
 }
 
 /** T10: `options.parkedBy` (a non-empty `cashierRef`) is stamped as a top-level key of the `data` JSON, never a schema property. */
-export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; open?: { at: string; unfinished?: UnfinishedRecord }; restart?: RestartLegs; enteredPayment?: EnteredPayment; over?: RxDocument; onMarkFailure?: () => void }): Promise<string> {
+export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, parts?: readonly CashRoundingPart[], options?: { parkedBy?: string; live?: LiveRecord; open?: { at: string; unfinished?: UnfinishedRecord }; restart?: RestartLegs; enteredPayment?: EnteredPayment; discountsRemoved?: DiscountsRemoved | null; over?: RxDocument; onMarkFailure?: () => void }): Promise<string> {
   const saved = parts?.length ? { ...snapshot, cashRoundingParts: parts } : snapshot;
   // Another hook may have restored this sale before the late answer arrived.
   const kept = (leg: Payment) => lateTaken.has(lateTakenKey(snapshot.id, leg.id));
@@ -315,6 +328,7 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
       ...(options?.open ? { open: { at: options.open.at }, unfinished: options.open.unfinished } : {}),
       ...(finishedCopies.has(snapshot.id) ? { finishedCopy: true } : {}),
       ...(options?.enteredPayment ? { enteredPayment: options.enteredPayment } : {}),
+      ...(options?.discountsRemoved ? { discountsRemoved: options.discountsRemoved } : {}),
       ...(options?.restart?.recheck.length || options?.restart?.unknown.length ? { restart: options.restart } : {}) }),
     customerName: snapshot.customer?.name ?? '',
     itemCount: snapshot.lineItems.length,

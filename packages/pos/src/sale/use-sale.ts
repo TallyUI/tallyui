@@ -13,7 +13,7 @@ import { saleAddresses, sameAddresses } from '../order/sale-addresses';
 import { STORE_ORDER_REBUILD_REFUSALS } from '../order/from-store-order';
 import { DisplayFiguresError, holdsCoupon, isLiveLeg, takenWhere } from '../order/order-builder';
 import { isReturnQuantity, isValidQuantity } from '../order/quantity';
-import { enteredPaymentOf, type EnteredPayment } from '../order/order-drafts';
+import { discountsRemovedOf, enteredPaymentOf, type DiscountsRemoved, type EnteredPayment } from '../order/order-drafts';
 import { demoteLiveDraft, discardedRecord, isCartCopy, mountedLiveDraft, openRecord, draftKeeps, draftNeedsDiscardApproval, liveRecord, markDraftFinished, markDraftTaken, outsideSessionLegs, paidDraftMoved, PARKED_PENDING_SETTINGS_CHANGED, PARKED_SALE_DISCARDED, PARKED_SALE_SAVING, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, restoreSettleOnly, sessionTakenLegs, storePaidTotalMoved, unfinishedRecord, type RestartLegs, type UnfinishedRecord } from '../order/order-drafts';
 import { hasUnresolvedPartial, type CashRounding, type Payment } from '../order/types';
 import { cleanTaxIds, TAX_IDS_INVALID } from '../order/tax-ids';
@@ -546,7 +546,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   const [restored, setRestored] = useState<{ at: string } | null>(null);
   const [demoted, setDemoted] = useState<readonly { id: string; reason: 'other-session' | 'other-register' | 'card-payment' | 'not-restored' }[]>([]);
   // #3614: what idle resets took off this sale. Apart from the error, so nothing the cashier does next clears it.
-  const [discountsRemoved, setDiscountsRemoved] = useState<{ discount: boolean; coupons: readonly string[] } | null>(null);
+  const [discountsRemoved, setDiscountsRemoved] = useState<DiscountsRemoved | null>(null);
+  const discountsRemovedNow = useRef<DiscountsRemoved | null>(null);
+  function markDiscountsRemoved(notice: DiscountsRemoved | null) { discountsRemovedNow.current = notice; setDiscountsRemoved(notice); }
   const [storedError, setError] = useState<string | null>(null);
   // #3203: the last resume message that ends in `parkedTotalChanged`, what it says without it, and the total it names.
   const [toldTotal, setToldTotal] = useState<{ message: string; others: string | null; totalMinor: number } | null>(null);
@@ -869,12 +871,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   function draftSnapshot(builder: OrderBuilder) {
     const order = builder.getSnapshot(), payment = order.payments.find(preFilled);
-    if (!payment) return { order, parts: builder.getCashRoundingParts(), enteredPayment: enteredNow.current };
+    if (!payment) return { order, parts: builder.getCashRoundingParts(), enteredPayment: enteredNow.current, discountsRemoved: discountsRemovedNow.current };
     const { id, method, methodId, amountMinor, reference } = payment;
     if (prefillTime.current?.id !== id) prefillTime.current = { id, at: new Date().toISOString() };
     const enteredPayment: EnteredPayment | undefined = amountMinor > 0
       ? { paymentId: id, registerId: opts.registerId, method: method as EnteredPayment['method'], methodId, amountMinor, reference, at: prefillTime.current.at } : undefined;
-    return { ...builder.snapshotWithout([id]), enteredPayment };
+    return { ...builder.snapshotWithout([id]), enteredPayment, discountsRemoved: discountsRemovedNow.current };
   }
   function taken(p: Order['payments'][number]) { return takenLeg(p) || resumedTakenIds.current.includes(p.id); }
   /** The live sale holds a captured taken payment (row 517's `taken`): newSale, openStoreOrder, resume and the empty-sale resets refuse it with SALE_PARTLY_PAID (row 516). */
@@ -1029,7 +1031,8 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     setStage(stageNow.current);
     // #3611: a second settings change leaves the message of the first, which nobody may have read yet.
     setError((told) => exemptTold ?? (kept && (told === TAX_EXEMPT_REMOVED || told === TAX_EXEMPT_REASON_REMOVED) ? told : null));
-    setDiscountsRemoved((told) => !kept ? null : !removed.discount && !removed.coupons.length ? told
+    const told = discountsRemovedNow.current;
+    markDiscountsRemoved(!kept ? null : !removed.discount && !removed.coupons.length ? told
       : { discount: removed.discount || !!told?.discount, coupons: [...new Set([...told?.coupons ?? [], ...removed.coupons])] });
     return null;
   }
@@ -1360,7 +1363,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       confirm(null);
       setSaving(false);
       setHoldEnded(null);
-      setDiscountsRemoved(null);
+      markDiscountsRemoved(null);
       setError(null); // every error goes, SALE_HAS_PAYMENT too: it is never shown on the receipt (#1059 review)
       stageNow.current = { kind: 'receipt', order: withSentForm(completion.order, completion.posOrder), posOrder: completion.posOrder };
       if (retry.current || liveHome.current?.open) { // an open parked copy would be on the parked list once this till is gone
@@ -1400,7 +1403,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (retry.current && (!opts.drafts || opts.autosave === false)) stopRetry();
     // This guard stands in for a deps array, following this file's effect pattern.
     // A sale with payments asks only whether there is a session: its return stores the sale at once, and a change to another one writes nothing. Without one, also whether `orders` is ready (#2898).
-    const inputs = [order, stage, saving, switching, entered, ...(order.payments.length ? [!!opts.session?.id, !opts.session?.id && !!opts.orders] : [opts.drafts, opts.orders, opts.session?.id])];
+    const inputs = [order, stage, saving, switching, entered, discountsRemoved, ...(order.payments.length ? [!!opts.session?.id, !opts.session?.id && !!opts.orders] : [opts.drafts, opts.orders, opts.session?.id])];
     if (lastAutosaveInputs.current?.every((value, index) => value === inputs[index])) return;
     lastAutosaveInputs.current = inputs;
     const drafts = opts.drafts;
@@ -1422,12 +1425,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
 
   function liveWrite(drafts: RxCollection, snapshot: Order, home: NonNullable<ReturnType<typeof liveDraftFor>>, over?: RxDocument) {
-    const { order, parts, enteredPayment } = draftSnapshot(builderNow.current);
+    const { order, parts, enteredPayment, discountsRemoved } = draftSnapshot(builderNow.current);
     return async () => {
       let markFailed = false;
       const at = new Date().toISOString();
       try {
-        await writeOrderDraft(drafts, home.cart ? draftWithCoupons(order) : order, parts, { enteredPayment, over,
+        await writeOrderDraft(drafts, home.cart ? draftWithCoupons(order) : order, parts, { enteredPayment, discountsRemoved, over,
           onMarkFailure: () => { markFailed = true; },
           restart: restartLegsOf(snapshot.payments, restart.current, canLookUp),
           ...(home.open ? { parkedBy: home.open.parkedBy, open: { at, unfinished: home.open.unfinished } } : { live: { sessionId: home.sessionId, registerId: home.registerId, at } }),
@@ -1534,13 +1537,13 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   async function writeParked(drafts: NonNullable<typeof opts.drafts>, snapshot: Order): Promise<string | null> {
     const stale = keptCodes() && !snapshot.coupons?.length;
     if (stale && liveLeg()) return COUPONS_REPRICING; // a parked live leg would be re-priced on resume (as main refuses)
-    const { order, parts, enteredPayment } = draftSnapshot(builderNow.current);
+    const { order, parts, enteredPayment, discountsRemoved } = draftSnapshot(builderNow.current);
     await autosaves.current;
-    return writeOrderDraft(drafts, draftWithCoupons(order, stale), parts, { enteredPayment, parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) }).then(() => null);
+    return writeOrderDraft(drafts, draftWithCoupons(order, stale), parts, { enteredPayment, discountsRemoved, parkedBy: opts.cashierRef, restart: restartLegsOf(snapshot.payments, restart.current, canLookUp) }).then(() => null);
   }
   function writeHeld(drafts: NonNullable<typeof opts.drafts>, builder: OrderBuilder) {
-    const { order, parts, enteredPayment } = draftSnapshot(builder);
-    return writeOrderDraft(drafts, order, parts, { enteredPayment, parkedBy: opts.cashierRef, restart: restartLegsOf(order.payments, restart.current, canLookUp) });
+    const { order, parts, enteredPayment, discountsRemoved } = draftSnapshot(builder);
+    return writeOrderDraft(drafts, order, parts, { enteredPayment, discountsRemoved, parkedBy: opts.cashierRef, restart: restartLegsOf(order.payments, restart.current, canLookUp) });
   }
   /** complete()'s way out for a cart whose money another record already holds: its draft is removed and an empty sale starts. False when the cart was replaced meanwhile. */
   async function clearFinishedCopy() {
@@ -1709,10 +1712,10 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     demoted,
     /** Dismiss the notice that the mount scan moved drafts to Unfinished. */
     dismissDemoted() { setDemoted([]); },
-    /** #3614: what new store settings took off this sale while it had no products: `discount` when an order discount went, and the codes of the coupons that went, in the order they were put on. Null when nothing did. It stays until dismissDiscountsRemoved(), another sale or the receipt; no other action clears it. */
+    /** #3614: what new store settings took off this sale while it had no products: `discount` when an order discount went, and the codes of the coupons that went, in the order they were put on. Null when nothing did. The notice is kept in the sale's stored copy and stays on screen until dismissDiscountsRemoved(), another sale or the receipt. */
     discountsRemoved,
     /** Dismiss the notice that new store settings removed a discount or a coupon. */
-    dismissDiscountsRemoved() { setDiscountsRemoved(null); },
+    dismissDiscountsRemoved() { markDiscountsRemoved(null); },
     addresses, addressSource: order.addressSource ?? (addresses.billing || addresses.shipping ? 'customer' as const : undefined),
     /** Last backorder warning after an add or quantity raise past stock on a notify product with preventOverselling on. Never cleared; compare seq for the host-placed toast (A2). */
     warning,
@@ -3249,6 +3252,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
           resumedSales.add(today.id);
           if (successors.length) seenFinished.add(today.id);
           markEntered(note);
+          markDiscountsRemoved(discountsRemovedOf(data));
           restart.current = restartLegsOf(builder.getSnapshot().payments, isCartCopy(data) || 'unfinished' in saved ? undefined : saved.restart ?? noRestartLegs, canLookUp, saved.restart);
           lookUp = builder;
           if (refuse) markSettleOnly(true); // its coupons and rates stay as parked, so nothing prices or tells them again

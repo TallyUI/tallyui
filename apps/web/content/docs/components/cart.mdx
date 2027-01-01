@@ -46,7 +46,7 @@ When a parked sale is open only to settle its payment (`sale.settleOnly`), the s
 
 When a sale is opened again with a payment that was entered but never completed (`sale.enteredPayment`), the same place says so and asks the cashier to check whether it was taken (test id `cart-entered-payment`). "It was taken" records it on the sale; "It was not taken" drops it. Until one of them is pressed the sale can't be completed or changed, only parked, and the custom fields are read only.
 
-When new store settings take a discount or a coupon off a sale with no products (`sale.discountsRemoved`), Cart says so in a notice that stays until it is dismissed, another sale is opened or the sale is finished. No prop turns it off.
+When new store settings take a discount or a coupon off a sale with no products (`sale.discountsRemoved`), Cart says so in a notice that stays until it is dismissed, another sale is opened or the sale is finished. A parked sale shows it again when it is resumed. No prop turns it off.
 
 ## Props
 
