@@ -13,7 +13,7 @@ import { createTaxContext, TaxProvider } from '../tax';
 import { catalogueEntries } from './catalogue';
 import type { SaleCoupon } from './woocommerce/coupons';
 import { createDiscountCodes } from './woocommerce/discount-codes';
-import { COUPON_CARRY_STALE, COUPON_WITH_RETURN, INVALID_QUANTITY, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, RETURN_LINES_UNAVAILABLE, RETURN_WITH_COUPON, SALE_BELOW_ZERO, SALE_SETTLE_ONLY, useSale } from './use-sale';
+import { COUPON_CARRY_STALE, COUPON_WITH_RETURN, INVALID_QUANTITY, PARKED_SALE_SETTINGS_CHANGED, PARKED_SALE_SETTINGS_CHANGED_DISCARD, PAYMENT_IN_MOTION, RETURN_LINES_UNAVAILABLE, RETURN_WITH_COUPON, SALE_BELOW_ZERO, SALE_PARTLY_PAID, SALE_SETTLE_ONLY, useSale } from './use-sale';
 
 type Settings = Parameters<typeof useSale>[0];
 type SaleOptions = Parameters<typeof useSale>[1];
@@ -620,6 +620,48 @@ describe('RLS11 a payment in motion on a sale whose returned line stops new mone
     expect(tenderGate).toHaveBeenCalledTimes(1);
     expect(t.sale()).toMatchObject({ stage: { kind: 'tender', method: 'external' }, error: null });
     expect(t.sale().order.payments).toMatchObject([payments[0], { method: 'external', amountMinor: 400 }]);
+  });
+
+  it.each([
+    ['L: a coupon', couponAndCard, 600, on, RETURN_WITH_COUPON],
+    ['M: a total below zero', belowAndCard, -300, on, SALE_BELOW_ZERO],
+    ['N: a store that takes none', (builder) => { builder.addPayment({ ...card, amountMinor: 300 }); }, 700, off, RETURN_LINES_UNAVAILABLE],
+  ] as [string, Change, number, typeof off, string][])('%s: no gate is asked, and with the payment cancelled the payment screen still takes none', async (_name, change, totalMinor, capabilities, sentence) => {
+    const tenderGate = vi.fn(async (): Promise<string | null> => null), { t, payments } = await opened(change, totalMinor, { tenderGate });
+    t.use(capabilities);
+    await reaches(t, payments, sentence, 'external');
+    const takesNone = async (held: unknown) => {
+      for (const [name, enter] of entries.filter(([each]) => !each.startsWith('startTender'))) {
+        await act(async () => enter(t));
+        expect(t.sale(), name).toMatchObject({ stage: { kind: 'tender' }, error: sentence });
+        expect(t.sale().order.payments, name).toEqual(held);
+      }
+    };
+    await takesNone(payments);
+    act(() => { expect(t.sale().voidTender(t.sale().order.payments[0].id)).toBe(true); });
+    const voided = t.sale().order.payments;
+    expect(voided).toMatchObject([{ ...card, status: 'voided' }]);
+    await takesNone(voided);
+    await act(async () => { await t.sale().complete(); });
+    expect(t.sale().error).toBe(sentence);
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+    expect(tenderGate).not.toHaveBeenCalled();
+  });
+
+  it.each([
+    ['O: captured', 'captured', SALE_PARTLY_PAID],
+    ['P: declined', 'failed', null],
+  ] as const)('%s while the payment screen is open: the sale is not completed and the payment is kept on it', async (_name, status, leave) => {
+    const { t, payments } = await opened(couponAndCard, 600);
+    await reaches(t, payments, RETURN_WITH_COUPON);
+    const { id } = t.sale().order.payments[0];
+    act(() => { expect(t.sale().setTenderStatus(id, status)).toBe(true); });
+    expect(t.sale().order.payments).toMatchObject([{ ...card, id, amountMinor: 600, status }]);
+    await act(async () => { await t.sale().complete(); });
+    expect(t.sale()).toMatchObject({ error: RETURN_WITH_COUPON, order: { totalMinor: 600, payments: [{ id, status }] } });
+    expect(t.onSaleCompleted).not.toHaveBeenCalled();
+    act(() => { expect(t.sale().newSale()).toBe(leave); });
+    expect(t.sale().order.payments).toHaveLength(leave ? 1 : 0);
   });
 
   it.each([['captured cash', true], ['no payment', false]])('H: with %s it stays in the cart', async (_name, paid) => {
