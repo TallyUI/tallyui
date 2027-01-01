@@ -1,20 +1,21 @@
 // @vitest-environment node
 // #3527: the till's own mark of a payment taken with no register session known (`noSessionRegisterId` on the payment,
-// `noSessionTakenAt` on the order) stays on the till, and so does every session it was sold in (`soldInSessionIds`, PW72). Read from what each connector's transport hands to `fetch`.
+// `noSessionTakenAt` on the order) stays on the till, and so does every session it was sold in (`soldInSessionIds`, PW72)
+// and the mark of a payment of another session (`otherSessionTakenAt`, #3664). Read from what each connector's transport hands to `fetch`.
 import { describe, expect, it, vi } from 'vitest';
 import { createVendureOrderTransport } from '@tallyui/connector-vendure';
 import { createWooCommandTransport } from '@tallyui/connector-woocommerce';
 import { createHttpCommandTransport, createOrderBuilder, finalizeOrder, toOrderCreateEnvelope, toOrderUpdateEnvelope } from '@tallyui/pos';
 import type { PosOrder } from '@tallyui/pos';
 
-const register = 'register-with-no-session', takenAt = '2026-12-29T01:02:03.000Z', soldIn = 'session-that-first-sold-it';
+const register = 'register-with-no-session', takenAt = '2026-12-29T01:02:03.000Z', soldIn = 'session-that-first-sold-it', otherTakenAt = '2026-12-28T04:05:06.000Z';
 
 function sale(): PosOrder {
   const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
   builder.addLine({ productId: '80', name: 'Item', unitPrice: { amount: 1000, currency: 'EUR' } });
   builder.addPayment({ method: 'cash', amountMinor: 1000 });
   const order = finalizeOrder(builder.getSnapshot(), { registerId: 'r', cashierRef: 'c', capabilities: { orderCreate: 11 } });
-  return { ...order, noSessionTakenAt: takenAt, payments: order.payments.map((payment) => ({ ...payment, noSessionRegisterId: register, sentWithoutSession: true, soldInSessionIds: [soldIn] })) };
+  return { ...order, noSessionTakenAt: takenAt, otherSessionTakenAt: otherTakenAt, payments: order.payments.map((payment) => ({ ...payment, noSessionRegisterId: register, sentWithoutSession: true, soldInSessionIds: [soldIn] })) };
 }
 const createOf = (order: PosOrder) => toOrderCreateEnvelope(order, 'device', 1, { maxVersion: 11 });
 const updateOf = (order: PosOrder) => toOrderUpdateEnvelope({ ...order, storeOrderId: 'store', baseRevision: 'r1' }, 'device', 1, { maxVersion: 11 });
@@ -23,7 +24,7 @@ const updateOf = (order: PosOrder) => toOrderUpdateEnvelope({ ...order, storeOrd
 const sentBy = (fetch: { mock: { calls: Parameters<typeof globalThis.fetch>[] } }) => fetch.mock.calls.map(([, init]) => String(init?.body ?? '')).join('\n');
 function expectNoMark(sent: string, order: PosOrder) {
   expect(sent).toContain(order.payments[0]!.id);
-  for (const text of ['noSessionRegisterId', 'noSessionTakenAt', 'soldInSessionIds', register, takenAt, soldIn]) expect(sent).not.toContain(text);
+  for (const text of ['noSessionRegisterId', 'noSessionTakenAt', 'soldInSessionIds', 'otherSessionTakenAt', register, takenAt, soldIn, otherTakenAt]) expect(sent).not.toContain(text);
 }
 
 describe('the mark of a payment taken with no session known is never sent', () => {
