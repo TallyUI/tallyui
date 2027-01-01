@@ -25,7 +25,10 @@ type Options = Partial<Parameters<typeof useSale>[1]>;
 type CartProps = Partial<ComponentProps<typeof Cart>>;
 type Approve = NonNullable<ComponentProps<typeof Cart>['approveReturn']>;
 const [shirt, mug] = catalogueEntries([{ id: 10, name: 'Shirt', price: '12.00' }, { id: 20, name: 'Mug', price: '5.00' }], traits, { currency: 'EUR' });
-const tax = { pricesIncludeTax: false, ratesPpm: { default: 0 }, rounding: { granularity: 'woocommerce' as const, roundAtSubtotal: false }, taxRates: { standard: [] } };
+const rate = { id: 1, code: 'VAT', label: 'VAT', rate: '10.0000', priority: 1, compound: false, shipping: true };
+// Only the custom line of RK29 has a class, so everything else stays untaxed.
+const tax = { pricesIncludeTax: false, ratesPpm: { default: 0 }, rounding: { granularity: 'woocommerce' as const, roundAtSubtotal: false },
+  taxRates: { standard: [], low: [rate], high: [{ ...rate, id: 2, rate: '25.0000' }] } };
 const without = { orderCreate: 14, coupons: true } as Options['capabilities'];
 const store = { ...without, returnLines: true } as Options['capabilities'];
 const discountCodes = woocommerceDiscountCodes.createDiscountCodes({
@@ -320,6 +323,57 @@ describe('approveReturn', () => {
     await answer(yes);
     expect(t.sale().stage.kind).toBe('tender');
     t.holds(-2, 1400);
+  });
+});
+
+// A custom line of 10.00 in the 10% class beside the 29.00: 11.00 with its tax, 12.50 in the 25% class.
+describe('RK29: the tax of a custom line in its Edit form', { timeout: 20_000 }, () => {
+  /** Opens Edit on the custom line at `quantity`. `pick` tries the 25% class and says whether it could; `save` also renames the line. */
+  function editing(quantity: number, cart: CartProps) {
+    const t = till({ capabilities: { ...store!, lineTax: { none: true, classes: true } } },
+      { taxClasses: [{ id: 'low', label: 'Low' }, { id: 'high', label: 'High' }], ...cart });
+    act(() => { expect(t.sale().addCustomLine({ name: 'Engraving', priceMinor: 1000, taxClass: 'low', quantity })).toHaveProperty('id'); });
+    const line = () => t.sale().order.lineItems[2];
+    fireEvent.click(screen.getByRole('button', { name: /^Engraving, .+, actions$/ }));
+    click('Edit Engraving');
+    return {
+      t, line,
+      pick() {
+        fireEvent.click(screen.getByTestId('line-record-tax'));
+        const high = screen.queryByTestId('line-record-tax-class-high');
+        if (high) fireEvent.click(high);
+        return high !== null;
+      },
+      save() {
+        fireEvent.change(screen.getByRole('textbox', { name: 'Name' }), { target: { value: 'Engraved' } });
+        click('Save');
+        expect(screen.queryByTestId('line-record-editor')).toBeNull();
+        expect(line().name).toBe('Engraved');
+      },
+    };
+  }
+  it.each<[string, boolean, number, boolean, number, number]>([
+    ['TE1: a returned line under approveReturn keeps its tax', true, -1, false, 1800, 1800],
+    ['TE2: a sold line under approveReturn takes another', true, 1, true, 4000, 4150],
+    ['TE3: a returned line without approveReturn takes another', false, -1, true, 1800, 1650],
+  ])('%s', (_row, asks, quantity, picks, before, after) => {
+    const { approveReturn } = question(), { t, line, pick, save } = editing(quantity, asks ? { approveReturn } : {});
+    expect(t.sale().order.totalMinor).toBe(before);
+    expect(pick()).toBe(picks);
+    save();
+    expect(line()).toMatchObject({ quantity, taxClass: picks ? 'high' : 'low' });
+    expect(t.sale().order.totalMinor).toBe(after);
+    expect(approveReturn).not.toHaveBeenCalled();
+  });
+  it('TE5: a class picked before the line became a returned one is not saved', () => {
+    const { t, line, pick, save } = editing(1, { approveReturn: question().approveReturn });
+    expect(pick()).toBe(true);
+    expect(screen.getByTestId('line-record-tax').textContent).toContain('High');
+    t.set(-1, line().id);
+    expect(t.sale().order.totalMinor).toBe(1800);
+    save();
+    expect(line()).toMatchObject({ quantity: -1, taxClass: 'low' });
+    expect(t.sale().order.totalMinor).toBe(1800);
   });
 });
 

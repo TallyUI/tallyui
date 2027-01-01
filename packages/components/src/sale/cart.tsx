@@ -38,7 +38,7 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
   { sale: ReturnType<typeof useSale>;
     /** v2's Undo toast: called after one of the Cart's own controls removed a line, fee or shipping row (Remove, the strip's swipe, the popover's Remove or trash, − or a quantity of 0), with the row as it was just before. Pass it to `sale.restore()` to put the row back. Not called when the sale refused the remove, nor for removes the host makes itself. */
     onRemoved?: (removal: SaleRemoval) => void;
-    /** Asked before a write from the Cart gives back more than now (a line's quantity goes below 0, or further below, or the price of a line below 0 goes up), e.g. for a manager's approval. `quantity` and `unitPriceMinor` are the line's as they would be after the write. Nothing is written until it answers `true`, and then only if the line is still as it was. One question at a time: a write that needs another is dropped. Absent: no question. */
+    /** Asked before a write from the Cart gives back more than now (a line's quantity goes below 0, or further below, or the price of a line below 0 goes up), e.g. for a manager's approval. `quantity` and `unitPriceMinor` are the line's as they would be after the write. Nothing is written until it answers `true`, and then only if the line is still as it was. One question at a time: a write that needs another is dropped. While given, the tax controls in a returned custom line's Edit are read-only. Absent: no question. */
     approveReturn?: (input: { orderId: string; lineId: string; name: string; quantity: number; unitPriceMinor: number }) => Promise<boolean>;
     /** #2497: Open Parked on the notice that the till moved unfinished sales to Parked (sale.demoted). Absent: the notice offers Dismiss only. */
     onOpenParked?: () => void;
@@ -344,7 +344,8 @@ export function Cart({ sale, taxLabel, taxDisplay = 'itemized', canEditPrice = f
       onApply={(amount, reason) => applyPrice(line, amount, reason)} /> : null}
     {form?.type === 'edit-line' && form.lineId === line.id ? <LineRecordEditor key={line.id} line={line} currency={order.currency} canEditPrice={canEditPrice}
       skuMaxLength={line.custom ? skuMaxLength?.custom ?? ORDER_CUSTOM_LINE_SKU_MAX : skuMaxLength?.product ?? ORDER_LINE_SKU_MAX}
-      lineTax={sale.capabilities?.lineTax} taxClasses={taxClasses} canEditTax={canEditTax} virtual={facts?.virtual} downloadable={facts?.downloadable}
+      // Another tax can give back more, and approveReturn is not asked about tax, so a returned line keeps its own.
+      lineTax={sale.capabilities?.lineTax} taxClasses={taxClasses} canEditTax={canEditTax && !(approveReturn && line.quantity < 0)} virtual={facts?.virtual} downloadable={facts?.downloadable}
       onApply={(patch) => sale.updateLine(line.id, patch)} onClose={() => setForm(null)} /> : null}
     </View>;
   };
