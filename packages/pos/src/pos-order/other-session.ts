@@ -13,7 +13,9 @@ function createdAtTime(createdAt: string): string {
 
 /** The latest time of this till's payments that count in a session other than the order's; an order with no session is other than all of them. */
 export function otherSessionTakenAt(order: Pick<PosOrder, 'createdAt' | 'sessionId' | 'payments'>): string | undefined {
-  return tillPayments(order.payments ?? []) // A migration reads what an older build wrote: it must not throw.
+  // A migration reads what an older build wrote: it must not throw.
+  const payments = Array.isArray(order.payments) ? order.payments.filter((payment) => payment != null) : [];
+  return tillPayments(payments)
     .filter((payment) => payment.sessionId !== undefined && payment.sessionId !== order.sessionId && !payment.sentWithoutSession)
     .map(({ takenAt }) => isTakenAt(takenAt) ? takenAt : createdAtTime(order.createdAt)).sort().at(-1);
 }
