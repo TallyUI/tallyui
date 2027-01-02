@@ -40,6 +40,8 @@ export interface StoreRefundsInRange {
 const PER_PAGE = 100;
 /** The error a read ends with when a page says `hasMore: true` but adds no new refund or orphan id. */
 const STALLED = 'listRefunds answered hasMore: true with a page that added no new refund';
+/** How long a read without a scope waits for a page's order numbers: 15 s covers a slow store on a poor till connection. */
+const ORDER_NUMBERS_WAIT_MS = 15_000;
 const SCOPE_FIELDS = ['storeId', 'cashierId', 'registerId', 'createdVia'] as const;
 
 type Sorted = Pick<StoreRefundsInRange, 'orphans' | 'unscoped' | 'otherCurrency' | 'unreadable' | 'unreadableOrders'> & { refunds: ReportRefund[] };
@@ -60,6 +62,17 @@ const STARTING: StoreRefundsInRange = { ...EMPTY, refunds: [], progress: { downl
 /** Whether `at` reads as an instant. Follows `businessDayOf`, which throws on any other value. */
 const readsAsInstant = (at: unknown) =>
   typeof at === 'string' && !Number.isNaN(new Date(at.endsWith('Z') ? at : `${at}Z`).getTime());
+
+/** The looked-up orders, or none when the lookup throws, rejects, gives no array or runs out of time (`onLate`). */
+function ordersWithinWait(run: () => Promise<StoreOrder[]>, onLate: () => void): Promise<StoreOrder[]> {
+  let timer: ReturnType<typeof setTimeout> | undefined;
+  const expiry = new Promise<StoreOrder[]>((resolve) => {
+    timer = setTimeout(() => { onLate(); resolve([]); }, ORDER_NUMBERS_WAIT_MS);
+  });
+  // The async call turns a throw at once into a rejection.
+  const lookup = (async () => run())().then((orders) => (Array.isArray(orders) ? orders : []), () => []);
+  return Promise.race([lookup, expiry]).finally(() => clearTimeout(timer));
+}
 
 /** Calls `listRefunds` page after page, one at a time, until a page has `hasMore: false` or `live()` turns false. */
 async function readPages(
@@ -107,9 +120,11 @@ async function readPages(
  *   One outside the report is in no list. One that would be `unscoped` or `otherCurrency`, or whose `refundedAt` cannot
  *   be read as an instant, only adds to `unreadable`.
  * - A page with `hasMore: false`, its orders resolved, finishes: `complete: true`, `progress: null`. Reporting an
- *   unreadable order lets the read continue. If `getOrders` rejects, an unscoped read loses the page's order numbers.
- *   A scoped read stops, as for any other `listRefunds` rejection. `error` holds the rejection, `progress` is `null`
- *   and what was counted stays.
+ *   unreadable order lets the read continue. In an unscoped read a `getOrders` that throws, rejects, answers anything
+ *   but an array or takes longer than 15 seconds costs only the page's order numbers: every refund is still counted.
+ *   After one that took too long, the read's later pages do not ask for theirs. A scoped read waits for `getOrders`
+ *   however long it takes and stops when it throws or rejects, as for any other `listRefunds` rejection. `error`
+ *   holds the rejection, `progress` is `null` and what was counted stays.
  * - Pass `refunds` to `salesFigures` only once `complete` is `true`. While `progress` is set the list is partial.
  *   After an `error` it is partial and `complete` stays `false`: the report shows the error and gives no refund
  *   figure. It does not fall back to the embedded basis, so it never passes `undefined` for a failed read. With a
@@ -139,6 +154,8 @@ export function useStoreRefundsInRange(
     const unreadableOrders = new Set<string>();
     const onUnreadable = (id: string) => { unreadableOrders.add(id); };
     const orders = new Map<string, StoreOrder>();
+    /** Whether an unscoped lookup ran out of time: later pages then go without their order numbers. */
+    let numbersLate = false;
     /** What the pages so far added to `unreadable`, without the bad rows counted here. */
     let reported = 0;
     let current: Read = { connector, context, key, ...EMPTY, refunds: [], downloaded: 0, total: null, status: 'reading' };
@@ -151,9 +168,9 @@ export function useStoreRefundsInRange(
       if (connector.getOrders) {
         const ids = [...new Set(fresh.map((refund) => refund.orderId))].filter((id) => !asked.has(id));
         ids.forEach((id) => asked.add(id));
-        if (ids.length) {
-          const parents = connector.getOrders(context, ids, { onUnreadable });
-          for (const order of await (scope.length ? parents : parents.catch(() => []))) orders.set(order.id, order);
+        if (ids.length && !numbersLate) {
+          const lookup = () => connector.getOrders!(context, ids, { onUnreadable });
+          for (const order of await (scope.length ? lookup() : ordersWithinWait(lookup, () => { numbersLate = true; }))) orders.set(order.id, order);
         }
         if (!live) return;
       }

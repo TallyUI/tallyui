@@ -446,6 +446,93 @@ describe('useStoreRefundsInRange', () => {
     });
   });
 
+  describe('when the order numbers cannot be looked up', () => {
+    const twoPages = () => [
+      Promise.resolve(page([refund('r1', 'A')], { hasMore: true })),
+      Promise.resolve(page([refund('r2', 'B')])),
+    ];
+    const withLookup = (getOrders: () => unknown, pages = twoPages()) => {
+      const lookup = vi.fn(getOrders);
+      const { connector } = fakeConnector(pages);
+      return { lookup, connector: { ...connector, getOrders: lookup } as unknown as TallyConnector };
+    };
+    const allCountedWithoutNumbers = (read: ReturnType<typeof useStoreRefundsInRange>) => {
+      expect(read).toMatchObject({ complete: true, error: null, progress: null, unscoped: [] });
+      expect(ids(read.refunds)).toEqual(['r1', 'r2']);
+      for (const row of read.refunds!) expect('orderReference' in row).toBe(false);
+    };
+    const wait = (ms: number) => act(async () => { await vi.advanceTimersByTimeAsync(ms); });
+
+    it('GO19 a lookup that throws at once leaves only the numbers out', async () => {
+      const { lookup, connector } = withLookup(() => { throw new Error('no such call'); });
+      const { result } = render(connector);
+      await waitFor(() => expect(result.current.progress).toBeNull());
+      allCountedWithoutNumbers(result.current);
+      expect(lookup).toHaveBeenCalledTimes(2);
+    });
+
+    it.each([['undefined', undefined], ['null', null], ['an object', { A: {} }]])(
+      'GO20 a lookup that answers %s leaves only the numbers out', async (_name, answer) => {
+        const { connector } = withLookup(() => Promise.resolve(answer));
+        const { result } = render(connector);
+        await waitFor(() => expect(result.current.progress).toBeNull());
+        allCountedWithoutNumbers(result.current);
+      });
+
+    it('GO21 a lookup that never answers holds the read for 15 seconds once, and no later page asks again', async () => {
+      vi.useFakeTimers();
+      try {
+        const { lookup, connector } = withLookup(() => new Promise(() => {}));
+        const { result } = render(connector);
+        await wait(14_999);
+        expect(result.current.complete).toBe(false);
+        await wait(1);
+        allCountedWithoutNumbers(result.current);
+        expect(lookup).toHaveBeenCalledTimes(1);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('GO22 a lookup that answers within 15 seconds gives its numbers', async () => {
+      vi.useFakeTimers();
+      try {
+        const { connector } = withLookup(
+          () => new Promise((resolve) => { setTimeout(() => resolve([{ ...storeOrder('A'), reference: '1042' }]), 14_000); }),
+          [Promise.resolve(page([refund('r1', 'A')]))],
+        );
+        const { result } = render(connector);
+        await wait(14_000);
+        expect(result.current).toMatchObject({ complete: true, refunds: [{ id: 'r1', orderReference: '1042' }] });
+        expect(vi.getTimerCount()).toBe(0);
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+
+    it('GO23 with a scope a lookup that throws at once still stops the read', async () => {
+      const { connector } = withLookup(() => { throw new Error('no such call'); });
+      const { result } = render(connector, { ...query, scope: { registerId: '5' } });
+      await waitFor(() => expect(result.current.error).toEqual(new Error('no such call')));
+      expect(result.current.complete).toBe(false);
+    });
+
+    it('GO24 with a scope a lookup is waited for, however long it takes', async () => {
+      vi.useFakeTimers();
+      try {
+        const answer = deferred<StoreOrder[]>();
+        const { connector } = withLookup(() => answer.promise, [Promise.resolve(page([refund('r1', 'A')]))]);
+        const { result } = render(connector, { ...query, scope: { registerId: '5' } });
+        await wait(60_000);
+        expect(result.current).toMatchObject({ complete: false, error: null, unscoped: [] });
+        await act(async () => { answer.resolve([storeOrder('A', '5')]); });
+        expect(result.current).toMatchObject({ complete: true, refunds: [{ id: 'r1' }] });
+      } finally {
+        vi.useRealTimers();
+      }
+    });
+  });
+
   it('H12 calls nothing without listRefunds, and is idle without a connector, context or query', async () => {
     const { listRefunds, connector } = fakeConnector([]);
     const none = renderHook(() => useStoreRefundsInRange({} as TallyConnector, context, query));

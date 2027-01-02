@@ -850,6 +850,15 @@ describe('refunds panel', () => {
     expect(lines.slice(1, -1).map((line) => line.split(',')[0])).toEqual(expected.map((number) => `"${number}"`));
   });
 
+  it('C5b: for a period order without a number, the app\'s number comes before the one the refund carries', () => {
+    const withNumber = salesFigures({ orders: refundOrders, range: day, timezone: 'UTC', refunds: [{ ...refunds[2], orderReference: '888' }] });
+    setup('refunds', withNumber, { orders: refundOrders, orderReference: (order) => (order.id === 'o2' ? '#L7' : '') });
+    expect(cells('detail-panel-row-0')[0]).toBe('#L7');
+    cleanup();
+    setup('refunds', withNumber, { orders: refundOrders });
+    expect(cells('detail-panel-row-0')[0]).toBe('#888');
+  });
+
   it('C6: only the Refunds card waits for refunds and it does not wait for orders', () => {
     const onPrint = vi.fn();
     setup('refunds', figures, { refundsLoading: true, onPrint });
