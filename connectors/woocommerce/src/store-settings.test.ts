@@ -1103,7 +1103,7 @@ describe('wooPluginSupportsStockDelta', () => {
 describe('paymentWithoutSession (ADR-107)', () => {
   const figures = ['expectedCash', 'sales', 'runningRise'] as const;
   /** The versions with no measured row, or with a figure that is not the same at the till and the store. */
-  const unproven = (versions: readonly unknown[], rows = measured) => versions.filter((version) => {
+  const unproven = (versions: readonly unknown[], rows: readonly Pick<(typeof measured)[number], 'version' | 'till' | 'store'>[] = measured) => versions.filter((version) => {
     const own = rows.filter((row) => row.version === version);
     return own.length === 0 || own.some(({ till, store }) => figures.some((figure) => !till[figure] || till[figure] !== store[figure]));
   });

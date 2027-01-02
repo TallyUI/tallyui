@@ -96,10 +96,10 @@ Check the result before committing:
 
 - `pnpm smoke:pack` passes: every tarball has LICENSE, its entry files and no `workspace:` ranges, and installs and imports in a clean project.
 - `measure:payment-without-session` in `connectors/woocommerce` has run against a local store with the newest released
-  WCPOS. It compares expected cash, sales total and running total between till and store (ADR-107). On 2.0.12 it ends
-  with 1, because the sales total and the running total differ. That does not stop the release. It means the version stays
-  out of `WOO_PAYMENT_WITHOUT_SESSION_VERSIONS`. When it ends with 0 on a newer version, add that version there and the
-  line it printed to `payment-without-session.measured.json`.
+  WCPOS. It compares expected cash, sales total and running total between till and store (ADR-107). Exit 0 passes.
+  Exit 1 is a new difference and stops the version. On 2.0.12 it passes with two accepted differences, so that version stays
+  out of `WOO_PAYMENT_WITHOUT_SESSION_VERSIONS`. When the last line is `all rows as expected` on a newer version, add that
+  version there and the line it printed to `payment-without-session.measured.json`.
 - `transport-payment-session.live.test.ts` in `connectors/woocommerce/src/commands` has run against the same store (its first lines name the
   variables it needs). It checks that a payment counts in the session it names (ADR-107). When it passes on a version, add that version to
   `WOO_PAYMENT_SESSION_VERSIONS` and the rows it wrote to `scripts/payment-session.measured.json`.

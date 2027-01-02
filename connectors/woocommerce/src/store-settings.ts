@@ -41,7 +41,7 @@ const WOO_DECIMAL_ORDER_CREATE_VERSION = 16;
  * The WCPOS versions where a payment without a session leaves the session's expected cash and stays in the report's sales total
  * and the register's running total. None so far: WCPOS 2.0.12 adds up all three from the same payments. Measured, not promised
  * by the plugin, so the whole version must match: no floor. Add a version only when `scripts/woo-payment-without-session.mjs`
- * exits 0 on it, with the row it prints in `scripts/payment-without-session.measured.json`.
+ * ends with `all rows as expected` on it, with the row it prints in `scripts/payment-without-session.measured.json`.
  */
 export const WOO_PAYMENT_WITHOUT_SESSION_VERSIONS: readonly unknown[] = [];
 /**
