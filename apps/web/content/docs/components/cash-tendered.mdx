@@ -17,6 +17,8 @@ import { CashTendered } from '@tallyui/components';
 
 Renders a set of quick-amount buttons alongside a text input so the cashier can record how much cash the customer handed over. Buttons auto-generate rounded denominations based on the order total, or you can supply your own. The heading, "Cash Tendered", also serves as the amount input's accessible name, and both come from the components catalogue (`cash_tendered.label`).
 
+When the money format names no separator, a single typed comma is read as the decimal sign: "100,50" is 100.50. Text with a comma that gives no amount, such as "1,000", stays in the field with "Enter a valid amount." under it, and `onChangeAmount` gets an amount of 0 until the text is corrected or a quick amount is pressed. When a separator is named, a key that gives no amount is ignored.
+
 ## Props
 
 | Prop | Type | Default | Description |

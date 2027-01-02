@@ -269,6 +269,26 @@ describe('CashTendered reads a typed comma when no separator is named (#3695)', 
     expect(field().value).toBe('1,000');
     expect(screen.getByText('held 0')).toBeTruthy();
   });
+  it.each([['JPY', '100,5', '100,', 100], ['EUR', '1,000', '1.', 100]])(
+    'CT13: in %s, %s corrected to %s is tendered again', (currency, keys, corrected, amount) => {
+      const onChange = mount(undefined, currency);
+      type(keys);
+      fireEvent.change(field(), { target: { value: corrected } });
+      expect(onChange).toHaveBeenLastCalledWith({ amount, currency });
+      expect([field().value, screen.queryByText(REASON)]).toEqual([corrected, null]);
+    });
+  it('CT14: a quick amount of 0 takes the reason away', () => {
+    render(<CashTendered total={total} locale="en" quickAmounts={[{ amount: 0, currency: 'EUR' }]} />);
+    type('1,000');
+    fireEvent.click(screen.getByText('€0.00'));
+    expect([field().value, screen.queryByText(REASON)]).toEqual(['0.00', null]);
+  });
+  it.each([['12.50.', 1250], ['.5', 50]])('CT15: %s is read as in Paid in', (text, amount) => {
+    const onChange = mount();
+    fireEvent.change(field(), { target: { value: text } });
+    expect(onChange).toHaveBeenLastCalledWith({ amount, currency: 'EUR' });
+    expect(field().value).toBe(text);
+  });
   it.each([',', '.', 'a,5'])('CT12: %s is refused as before', (text) => {
     const onChange = mount();
     fireEvent.change(field(), { target: { value: text } });
