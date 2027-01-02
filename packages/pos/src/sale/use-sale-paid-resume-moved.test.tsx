@@ -590,6 +590,17 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       expectTold(result, 2380, null);
     });
 
+    it('E16: with prices that include tax the total stays, the tax moves with the line, and nothing is told (#3669)', async () => {
+      const builder = build(GROSS, { ...card, leg: { ...pendingCard, amountMinor: 500 } }), parked = builder.getSnapshot();
+      await writeOrderDraft(db.pos_drafts, parked, builder.getCashRoundingParts());
+      const { result } = renderSale({ ...GROSS, ratePpm: 200000 });
+      await expectOpened(result, parked, await resume(result, parked.id));
+      endLeg(result);
+      expect(result.current.order.lineItems[0].taxLines.map(({ ratePpm }) => ratePpm)).toEqual([200000]);
+      expect(result.current.order.taxMinor).not.toBe(parked.taxMinor);
+      expectTold(result, parked.totalMinor, null);
+    });
+
     it.each([['a sale that was never parked says nothing', false], ['a parked one tells it', true]] as const)('E8: the rate changes and the way back to the cart taxes it again: %s', async (_row, parked) => {
       const contexts = [190000, 200000].map((ratePpm) => createTaxContext(taxProviderProps(settingsOf({ ...NET, ratePpm }))));
       let today = 0;

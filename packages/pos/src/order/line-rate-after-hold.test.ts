@@ -196,4 +196,26 @@ describe('a class line once the payment that held its parked rate has ended (#36
     expect(stored(after).lineItems).toEqual(before.lineItems);
     expect(figures(after)).toEqual(figures(before));
   });
+
+  const rounded = (rounding?: TaxContext['rounding']) => (ppm: number) => at(ppm, rounding ? { rounding } : {});
+  const woo = (ppm: number) => at(0, { rounding: { granularity: 'woocommerce', roundAtSubtotal: false }, shippingTaxClass: 'reduced',
+    getTaxRatePpm: () => { throw new Error('WooCommerce must use the rate list'); },
+    getTaxRates: () => [{ id: 1, code: 'VAT', label: 'VAT', rate: (ppm / 10000).toFixed(4), priority: 1, compound: false, shipping: true }] });
+  const settings = [
+    ['no rounding given', rounded()], ['custom', rounded({ granularity: 'custom' })], ['per_order', rounded({ granularity: 'per_order', mode: 'half_up' })],
+    ['per_line_items', rounded({ granularity: 'per_line_items', mode: 'half_up' })],
+    ['per_rate_group_items', rounded({ granularity: 'per_rate_group_items', mode: 'half_up' })], ['woocommerce', woo],
+  ] as const;
+  const states = ['captured', 'pending', 'authorized'] as const;
+  it.each(settings.flatMap(([setting, make]) => states.map((status) => ({ setting, make, status }))))(
+    'HRL18: nothing moves while the payment is $status, and its end moves the line ($setting)', ({ make, status }) => {
+      const saved = sale(make(OLD), { payments: [{ ...paid, status }] });
+      const builder = open(saved, make(TODAY)), held = stored(builder.getSnapshot());
+      expect({ lines: held.lineItems, fees: held.fees, shipping: held.shipping, ...figures(held) })
+        .toEqual({ lines: saved.lineItems, fees: saved.fees, shipping: saved.shipping, ...figures(saved) });
+      expect(figures(held)).toEqual({ taxMinor: 250, totalMinor: 3750 });
+      const ended = end(builder, 0, status === 'captured' ? 'voided' : 'failed');
+      expect(rate(ended)).toEqual([TODAY]);
+      expect(figures(ended)).toEqual({ taxMinor: 750, totalMinor: 4250 });
+    });
 });
