@@ -139,7 +139,7 @@ describe('useSale carried coupons', () => {
     }
   });
 
-  // TallyUI#3184: a paid line restores from its parked rates without its class, which is not a change to the sale.
+  // TallyUI#3184: a paid line restores on its parked rates, which is not a change to the sale.
   function classDraft(paidMinor?: number) {
     const saved = draft({ taxClass: 'standard', paidMinor });
     expect(saved.lineItems[0].taxClass).toBe('standard');

@@ -347,11 +347,11 @@ export async function writeOrderDraft(drafts: RxCollection, snapshot: Order, par
 }
 
 /**
- * Rebuilds a saved order on `taxContext`. Outside woo, a line marked taxFromClass re-derives from its class unless
- * `keepTaxRates` is set; every other line (given rates, a draft from before the marker) keeps its stored rates. Fees and
- * shipping, and under woo lines too, re-derive today's rates, except with `keepTaxRates` (row 497): then they hold their
- * parked tax lines (under woo, only those with every rate id), and the hold ends at the next build once no parked leg
- * is still captured or in motion. Granularity must match the draft's. `keepCoupons` puts the saved
+ * Rebuilds a saved order on `taxContext`. Outside woo, a line with given rates, or from a draft before the taxFromClass
+ * marker, keeps its stored rates. A line marked taxFromClass, fees and shipping, and under woo every line, re-derive
+ * today's rates, except with `keepTaxRates` (row 497): then they hold their parked tax lines (under woo, only those with
+ * every rate id), and the hold ends at the next build once no parked leg is still captured or in motion (#3669). A marked
+ * line with no such leg to begin with keeps its stored rates. Granularity must match the draft's. `keepCoupons` puts the saved
  * coupons back as parked, figures and all, while an unlocked leg is live (ADR-077 d3, amended 2026-11-19); otherwise none.
  * Carried coupons always restore their priced amounts against the saved basis, keeping stale figures stale;
  * once such a sale holds money, a total or a tax that is not the parked one makes them stale too (#3188).
@@ -496,9 +496,12 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
   for (const entry of rounding) builder.addCashRounding(entry);
 
   // Restore line items and their discounts
-  // Held figures keep the class too: the builder puts the parked rate on it, and the next ordinary resume today's.
-  const rederives = (line: LineItem) => line.taxFromClass === true && (!options.keepTaxRates || options.holdFigures === true);
-  const onParkedRates = (line: LineItem) => !rederives(line) && taxContext.rounding?.granularity !== 'woocommerce';
+  // Held rates and figures keep the class too: the builder puts the parked rate on it, and today's once the hold ends (#3669).
+  const rederives = (line: LineItem) => line.taxFromClass === true
+    && (!options.keepTaxRates || options.holdFigures === true || !!heldRates?.legIds.length);
+  // For the carried coupon's basis below: lines on parked rates, whether given or held by the builder.
+  const onParkedRates = (line: LineItem) => !(line.taxFromClass === true && (!options.keepTaxRates || options.holdFigures === true))
+    && taxContext.rounding?.granularity !== 'woocommerce';
   for (const line of saved.lineItems) {
     const lineId = builder.addLine({
       id: line.id,
@@ -510,7 +513,7 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
       ...(line.downloadable ? { downloadable: line.downloadable } : {}),
       taxStatus: line.taxStatus,
       // A custom line keeps its class beside its parked rates: the store reads a missing one as the standard class.
-      ...(onParkedRates(line) && !line.custom ? {} : { taxClass: line.taxClass }),
+      ...(onParkedRates(line) && !rederives(line) && !line.custom ? {} : { taxClass: line.taxClass }),
       variantId: line.variantId,
       ...(line.stockPoolId !== undefined ? { stockPoolId: line.stockPoolId } : {}),
       ...(line.unavailable !== undefined ? { unavailable: line.unavailable } : {}),
@@ -555,12 +558,12 @@ function rebuildDraft(saved: Parameters<typeof restoreOrderDraft>[0], options: P
   // Coupons are re-applied by the sale with fresh coupon data (ADR-077 d3), except carried coupons and keepCoupons below.
   if (saved.coupons?.some((c) => c.carried) && !saved.coupons.every((c) => c.carried)) throw new Error('restoreOrderDraft: a draft cannot mix carried and redeemable coupons');
   if (saved.coupons?.length && saved.coupons.every((coupon) => coupon.carried)) {
-    // A line on its parked rates is rebuilt without its class (a custom line keeps it) or a mapped rate code: that is the
+    // A line given its parked rates is rebuilt without its class (a custom line keeps it) or a mapped rate code: that is the
     // restore's doing, not a change to the sale, so the basis reads those two fields from the rebuilt line (#3184).
     // Two rules refuse a sale that changed settings may move (basis '' never matches). Here, on the settings: another price
     // mode or rounding strategy marks a sale with a class on such a line, money or not; any other sale is compared exactly
     // as it was saved. In restoreOrderDraft, on the figures: a sale that holds money is marked when its total or its tax is
-    // not the parked one, whatever moved it, since a product line has no class any more after its first paid resume (#3188).
+    // not the parked one, whatever moved it, since a product line given its rates has no class to tell by (#3188).
     const sameSettings = saved.pricesIncludeTax === taxContext.pricesIncludeTax
       && JSON.stringify(saved.taxRounding ?? DEFAULT_TAX_ROUNDING) === JSON.stringify(taxContext.rounding ?? DEFAULT_TAX_ROUNDING);
     const staleBySettings = !sameSettings && saved.lineItems.some((li) => onParkedRates(li) && li.taxClass !== undefined);

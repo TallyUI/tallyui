@@ -324,7 +324,7 @@ describe('useSale resume draft ownership', () => {
     await act(async () => { expect(await result.current.switchSale(parked.id)).toBeNull(); });
     expect(result.current.order.id).toBe(parked.id);
     expect(result.current.order.payments).toEqual(parked.payments);
-    expect(result.current.order.lineItems).toEqual(parked.lineItems.map(({ taxFromClass: _frozenRate, ...line }) => line));
+    expect(result.current.order.lineItems).toEqual(parked.lineItems);
     expect(JSON.parse((await db.pos_drafts.findOne(parked.id).exec()).toJSON().data)).toMatchObject({ id: parked.id, payments: [{ id: parked.payments[0].id }], open: { at: expect.any(String) } }); // it holds money (#3606)
     expect(JSON.parse((await db.pos_drafts.findOne(previous.id).exec()).toJSON().data).lineItems).toEqual(previous.lineItems);
   });

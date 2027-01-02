@@ -323,11 +323,11 @@ describe('carried coupon drafts with a named tax class (#3184)', () => {
       expect(toOrderCreateEnvelope(stored, 'device', 1, { maxVersion: 12 }).payload.lines[0].custom).toStrictEqual({ name: 'Repair', taxStatus: 'taxable' });
     });
 
-    it('K5: a part-paid catalogue class line is rebuilt without its class', () => {
+    it('K5: a part-paid catalogue class line is rebuilt with its class', () => {
       const saved = park(neverParked(at(false), { lines: [classed] }));
       expect(saved.lineItems[0].taxClass).toBe('standard');
       const restored = restore(saved, at(false)).getSnapshot();
-      expect(restored.lineItems[0]).not.toHaveProperty('taxClass');
+      expect(restored.lineItems[0]).toMatchObject({ taxClass: 'standard', taxFromClass: true });
       expectSame(restored, saved);
     });
 

@@ -10,7 +10,7 @@ import { useTender } from '../sale/use-tender';
 import { sale, SaleHarness } from './sale-harness';
 
 const settingsAt = (ratePpm: number) => ({ currency: 'EUR', pricesIncludeTax: false, taxRatesPpm: { default: ratePpm } });
-const TOLD = 'The total of this sale was €23.80 when it was parked. It is now €23.90.';
+const TOLD = 'The total of this sale was €23.80 when it was parked. It is now €24.00.';
 const press = (id: string) => fireEvent.click(screen.getByTestId(id));
 const alerts = () => screen.queryAllByRole('alert').map((alert) => alert.textContent);
 
@@ -46,15 +46,15 @@ async function start(payment: Omit<Payment, 'id'>, completeOnPaid: boolean) {
 it.each([true, false])('a voided pending card tells the total in an alert, and Complete sale is as it was (completeOnPaid %s)', { timeout: 20_000 }, async (completeOnPaid) => {
   await start({ method: 'external', status: 'pending', amountMinor: 1880 }, completeOnPaid);
   await act(async () => { expect(sale.voidTender(sale.order.payments[0].id)).toBe(true); });
-  expect(sale.order.totalMinor).toBe(2390);
+  expect(sale.order.totalMinor).toBe(2400);
   expect(alerts()).toContain(TOLD);
   expect(screen.getByTestId('tender-complete').textContent).toBe('Complete sale');
   expect(complete).not.toHaveBeenCalled();
   // The next payment pays the total of now, and completes the sale by itself only where the pane does that.
-  for (const digit of '2390') press(`tender-keypad-key-${digit}`);
+  for (const digit of '2400') press(`tender-keypad-key-${digit}`);
   await act(async () => { press('tender-take'); });
   const { payments } = sale.stage.kind === 'receipt' ? sale.stage.order : sale.order;
-  expect(payments.filter(({ status }) => status !== 'voided')).toMatchObject([{ method: 'cash', amountMinor: 2390 }]);
+  expect(payments.filter(({ status }) => status !== 'voided')).toMatchObject([{ method: 'cash', amountMinor: 2400 }]);
   expect(alerts()).not.toContain(TOLD);
   expect(complete).toHaveBeenCalledTimes(completeOnPaid ? 1 : 0);
   expect(sale.stage.kind).toBe(completeOnPaid ? 'receipt' : 'tender');

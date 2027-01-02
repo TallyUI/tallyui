@@ -539,7 +539,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     const NET20: Shop = { ...NET, ratePpm: 200000 };
     const cash5 = { method: 'cash', amountMinor: 500 } as const;
     const nearest5 = { incrementMinor: 5, mode: 'nearest' } as const;
-    const moved = told('€23.80', '€23.90');
+    const moved = told('€23.80', '€24.00');
     const card: Parked = { ...lineAndFee, leg: { ...pendingCard, amountMinor: 1880 } };
     const [cap] = catalogueEntries([{ id: 9, name: 'Cap', price: '5.00' }], traits, { currency: 'EUR' });
     /** Parks `sale` at 19 % and resumes it in `to`: it opens as it was parked and says nothing. */
@@ -573,7 +573,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       const { result } = await held({ ...lineAndFee, leg });
       await act(async () => { await end(result.current, result.current.order.payments[0].id); });
       expect(result.current.order.payments).toMatchObject([{ status }]);
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
     });
 
     it('E5, E6: another parked payment keeps the hold; the message comes with the last one', async () => {
@@ -581,13 +581,24 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       endLeg(result);
       expectTold(result, 2380, null);
       endLeg(result, 1);
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
     });
 
     it('E7: at the rate it was parked at it says nothing', async () => {
       const { result } = await held(card, NET);
       endLeg(result);
       expectTold(result, 2380, null);
+    });
+
+    it('E16: with prices that include tax the total stays, the tax moves with the line, and nothing is told (#3669)', async () => {
+      const builder = build(GROSS, { ...card, leg: { ...pendingCard, amountMinor: 500 } }), parked = builder.getSnapshot();
+      await writeOrderDraft(db.pos_drafts, parked, builder.getCashRoundingParts());
+      const { result } = renderSale({ ...GROSS, ratePpm: 200000 });
+      await expectOpened(result, parked, await resume(result, parked.id));
+      endLeg(result);
+      expect(result.current.order.lineItems[0].taxLines.map(({ ratePpm }) => ratePpm)).toEqual([200000]);
+      expect(result.current.order.taxMinor).not.toBe(parked.taxMinor);
+      expectTold(result, parked.totalMinor, null);
     });
 
     it.each([['a sale that was never parked says nothing', false], ['a parked one tells it', true]] as const)('E8: the rate changes and the way back to the cart taxes it again: %s', async (_row, parked) => {
@@ -608,14 +619,14 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
         expect(result.current.voidTender(result.current.order.payments[0].id)).toBe(true);
         result.current.cancelTender();
       });
-      // A line restored under a payment keeps its parked rate when it is taxed again; the fee does not.
-      expectTold(result, parked ? 2390 : 2400, parked ? moved : null);
+      // The line and the fee take today's rate, as in a sale that was never parked (#3669).
+      expectTold(result, 2400, parked ? moved : null);
     });
 
     it.each([
       ['E9: the same rate, so only the rounding goes: nothing', NET, -1, 1001, 2380, 2381, null],
-      ['E10: another rate: the two totals the screen showed', NET20, -1, 1001, 2380, 2391, told('€23.80', '€23.91')],
-      ['another rate, and the rounding that goes hides it: the screen shows one total, so nothing', NET20, 10, 1000, 2390, 2390, null],
+      ['E10: another rate: the two totals the screen showed', NET20, -1, 1001, 2380, 2401, told('€23.80', '€24.01')],
+      ['another rate, and the rounding that goes hides it: the screen shows one total, so nothing', NET20, 20, 1000, 2400, 2400, null],
     ] as const)('cash with a cash rounding, %s', async (_row, to, minor, price, before, now, message) => {
       const { result } = await held({ prices: [price], fee: true, rounding: { kind: 'settle', minor } }, to, { capabilities: { orderCreate: 12, cashRounding: true } });
       expectTold(result, before, null);
@@ -627,12 +638,12 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       const { result } = await held({ ...card, coupon: 'ordinary' });
       endLeg(result);
       expect(result.current.order).not.toHaveProperty('coupons');
-      expectTold(result, 2390, `${COUPONS_UNSUPPORTED}. ${told('€22.61', '€23.90')}`);
+      expectTold(result, 2400, `${COUPONS_UNSUPPORTED}. ${told('€22.61', '€24.00')}`);
     });
 
     it.each([
-      ['to another total: the total told is the one after it', 100, 2271, told('€22.61', '€22.71')],
-      ['to the total it had: nothing', 108, 2261, null],
+      ['to another total: the total told is the one after it', 100, 2280, told('€22.61', '€22.80')],
+      ['to the total it had: nothing', 116, 2261, null],
     ] as const)('E11: a kept coupon priced again %s', async (_row, amountMinor, totalMinor, message) => {
       let answer = () => {};
       const price = vi.fn(async (_codes: readonly string[], { order }: { order: Order }) => {
@@ -678,17 +689,17 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     it('E12: an added item takes it away, and it stays away once the item is removed', async () => {
       const { result } = await held(card);
       endLeg(result);
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
       act(() => { result.current.add(cap, traits); });
       expect(result.current.error).toBeNull();
       act(() => { result.current.remove(result.current.order.lineItems[1].id); });
-      expectTold(result, 2390, null);
+      expectTold(result, 2400, null);
     });
 
     it('E12: another quantity takes it away', async () => {
       const { result } = await held(card);
       endLeg(result);
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
       act(() => { expect(result.current.setQuantity(result.current.order.lineItems[0].id, 2)).toBeNull(); });
       expect(result.current.error).toBeNull();
     });
@@ -696,11 +707,11 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
     it('E13: a started cash payment takes it away and is for the total of now', async () => {
       const { result } = await held(card);
       endLeg(result);
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
       act(() => { result.current.startTender('cash'); });
-      expectTold(result, 2390, null);
+      expectTold(result, 2400, null);
       act(() => { result.current.addTender({ method: 'cash', amountMinor: result.current.order.balanceDueMinor }); });
-      expect(result.current.order.payments).toMatchObject([{ status: 'voided' }, { method: 'cash', amountMinor: 2390 }]);
+      expect(result.current.order.payments).toMatchObject([{ status: 'voided' }, { method: 'cash', amountMinor: 2400 }]);
       expect(result.current.order.balanceDueMinor).toBe(0);
     });
 
@@ -708,21 +719,21 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       const { result } = await held(card);
       act(() => { result.current.startTender('cash'); });
       endLeg(result);
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
       act(() => { result.current.addTender({ method: 'cash', amountMinor: 1000 }); });
-      expectTold(result, 2390, null);
+      expectTold(result, 2400, null);
     });
 
     it('E14: another parked sale opens without it', async () => {
-      const next = paid(NET20, { ...lineAndFee, leg: null, prices: [992] });
-      expect(next.totalMinor).toBe(2390); // the total the message names, on another sale
+      const next = paid(NET20, { ...lineAndFee, leg: null, prices: [1000] });
+      expect(next.totalMinor).toBe(2400); // the total the message names, on another sale
       await writeOrderDraft(db.pos_drafts, next);
       const { result } = await held(card);
       endLeg(result);
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
       expect(await act(async () => result.current.switchSale(next.id))).toBeNull();
       expect(result.current.order.id).toBe(next.id);
-      expectTold(result, 2390, null);
+      expectTold(result, 2400, null);
     });
 
     it('the rest of a cancel does not clear it: a second void and the way back to the cart', async () => {
@@ -730,11 +741,11 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       act(() => { result.current.startTender('cash'); });
       act(() => { result.current.addTender({ method: 'external', amountMinor: 100, status: 'pending' }); });
       endLeg(result);
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
       endLeg(result, 1);
       act(() => { result.current.cancelTender(); });
       expect(result.current.stage.kind).toBe('cart');
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
     });
 
     it('a refusal the same action sets is told first, the total last', async () => {
@@ -744,7 +755,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
         expect(result.current.markPartialTender(id, { chargedMinor: 90, status: 'captured', providerRefs: {} })).toBe(true);
       });
       act(() => { expect(result.current.order.payments.map(({ id }) => result.current.voidTender(id))).toEqual([true, false]); });
-      expectTold(result, 2390, `${PARTIAL_UNRESOLVED} ${moved}`);
+      expectTold(result, 2400, `${PARTIAL_UNRESOLVED} ${moved}`);
     });
 
     it('a sale recovered at start-up tells it too', async () => {
@@ -754,7 +765,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       await waitFor(() => expect(result.current.restored).not.toBeNull());
       expectTold(result, 2380, null);
       endLeg(result);
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
     });
 
     it('told once: a hidden and shown screen in StrictMode keeps it, and does not bring back one that went', async () => {
@@ -772,16 +783,16 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       expectTold(result, 2380, null);
       endLeg(result);
       hideAndShow();
-      expectTold(result, 2390, moved);
+      expectTold(result, 2400, moved);
       act(() => { result.current.startTender('cash'); });
       act(() => { result.current.cancelTender(); });
       hideAndShow();
-      expectTold(result, 2390, null);
+      expectTold(result, 2400, null);
     });
 
     describe('and a coupon that cannot be priced again yet (#3223 review)', () => {
       const couponCard: Parked = { ...card, coupon: 'ordinary' };
-      const unpriced = told('€22.61', '€23.90'), priced = told('€22.61', '€22.71');
+      const unpriced = told('€22.61', '€24.00'), priced = told('€22.61', '€22.80');
       const offline = `${COUPONS_NEED_CONNECTION}. ${unpriced}`;
       /** The store that prices the coupon: `off` while it cannot be reached, `minor` what the coupon is worth, `hold` a wait before it answers. */
       function couponStore() {
@@ -814,38 +825,38 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
         const { options, price } = couponStore();
         const { result, rerender } = await held(couponCard, NET20, options);
         await declinedBesideCash(result);
-        expectTold(result, 2390, unpriced);
-        cash(result, 2190);
-        for (let i = 0; i < 3; i++) { rerender(); await wait(); expectTold(result, 2390, null); }
+        expectTold(result, 2400, unpriced);
+        cash(result, 2200);
+        for (let i = 0; i < 3; i++) { rerender(); await wait(); expectTold(result, 2400, null); }
         expect(result.current.order.balanceDueMinor).toBe(0);
         expect(price).not.toHaveBeenCalled();
         endLeg(result, 2);
         await wait();
-        expectTold(result, 2390, null);
+        expectTold(result, 2400, null);
         endLeg(result, 1);
         await wait();
         expect(result.current.order.couponPricesStale).toBeUndefined();
-        expectTold(result, 2271, priced);
+        expectTold(result, 2280, priced);
       });
 
       it('K2: the rest in cash with a cash rounding: only the rounding moved the total, so it does not come back', async () => {
         const { options } = couponStore();
         const { result } = await held({ ...couponCard, prices: [1001] }, NET20, { ...options, capabilities: { orderCreate: 12, coupons: true, cashRounding: true } });
         await declinedBesideCash(result);
-        expectTold(result, 2391, told('€22.62', '€23.91'));
-        act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 2190, rounding: nearest5 })).not.toBeNull(); });
+        expectTold(result, 2401, told('€22.62', '€24.01'));
+        act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 2200, rounding: nearest5 })).not.toBeNull(); });
         await wait();
-        expectTold(result, 2390, null);
+        expectTold(result, 2400, null);
       });
 
       it('K4: the new cash is voided: the total with the coupon priced takes the place of the first one', async () => {
         const { options } = couponStore();
         const { result } = await held(couponCard, NET20, options);
         await declinedBesideCash(result);
-        expectTold(result, 2390, unpriced);
+        expectTold(result, 2400, unpriced);
         endLeg(result, 1);
         await wait();
-        expectTold(result, 2271, priced);
+        expectTold(result, 2280, priced);
       });
 
       it('K5, K6: a store that cannot be reached, a retry that fails and one that does not', async () => {
@@ -853,15 +864,15 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
         store.off = true;
         const { result } = await held(couponCard, NET20, options);
         await voidedOffline(result);
-        expectTold(result, 2390, offline);
+        expectTold(result, 2400, offline);
         await act(async () => { expect(await result.current.repriceCoupons()).toBe(COUPONS_NEED_CONNECTION); });
         await wait();
-        expectTold(result, 2390, offline);
+        expectTold(result, 2400, offline);
         expect(price).toHaveBeenCalledTimes(2);
         store.off = false;
         await act(async () => { expect(await result.current.repriceCoupons()).toBeNull(); });
         await wait();
-        expectTold(result, 2271, priced);
+        expectTold(result, 2280, priced);
       });
 
       it.each([
@@ -869,38 +880,38 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
         ['the store could not be reached', voidedOffline, offline, (result: Sale) => act(async () => { await result.current.repriceCoupons(); })],
       ] as const)('K7: priced to the total it was parked with after %s: the first message goes and nothing is told', async (_row, start, first, settle) => {
         const { options, store } = couponStore();
-        store.minor = 108;
+        store.minor = 116;
         store.off = start === voidedOffline;
         const { result } = await held(couponCard, NET20, options);
         await start(result);
-        expectTold(result, 2390, first);
+        expectTold(result, 2400, first);
         store.off = false;
         await settle(result);
         await wait();
         expect(result.current.order.couponPricesStale).toBeUndefined();
         expectTold(result, 2261, null);
         act(() => { result.current.removeCoupon('save'); });
-        expectTold(result, 2390, null); // the first message is gone, not only hidden while the total is another
+        expectTold(result, 2400, null); // the first message is gone, not only hidden while the total is another
       });
 
       it('K8: another parked sale of the same total opens without it', async () => {
-        const next = paid(NET20, { ...lineAndFee, leg: null, prices: [992] });
+        const next = paid(NET20, { ...lineAndFee, leg: null, prices: [1000] });
         await writeOrderDraft(db.pos_drafts, next);
         const { options, store, price } = couponStore();
         let answer = () => {};
         store.hold = new Promise<void>((resolve) => { answer = resolve; });
         const { result } = await held(couponCard, NET20, options);
         await declinedBesideCash(result);
-        expectTold(result, 2390, unpriced);
+        expectTold(result, 2400, unpriced);
         endLeg(result, 1); // the till opens no other sale while the new cash stands
         act(() => { result.current.cancelTender(); });
         await waitFor(() => expect(price).toHaveBeenCalledTimes(1));
-        expectTold(result, 2390, unpriced);
+        expectTold(result, 2400, unpriced);
         expect(await act(async () => result.current.switchSale(next.id))).toBeNull();
         await act(async () => { answer(); });
         await wait();
         expect(result.current.order.id).toBe(next.id);
-        expectTold(result, 2390, null);
+        expectTold(result, 2400, null);
       });
 
       it('K8: the sale is cleared: nothing on the next one', async () => {
@@ -908,7 +919,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
         store.off = true;
         const { result } = await held(couponCard, NET20, options);
         await voidedOffline(result);
-        expectTold(result, 2390, offline);
+        expectTold(result, 2400, offline);
         act(() => { result.current.newSale(); });
         act(() => { result.current.add(cap, traits); });
         await wait();
@@ -920,12 +931,12 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
         store.off = true;
         const { result } = await held(couponCard, NET20, options);
         await voidedOffline(result);
-        expectTold(result, 2390, offline);
+        expectTold(result, 2400, offline);
         store.off = false;
         act(() => { result.current.add(cap, traits); });
         await wait();
         expect(result.current.order.couponPricesStale).toBeUndefined();
-        expectTold(result, 2871, null);
+        expectTold(result, 2880, null);
       });
 
       it('new cash taken while the store prices the coupon: nothing until it answers, then its total', async () => {
@@ -937,10 +948,10 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
         endLeg(result);
         cash(result, 200);
         await wait();
-        expectTold(result, 2390, null);
+        expectTold(result, 2400, null);
         await act(async () => { answer(); });
         await wait();
-        expectTold(result, 2271, priced);
+        expectTold(result, 2280, priced);
       });
 
       it.each([
@@ -970,11 +981,11 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
         }
         expect(await resume(result, id)).toBeNull();
         await start(result);
-        await expectStill(2390, first);
+        await expectStill(2400, first);
         store.off = false;
         await settle(result);
         await wait();
-        await expectStill(2271, priced);
+        await expectStill(2280, priced);
         expect(renders).toBeLessThan(80);
       });
     });
@@ -986,7 +997,7 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 1880, rounding: nearest5 })).not.toBeNull(); });
       expectTold(result, 2380, null);
       endLeg(result);
-      expectTold(result, 2391, told('€23.80', '€23.91'));
+      expectTold(result, 2401, told('€23.80', '€24.01'));
     });
 
     it('K13: a carried coupon parked stale is never priced again, so nothing is waited for', async () => {
@@ -995,16 +1006,16 @@ describe('useSale resume of a parked sale that holds money and whose total or ta
       const { result } = renderSale(NET20);
       await expectOpened(result, order, await resume(result, order.id));
       endLeg(result);
-      expectTold(result, 2271, told('€22.61', '€22.71'));
+      expectTold(result, 2280, told('€22.61', '€22.80'));
       expect(result.current.order.couponPricesStale).toBe(true);
     });
 
     it('K10: the total fell to what new cash already covers: no payment clears the message, and the receipt does not show it', async () => {
       const { result } = await held({ ...lineAndFee, leg: { ...pendingCard, amountMinor: 90 } }, { ...NET, ratePpm: 100000 });
       act(() => { result.current.startTender('cash'); });
-      act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 2290 })).not.toBeNull(); });
+      act(() => { expect(result.current.addTender({ method: 'cash', amountMinor: 2200 })).not.toBeNull(); });
       act(() => { expect(result.current.setTenderStatus(result.current.order.payments[0].id, 'failed')).toBe(true); });
-      expectTold(result, 2290, told('€23.80', '€22.90'));
+      expectTold(result, 2200, told('€23.80', '€22.00'));
       expect(result.current.order.balanceDueMinor).toBe(0);
       await act(async () => { await result.current.complete(); });
       expect(result.current.stage.kind).toBe('receipt');
