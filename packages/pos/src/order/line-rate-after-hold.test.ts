@@ -29,7 +29,7 @@ const open = (saved: Order, taxContext: TaxContext, extra: Partial<RestoreOrderD
   restoreOrderDraft(saved, { currency: 'EUR', taxContext, keepTaxRates: holds(saved), ...extra });
 const figures = (order: Order) => ({ taxMinor: order.taxMinor, totalMinor: order.totalMinor });
 const rate = (order: Order, index = 0) => order.lineItems[index].taxLines.map((t) => t.ratePpm);
-const lines = (order: Order) => order.lineItems.map(({ id: _id, ...line }) => line);
+const lines = (order: Order) => order.lineItems.map(({ id: _id, discounts, ...line }) => ({ ...line, discounts: discounts.map(({ id: _discount, ...discount }) => discount) }));
 const end = (builder: OrderBuilder, index = 0, status: 'voided' | 'failed' = 'voided') => {
   expect(builder.setPaymentStatus(builder.getSnapshot().payments[index].id, status)).toBe(true);
   return builder.getSnapshot();
@@ -184,5 +184,16 @@ describe('a class line once the payment that held its parked rate has ended (#36
     expect(builder.getSnapshot().couponPricesStale ?? false).toBe(false);
     expect(end(builder).couponPricesStale ?? false).toBe(stale);
     expect(unpaid(at(OLD), at(today), input).couponPricesStale ?? false).toBe(stale);
+  });
+
+  it('HRL17: the order asked for without the payment has today\'s rate, and the sale itself keeps its parked one', () => {
+    const builder = open(sale(at(OLD)), at(TODAY));
+    const before = stored(builder.getSnapshot());
+    const without = builder.snapshotWithout([before.payments[0].id]).order;
+    expect([rate(without), figures(without)]).toEqual([[TODAY], { taxMinor: 750, totalMinor: 4250 }]);
+    builder.setNote('asked'); // draws the sale again from what the builder holds
+    const after = builder.getSnapshot();
+    expect(stored(after).lineItems).toEqual(before.lineItems);
+    expect(figures(after)).toEqual(figures(before));
   });
 });
