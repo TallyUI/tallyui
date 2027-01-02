@@ -11,7 +11,7 @@ import { Keypad } from '../input/keypad';
 import { monotonicNow } from '../lib/clock';
 import { errorText } from '../lib/error-text';
 import { ignoreHeldEnterProps } from '../lib/held-enter';
-import { moneyInputText, readMoneyText } from '../lib/money-input';
+import { moneyInputText } from '../lib/money-input';
 import { zoneOption } from '../lib/zone-option';
 import { useHeroFieldFit } from '../scale/hero-figure';
 import { useRowChevronSize } from '../scale/sort-icon-size';
@@ -22,6 +22,7 @@ import { Label } from '../ui/label';
 import { RadioGroup, RadioGroupItem } from '../ui/radio-group';
 import { Text } from '../ui/text';
 import { amountRefusal, amountRefusalText } from './amount-refusal';
+import { keypadText, readAmount } from './read-amount';
 
 const AMOUNT_LABEL_ID = 'open-register-amount-label';
 const CONFIRM_PRESS_GUARD_MS = 500;
@@ -109,8 +110,8 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       if (figures) setError(null);
     }
   }
-  const canonical = readMoneyText(amount, format);
-  const digitsRefusal = amountRefusal(canonical, digits);
+  const canonical = readAmount(amount, format);
+  const digitsRefusal = amountRefusal(amount, canonical, digits);
   const valid = !digitsRefusal && canonical !== undefined && validAmount(canonical, digits);
   const countedMinor = valid ? parseMinor(canonical, digits) : NaN;
   const floatMinor = Math.max(0, countedMinor - heldCashMinor);
@@ -290,7 +291,7 @@ export function OpenRegisterCard({ register, currency, configuredFloatMinor, key
       {keypad && (
         <Keypad testID="open-register-keypad" fit="shrink" rows={decimalRows(t, digits, separator)}
           onPress={(key) => {
-            setEnteredAmount(typeDecimal(fromChip ? '' : enteredAmount ?? '', key, digits, separator, format));
+            setEnteredAmount(typeDecimal(fromChip ? '' : keypadText(enteredAmount ?? '', format), key, digits, separator, format));
             setFromChip(false);
             if (error?.recount) setError(null);
           }}

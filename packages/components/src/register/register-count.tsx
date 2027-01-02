@@ -17,7 +17,7 @@ import { decimalRows, typeDecimal } from '../input/decimal-entry';
 import { Keypad } from '../input/keypad';
 import { draws } from '../lib/draws';
 import { errorText } from '../lib/error-text';
-import { keypadBuffer, moneyInputText, readMoneyText } from '../lib/money-input';
+import { keypadBuffer, moneyInputText } from '../lib/money-input';
 import { useIsPhone } from '../lib/use-is-phone';
 import { useHeroFieldFit } from '../scale/hero-figure';
 import { Button } from '../ui/button';
@@ -36,6 +36,7 @@ import { Text } from '../ui/text';
 import { ToneDisc } from '../ui/tone-disc';
 import { amountRefusal, amountRefusalText } from './amount-refusal';
 import { DenominationGrid, TenderAmountField } from './count-fields';
+import { keypadText, readAmount } from './read-amount';
 
 const AMOUNT_LABEL_ID = 'count-amount-label';
 
@@ -173,8 +174,8 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const tilesTotal = denominationTotal(pieces);
   const displayAmount = usingTiles ? moneyInputText(tilesTotal, currency, format) : cashText;
   const hero = useHeroFieldFit(displayAmount);
-  const cashCanonical = readMoneyText(cashText, format);
-  const cashRefusal = usingTiles ? undefined : amountRefusal(cashCanonical, digits);
+  const cashCanonical = readAmount(cashText, format);
+  const cashRefusal = usingTiles ? undefined : amountRefusal(cashText, cashCanonical, digits);
   const valid = usingTiles || (!cashRefusal && cashCanonical !== undefined && validAmount(cashCanonical, digits));
   const amountMinor = usingTiles ? tilesTotal : valid && cashCanonical !== undefined ? parseMinor(cashCanonical, digits) : NaN;
   const variance = countVariance(amountMinor, expected.cash ?? 0);
@@ -185,9 +186,9 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
   const otherMethods = Object.keys(expected).filter((method) => method !== 'cash');
   const otherCounted = otherMethods
     .map((method) => [method, others[method] ?? ''] as const)
-    .filter(([, value]) => value !== '');
-  const otherCanonical = otherCounted.map(([method, value]) => [method, readMoneyText(value, format)] as const);
-  const otherRefusals = new Map(otherCanonical.map(([method, value]) => [method, amountRefusal(value, digits)]));
+    .filter(([, value]) => value.trim() !== '');
+  const otherCanonical = otherCounted.map(([method, value]) => [method, readAmount(value, format)] as const);
+  const otherRefusals = new Map(otherCanonical.map(([method, value]) => [method, amountRefusal(others[method] ?? '', value, digits)]));
   const firstOtherRefusal = [...otherRefusals.values()].find(Boolean);
   const otherTendersInvalid = !!firstOtherRefusal || otherCanonical.some(([, value]) => value === undefined || !validAmount(value, digits));
   const counted: Record<string, number> = {
@@ -230,10 +231,11 @@ export function RegisterCount({ register, currency, approve, onPrint, failureTex
     const fresh = usingTiles;
     setPieces({});
     setCashText((previous) => {
-      const canonical = keypadBuffer(previous, separator, format) ?? previous;
+      const text = keypadText(previous, format);
+      const canonical = keypadBuffer(text, separator, format) ?? text;
       const point = canonical.indexOf(separator);
       const fullZero = Number(canonical.replace(separator, '.')) === 0 && point >= 0 && canonical.length - point - 1 >= digits;
-      return typeDecimal(fresh || fullZero ? '' : previous, key, digits, separator, format);
+      return typeDecimal(fresh || fullZero ? '' : text, key, digits, separator, format);
     });
   };
 
