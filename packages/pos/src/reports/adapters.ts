@@ -34,7 +34,7 @@ export function reportOrderFromPosOrder(order: PosOrder, join?: LineJoin, method
   const amountOf = (payments: readonly { amountMinor: number }[]) => payments.reduce((total, payment) => total + payment.amountMinor, 0);
   const roundingMinor = (order.cashRoundings ?? []).reduce((total, entry) => total + entry.minor, 0);
   return {
-    id: order.id, at: order.createdAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor,
+    id: order.id, at: order.sendAt ?? order.createdAt, totalMinor: order.totalMinor, taxMinor: order.taxMinor,
     discountMinor: order.discountMinor, needsPayment: excluded, refunds: [], inStore: true,
     ...(order.serverRefs?.displayId ? { reference: order.serverRefs.displayId } : {}),
     ...(order.cashierRef ? { cashierId: order.cashierRef } : {}),
