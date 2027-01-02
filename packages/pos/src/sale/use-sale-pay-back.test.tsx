@@ -22,7 +22,7 @@ import { closeSession, writeClosure, type ClosureCollection, type RegisterSessio
 import { createTaxContext, TaxProvider } from '../tax';
 import { goneLineWayOut } from './gone-line';
 import { CUSTOMER_RETAX_REFUSED, REOPEN_COUPON_LINES, REOPEN_LAST_LINE, REOPEN_LEG_NOT_REFUNDABLE, REOPEN_SERVER_LEG,
-  REOPEN_SESSION_CLOSED, REOPEN_PAYMENT_NO_SESSION, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_UNAVAILABLE_CANCEL, REOPEN_LINE_STILL_SOLD, SALE_HAS_PAYMENT, SALE_SAVING, useSale } from './use-sale';
+  REOPEN_SESSION_CLOSED, REOPEN_PAYMENT_NO_SESSION, REOPEN_ROUNDING_CHANGED, REOPEN_LINE_UNAVAILABLE, REOPEN_LINE_UNAVAILABLE_DISCARD, REOPEN_LINE_UNAVAILABLE_CANCEL, REOPEN_LINE_STILL_SOLD, REOPENED_SALE_HAS_PAYMENT, SALE_HAS_PAYMENT, SALE_SAVING, useSale } from './use-sale';
 
 const currency = 'EUR', registerId = 'register-a', sessionId = 'session-a', capabilities = { orderCreate: 12, cashRounding: true };
 let db: RxDatabase<{ pos_orders: RxCollection<PosOrder>; order_drafts: RxCollection; register_sessions: RegisterSessionCollection; closures: ClosureCollection }>;
@@ -122,6 +122,28 @@ function remove(sale: Sale, index = sale.current.order.lineItems.length - 1) {
 function withoutUpdatedAt({ updatedAt: _updatedAt, ...snapshot }: Order) {
   return snapshot;
 }
+it('RCS1: the sentence for payments taken before the reopening names no Cancel payment', () => {
+  expect(REOPENED_SALE_HAS_PAYMENT).toBe("The payment on this sale was taken before it was reopened and can't be cancelled here. Finish the sale or park it.");
+});
+
+it.each([['a card hold alone', [server(100)]], ['cash and a card hold', [cash(40), server(60)]]] as const)(
+  'RCS2: %s can be cancelled, so the sentence still says so', async (_name, legs) => {
+    const sale = await reopened({ legs: [...legs] });
+    expect(sale.current.order.payments.every((leg) => leg.reopened)).toBe(true);
+    act(() => { expect(sale.current.setQuantity(sale.current.order.lineItems[0].id, 2)).toBe(SALE_HAS_PAYMENT); });
+    expect(sale.current.error).toBe(SALE_HAS_PAYMENT);
+  });
+
+it('RCS3: once the new payment fails, only the payment from before the reopening is named', async () => {
+  const sale = await reopened({ coupon: 10 }, {}, true), first = sale.current.order.lineItems[0].id;
+  let id = '';
+  act(() => { id = sale.current.addTender({ method: 'external', amountMinor: 10, status: 'pending' })!; });
+  act(() => { expect(sale.current.setQuantity(first, 2)).toBe(SALE_HAS_PAYMENT); });
+  act(() => { expect(sale.current.setTenderStatus(id, 'failed')).toBe(true); });
+  expect(sale.current.error).toBe(REOPENED_SALE_HAS_PAYMENT);
+  act(() => { expect(sale.current.setQuantity(first, 2)).toBe(REOPENED_SALE_HAS_PAYMENT); });
+});
+
 function expectRefused(sale: Sale, error: string, index = 0) {
   const before = sale.current.order;
   remove(sale, index);
@@ -229,7 +251,7 @@ it('U1: removes a whole line, pays back cash once, and does not allow undo', asy
   const before = sale.current.removal('line', gone)!;
   remove(sale);
   expect(sale.current.removal('line', gone)).toBeNull();
-  act(() => { expect(sale.current.restore(before)).toBe(SALE_HAS_PAYMENT); });
+  act(() => { expect(sale.current.restore(before)).toBe(REOPENED_SALE_HAS_PAYMENT); });
   const stored = await complete(sale);
   expect(stored.lines.map((item) => item.productId)).toEqual(['item-0']);
   expect(stored.payments).toMatchObject([{ method: 'cash', amountMinor: 70, paidBackMinor: 30, paidBackKind: 'cash_returned' }]);
@@ -351,7 +373,7 @@ it('G11: a fully paid reopened sale takes no new payment (#1843)', async () => {
   act(() => { expect(sale.current.voidTender(cashId)).toBe(false); });
   expect(sale.current.order.payments.find((leg) => leg.id === cashId)).toMatchObject({ reopened: true });
   const first = sale.current.order.lineItems.find((line) => line.productId === 'item-0')!;
-  act(() => { expect(sale.current.setQuantity(first.id, 2)).toBe(SALE_HAS_PAYMENT); });
+  act(() => { expect(sale.current.setQuantity(first.id, 2)).toBe(REOPENED_SALE_HAS_PAYMENT); });
 });
 
 it('G13: completion still says remove when only one of two lines is gone', async () => {
@@ -475,8 +497,8 @@ it('U17: other edits keep their guards; only a same-rates customer is accepted',
   for (const edit of [() => sale.current.addCustomLine({ name: 'New', priceMinor: 30 }), () => sale.current.setQuantity(first, 2),
     () => sale.current.setUnitPrice(first, 200), () => sale.current.applyDiscount(null, { type: 'fixed', value: 1 }),
     () => sale.current.updateLine(first, { taxClass: 'reduced' }), () => sale.current.updateLine(first, { taxStatus: 'none' })]) {
-    act(() => { expect(edit()).toBe(SALE_HAS_PAYMENT); });
-    expect(sale.current.error).toBe(SALE_HAS_PAYMENT);
+    act(() => { expect(edit()).toBe(REOPENED_SALE_HAS_PAYMENT); });
+    expect(sale.current.error).toBe(REOPENED_SALE_HAS_PAYMENT);
     expect(withoutUpdatedAt(sale.current.order)).toStrictEqual(withoutUpdatedAt(before));
   }
   act(() => { sale.current.setCustomer({ id: '1', name: 'Same' }); });
@@ -488,7 +510,7 @@ it('U17: other edits keep their guards; only a same-rates customer is accepted',
 });
 
 it.each(['coupon_invalid', 'total_mismatch'])('U18: %s reopen is not editable', async (code) => {
-  expectRefused(await reopened({ code }), SALE_HAS_PAYMENT);
+  expectRefused(await reopened({ code }), REOPENED_SALE_HAS_PAYMENT);
 });
 
 it.each([false, true])('U19/U20: ordinary sale, captured leg = %s', (captured) => {
@@ -598,7 +620,7 @@ it('U22: coupons take precedence on an after-close carry; without them it is sti
   first.unmount();
   const { coupons: _stripped, ...stripped } = saved;
   await writeOrderDraft(db.order_drafts, { ...stripped, totalMinor: 100 });
-  expectRefused((await resume(row.id)).result, SALE_HAS_PAYMENT);
+  expectRefused((await resume(row.id)).result, REOPENED_SALE_HAS_PAYMENT);
 });
 
 it('U23: park and resume preserve the removal, discount basis, rounding and pay-back', async () => {
