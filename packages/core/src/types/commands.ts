@@ -471,7 +471,7 @@ export interface OrderCreatePayment {
   reference?: string;
   /** Version 10: the payment method's own id on the platform (a Woo gateway id, a Medusa provider id, a Vendure PaymentMethod code), 1–64 characters, no NUL. Informational: `method` still decides cash; core refuses no value by meaning. */
   methodId?: string;
-  /** Version 17: the register session that took this payment, when it is not the order's own. */
+  /** Version 17, and every version at a server that declares `paymentSession`: the register session that took this payment, when it is not the order's own. */
   sessionId?: string;
   /** This payment belongs to no register session, although the order names one; never beside `sessionId`. Marked only for a store that declares `paymentWithoutSession`, and sent at every order.create version; a server that does not declare it refuses the command (`precheckCommand`). */
   noSession?: true;

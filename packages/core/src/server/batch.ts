@@ -95,12 +95,14 @@ function unsupportedOptional(envelope: { id: string; type: string; version: numb
  * `taxExemptReason` permits a reason at 13 when 'optional' or 'required', and 'required' refuses an exempt sale without one.
  * Likewise, a fee or shipping charge carrying `amountIncludesTax` is refused unless the server declares `chargeTaxMode: true`.
  * Without `paymentWithoutSession: 1`, a payment carrying `noSession` is refused at every version, never sent on with the field dropped (ADR-107).
+ * Below version 17 a payment's `sessionId` is refused unless the server declares `paymentSession: 1`. That speaks of order.create only:
+ * an order.update's create part still needs createVersion 17.
  * `moneyPrecision` supplies the store's precision for store-unit `/tally/v1` order figures (Amendment 2); absent means ISO, as before.
  */
 export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCommandEnvelope, 'id' | 'type' | 'version' | 'payload'>,
   supported: { orderCreate: readonly number[]; register: readonly number[]; orderRefund?: readonly number[]; orderReopen?: readonly number[]; orderUpdate?: readonly number[]; cashRounding?: boolean; chargeTaxMode?: boolean; taxExempt?: boolean; taxExemptCoupons?: boolean; taxExemptReason?: 'optional' | 'required';
     /** The store's money precision when the server's `/tally/v1` order figures are in store units (Amendment 2); absent means they are ISO, as before. */
-    moneyPrecision?: number; paymentWithoutSession?: 1 }): CommandResult | undefined {
+    moneyPrecision?: number; paymentWithoutSession?: 1; paymentSession?: 1 }): CommandResult | undefined {
   // An empty list would send Math.max() of nothing (-Infinity, null in JSON) as the server's version.
   for (const key of ['orderCreate', 'register'] as const) {
     if (!supported[key]?.length) throw new TypeError(`precheckCommand: supported.${key} must list at least one version`)
@@ -123,7 +125,8 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
     const errors = updatePayloadErrors(payload).filter(error => !shape.includes(error))
     if (errors.length) return rejected(envelope.id, 'invalid_payload', firstTen(errors))
     if (createPayload.taxExempt !== undefined) return rejected(envelope.id, 'invalid_payload', 'taxExempt is not accepted on order.update')
-    return precheckCommand({ id: envelope.id, type: 'order.create', version: payload.createVersion as number, payload: createPayload }, supported)
+    return precheckCommand({ id: envelope.id, type: 'order.create', version: payload.createVersion as number, payload: createPayload },
+      { ...supported, paymentSession: undefined })
   }
   if (envelope.type !== 'order.create') {
     if (!supported.register.includes(envelope.version)) {
@@ -206,7 +209,7 @@ export function precheckCommand(envelope: Pick<AnyCommandEnvelope | ValidatedCom
     if (typeof line?.quantity === 'number' && Number.isFinite(line.quantity) && !Number.isInteger(line.quantity)) v16Fields.push(`lines[${index}].quantity`)
   })
   const v17Fields: string[] = []
-  if (Array.isArray(payload.payments)) payload.payments.forEach((payment, index) => {
+  if (supported.paymentSession !== 1 && Array.isArray(payload.payments)) payload.payments.forEach((payment, index) => {
     if (payment?.sessionId !== undefined) v17Fields.push(`payments[${index}].sessionId`)
   })
   let versionError = command.version < 5 && v5Fields.length ? v5Fields.map(field => `${field} requires version 5`).join('; ')

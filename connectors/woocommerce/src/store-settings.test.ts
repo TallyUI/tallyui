@@ -1,13 +1,14 @@
 import { afterEach, beforeEach, describe, expect, it, vi } from 'vitest';
 import { ConnectorUnauthorizedError, StoreSettingsError, formatMoney, type SyncContext } from '@tallyui/core';
 import { wooStoreSettings, readWooCapabilities, wooPluginSupportsCoupons, wooOnOrderLinesLine, wooOnOrderLines20Line, WOO_ORDER_CREATE_VERSION, WOO_NOTE_ORDER_CREATE_VERSION,
-  WOO_TAX_ADDRESS_ORDER_CREATE_VERSION, wooLedgerVersion, wooPluginSupportsStockDelta, WOO_PAYMENT_WITHOUT_SESSION_VERSIONS } from './store-settings';
+  WOO_TAX_ADDRESS_ORDER_CREATE_VERSION, wooLedgerVersion, wooPluginSupportsStockDelta, WOO_PAYMENT_WITHOUT_SESSION_VERSIONS, WOO_PAYMENT_SESSION_VERSIONS } from './store-settings';
 import { createWooCommerceConnector } from './index';
 import stores from './__tests__/fixtures/taxes-1.10.20/stores.json';
 import taxes from './__tests__/fixtures/taxes-1.10.20/taxes.json';
 import classes from './__tests__/fixtures/taxes-1.10.20/tax-classes.json';
 import pushedOrder from './__tests__/fixtures/taxes-1.10.20/push-orders-response.json';
 import measured from '../scripts/payment-without-session.measured.json';
+import sessionMeasured from '../scripts/payment-session.measured.json';
 
 const context: SyncContext = {
   connectorId: 'woocommerce', baseUrl: 'https://settings.test/wp-json/wcpos/v2',
@@ -1120,5 +1121,53 @@ describe('paymentWithoutSession (ADR-107)', () => {
     const row = { version: '9.9.9', measured: '2026-12-30', till: same, store: same };
     expect(unproven(['9.9.9'], [row])).toEqual([]);
     for (const figure of figures) expect(unproven(['9.9.9'], [{ ...row, store: { ...same, [figure]: '7.00' } }])).toEqual(['9.9.9']);
+  });
+});
+
+describe('paymentSession (#3664)', () => {
+  type Figures = { expectedCash: string; sales: string };
+  type Side = { s1: Figures; s2?: Figures };
+  type Row = { version: string; measured: string; case: string; till: Side; store: Side };
+  const figures = ['expectedCash', 'sales'] as const;
+  /** The sessions each case reports on: case 2 finishes the sale without one. */
+  const cases = { 2: ['s1'], 3: ['s1', 's2'], race: ['s1', 's2'] } as const;
+  /** The versions without a row for each case, or with a figure that is missing or not the same at the till and the store. */
+  const unproven = (versions: readonly unknown[], rows: readonly Row[] = sessionMeasured) => versions.filter((version) =>
+    Object.entries(cases).some(([name, sessions]) => {
+      const own = rows.filter((row) => row.version === version && row.case === name);
+      return own.length === 0 || own.some(({ till, store }) => sessions.some((session) => figures.some((figure) =>
+        !till[session]?.[figure] || till[session][figure] !== store[session]?.[figure])));
+    }));
+  const s1 = { expectedCash: '105.00', sales: '5.00' }, s2 = { expectedCash: '107.00', sales: '7.00' };
+  const row = (name: string, side: Side): Row => ({ version: '9.9.9', measured: '2027-01-01', case: name, till: side, store: side });
+  const proven = [row('2', { s1 }), row('3', { s1, s2 }), row('race', { s1, s2 })];
+
+  it('PS5: is given for 2.0.12, the version it was measured on', async () => {
+    siteBody = { wcpos_version: '2.0.12' };
+    expect(await readWooCapabilities(context)).toMatchObject({ paymentSession: 1 });
+  });
+  it.each(['2.0.12-beta.1', '2.1.0-beta.1', '2.0.11', '2.0.13', '2.1.0', 'garbage', undefined, 212])('PS1: is not given for %s', async (wcpos_version) => {
+    siteBody = { wcpos_version };
+    const capabilities = await readWooCapabilities(context);
+    expect(capabilities).toBeDefined();
+    expect(capabilities).not.toHaveProperty('paymentSession');
+  });
+  it('PS2: every version in the list has a measured row for cases 2, 3 and race whose figures agree', () => {
+    expect(unproven(WOO_PAYMENT_SESSION_VERSIONS)).toEqual([]);
+  });
+  it('PS3: a version whose figures agree in all three cases is proven; with a case missing it is not', () => {
+    expect(unproven(['9.9.9'], proven)).toEqual([]);
+    expect(unproven(['9.9.8'], proven)).toEqual(['9.9.8']);
+    for (const missing of proven) expect(unproven(['9.9.9'], proven.filter((entry) => entry !== missing))).toEqual(['9.9.9']);
+  });
+  it('PS4: a version with a figure that differs, or a session that is missing, is unproven', () => {
+    for (const changed of proven) {
+      const withStore = (store: Side) => proven.map((entry) => entry === changed ? { ...entry, store } : entry);
+      for (const figure of figures) {
+        expect(unproven(['9.9.9'], withStore({ ...changed.store, s1: { ...s1, [figure]: '1.00' } }))).toEqual(['9.9.9']);
+        if (changed.store.s2) expect(unproven(['9.9.9'], withStore({ s1, s2: { ...s2, [figure]: '1.00' } }))).toEqual(['9.9.9']);
+      }
+      if (changed.store.s2) expect(unproven(['9.9.9'], withStore({ s1 }))).toEqual(['9.9.9']);
+    }
   });
 });

@@ -618,6 +618,11 @@ take over and supersede are ADR-078.
   meanwhile. Until the report goes, the store has the session open, so another
   till cannot open that register. `OutboxState.closureWaitsForSales` is how many
   sales are waited for.
+- **A payment that names its own session** (ADR-107), when its sale was finished
+  in another one. Make one `createPaymentSessions({ isDeclared })` per store and
+  give it as `paymentSessions` to the order outbox and the register outbox. With
+  `closureWaitsForSales` the report of the payment's session also waits for that
+  sale, unless the sale is an edit of an order the store already has.
 - **`order.create` version 3 carries the sale's `sessionId`**
   (`packages/pos/src/pos-order/command.ts`), see
   [ADR-065](../DECISIONS.md#adr-065-ordercreate-version-3-carries-the-receipts-figures-on-every-sale-pos_orders-goes-to-schema-version-2).

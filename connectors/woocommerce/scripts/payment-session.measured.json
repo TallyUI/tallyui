@@ -1,0 +1,5 @@
+[
+  {"version": "2.0.12", "measured": "2027-01-02", "case": "2", "till": {"s1": {"expectedCash": "105.00", "sales": "5.00"}}, "store": {"s1": {"expectedCash": "105.00", "sales": "5.00"}}},
+  {"version": "2.0.12", "measured": "2027-01-02", "case": "3", "till": {"s1": {"expectedCash": "105.00", "sales": "5.00"}, "s2": {"expectedCash": "107.00", "sales": "7.00"}}, "store": {"s1": {"expectedCash": "105.00", "sales": "5.00"}, "s2": {"expectedCash": "107.00", "sales": "7.00"}}},
+  {"version": "2.0.12", "measured": "2027-01-02", "case": "race", "till": {"s1": {"expectedCash": "105.00", "sales": "5.00"}, "s2": {"expectedCash": "107.00", "sales": "7.00"}}, "store": {"s1": {"expectedCash": "105.00", "sales": "5.00"}, "s2": {"expectedCash": "107.00", "sales": "7.00"}}}
+]

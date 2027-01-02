@@ -25,8 +25,9 @@ export const CASHIER_CHECK_ID_ORDER_CREATE_VERSION = 15 as const;
 export const DECIMAL_QUANTITY_ORDER_CREATE_VERSION = 16 as const;
 /** order.create 17 adds the register session that took a payment when it differs from the order's. */
 export const PAYMENT_SESSION_ORDER_CREATE_VERSION = 17 as const;
-/** The send-time options of order.create: the server's cap, and the custom-line facts it records (ADR-099 d3). */
-type CreateOptions = { maxVersion?: number; customLineFacts?: ServerCapabilities['customLineFacts'] };
+/** The send-time options of order.create: the server's cap, the custom-line facts it records (ADR-099 d3), and the other sessions
+ * a payment may name below version 17 (`PaymentSessions`; only the order outbox gives them, never for an order.update). */
+type CreateOptions = { maxVersion?: number; customLineFacts?: ServerCapabilities['customLineFacts']; paymentSessions?: ReadonlySet<string> };
 /** Whether order.create at maxVersion would carry this order's tax-exempt reason; false when it would not or cannot be built. */
 export function sendsTaxExemptReason(order: PosOrder, maxVersion: number): boolean {
   try {
@@ -285,6 +286,12 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
     sendable(payment.sessionId, 36) && payment.sessionId !== wireSession ? payment.sessionId : undefined);
   const sessionsSent = cap !== undefined && cap >= PAYMENT_SESSION_ORDER_CREATE_VERSION && base >= 4
     && (!redeemable.length || couponLines) && (factLines.length === 0 || factsSent) && paymentSessions.some(Boolean);
+  // Below 17 a payment names its session only when the caller says that the store takes it now. It moves no version.
+  const namesSession = payments.map(({ sentWithoutSession }, index) => {
+    const named = paymentSessions[index];
+    return named !== undefined && (sessionsSent
+      || (!sentWithoutSession && named !== sessionId && options?.paymentSessions?.has(named) === true));
+  });
   const { billing, shipping } = order.customer ?? {};
   const addresses = withAddresses ? { ...(billing ? { billing: { ...billing } } : {}), ...(shipping ? { shipping: { ...shipping } } : {}) } : {};
   const { fees: _fees, shipping: _shipping, coupons: _coupons, ...storedDisplay } = { ...order.display! };
@@ -339,7 +346,7 @@ function createEnvelope(order: PosOrder, deviceId: string, attempt: number, opti
           ? { reference: payment.paymentIntentId }
           : payment.reference !== undefined ? { reference: payment.reference } : {}),
         ...(version >= PAYMENT_METHOD_ID_ORDER_CREATE_VERSION && payment.methodId !== undefined ? { methodId: payment.methodId } : {}),
-        ...(sessionsSent && paymentSessions[index] !== undefined ? { sessionId: paymentSessions[index] } : {}),
+        ...(namesSession[index] ? { sessionId: paymentSessions[index] } : {}),
         // Moves no version: only a sale finished for a store that declares paymentWithoutSession has the mark, and it is never dropped.
         ...(payment.sentWithoutSession ? { noSession: true as const } : {}),
       })),

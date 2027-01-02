@@ -384,3 +384,40 @@ describe('names and ids within the order.create bounds', () => {
     }
   });
 });
+
+describe('a payment that may name another session (paymentSessions)', () => {
+  const [card, cash] = v3.payments;
+  const visiting: PosOrder = { ...v3, sessionId: 's-2', payments: [{ ...card, sessionId: 's-1' }, cash] };
+  const send = (input: PosOrder, sessions?: string[], maxVersion = 3) => toOrderCreateEnvelope(input, 'device', 1,
+    { maxVersion, ...(sessions ? { paymentSessions: new Set(sessions) } : {}) });
+
+  it.each([[visiting, 3], [visiting, 16], [{ ...visiting, display: undefined, taxByRate: undefined } as PosOrder, 3]])(
+    'names the session on that payment only, and the version is the same with and without the set (%#)', (input, maxVersion) => {
+      const without = send(input, undefined, maxVersion), named = send(input, ['s-1'], maxVersion);
+      expect(named.version).toBe(without.version);
+      expect(named.version).toBeLessThanOrEqual(maxVersion);
+      expect(without.payload.payments[0]).not.toHaveProperty('sessionId');
+      expect(named).toEqual({ ...without, payload: { ...without.payload,
+        payments: [{ ...without.payload.payments[0], sessionId: 's-1' }, without.payload.payments[1]] } });
+    });
+
+  const unchanged = (input: PosOrder, sessions: string[], maxVersion?: number) =>
+    expect(JSON.stringify(send(input, sessions, maxVersion))).toBe(JSON.stringify(send(input, undefined, maxVersion)));
+  it('leaves out a session that is not in the set', () => unchanged(visiting, ['s-3']));
+  it.each([
+    ['sessionId', { ...visiting, sessionId: 's-1' }],
+    ['lateSessionId', { ...visiting, sessionId: undefined, lateSessionId: 's-1' }],
+    // Below version 3 the sale says no session, and the payment does not say it instead.
+    ['sessionId at version 1', { ...visiting, sessionId: 's-1', display: undefined, taxByRate: undefined }],
+  ])("row 11: does not name the sale's own session, here its %s", (_name, input) => unchanged(input as PosOrder, ['s-1']));
+  it('row 12: a payment sent without a session keeps noSession and names none', () => {
+    const input: PosOrder = { ...visiting, payments: [{ ...card, sessionId: 's-1', sentWithoutSession: true }, cash] };
+    unchanged(input, ['s-1']);
+    expect(send(input, ['s-1']).payload.payments[0]).toMatchObject({ noSession: true });
+    expect(send(input, ['s-1']).payload.payments[0]).not.toHaveProperty('sessionId');
+  });
+  it.each([[[]], [['s-1']]])('row 13: version 17 names the session whatever the set says (%j)', (sessions) => {
+    unchanged(visiting, sessions, 17);
+    expect(send(visiting, sessions, 17)).toMatchObject({ version: 17, payload: { payments: [{ sessionId: 's-1' }, {}] } });
+  });
+});

@@ -232,3 +232,5 @@ const outbox = createOrderOutbox({
 });
 outbox.start();
 ```
+
+An app with register sessions makes one `createPaymentSessions({ isDeclared: () => context.capabilities?.paymentSession === 1 })` per store and passes it as `paymentSessions` to both `createOrderOutbox` and `createRegisterOutbox`. A payment taken in one session, on a sale finished in another, then counts in its own session at the store too, as long as that session's closing report has not gone to the store. With `closureWaitsForSales` the report waits for such a sale. Without it the till's reports are right, and a store below `order.create` 17 does not learn which session took the payment.
