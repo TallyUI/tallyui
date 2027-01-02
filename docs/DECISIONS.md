@@ -9562,10 +9562,12 @@ finished with register sessions switched off; S1 now has its 1.00 there too.
 
 - **S1 closed before the sale was finished.** Its report already has the 1.00, from the parked sale, and does not change. S2 has 3.00.
 - **What a report of S1 shows.** Its sales total can be above zero with no sale counted. The tax and the discounts of the whole sale are in the
-  report of the session that finished it, so in one report the tax need not match its sales total. Over all sessions it does.
+  report of the session that finished it, so in one report the tax need not match its sales total. Over all sessions it does, when every part of the sale was
+  taken in a session and the sale was finished in one. Finished with sessions switched off, its tax and discounts are in no session, as before.
 - **A sale the store refuses.** The 1.00 stays in S1 as held money, as it does for a refused sale of S1. When an admin rejected the sale, or it was
   settled away, nothing of it counts. A refused sale that is reopened and finished in S2 counts the payment once.
-- **A card of S1 that the store has not confirmed** is not counted. S1 lists it to check and as left out. What the store says after S1 closed corrects
+- **A card of S1 that the store has not confirmed** is not counted. S1's report lists it as left out. The
+  session open on that till when the store's answer arrives lists it to check, else S1 does. What the store says after S1 closed corrects
   the next report of S1's register, once.
 - **The field.** The order stores `otherSessionTakenAt`, the time of the latest till payment that names another session than the order does, or
   that names one when the order has none. It is an index only: it finds the sales, and each payment's own session decides. It is never sent.
