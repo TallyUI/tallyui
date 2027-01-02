@@ -5,9 +5,11 @@
 //
 // Makes orders, sessions and closures on that store, so only a local proof store is accepted.
 // Rows 9 and 10 check the closing report's expected cash, sales total and running total, on the report with the payment and on
-// the next one. The `measured:` line is row 9's entry for payment-without-session.measured.json.
-// Exit 0: every row as expected. 1: a row differs, so WOO_PAYMENT_WITHOUT_SESSION_VERSIONS must not name this version.
+// the next one. The `measured:` line is this version's entry for payment-without-session.measured.json: `store` is row 9's result,
+// `next` is row 10's. A row that differs exactly as that file records for this version is accepted and printed as KNOWN.
+// Exit 0: no new difference. 1: a row differs in a way that is not recorded for this version.
 // 3: the store refused a request the table needs, or gave no running total.
+// WOO_PAYMENT_WITHOUT_SESSION_VERSIONS may name a version only when the last line is `all rows as expected`; exit 0 is not enough.
 import { readFileSync } from 'node:fs';
 import { randomUUID } from 'node:crypto';
 
@@ -39,6 +41,8 @@ const cents = (value) => Math.round(Number(value ?? 0) * 100);
 
 const site = await need('site', 'site');
 console.log('plugin', site.wcpos_version ?? '?', 'pro', site.wcpos_pro_version ?? '?');
+const accepted = JSON.parse(readFileSync(new URL('./payment-without-session.measured.json', import.meta.url), 'utf8'))
+  .find((row) => row.version === site.wcpos_version);
 
 const registers = async () => {
   const listed = await need('registers', 'registers');
@@ -83,10 +87,14 @@ if (['open', 'counting'].includes(register.session?.status)) {
 }
 
 let wrong = 0;
-const check = (name, got, want) => {
+let known = 0;
+// `limit` is the result accepted for this version, if one is recorded.
+const check = (name, got, want, limit) => {
   const same = JSON.stringify(got) === JSON.stringify(want);
-  if (!same) wrong += 1;
-  console.log(`${same ? 'ok  ' : 'DIFF'} ${name}: ${JSON.stringify(got)}${same ? '' : ` wanted ${JSON.stringify(want)}`}`);
+  const recorded = !same && JSON.stringify(got) === JSON.stringify(limit);
+  if (recorded) known += 1;
+  else if (!same) wrong += 1;
+  console.log(`${same ? 'ok  ' : recorded ? 'KNOWN' : 'DIFF'} ${name}: ${JSON.stringify(got)}${same ? '' : ` wanted ${JSON.stringify(want)}`}`);
 };
 
 const S = await open();
@@ -135,9 +143,12 @@ const report = async (what, payments, till, rise) => {
 };
 const till = { expectedCash: '107.00', sales: '12.00', runningRise: '12.00' };
 const { figures: store } = await report('closure 9', (session) => [['5.00', cash], ['7.00', cash, session]], till.expectedCash, 1200);
-check('9 report, 5.00 unnamed', store, till);
-check('10 the next report, all named', await report('closure 10', (session) => [['12.00', cash, session]], '112.00', 2400),
-  { findings: [], figures: { expectedCash: '112.00', sales: '12.00', runningRise: '24.00' } });
-console.log(`measured: ${JSON.stringify({ version: site.wcpos_version, measured: now().slice(0, 10), till, store })}`);
-console.log(wrong ? `${wrong} row(s) differ` : 'all rows as expected');
+check('9 report, 5.00 unnamed', store, till, accepted?.store);
+const next = await report('closure 10', (session) => [['12.00', cash, session]], '112.00', 2400);
+check('10 the next report, all named', next,
+  { findings: [], figures: { expectedCash: '112.00', sales: '12.00', runningRise: '24.00' } }, accepted?.next);
+console.log(`measured: ${JSON.stringify({ version: site.wcpos_version, measured: now().slice(0, 10), till, store, next })}`);
+console.log(wrong ? `${wrong} row(s) differ`
+  : known ? `no new difference; ${known} row(s) differ as accepted, so this version must not be in WOO_PAYMENT_WITHOUT_SESSION_VERSIONS`
+    : 'all rows as expected');
 process.exit(wrong ? 1 : 0);
