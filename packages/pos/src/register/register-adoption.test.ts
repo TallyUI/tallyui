@@ -5,6 +5,7 @@ import { createRxDatabase, type RxCollection, type RxDatabase } from 'rxdb';
 import { getRxStorageMemory } from 'rxdb/plugins/storage-memory';
 import { wrappedValidateAjvStorage } from 'rxdb/plugins/validate-ajv';
 import { readFresh } from '../rxdb';
+import { markOtherSession } from '../pos-order/other-session';
 import { abandonSession, adoptRegisterResults, adoptStoreTotals, closureApprovalStatus, isLiveAtStore, reapproveClosure, RegisterReapproveError,
   takeOverSession } from './register-adoption';
 import { reconcileRegisterCommands, registerCommandCollection, type RegisterCommand, type RegisterCommandCollection } from './register-commands';
@@ -1708,6 +1709,22 @@ describe('adoptRegisterResults', () => {
         return totals;
       });
       expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+    });
+
+    it.each<[string, string, string | undefined, boolean]>([
+      ['another session', 'the open session', 'other', true], ['no session', 'the open session', undefined, true], ['another session', 'a third session', 'other', false],
+    ])('PSX21: an order sold in %s with a payment of %s', async (_sold, _paid, sessionId, stops) => {
+      const { id } = await open();
+      const before = await readRegister(db.register_sessions);
+      const order = await sell('other');
+      await order.incrementalModify((doc) => {
+        if (sessionId === undefined) delete doc.sessionId;
+        doc.payments = [{ id: uuidv7(), method: 'cash', amountMinor: 100, takenAt: '2026-09-01T10:00:00.000Z', sessionId: stops ? id : 'third' }];
+        return markOtherSession(doc);
+      });
+      await take(async () => totals);
+      if (stops) expect(await readRegister(db.register_sessions)).toStrictEqual(before);
+      else expect(await bucket()).toMatchObject(raised);
     });
 
     it('T16: an order of an earlier session does not count', async () => {

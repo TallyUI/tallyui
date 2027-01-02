@@ -39,6 +39,13 @@ function leftOut(closure: Closure) {
     && part.order_ids.every(id => typeof id === 'string') && part.payment_ids.every(id => typeof id === 'string') ? part : undefined;
 }
 
+/** What the report recorded for a payment it counted on a sale of another session; undefined when it lists none. */
+function visitingAmount(closure: Closure | undefined, paymentId: string): number | undefined {
+  const rows = closure?.breakdowns?.payments_of_other_sales;
+  const amount = Array.isArray(rows) ? rows.find((row) => row?.payment_id === paymentId)?.amount_minor : undefined;
+  return Number.isSafeInteger(amount) ? amount : undefined;
+}
+
 function sortedRates(rates: Map<string, Tax>): Rate[] {
   return [...rates.values()].sort((a, b) => a.ratePpm - b.ratePpm || ((a.code ?? '') < (b.code ?? '') ? -1 : (a.code ?? '') > (b.code ?? '') ? 1 : 0))
     .map(({ ratePpm, code, net_minor, tax_minor }) => ({ rate_ppm: ratePpm, ...(code ? { code } : {}), net_minor, tax_minor }));
@@ -101,9 +108,10 @@ export function lateCardPayments(orders: readonly PosOrder[], closures: readonly
       const origin = origins.get(id);
       const source = origin ?? (id === last && sale);
       if (!source || state.state === 'uncertain') continue;
-      const held = origin?.breakdowns?.held_payments;
+      const held = origin?.breakdowns?.held_payments, visited = visitingAmount(origin, id);
       let recorded: number | undefined, missing = id === last ? unknownSale : undefined;
-      if (Array.isArray(held) && held.some(row => row?.clientPaymentId === id)) recorded = amountMinor;
+      if (visited !== undefined) recorded = visited;
+      else if (Array.isArray(held) && held.some(row => row?.clientPaymentId === id)) recorded = amountMinor;
       // Its row there is the record: a sale completed again has a new id, which `order_ids` does not hold.
       else if (origin && soldOn(payment, sold) === origin.id) recorded = amountMinor;
       else if (origin && (origin.order_ids.includes(order.id) || (order.saleId && origin.order_ids.includes(order.saleId)))) {

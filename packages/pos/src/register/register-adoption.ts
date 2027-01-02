@@ -9,6 +9,7 @@ import { countVariance, overThreshold } from './register-count.helpers';
 import { adoptStoreCounters, renumberClosures, settleStoreRefunds, type RegisterHost } from './register-document';
 import { registerCommandsLogger, type RegisterCommand, type RegisterCommandCollection } from './register-commands';
 import type { Closure, RegisterSession } from './schemas';
+import { visitingOrders } from './visiting-orders';
 import { isKnownSessionStatus, RegisterSessionRequiredError, RegisterTakeOverError, type ClosureCollection,
   type RegisterSessionCollection } from './session-store';
 
@@ -227,7 +228,7 @@ const OVER = ['closed', 'superseded', 'abandoned'];
 /**
  * Raises a register's counters to the store's running totals, for a row `listRegisters` gave without them (#3335): `read`
  * is the connector's `registerTotals`, asked only for such a row. Nothing is written when it fails or gives none, nor when
- * a session that was live when it was asked, or has been since, has an order or a refund by the time it answers. A host may
+ * a session that was live when it was asked, or has been since, has an order, a payment on an order sold elsewhere, or a refund by the time it answers. A host may
  * leave it running; the till sells meanwhile.
  */
 export async function adoptStoreTotals({ host, storeKey, row, read, sessions, orders, refunds }: {
@@ -244,6 +245,8 @@ export async function adoptStoreTotals({ host, storeKey, row, read, sessions, or
   const live = { $in: (await readFresh(sessions, { selector: { register_id: row.id } })).map(({ id }) => id).filter((id) => !over.has(id)) };
   if (live.$in.length) {
     if ((await readFresh(orders, { selector: { sessionId: live }, limit: 1 })).length) return;
+    const marked = await readFresh(orders, { selector: { otherSessionTakenAt: { $gt: '' } }, index: 'otherSessionTakenAt' });
+    if (live.$in.some((id) => visitingOrders(id, marked).length)) return;
     if (refunds && (await readFresh(refunds, { selector: { $or: [{ sessionId: live }, { appliedSessionId: live }] }, limit: 1 })).length) return;
   }
   await adoptStoreCounters(host, storeKey, row.id, [counters]);

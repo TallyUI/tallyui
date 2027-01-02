@@ -16,7 +16,7 @@
  */
 import { useEffect, useMemo, useRef, useState, useSyncExternalStore } from 'react';
 import { combineLatest, map, of, switchMap } from 'rxjs';
-import type { RxCollection } from 'rxdb';
+import type { MangoQuery, RxCollection } from 'rxdb';
 import { neutralFailureClass, type RegisterHeldPayment, type RegisterInfo, type RegisterSessionAlreadyOpenData, type ServerCapabilities, type StoreClock } from '@tallyui/core';
 import { CLOSURE_HOLDING_REJECTIONS, closureSending } from '../outbox/register-outbox';
 import { safeErrorString } from '../outbox/safe-error';
@@ -34,7 +34,7 @@ import { isCashReturnId } from './cash-return-id';
 import { closingByRegister, entryOf, holdClose, isRegisterClosing, notifyClosing, setEntry, subscribeClosing, waitForHolds, type ByRegister } from './closing';
 import { closureFigures } from './closure-figures';
 import { closureRefunds, paymentMethodTotals } from './closure-payment-methods';
-import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, heldPaymentsOf, ledgerPaymentIds, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, soldWithoutSession, terminalRefundsOwedRows, toCheckLedgerRows, type LedgerRow } from './expected';
+import { countEachSaleOnce, deriveDrawerTerms, deriveExpected, heldPaymentsOf, ledgerPaymentIds, liveLedgerRows, pagePaymentRows, parkedLedgerRows, paymentLedgerRows, refundOwedRows, refundsOfStandingSales, soldWithoutSession, terminalRefundsOwedRows, toCheckLedgerRows } from './expected';
 import { recordRegisterFact, registerFactsLogger, type Actor } from './facts';
 import { judgeOpeningClock, lastUseOf, readStoreClockInTime, type OpeningClockQuestion } from './opening-clock';
 import { refundedOrderSelector, splitPageRefunds } from './page-refunds';
@@ -45,6 +45,7 @@ import {
 import { reconcileRegisterCommands, registerCommandsLogger, sendableHeldPayments, sendableRefundIds, type RegisterCommand, type RegisterCommandCollection } from './register-commands';
 import { mintUuid, observeRegister$, readRegister, RegisterOtherCurrencyError, type RegisterBucket, type RegisterDocument, type RegisterHost } from './register-document';
 import type { CashMovement, Closure, RegisterSession } from './schemas';
+import { sessionMoney, visitingOrders } from './visiting-orders';
 import * as store from './session-store';
 import { unlistedRefunds, type UnlistedRefund } from './unlisted-refunds';
 import { RegisterSessionRequiredError, type CashMovementCollection, type ClosureCollection, type RegisterSessionCollection } from './session-store';
@@ -184,6 +185,8 @@ export interface UseRegisterSessionOptions {
 
 type Reservation = RegisterBucket['closure_reservation'];
 const unstamped = { selector: { sessionId: { $exists: false } } } as const;
+/** The orders holding a payment of a session other than their own. */
+const otherSessionQuery: MangoQuery<PosOrder> = { selector: { otherSessionTakenAt: { $gt: '' } }, index: 'otherSessionTakenAt' };
 
 // Retry missing opening sales every 30 seconds so the live count catches up without a remount.
 const PAGE_SALE_RETRY_MS = 30_000;
@@ -256,6 +259,7 @@ type Snapshot = {
   lastClosure: Closure | null;
   lastCountHeldCashMinor: number;
   refused: PosOrder[]; // Of every session.
+  visiting: PosOrder[]; // Sold elsewhere, with a payment of this session.
   rows: RegisterSession[]; closureRows: Closure[]; reservation: Reservation;
   entries: CashMovement[]; sales: PosOrder[]; carried: PosOrder[]; refundRows: PosRefund[]; parked: { data?: unknown }[];
   everyClosure?: Closure[]; // Every register's; read only when a sale here has a payment sent without a session.
@@ -333,11 +337,6 @@ function currentSession(rows: RegisterSession[], closureRows: Closure[], reserva
     ?? null;
 }
 
-/** A session's ledger rows, built from its orders' payments the way `writeClosure` builds them, plus `extra` (S3: parked and live legs). */
-function ledgerRows(orders: readonly PosOrder[], extra: readonly LedgerRow[], replaced: ReadonlySet<string>): LedgerRow[] {
-  return [...paymentLedgerRows(orders.filter((order) => !replaced.has(order.id))), ...extra];
-}
-
 /** The closure's counted map, as `closeSession` hands it to `writeClosure`: cash is always present. */
 const closedCount = (counted: Record<string, number>) => ({ ...counted, cash: counted.cash ?? 0 });
 /** The store's match (ADR-082 d5): the same keys, and each the same figure. */
@@ -411,7 +410,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
               : of([]))) : of([]),
         ]).pipe(map(([waiting, unlistedRefunds]): Snapshot => ({
           unlistedRefunds,
-          rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], refundedOrders: [], parked: [], refused: [], commandRows,
+          rows, closureRows, reservation, entries: [], sales: [], carried: [], refundRows: [], refundedOrders: [], parked: [], refused: [], visiting: [], commandRows,
           heldCashMinor: heldOrderPayCashMinor(waiting, registerId, options.currency),
           ...lastCountFigures(closureRows, waiting, registerId, options.currency),
         })));
@@ -432,8 +431,9 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
         drafts ? watchFresh(drafts, { selector: {} }) : of([]),
         watchFresh(orders, { selector: { syncStatus: 'rejected' } }),
         listed?.length ? watchFresh(orders, unstamped) : of([]),
-      ]).pipe(map(([entries, saleData, carried, refundData, parked, refused, waiting]) => ({
-        rows, closureRows, reservation, entries, ...saleData, carried, ...refundData, parked, refused, commandRows, heldCashMinor: 0,
+        watchFresh(orders, otherSessionQuery),
+      ]).pipe(map(([entries, saleData, carried, refundData, parked, refused, waiting, otherSession]) => ({
+        rows, closureRows, reservation, entries, ...saleData, carried, ...refundData, parked, refused, visiting: visitingOrders(current.id, otherSession), commandRows, heldCashMinor: 0,
         lastClosure, lastCountHeldCashMinor: 0,
         retryId: listed && waiting.some((sale) => listed.includes(sale.id) && isHeldOrderPay(sale, registerId)) ? current.id : undefined,
       })));
@@ -569,6 +569,8 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const sales = data?.sales ?? [];
   const replaced = replacedOrderIds(sales, data?.refused);
   const salesIds = new Set(sales.map((order) => order.id));
+  // The orders this session's money is on, those sold elsewhere included, as in `writeClosure`.
+  const { visiting, replaced: replacedMoney, money } = sessionMoney(session?.id ?? '', sales, data?.visiting ?? [], data?.refused);
   const retryId = data?.retryId;
   useEffect(() => {
     if (!retryId || !orders || !sessions || !registerId) return;
@@ -585,24 +587,26 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
   const standing = refundsOfStandingSales(data?.refundRows ?? [], adminRejectedOrderIds(data?.refused ?? []), refundedOrders);
   // The drawer ledger's terms; their `expected` is `deriveExpected`'s own result for the same rows.
   const sale = options.liveSale?.();
-  const countedSale = session && countEachSaleOnce({ sessionId: session.id, orders: sales, drafts: parked ?? [], liveSaleId: sale?.saving ? undefined : sale?.saleId,
+  const countedSale = session && countEachSaleOnce({ sessionId: session.id, orders: [...sales, ...visiting], drafts: parked ?? [], liveSaleId: sale?.saving ? undefined : sale?.saleId,
     currency: options.currency,
     liveLegs: sale?.saving ? [] : sale?.takenLegs ?? [], liveRoundings: sale?.saving ? [] : sale?.cashRoundings ?? [] });
   const legRows = countedSale ? [...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)] : [];
   const splitRefunds = splitPageRefunds(standing, refundedOrders);
-  const replacedForChecks = replacedOrderIds([...sales, ...carried], data?.refused); // As in `writeClosure`: for the cards to check only, the money uses `replaced`.
+  const known = [...new Map([...visiting, ...sales, ...carried].map((order) => [order.id, order])).values()];
+  const replacedForChecks = replacedOrderIds(known, data?.refused); // As in `writeClosure`: for the cards to check only, the money uses `replacedMoney`.
   const boundOnZ = sales.filter((order) => !replaced.has(order.id));
+  const pageRows = pagePaymentRows(money.filter((order) => salesIds.has(order.id)));
   const terms = session && countedSale
-    ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows([...sales, ...carried].filter((order) => !replaced.has(order.id)))
+    ? deriveDrawerTerms({ owedRows: terminalRefundsOwedRows(known.filter((order) => !replacedMoney.has(order.id)))
       .concat(refundOwedRows(standing)),
-      pageRows: pagePaymentRows(sales.filter((order) => !replaced.has(order.id))),
-      toCheckRows: toCheckLedgerRows([...sales, ...carried].filter((order) => !replacedForChecks.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: ledgerRows(sales, legRows, replaced),
-      ...splitRefunds, soldWithoutSessionMinor: [...soldWithoutSession(session.id, boundOnZ, ledgerPaymentIds(session.id, countedSale, boundOnZ),
+      pageRows,
+      toCheckRows: toCheckLedgerRows(known.filter((order) => !replacedForChecks.has(order.id))), session: { id: session.id, countedFloatMinor: session.counted_float_minor }, movements: entries, ledgerRowsBySession: [...paymentLedgerRows(money), ...legRows],
+      ...splitRefunds, soldWithoutSessionMinor: [...soldWithoutSession(session.id, boundOnZ, ledgerPaymentIds(session.id, countedSale, money),
         data?.everyClosure ?? []).values()].reduce((sum, minor) => sum + minor, 0) })
     : null;
   const expected = terms ? terms.expected : {};
-  const paymentMethods = session ? paymentMethodTotals({ sessionId: session.id, rows: ledgerRows(sales, legRows, replaced),
-    pageRows: pagePaymentRows(boundOnZ), ...splitRefunds }) : {};
+  const paymentMethods = session ? paymentMethodTotals({ sessionId: session.id, rows: [...paymentLedgerRows(money), ...legRows],
+    pageRows, ...splitRefunds }) : {};
   const now = new Date();
   const dueAt = session?.status === 'open' && expectedCloseTime ? closeDueAt(session.opened_at_gmt, expectedCloseTime) : null;
   const overdue = dueAt !== null && now.getTime() > dueAt;
@@ -647,14 +651,13 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
     const refused = await readFresh(orders, { selector: { syncStatus: 'rejected' } });
     const standing = refundRows.length ? refundsOfStandingSales(refundRows,
       adminRejectedOrderIds(refused), refundedOrders) : [];
-    const countedSale = countEachSaleOnce({ sessionId: row.id, currency: options.currency, orders: sales, drafts: await parkedFresh(), ...liveTaken() });
-    const replaced = replacedOrderIds(sales, refused);
-    const bound = sales.filter(order => !replaced.has(order.id));
+    const { visiting, money } = sessionMoney(row.id, sales, await readFresh(orders, otherSessionQuery), refused);
+    const countedSale = countEachSaleOnce({ sessionId: row.id, currency: options.currency, orders: [...sales, ...visiting], drafts: await parkedFresh(), ...liveTaken() });
     const split = splitPageRefunds(standing, refundedOrders);
     const expected = deriveExpected({
       session: { id: row.id, countedFloatMinor: row.counted_float_minor },
       movements: await readFresh(movements, { selector: { session_id: row.id } }),
-      ledgerRowsBySession: [...paymentLedgerRows(bound), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)],
+      ledgerRowsBySession: [...paymentLedgerRows(money), ...parkedLedgerRows(countedSale.drafts), ...liveLedgerRows(countedSale.liveLegs)],
       refunds: split.refunds,
     });
     const at7 = (options.capabilities?.register ?? 0) >= 7;
@@ -663,7 +666,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
       const { countedRefunds, lateRefunds } = closureRefunds(split.refunds, split.pageRefundRows, row.id);
       refundIds = sendableRefundIds([...countedRefunds, ...lateRefunds].map(refund => refund.id));
     }
-    const heldPayments = at7 ? sendableHeldPayments(heldPaymentsOf(row.id, countedSale, bound)) : undefined;
+    const heldPayments = at7 ? sendableHeldPayments(heldPaymentsOf(row.id, countedSale, money)) : undefined;
     return { expected, refundIds, heldPayments };
   };
   const closureApprovalInput = async (counted: Record<string, number>, confirm?: { leaveOut?: LeaveOut }) => {
@@ -989,6 +992,7 @@ export function useRegisterSession(options: UseRegisterSessionOptions) {
           orders: await readFresh(orders, { selector: { $or: [{ sessionId: closed.id }, { toCheckSessionId: closed.id }] } }),
           decidedOrders: await readFresh(orders, { selector: { captureChangedAt: { $gt: '' } }, index: 'captureChangedAt' }),
           outsideSessionOrders: await readFresh(orders, { selector: { noSessionTakenAt: { $gt: '' } }, index: 'noSessionTakenAt' }),
+          otherSessionOrders: await readFresh(orders, otherSessionQuery),
           registerSessions: await readFresh(sessions, { selector: { register_id: registerId } }),
           drafts: await parkedFresh(), ...liveTaken(),
           refunds: refundRows,

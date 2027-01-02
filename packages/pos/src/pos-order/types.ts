@@ -251,6 +251,8 @@ export interface PosOrder {
   captureChangedAt?: string;
   /** The latest `takenAt` of the payments with a `noSessionRegisterId`; absent when none. Never sent. pos_orders v37. */
   noSessionTakenAt?: string;
+  /** The latest time of this till's payments that count in a session other than `sessionId` (`otherSessionTakenAt()`); absent when none. Never sent. pos_orders v40. */
+  otherSessionTakenAt?: string;
   localWarnings?: PosOrderLocalWarning[];
   /** Staff-only release records, never sent, printed or counted as payments. */
   releasedPayments?: PosOrderReleasedPayment[];

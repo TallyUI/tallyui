@@ -26,7 +26,7 @@ import type { Closure } from './schemas';
 /**
  * One sale counts once (U3 (a), Front desk 2026-12-16): its stored order first, then the live sale, then its draft.
  * The sale id joins them: a stored order's `saleId`, the live sale's id and a draft document's `id`. Only stored orders
- * bound to `sessionId` with a string `saleId` take precedence, and only over a sale without a payment of its own (`ownPayments`):
+ * bound to `sessionId`, or holding a payment that counts in it, with a string `saleId` take precedence, and only over a sale without a payment of its own (`ownPayments`):
  * a copy that took money the stored orders do not hold counts, without the payments they do hold and those payments' cash roundings. An order given without `payments` always takes precedence.
  * A draft or a live sale without an id counts as before.
  * Per the 16 Dec ruling, a parked sale in another currency stays off the session's tender sums.
@@ -42,8 +42,10 @@ export function countEachSaleOnce<D extends { id?: string; data?: unknown }>(inp
 }): { drafts: D[]; otherCurrencyDrafts: D[]; liveLegs: Payment[]; liveRoundings: CashRounding[] } {
   // By sale id, the payments its stored orders hold; null when one came without them.
   const stored = new Map<string, PosOrderPayment[] | null>();
-  for (const { sessionId, saleId, payments } of input.orders) {
-    if (sessionId !== input.sessionId || typeof saleId !== 'string') continue;
+  for (const order of input.orders) {
+    const { sessionId, saleId, payments } = order;
+    if (typeof saleId !== 'string') continue;
+    if (sessionId !== input.sessionId && !payments?.some((payment) => countedSessionOf(order, payment) === input.sessionId)) continue;
     const held = stored.get(saleId);
     stored.set(saleId, payments && held !== null ? [...held ?? [], ...payments] : null);
   }

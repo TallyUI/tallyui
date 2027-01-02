@@ -14,6 +14,7 @@ import { cutText, DECIMAL_QUANTITY_ORDER_CREATE_VERSION, PAYLOAD_STRING_MAX, REV
 import type { PosOrder, PosOrderLocalWarning, PosOrderReleasedPayment, PosOrderPayment } from './types';
 import { payBackOwedMinor, payBackPlan, type PayBackCut } from './pay-back';
 import { isUuid, uuidv7 } from './uuidv7';
+import { markOtherSession } from './other-session';
 
 export interface FinalizeOptions {
   /** The methods the till offers (uvp): which legs may be paid back. Absent is defaultPaymentMethods(). */
@@ -521,7 +522,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
   const taxIdSource = options.capabilities?.customerTaxIdsCopied === true || (mark === 'sale' && !taxIds?.length) ? mark : undefined;
   const now = (options.now ?? new Date()).toISOString();
   const noSessionTakenAt = payments.flatMap(({ noSessionRegisterId, takenAt }) => noSessionRegisterId !== undefined && takenAt !== undefined ? [takenAt] : []).sort().at(-1);
-  const posOrder = freezeSentForm({
+  const posOrder = freezeSentForm(markOtherSession({
     id, saleId: order.id, createdAt: afterClose?.createdAt ?? now, updatedAt: now, commandId: newId(), syncStatus: 'pending',
     currency: order.currency, pricesIncludeTax: order.pricesIncludeTax, lines, payments,
     ...(order.cashRoundings?.length ? { cashRoundings: order.cashRoundings.map((entry) => {
@@ -563,7 +564,7 @@ export function finalizeOrder(order: Order, options: FinalizeOptions = {}): PosO
     ...(localWarnings?.length ? { localWarnings } : {}),
     ...(options.releasedPayments?.length ? { releasedPayments: [...options.releasedPayments] } : {}),
     ...(noSessionTakenAt !== undefined ? { noSessionTakenAt } : {}),
-  });
+  }));
   if (posOrder.taxExempt && options.capabilities?.taxExemptReason === 'required' && !sendsTaxExemptReason(posOrder, options.capabilities.orderCreate)) {
     throw new Error('finalize: this sale cannot send the tax-exempt reason this store requires');
   }
