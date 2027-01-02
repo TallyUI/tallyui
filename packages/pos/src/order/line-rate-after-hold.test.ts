@@ -197,6 +197,24 @@ describe('a class line once the payment that held its parked rate has ended (#36
     expect(figures(after)).toEqual(figures(before));
   });
 
+  it('HRL20: takes today\'s rate code when the rate itself is the same', () => {
+    const code = (value: string) => ({ getTaxRateCode: () => value });
+    const saved = sale(at(OLD, code('OLD')));
+    const builder = open(saved, at(OLD, code('NEW')));
+    expect(builder.getSnapshot().lineItems[0].taxLines[0].code).toBe('OLD');
+    const voided = end(builder);
+    expect(voided.lineItems[0].taxLines[0].code).toBe('NEW');
+    expect(figures(voided)).toEqual(figures(saved));
+  });
+
+  it('HRL21: an item scanned right after the order was asked for without the payment does not join the held line', () => {
+    const builder = open(sale(at(OLD)), at(TODAY));
+    builder.snapshotWithout([builder.getSnapshot().payments[0].id]);
+    builder.addLine({ productId: 'p1', name: 'Tea', taxClass: 'reduced', unitPrice: { amount: 2000, currency: 'EUR' } });
+    const { lineItems } = builder.getSnapshot();
+    expect(lineItems.map((line) => [line.quantity, line.taxLines.map((tax) => tax.ratePpm)])).toEqual([[1, [OLD]], [1, [TODAY]]]);
+  });
+
   const rounded = (rounding?: TaxContext['rounding']) => (ppm: number, pricesIncludeTax = false) =>
     at(ppm, { pricesIncludeTax, ...(rounding ? { rounding } : {}) });
   const woo = (ppm: number) => at(0, { rounding: { granularity: 'woocommerce', roundAtSubtotal: false }, shippingTaxClass: 'reduced',
