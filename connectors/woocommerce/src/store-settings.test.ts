@@ -1142,7 +1142,11 @@ describe('paymentSession (#3664)', () => {
   const row = (name: string, side: Side): Row => ({ version: '9.9.9', measured: '2027-01-01', case: name, till: side, store: side });
   const proven = [row('2', { s1 }), row('3', { s1, s2 }), row('race', { s1, s2 })];
 
-  it.each(['2.0.12', '2.1.0-beta.1', '2.0.11', '2.0.13', '2.1.0', 'garbage', undefined, 212])('PS1: is not given for %s', async (wcpos_version) => {
+  it('PS5: is given for 2.0.12, the version it was measured on', async () => {
+    siteBody = { wcpos_version: '2.0.12' };
+    expect(await readWooCapabilities(context)).toMatchObject({ paymentSession: 1 });
+  });
+  it.each(['2.0.12-beta.1', '2.1.0-beta.1', '2.0.11', '2.0.13', '2.1.0', 'garbage', undefined, 212])('PS1: is not given for %s', async (wcpos_version) => {
     siteBody = { wcpos_version };
     const capabilities = await readWooCapabilities(context);
     expect(capabilities).toBeDefined();
