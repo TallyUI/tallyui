@@ -458,6 +458,15 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
   }
 
   function buildOrder(): Order {
+    // Row 497 for a line taxed from its class (#3669): its parked rates while they hold, then today's. A line already on
+    // them is left as it is. Settle-only figures never leave theirs, and woo lines read their rates in wooLine.
+    const parkedLines = options.holdFigures || woo ? undefined : options.heldRates?.taxLines;
+    if (parkedLines) lineItems = lineItems.map((li) => {
+      if (!li.taxFromClass || !parkedLines.has(li.id) || retaxedIds.has(li.id)) return li;
+      const rates: readonly { code?: string; ratePpm: number }[] = heldFor(li.id) ?? classRates(li.taxClass, li.taxStatus === 'none');
+      if (rates.length === li.taxLines.length && rates.every(({ code, ratePpm }, i) => code === li.taxLines[i].code && ratePpm === li.taxLines[i].ratePpm)) return li;
+      return recalculateLine({ ...li, taxLines: rates.map(({ code, ratePpm }) => ({ ...(code !== undefined ? { code } : {}), ratePpm, taxMicros: '0' })) });
+    });
     // Order discounts are pre-tax (ADR-062). The base is the lines' pre-order-discount amounts, each in its
     // own mode (an inclusive line's shelf amount, an exclusive line's net). A percentage discount is additive:
     // each is computed on that base, not on what an earlier order discount leaves (WCPOS `next` / WooCommerce
@@ -798,7 +807,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     if (input.regularUnitPriceMinor !== undefined && (!Number.isInteger(input.regularUnitPriceMinor) || input.regularUnitPriceMinor < 0))
       throw new RangeError('Regular price must be integer minor units >= 0');
     if (!input.custom && (input.virtual || input.downloadable)) throw new RangeError('Only a custom line has virtual or downloadable');
-    const parked = options.holdFigures && input.id !== undefined ? heldFor(input.id) : undefined;
+    const parked = input.id !== undefined && (options.holdFigures || !input.taxRates) ? heldFor(input.id) : undefined;
     const taxRates = woo ? wooLine(lineGrossMinor(unitPrice.amount, quantity), input.taxClass, unitPrice.taxInclusive ?? taxContext.pricesIncludeTax, input.taxStatus === 'none', false, input.id).taxLines
       : parked ? parked.map(({ code, ratePpm }) => ({ ...(code !== undefined ? { code } : {}), ratePpm }))
       : !input.taxRates ? classRates(input.taxClass, input.taxStatus === 'none')
@@ -1280,8 +1289,8 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
     },
 
     snapshotWithout(paymentIds) {
-      // buildOrder also recalculates fees and shipping when a payment stops holding figures.
-      const livePayments = payments, liveParts = parts, liveFees = fees, liveShipping = shipping;
+      // buildOrder also recalculates lines, fees and shipping when a payment stops holding figures.
+      const livePayments = payments, liveParts = parts, liveLines = lineItems, liveFees = fees, liveShipping = shipping;
       try {
         payments = payments.filter(payment => !paymentIds.includes(payment.id));
         parts = parts.filter(part => !paymentIds.includes(part.paymentId));
@@ -1289,6 +1298,7 @@ export function createOrderBuilder(options: OrderBuilderOptions): OrderBuilder {
       } finally {
         payments = livePayments;
         parts = liveParts;
+        lineItems = liveLines;
         fees = liveFees;
         shipping = liveShipping;
       }
