@@ -1,5 +1,30 @@
 # @tallyui/components
 
+## 6.65.0
+
+### Minor Changes
+
+- 48e3fd0: The price keypad draws up to eight quick-discount keys instead of three, as WCPOS v2 does. The keys are drawn smallest first and each percentage once, whatever order `quickDiscounts` gives them in; more than four keys go three to a row. An app that passes more than three percentages shows more keys after this update.
+- 9c9a4bf: A report's refund figure says what it left out. `salesFigures` takes `unscopedRefunds` (the number of `unscoped` refunds from `useStoreRefundsInRange`) and `unreadableRefundOrders` (the number of its `unreadableOrders`). The Refunds card and its panel then say "2 refunds could not be matched to this report and are not counted" and "1 order with a refund could not be read", and the card no longer says that there are no refunds while either count is above zero. `salesSummaryTable` adds the unmatched refunds to its row Refunds not counted. No amount changes. An app that reads refunds with `useStoreRefundsInRange` must pass both counts: without them the card, the panel and the summary say nothing about these refunds.
+
+### Patch Changes
+
+- Updated dependencies [326e6ae]
+- Updated dependencies [a201162]
+- Updated dependencies [1d0517d]
+- Updated dependencies [76f5fb0]
+- Updated dependencies [09965e5]
+- Updated dependencies [1e1b5f2]
+- Updated dependencies [9f73038]
+- Updated dependencies [95f99e6]
+- Updated dependencies [9c9a4bf]
+- Updated dependencies [c954b56]
+- Updated dependencies [61e10ac]
+  - @tallyui/pos@6.65.0
+  - @tallyui/core@6.65.0
+  - @tallyui/primitives@6.65.0
+  - @tallyui/theme@6.65.0
+
 ## 6.64.0
 
 ### Minor Changes
