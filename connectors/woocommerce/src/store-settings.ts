@@ -50,7 +50,7 @@ export const WOO_PAYMENT_WITHOUT_SESSION_VERSIONS: readonly unknown[] = [];
  * Add a version only when `transport-payment-session.live.test.ts` passes on it, with its rows in
  * `scripts/payment-session.measured.json`.
  */
-export const WOO_PAYMENT_SESSION_VERSIONS: readonly unknown[] = [];
+export const WOO_PAYMENT_SESSION_VERSIONS: readonly unknown[] = ['2.0.12'];
 const WOO_TAX_EXEMPT_20_FLOOR: readonly [number, number, number] = [2, 0, 5];
 // Stock 2.0.4 to 2.0.6 stop at 6: v7's note and v8's tax address were proven only from 2.0.7 (20 Nov stock 2.0.4 proof; desk ruling).
 const WOO_ORDER_LINES_20_CAP = 6;
