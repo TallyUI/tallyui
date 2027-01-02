@@ -29,7 +29,8 @@ describe.each(['Medusa', 'Vendure'] as const)('%s', (store) => {
     const transport = store === 'Medusa' ? http : createVendureOrderTransport(http, { precision: 3 });
     await transport.send([toOrderCreateEnvelope(order, 'device', 1, { maxVersion: 17 })]);
     const { payload } = (JSON.parse(String(fetch.mock.calls[0]![1]!.body)) as { commands: { payload: Sent }[] }).commands[0]!;
-    expect(payload).toMatchObject({ totalMinor: 4250, taxMinor: 750, payments: [{ amountMinor: 4250 }] });
-    expect(payload.taxByRate.filter(({ taxMinor }) => taxMinor)).toMatchObject([{ ratePpm: 300000, netMinor: 2500, taxMinor: 750 }]);
+    const unit = store === 'Medusa' ? 1 : 10; // This Vendure keeps three decimals, so 42.50 is 42500 there.
+    expect(payload).toMatchObject({ totalMinor: 4250 * unit, taxMinor: 750 * unit, payments: [{ amountMinor: 4250 * unit }] });
+    expect(payload.taxByRate.filter(({ taxMinor }) => taxMinor)).toMatchObject([{ ratePpm: 300000, netMinor: 2500 * unit, taxMinor: 750 * unit }]);
   });
 });
