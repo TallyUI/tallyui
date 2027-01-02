@@ -334,6 +334,52 @@ describe('the closing report and a sale that holds a payment of its session', ()
     expect(sentPayments()).toEqual([wire(order, 's1'), wire(order)]);
   });
 
+  it.each<[string, () => TransportOutcome]>([
+    ['the store took it', () => ({ kind: 'results', results: saleBatches[0]!.map(({ id }) =>
+      ({ id, status: 'applied' as const, serverRefs: { orderId: `store-${id}`, totalMinor: 1200 } })) })],
+    ['the answer was lost', () => lost],
+  ])('the store stops declaring the capability while a batch that names the session is under way: the report waits for it, %s', async (_name, answer) => {
+    const { opened, release } = gate<TransportOutcome>();
+    releases = [() => release(network)];
+    answerSale = () => opened;
+    await startRegister(shortWait);
+    await startOrders({ initialBackoffMs: 60 * 60_000, maxBackoffMs: 60 * 60_000 });
+    expect(sentPayments()).toEqual([wire(order, 's1')]);
+    declared = false;
+    await close();
+    await minutes(10);
+    expect(log).toEqual(['sale']);
+    release(answer());
+    await idle();
+    expect(log).toEqual(['sale', report]);
+  });
+
+  it('a sale finished with no session goes first and names the session, then the report', async () => {
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { pricesIncludeTax: false, getTaxRatePpm: () => 0 } });
+    builder.addLine({ productId: 'shirt', name: 'Shirt', unitPrice: { amount: 1200, currency: 'EUR' } });
+    builder.addPayment({ method: 'cash', amountMinor: 500, sessionId: 's1' });
+    builder.addPayment({ method: 'cash', amountMinor: 700 });
+    const noSession = markOtherSession(finalizeOrder(builder.getSnapshot(), { recordId: uuidv7(), now: new Date(epoch) }));
+    expect(noSession.sessionId).toBeUndefined();
+    await (await orders.findOne(order.id).exec())!.remove();
+    await orders.insert(noSession);
+    await startRegister();
+    await close();
+    expect(log).toEqual([]);
+    await startOrders();
+    expect(sentPayments()).toEqual([wire(noSession, 's1')]);
+    expect(log).toEqual(['sale', report]);
+  });
+
+  it('with the object in the register outbox only, the report waits for the sale, which names no session', async () => {
+    await startRegister();
+    await close();
+    expect(log).toEqual([]);
+    await startOrders({ paymentSessions: undefined });
+    expect(sentPayments()).toEqual([wire(order)]);
+    expect(log).toEqual(['sale', report]);
+  });
+
   it('without the capability the report does not wait for the sale', async () => {
     declared = false;
     await startRegister();
