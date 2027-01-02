@@ -1,5 +1,55 @@
 # @tallyui/pos
 
+## 6.65.0
+
+### Minor Changes
+
+- 09965e5: A store can be told which register session took a payment when its sale was finished in another one.
+
+  New: the `paymentSession` store capability, and `createPaymentSessions`. Make one per store and pass it as `paymentSessions` to both the order outbox and the register outbox. A payment then names its session while the store does not have that session's closing report yet, and that report waits for the sale under the time limit it already has. Without the option, or at a store that does not declare the capability, everything is sent as before.
+
+  On WooCommerce the connector sends the payment's own session. When the store already holds the payment under another session, because an answer was lost, the connector sends it once more as the store holds it. It does the same with the order itself when the store holds it with, or without, its session named.
+
+  **When the first session's report has already gone:** the store counts the whole payment in the session that finished the sale, and the till counts it in the session that took it. The two reports add up to the same money. When the sale was finished with no session, that payment is in none of the store's reports.
+
+- 1e1b5f2: A payment stays in the session that took it when its sale is finished somewhere else.
+
+  A cashier takes 1.00 of a 4.00 sale in one session and parks the sale. It is finished on another register, or with register sessions switched off. Until now the 1.00 was in the first drawer but in no report: that report was 1.00 over, and the sales totals of the sessions were 1.00 short. Now the open-session panel and the closing report of the first session count the 1.00 in expected cash, takings by method and sales total. The session that finished the sale has the other 3.00, the number of sales, the tax and the discounts. A cash rounding goes with the payment it was made on.
+
+  **Figures a merchant sees change:** the sales total of a session can now be above zero with no sale counted in it, when the sale was finished elsewhere. Reports already stored are not changed.
+
+  **No way back:** the order store moves to schema version 40. An app that has opened it cannot go back to an older version on that device.
+
+  An app that calls `writeClosure` itself and passes its own orders can hand over the sales finished elsewhere as `otherSessionOrders`; without it the function reads only what it read before. An app that calls `takingsByMethod` has to pass those orders too, or the payment is missing from its figure.
+
+- 95f99e6: One order that cannot be read no longer stops a whole refunds read. `getOrders` takes an optional `onUnreadable(id)`: an order the store sent but the connector cannot read is left out and its ID is given to the callback. Without it the call rejects, as before. `useStoreRefundsInRange` uses it: in a report with a scope the refund of such an order is in `unscoped`, and its order is named in the new `unreadableOrders`. Show both, because such a refund is not in the report's refund figure.
+- 9c9a4bf: A report's refund figure says what it left out. `salesFigures` takes `unscopedRefunds` (the number of `unscoped` refunds from `useStoreRefundsInRange`) and `unreadableRefundOrders` (the number of its `unreadableOrders`). The Refunds card and its panel then say "2 refunds could not be matched to this report and are not counted" and "1 order with a refund could not be read", and the card no longer says that there are no refunds while either count is above zero. `salesSummaryTable` adds the unmatched refunds to its row Refunds not counted. No amount changes. An app that reads refunds with `useStoreRefundsInRange` must pass both counts: without them the card, the panel and the summary say nothing about these refunds.
+
+### Patch Changes
+
+- 326e6ae: A fee or shipping charge whose tax is edited on a sale held on its saved rates is charged the new tax.
+
+  A sale that holds a payment made in the store keeps the tax rates it was saved with. When the cashier moved a fee to another tax class there, or set a fee or shipping from No tax to taxable, the charge kept its old rate, so the total was too low or too high. Now the edited charge takes today's rate for the tax it was given, as a custom line already does, and the rest of the sale keeps its saved rates. An edit that leaves the tax alone (name, amount) changes no rate. **The total of such a sale can differ from before.**
+
+- a201162: The CSV export of closing reports (`exportCsv`) leaves the count and the difference empty for a payment method nobody counted. It wrote a count of 0.00 and the whole expected amount as a shortage. Cash, and a zero that was entered, are written as before.
+- 1d0517d: A product on a parked sale takes today's tax rate once the sale's payment is voided.
+
+  A parked sale keeps its saved tax rates while a payment from it stands. When the last one was voided or declined, fees and shipping moved to today's rates, but outside WooCommerce a product kept its saved rate for good, so one sale was taxed at two rates. Now the product takes today's rate too. Its price stays as it was saved, and a tax rate your app gave for the line stays. **The total of such a sale can differ from before**, and the cashier is told the old and the new total. Where prices include tax, only the tax changes, and the cashier is not told.
+
+- 76f5fb0: The order store's upgrade to schema 40 no longer fails on a stored order whose `payments` is not a list. One such order would have kept the till from opening. The order is kept as it is and is not counted for another session.
+- 9f73038: A refunds report without a scope no longer stops or waits for good when the order numbers cannot be looked up.
+
+  `useStoreRefundsInRange` reads the refunded orders of such a report only to show their numbers. When the connector's `getOrders` threw at once or answered something other than a list, the read stopped with an error; when it never answered, the report kept its refund figure back for good. Now every refund is counted and only the order numbers are missing. The read waits up to 15 seconds for them, once: after that its later pages do not ask. A report with a scope (store, cashier, register or where the sale was made) needs the orders to know which refunds are its own, so it still waits for them and stops when they cannot be read.
+
+- c954b56: The till's sales report shows a sale that was sent again after a wrong clock on the day the store has it.
+
+  When a store refuses a sale because its time is wrong, Retry sends it with the time of the Retry. The store's reports showed it on that day, but `reportOrderFromPosOrder` still dated it by the wrong first time, so the two reports disagreed. The report row now takes the time that was sent. The receipt, the register close and the order of the list keep the first time, and every other sale is dated as before. **If your app picks orders by `createdAt` before it maps them, also pick those whose `sendAt` is in the period**, or such a sale is on no day of the report.
+
+- 61e10ac: A register's closing report waits for a sale that is on its way and names that register session, also when the store stops declaring `paymentSession` during that one request. Before, the report could reach the store first, and the payment was then in none of the store's reports.
+- Updated dependencies [09965e5]
+- Updated dependencies [95f99e6]
+  - @tallyui/core@6.65.0
+
 ## 6.64.0
 
 ### Minor Changes
