@@ -139,6 +139,8 @@ export function enteredMoreThanDue(amount: string) {
  * "Cancel the payment" names the leg's button, `pos_checkout.cancel_payment` ("Cancel payment") in packages/components.
  */
 export const SALE_HAS_PAYMENT = 'A payment was taken on this sale. Cancel the payment before changing the sale.';
+/** In place of SALE_HAS_PAYMENT when every live payment came with the reopening and none has a Cancel payment (#3687). */
+export const REOPENED_SALE_HAS_PAYMENT = "The payment on this sale was taken before it was reopened and can't be cancelled here. Finish the sale or park it.";
 /** Desk ruling Q3: a pay-back needs a remaining item and a positive total. */
 export const REOPEN_LAST_LINE = "This is the last item left to pay for, so it can't be removed. Ask a manager to settle this sale.";
 /** Desk ruling Q4: the coupon must be dropped at reopen. */
@@ -666,9 +668,9 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   }
   /** A completion is in flight or pending, independent of draft moves. */
   function busy() { return !!(inFlight.current || pending.current); }
-  /** Line and total changes' guard: SALE_SAVING while saving or moving, SALE_FINISHED on the receipt, SALE_HAS_PAYMENT while an unlocked leg is captured or in motion; sets it as the error. */
+  /** Line and total changes' guard: SALE_SAVING while saving or moving, SALE_FINISHED on the receipt, liveLegRefusal() while an unlocked leg is captured or in motion; sets it as the error. */
   function editRefusal(): string | null {
-    const refusal = busy() || moving.current > 0 ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : settleOnlyNow.current ? settleOnlySentence(builderNow.current.getSnapshot()) : enteredSentence() ?? (liveLeg() ? SALE_HAS_PAYMENT : null);
+    const refusal = busy() || moving.current > 0 ? SALE_SAVING : stageNow.current.kind === 'receipt' ? SALE_FINISHED : settleOnlyNow.current ? settleOnlySentence(builderNow.current.getSnapshot()) : enteredSentence() ?? liveLegRefusal();
     if (refusal) setError(refusal);
     return refusal;
   }
@@ -753,6 +755,12 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
   /** An unlocked leg on the live sale is captured or in motion: its total must not move. */
   function liveLeg() {
     return builderNow.current.getSnapshot().payments.some(isLiveLeg);
+  }
+  /** The sentence for the live payments on the sale, null with none: it names Cancel payment only when one of them has it. */
+  function liveLegRefusal(): string | null {
+    const live = builderNow.current.getSnapshot().payments.filter(isLiveLeg);
+    if (live.length === 0) return null;
+    return live.every((leg) => leg.reopened && !isReopenedHold(leg)) ? REOPENED_SALE_HAS_PAYMENT : SALE_HAS_PAYMENT;
   }
   function keptCodes() { return [...applied.current.values()].includes(KEPT); } // apply, remove and re-tax wait for the re-price
   // TallyUI#710: the coupon re-price in flight (at most one), the count of coupon changes that discards its result,
@@ -1671,7 +1679,7 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
     if (stageNow.current.kind === 'receipt') return SALE_FINISHED;
     const builder = builderNow.current, snapshot = builder.getSnapshot();
     if (snapshot.coupons?.length || snapshot.discounts.some((discount) => discount.couponCode !== undefined) || carriedCoupon()) return REOPEN_COUPON_LINES;
-    if (snapshot.afterClose) return SALE_HAS_PAYMENT;
+    if (snapshot.afterClose) return liveLegRefusal() ?? SALE_HAS_PAYMENT;
     const target = snapshot.lineItems.find((item) => item.id === lineId);
     // #1816: while a line is marked gone, only a marked line comes off; with none marked, removal is as before.
     if (target && target.unavailable !== true && snapshot.lineItems.some((line) => line.unavailable === true)) return REOPEN_LINE_STILL_SOLD;
@@ -2505,8 +2513,11 @@ export function useSale(settings: Pick<StoreSettings, 'currency' | 'calcDiscount
       const changed = status === 'captured'
         ? builderNow.current.setPaymentStatus(paymentId, status, new Date().toISOString(), legSessionId(), opts.registerId)
         : builderNow.current.setPaymentStatus(paymentId, status);
-      // With no live leg left, the sale can change again: SALE_HAS_PAYMENT goes, any other error stays.
-      if (changed && status === 'failed' && !liveLeg()) setError((current) => current === SALE_HAS_PAYMENT ? null : current);
+      // A failed leg no longer counts: a live-payment sentence becomes the one for the legs still live, and goes with none left. Any other error stays.
+      if (changed && status === 'failed') {
+        const refusal = liveLegRefusal();
+        setError((current) => current === SALE_HAS_PAYMENT || current === REOPENED_SALE_HAS_PAYMENT ? refusal : current);
+      }
       // A leg moved, so the due changed: a stale NOTHING_DUE goes (row 502).
       if (changed) setError((current) => current === NOTHING_DUE ? null : current);
       return changed;

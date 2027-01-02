@@ -1499,6 +1499,7 @@
 	"pos_sale.sale_card_in_progress": "A card payment is still in progress. Finish or cancel it before starting a new sale.",
 	"pos_sale.sale_in_tender": "Finish or cancel the payment before switching sales",
 	"pos_sale.sale_has_payment": "A payment was taken on this sale. Cancel the payment before changing the sale.",
+	"pos_sale.reopened_sale_has_payment": "The payment on this sale was taken before it was reopened and can't be cancelled here. Finish the sale or park it.",
 	"pos_sale.reopen_last_line": "This is the last item left to pay for, so it can't be removed. Ask a manager to settle this sale.",
 	"pos_sale.reopen_coupon_lines": "This sale has a coupon, so items can't be removed. Reopen it without the coupon first.",
 	"pos_sale.reopen_server_leg": "The refund would come out of a card payment taken on the reader, which can't be part-refunded here. Ask a manager.",
