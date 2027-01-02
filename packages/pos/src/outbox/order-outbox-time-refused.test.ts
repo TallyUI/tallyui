@@ -10,9 +10,10 @@ import { payloadBoundErrors, payloadShapeErrors, updatePayloadErrors } from '@ta
 import { extrasNotSent, isTimeRefusal, posOrderCollection, uuidv7, type PosOrder } from '../pos-order';
 import { buildReceiptDataFromPosOrder } from '../receipt/reprint';
 import { reportOrderFromPosOrder } from '../reports/adapters';
+import { salesFigures } from '../reports';
 import { ensureRegister } from '../register/register-document';
 import { closureSchema, registerSessionCreator } from '../register/schemas';
-import { closeSession, openSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
+import { businessDayOf, closeSession, openSession, writeClosure, type ClosureCollection, type RegisterSessionCollection } from '../register/session-store';
 import { createOrderOutbox, type OrderOutbox } from './order-outbox';
 import type { CommandTransport } from './types';
 
@@ -218,7 +219,7 @@ describe('a sale the store refused for its time', () => {
     return { period_sales_total_minor, perpetual_sales_total_minor, breakdowns, till_expected };
   }
 
-  it('RT10: the receipt, the till\'s reports and the closing report keep the first time and figures while the store gets the sent time', async () => {
+  it('RT10: the receipt and the closing report keep the first time and figures, and the till\'s reports take the time the store got', async () => {
     const row = sale(OLD), config = { storeName: 'Shop' };
     const before = { receipt: buildReceiptDataFromPosOrder(row, config).header.date, report: reportOrderFromPosOrder(row).at, closing: await closing(row) };
     const box = await refused(row), after = await retry(box, row.id, NOW + 60_000), stored = await read(row.id);
@@ -226,8 +227,37 @@ describe('a sale the store refused for its time', () => {
     expect(before).toMatchObject({ receipt: OLD, report: OLD, closing: { period_sales_total_minor: 425, till_expected: { cash: 425 } } });
     expect(stored.createdAt).toBe(OLD);
     expect({ receipt: buildReceiptDataFromPosOrder(stored, config).header.date, report: reportOrderFromPosOrder(stored).at, closing: await closing(stored) })
-      .toStrictEqual(before);
+      .toStrictEqual({ ...before, report: after.payload.createdAt });
     expect([stored.payments, stored.sessionId]).toEqual([row.payments, SESSION]);
+  });
+
+  it.each([['long ago', OLD], ['ahead', AHEAD]])('RT22: a sale refused for a time %s is on one day of the till\'s report, the store\'s day', async (_, first) => {
+    const row = sale(first), timezone = 'Europe/Berlin';
+    const after = await retry(await refused(row), row.id, NOW + 60_000), orders = [reportOrderFromPosOrder(await read(row.id))];
+    const day = businessDayOf(after.payload.createdAt, timezone), firstDay = businessDayOf(first, timezone);
+    const gross = (from: typeof day, to: typeof day) => salesFigures({ orders, range: { from, to }, timezone }).series.filter(({ grossMinor }) => grossMinor)
+      .map((point) => [point.day, point.grossMinor, point.orderCount]);
+    expect(day).not.toBe(firstDay);
+    expect(gross(day, day)).toEqual([[day, 425, 1]]);
+    expect(gross(firstDay, firstDay)).toEqual([]);
+    expect(gross(firstDay < day ? firstDay : day, firstDay < day ? day : firstDay)).toEqual([[day, 425, 1]]);
+  });
+
+  it('RT23: a sale refused for its time and not sent again keeps its own time in the till\'s report', async () => {
+    const row = sale(OLD);
+    await refused(row);
+    expect(reportOrderFromPosOrder(await read(row.id)).at).toBe(OLD);
+  });
+
+  it('RT24: the report row of a sale nobody refused is what it was', async () => {
+    const row = sale(at(NOW - HOUR));
+    await db.pos_orders.insert(row);
+    await outbox().flush();
+    expect(reportOrderFromPosOrder(await read(row.id))).toStrictEqual({
+      id: row.id, at: at(NOW - HOUR), totalMinor: 425, taxMinor: 0, discountMinor: 0, needsPayment: false, refunds: [], inStore: true,
+      lines: [{ key: 'product-1', name: 'Item', quantity: 1, netMinor: 425, taxMinor: 0 }],
+      payments: [{ method: 'cash', amountMinor: 425 }], taxes: [],
+    });
   });
 });
 

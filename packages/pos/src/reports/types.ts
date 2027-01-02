@@ -40,7 +40,7 @@ export interface ReportOrder {
    * absent until the store has given one, when a reader falls back to the local form (`orderReference` in `@tallyui/components`).
    */
   reference?: string;
-  /** ISO 8601 UTC instant the sale was made. */
+  /** ISO 8601 UTC instant the sale was made; for a till sale refused for its time and sent again, the time it was sent with (#3679). */
   at: string;
   /** Gross, including tax. */
   totalMinor: number;

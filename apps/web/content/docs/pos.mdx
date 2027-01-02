@@ -423,6 +423,8 @@ For a closed session, read the figures from its Z report (the closure), not from
 - A refused sale that was finished again after its session closed is another case: the Z counted the first order, and the new one has no `sessionId`.
 - A closed Z does not change. When a card fails after the close, `saleFigures` gives the new answer and the Z keeps the old one. The next Z of the register lists the difference (see [Card payments the store decides later](#card-payments-the-store-decides-later)).
 
+`reportOrderFromPosOrder` dates a sale by its `createdAt`. A sale the store refused for its time and that was sent again is dated by its `sendAt`, the day the store has it on. If you pick the orders of a period by `createdAt` before you map them, also pick those whose `sendAt` is in the period, or such a sale is in no report.
+
 `reportOrderFromPosOrder` and `salesFigures` keep counting every order you give them, so for a "Sales" figure that matches the drawer pass only the orders that count, and read the takings from `taken`.
 
 ### Card payments the store decides later

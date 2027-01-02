@@ -1117,7 +1117,8 @@ interface OrderCreatePayload {
           for anything else keeps the time last sent.
           - The till's own `createdAt` never changes. Receipts, the till's
             reports, the register close and the order of the list keep the
-            first time.
+            first time. *(Superseded 2027-01-02 for the till's reports,
+            #3679: see the last entry of this list.)*
           - The time sent is stored on the sale as `sendAt` (orders schema
             39, one-way), so a resend carries the same bytes.
           - From `order.create` 12 the first time goes to the store as the
@@ -1131,6 +1132,15 @@ interface OrderCreatePayload {
           - Limit: a sale reopened after its session's close takes the first
             time with it. The store may refuse it for its time once more,
             and a Retry then sends it.
+          - **Amended 2027-01-02 (Front desk, #3679):** the till's report
+            row takes the send time for a sale that was refused for its time
+            and sent again. The receipt, the register close and the list
+            order keep the first time. A refused sale that was never sent
+            again keeps `createdAt`. Only a sale refused for its time gets a
+            send time, so its first time is the one known to be wrong, and
+            the till's report agrees with the store's day. An app that picks
+            its rows by `createdAt` before `reportOrderFromPosOrder` must
+            widen that read, or the sale is on no day of the report.
         - **Amended 2026-12-30 (#3570): the till checks its clock when a
           register opens.** `actions.openSession` looks at the device's
           clock once, after the checks that need no write and before
