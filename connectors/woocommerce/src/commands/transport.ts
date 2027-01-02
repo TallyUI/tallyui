@@ -119,7 +119,8 @@ export function wooTaxId({ type, value, country }: { type: string; value: string
   return { type: known ? type : 'other', value, ...(country !== undefined ? { country } : {}), ...(known ? {} : { label: type }) };
 }
 
-export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLocalOrder, options?: { paymentsList?: boolean; ledger?: boolean; methods?: WooRecordMethods; forPush?: boolean }): { payload: Record<string, unknown>; money?: WooMoneyCommand[] } | { error: { code: string; message: string } } {
+export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLocalOrder, options?: { paymentsList?: boolean; ledger?: boolean; methods?: WooRecordMethods; forPush?: boolean;
+  /** The same order with `_wcpos_session` left out where it would be sent, and sent where it would be left out. */ otherSessionForm?: boolean }): { payload: Record<string, unknown>; money?: WooMoneyCommand[] } | { error: { code: string; message: string } } {
   const p = envelope.payload;
   if (options?.forPush && (options.ledger !== true || p.payments.length !== 0)) {
     return { error: { code: 'invalid_payload', message: 'The push form is a ledger order with no payments.' } };
@@ -296,7 +297,7 @@ export function toWooOrderPayload(envelope: OrderCreateEnvelope, local?: WooLoca
   // Measured, not promised by WCPOS: a record that names no session adds nothing to any session's cash; this names the one its sale counts in.
   // Also sent when a payment names another session than the sale's: the plugin otherwise gives the sale to its last payment's session.
   if (ledger && !options?.forPush && !closes && p.sessionId
-    && p.payments.some((payment) => payment.noSession || (payment.sessionId && payment.sessionId !== p.sessionId))) {
+    && p.payments.some((payment) => payment.noSession || (payment.sessionId && payment.sessionId !== p.sessionId)) !== (options?.otherSessionForm === true)) {
     meta_data.push({ key: '_wcpos_session', value: p.sessionId });
   }
   // An empty list goes as `[]`: with no `tax_ids`, WCPOS copies the customer's own ids to the new order.
@@ -465,14 +466,25 @@ export function createWooCommandTransport(options: WooCommandTransportOptions): 
           else if (answer.status === 404) methods = new Map();
           else return results.length ? { kind: 'results', results } : failed(answer, 'payment_methods_unknown');
         }
-        const mapped = toWooOrderPayload(envelope, context?.local?.orders?.get(envelope.id), { paymentsList, ledger, methods });
+        const local = context?.local?.orders?.get(envelope.id), mapOptions = { paymentsList, ledger, methods };
+        const mapped = toWooOrderPayload(envelope, local, mapOptions);
         if ('error' in mapped) {
           results.push({ id: envelope.id, status: 'rejected', error: mapped.error });
           continue;
         }
         let outcome: WooTransportOutcome;
-        const pushed = await call('push/orders', { method: 'POST', body: { mutationId: envelope.id, operation: 'create', collection: 'orders',
-          recordId: envelope.payload.clientOrderId, baseRevision: null, payload: mapped.payload } });
+        const push = (payload: Record<string, unknown>) => call('push/orders', { method: 'POST', body: { mutationId: envelope.id, operation: 'create', collection: 'orders',
+          recordId: envelope.payload.clientOrderId, baseRevision: null, payload } });
+        let pushed = await push(mapped.payload);
+        // The store ties a mutationId to the first envelope it got, and the order names its session only while a payment names
+        // another one. The till names that one only until its report goes, so a sale whose answer was lost can come back in the
+        // other form. This code means the store wrote nothing for this request: the sale goes once more in the other form. With
+        // a `noSession` payment the form never changes, so the refusal stands.
+        if (ledger && pushed.status === 422 && pushed.body?.code === 'woo_rxdb_sync_bad_mutation_id' && envelope.payload.sessionId
+          && !envelope.payload.payments.some((payment) => payment.noSession) && mapped.money?.every((command) => command.path === 'payments')) {
+          const other = toWooOrderPayload(envelope, local, { ...mapOptions, otherSessionForm: true });
+          if (!('error' in other)) pushed = await push(other.payload);
+        }
         const { status, body } = pushed;
         if (status === 0) outcome = retry(pushed, 'network');
         else if (status === 401) outcome = { kind: 'unauthorized' };

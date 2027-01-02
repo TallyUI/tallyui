@@ -503,6 +503,87 @@ describe('the register session on WooCommerce payments', () => {
     expect(await transport.send([cashSale])).toEqual(rejected);
     expect(calls.slice(1)).toStrictEqual([first, { path, body: { payment: cashInS1, revision: 'r1' } }]);
   });
+  // #3664: the store ties the sale's mutationId to the first push it got, with or without `_wcpos_session`. 12.00 is paid 5.00 in S1 and
+  // 7.00 in S2, the sale's own session. `plainSale` is that sale once the till has stopped naming S1.
+  const [five, seven]: Payment[] = [{ clientPaymentId: uuid(5), method: 'cash', amountMinor: 500 }, { clientPaymentId: uuid(6), method: 'external', amountMinor: 700 }];
+  const twelve = order([five!, seven!], 1200);
+  const plainSale = { ...twelve, payload: { ...twelve.payload, sessionId } };
+  const namedSale = paidWith(plainSale, { ...five!, sessionId: s1 }, seven!);
+  const fiveIn = (session_id: string) => ({ id: uuid(5), method_id: 'pos_cash', amount: '5.00', currency: 'EUR', session_id });
+  const sevenInS2 = { id: uuid(6), method_id: 'pos_card', amount: '7.00', currency: 'EUR', session_id: sessionId };
+  const otherEnvelope = (status = 422) => json(status, { code: 'woo_rxdb_sync_bad_mutation_id', message: 'mutationId was already used for a different envelope.' });
+  const appliedTwelve = { kind: 'results', results: [{ id: uuid(1), status: 'applied', serverRefs: { orderId: '115', displayId: '115', totalMinor: 1200 } }] };
+  const refusedPush = (message = 'mutationId was already used for a different envelope.') => (
+    { kind: 'results', results: [{ id: uuid(1), status: 'rejected', error: { code: 'invalid_payload', message } }] });
+  /** Sends one sale and gives the result, the bytes of every order push, and the body of every payment or close. */
+  const sent = async (sale: OrderCreateEnvelope, queue: Record<string, Array<Response | undefined>> = {}, ledgerPayments = true) => {
+    const { calls, transport } = store({ ledgerPayments, total: (sale.payload.totalMinor / 100).toFixed(2), queue });
+    const result = await transport.send([sale]);
+    return { result, pushes: calls.filter((call) => call.path === 'push/orders').map(({ body }) => JSON.stringify(body)),
+      money: calls.filter((call) => call.path.startsWith('orders/')).map(({ body }) => body) };
+  };
+  /** The one push of a sale the store takes at once. */
+  const pushOf = async (sale: OrderCreateEnvelope, ledgerPayments = true) => {
+    const { result, pushes } = await sent(sale, {}, ledgerPayments);
+    expect(result).toMatchObject({ results: [{ status: 'applied' }] });
+    expect(pushes).toHaveLength(1);
+    return pushes[0]!;
+  };
+  it('row 15: a sale the store holds with its session named, sent without, is pushed once more with it and paid', async () => {
+    const { result, pushes, money } = await sent(plainSale, { 'push/orders': [otherEnvelope()] });
+    expect(result).toEqual(appliedTwelve);
+    expect(pushes).toEqual([await pushOf(plainSale), await pushOf(namedSale)]);
+    expect(JSON.parse(pushes[0]!).payload.meta_data).toStrictEqual([uuidMeta]);
+    expect(JSON.parse(pushes[1]!).payload.meta_data).toStrictEqual([uuidMeta, named]);
+    expect(money).toStrictEqual([{ payment: fiveIn(sessionId), revision: 'r1' }, { payment: sevenInS2, revision: 'r2' }]);
+  });
+  it('row 15b: the payment the store then holds under S1 is replayed under S1, and the sale is applied', async () => {
+    const { result, pushes, money } = await sent(plainSale, { 'push/orders': [otherEnvelope()],
+      [path]: [held(fiveIn(s1)), json(200, { payment: { amount: '5.00' }, revision: 'r2' }), json(200, { payment: { amount: '7.00' }, revision: 'r3' })] });
+    expect(result).toEqual(appliedTwelve);
+    expect(pushes).toEqual([await pushOf(plainSale), await pushOf(namedSale)]);
+    expect(money).toStrictEqual([{ payment: fiveIn(sessionId), revision: 'r1' }, { payment: fiveIn(s1), revision: 'r1' }, { payment: sevenInS2, revision: 'r2' }]);
+  });
+  it('row 16: a sale the store holds without its session named, sent with it, is pushed once more without and paid', async () => {
+    const { result, pushes, money } = await sent(namedSale, { 'push/orders': [otherEnvelope()] });
+    expect(result).toEqual(appliedTwelve);
+    expect(pushes).toEqual([await pushOf(namedSale), await pushOf(plainSale)]);
+    expect(money).toStrictEqual([{ payment: fiveIn(s1), revision: 'r1' }, { payment: sevenInS2, revision: 'r2' }]);
+  });
+  it.each([['without', plainSale, namedSale], ['with', namedSale, plainSale]])(
+    'row 17: a sale sent %s its session named and refused in both forms is rejected, with no third push and no payment', async (_, sale, other) => {
+      const { result, pushes, money } = await sent(sale, { 'push/orders': [otherEnvelope(), otherEnvelope()] });
+      expect(result).toEqual(refusedPush());
+      expect(pushes).toEqual([await pushOf(sale), await pushOf(other)]);
+      expect(money).toEqual([]);
+    });
+  const free = order([], 0);
+  it.each([
+    ['row 18: a sale with a payment counted in no session', paidWith(plainSale, { ...five!, noSession: true }, seven!), true],
+    ['row 19: a sale without a session', paidWith(twelve, { ...five!, sessionId: s1 }, seven!), true],
+    ['row 19: a free sale', { ...free, payload: { ...free.payload, sessionId } }, true],
+    ['row 19: a sale to a store without the ledger', visiting, false],
+  ])('%s is rejected after one push', async (_, sale, ledgerPayments) => {
+    const { result, pushes, money } = await sent(sale, { 'push/orders': [otherEnvelope()] }, ledgerPayments);
+    expect(result).toEqual(refusedPush());
+    expect(pushes).toEqual([await pushOf(sale, ledgerPayments)]);
+    expect(money).toEqual([]);
+  });
+  it('row 20: no answer to the second push retries the sale', async () => {
+    const { result, pushes, money } = await sent(plainSale, { 'push/orders': [otherEnvelope(), Response.error()] });
+    expect(result).toEqual({ kind: 'retry', reason: 'network' });
+    expect(pushes).toEqual([await pushOf(plainSale), await pushOf(namedSale)]);
+    expect(money).toEqual([]);
+  });
+  it.each([
+    ['another code', () => json(422, { code: 'wcpos_status_not_pushable', message: 'Not pushable.' }), refusedPush('Not pushable.')],
+    ['this code under another status', () => otherEnvelope(400), refusedPush()],
+  ])('row 21: a push refused with %s is not sent again', async (_, answer, expected) => {
+    const { result, pushes, money } = await sent(plainSale, { 'push/orders': [answer()] });
+    expect(result).toEqual(expected);
+    expect(pushes).toEqual([await pushOf(plainSale)]);
+    expect(money).toEqual([]);
+  });
   it('L1: a legacy store receives the unchanged push', async () => {
     const { calls, transport } = store({ version: '1.10.20' });
     expect(await transport.send([cashSale])).toEqual(applied);
