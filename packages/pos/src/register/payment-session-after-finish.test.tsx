@@ -97,6 +97,13 @@ const panel = async (session: string) => {
   unmount();
   return expected;
 };
+/** What the live panel draws: takings by method as [sold, refunded], "Session sales" and its number of sales. */
+const drawn = async (session: string) => {
+  const { result, unmount } = await register(session), { paymentMethods, terms, salesCount } = result.current;
+  unmount();
+  return { sales: terms?.sessionSalesMinor, count: salesCount,
+    takings: Object.fromEntries(Object.entries(paymentMethods).map(([method, row]) => [method, [row.sales_minor, row.refunds_minor]])) };
+};
 /** Counts what the panel expects and closes. */
 async function report(session: string) {
   const { result, unmount } = await register(session);
@@ -245,6 +252,50 @@ describe('sales the store refused, and payments that do not count', () => {
     const one = await report(s1), later = await report(await open('register-2'));
     expect([one, two, later].map(({ till_expected, period_sales_total_minor }) => [till_expected, period_sales_total_minor]))
       .toEqual([[{ cash: 10100 }, 100], [{ cash: 10300 }, 300], [{ cash: float }, 0]]);
+  });
+});
+
+describe('the live panel, by method (#3680)', () => {
+  it.each(finishes.flatMap((where) => (['cash', 'external'] as const).map((method) => [where, method] as const)))(
+    'PSX24 finished %s, the 1.00 by %s: S1 draws it under its method and no sale', async (where, method) => {
+      await sell(where, method);
+      expect(await drawn(s1)).toEqual({ sales: 100, count: 0, takings: { [method]: [100, 0] } });
+    });
+  it.each(['cash', 'external'] as const)('PSX25 the 1.00 by %s: S2 draws its own 3.00 and the sale', async (method) => {
+    await sell('in S2', method);
+    expect(await drawn(s2)).toEqual({ sales: 300, count: 1, takings: { cash: [300, 0] } });
+  });
+  it.each(['cash', 'external'] as const)('PSX26 a page payment by %s on the refused sale of S1, finished again in S2: its 1.00 counts once, in S1', async (method) => {
+    const sale = await sell('in S2', method);
+    const { otherSessionTakenAt: _, ...old } = sale as PosOrder & { otherSessionTakenAt?: string };
+    // The page's payment names no session: it counts in its order's. The copy that is finished again names S1.
+    const { sessionId: __, ...page } = sale.payments[0];
+    await db.pos_orders.insert({ ...old, id: 'refused', saleId: 'refused', commandId: 'refused', sessionId: s1, reopenedAt: at,
+      syncStatus: 'rejected', error: { code: 'unknown_variant', message: 'Refused' },
+      payments: [{ ...page, id: 'attempt-0', orderPayAttemptId: 'attempt', orderPayRegisterId: 'register-1' }] });
+    await change(sale.id, (order) => { order.saleId = 'refused'; });
+    const live = await drawn(s1);
+    expect([live.sales, live.takings]).toEqual([100, { [method]: [100, 0] }]);
+    expect(await drawn(s2)).toMatchObject({ sales: 300, takings: { cash: [300, 0] } });
+    const one = await report(s1), two = await report(s2);
+    expect([one.period_sales_total_minor, figures(one).takings]).toEqual([100, { [method]: [100, 0] }]);
+    expect([two.period_sales_total_minor, figures(two).takings]).toEqual([300, { cash: [300, 0] }]);
+  });
+  const none = { sales: 0, count: 0, takings: {} };
+  it.each(['cash', 'external'] as const)('PSX27 the 1.00 by %s, the sale cancelled on the store: neither session has any of it', async (method) => {
+    const { id } = await sell('in S2', method);
+    await change(id, (order) => { order.storeSettlement = { kind: 'cancel', state: 'done', attemptId: 'cancel', at }; });
+    expect(await drawn(s1)).toEqual(none);
+    expect(await drawn(s2)).toEqual(none);
+    expect(figures(await report(s1))).toEqual({ expected: { cash: float }, ...none });
+  });
+  it.each(['cash', 'external'] as const)('PSX28 the 1.00 by %s given back in a reverse that is still under way: S1 has nothing, S2 keeps its 3.00', async (method) => {
+    const sale = await sell('in S2', method), [visiting, own] = sale.payments;
+    await change(sale.id, (order) => { order.storeSettlement = { kind: 'reverse', state: 'sending', attemptId: 'reverse', at,
+      legs: [{ paymentId: visiting.id, commandId: 'a', done: true }, { paymentId: own.id, commandId: 'b' }] }; });
+    expect(await drawn(s1)).toEqual(none);
+    expect(await drawn(s2)).toMatchObject({ sales: 300, takings: { cash: [300, 0] } });
+    expect(figures(await report(s1))).toEqual({ expected: { cash: float }, ...none });
   });
 });
 
