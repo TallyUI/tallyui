@@ -894,6 +894,27 @@ describe('refunds panel', () => {
     expect(screen.getByTestId('refunds-panel-uncounted')).toBeTruthy();
   });
 
+  const leftOut = ['refunds-panel-unscoped', 'refunds-panel-orders-unreadable'];
+  const leftOutLines = () => leftOut.map((id) => screen.queryByTestId(id)?.textContent);
+  it.each([
+    ['LO13 one refund that matches no report', { unscopedRefunds: 1 }, ['1 refund could not be matched to this report and is not counted', undefined]],
+    ['LO14 two orders that could not be read', { unreadableRefundOrders: 2 }, [undefined, '2 orders with refunds could not be read']],
+    ['LO15 both', { unscopedRefunds: 2, unreadableRefundOrders: 1 }, ['2 refunds could not be matched to this report and are not counted', '1 order with a refund could not be read']],
+    ['LO16 neither', {}, [undefined, undefined]],
+  ])('%s: the Refunds panel says so', (_, counts, lines) => {
+    setup('refunds', salesFigures({ orders: refundOrders, range: day, timezone: 'UTC', refunds: [refund], ...counts }));
+    expect(leftOutLines()).toEqual(lines);
+  });
+
+  it('LO17: both lines stay hidden while refunds load and on the Orders panel', () => {
+    const period = salesFigures({ orders: refundOrders, range: day, timezone: 'UTC', refunds: [], unscopedRefunds: 1, unreadableRefundOrders: 1 });
+    setup('refunds', period, { refundsLoading: true });
+    expect(leftOutLines()).toEqual([undefined, undefined]);
+    cleanup();
+    setup('orders', period, { orders: refundOrders });
+    expect(leftOutLines()).toEqual([undefined, undefined]);
+  });
+
   /** Presses each row in turn; every press must call once. */
   const pressRows = (count: number, onOpenOrder: ReturnType<typeof vi.fn>) => Array.from({ length: count }, (_, i) => {
     onOpenOrder.mockClear();

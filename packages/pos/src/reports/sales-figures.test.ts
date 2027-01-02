@@ -725,4 +725,24 @@ describe('dated refund corrections', () => {
     expect(dated.totals.uncountedRefunds).toBe(2);
     expect(dated.comparison?.totals.uncountedRefunds).toBe(1);
   });
+
+  it('LO1 names unscoped refunds and unreadable orders in their own counts and changes no other field', () => {
+    const input = { ...period, refunds: [], bucket: 'hour' as const, unreadableRefunds: 1 };
+    const without = salesFigures(input);
+    expect(salesFigures({ ...input, unscopedRefunds: 2, unreadableRefundOrders: 3 }))
+      .toStrictEqual({ ...without, totals: { ...without.totals, unscopedRefunds: 2, unreadableRefundOrders: 3 } });
+  });
+
+  it.each([0, undefined, -1, 1.5, NaN, Infinity])('LO2 ignores unscopedRefunds and unreadableRefundOrders %s', (count) => {
+    const { totals } = salesFigures({ ...period, refunds: [], unscopedRefunds: count, unreadableRefundOrders: count });
+    expect(totals).not.toHaveProperty('unscopedRefunds');
+    expect(totals).not.toHaveProperty('unreadableRefundOrders');
+  });
+
+  it('LO3 names them for the report period, never for the comparison', () => {
+    const { totals, comparison } = salesFigures({ ...days, unscopedRefunds: 2, unreadableRefundOrders: 3 });
+    expect([totals.unscopedRefunds, totals.unreadableRefundOrders]).toEqual([2, 3]);
+    expect(comparison?.totals).not.toHaveProperty('unscopedRefunds');
+    expect(comparison?.totals).not.toHaveProperty('unreadableRefundOrders');
+  });
 });

@@ -21,6 +21,8 @@ export interface SalesTotals {
    * period (never on `comparison`). In no figure; absent when nothing is uncounted.
    */
   uncountedRefunds?: number;
+  unscopedRefunds?: number;
+  unreadableRefundOrders?: number;
   /**
    * Σ cash roundings in gross; gross = net + tax + rounding (front desk, 22 Nov, Q3).
    * A till order carries it from `cashRoundings`; a store-sourced order only when its connector sets `StoreOrder.cashRoundingMinor` (#1527).
@@ -65,10 +67,21 @@ export interface SalesFiguresInput {
   /**
    * Refund rows that could not be read or, being bad, could not be placed (`useStoreRefundsInRange().unreadable`). The
    * count does not say which day a row is from, so it is added to `totals.uncountedRefunds` of the report period only,
-   * never to `comparison` and never to a figure. The hook's `unscoped`, `orphans` and `otherCurrency` are not in it.
+   * never to `comparison` and never to a figure. The hook's `unscoped` has its own field, `unscopedRefunds`.
+   * The hook's `orphans` and `otherCurrency` have no fields.
    * Anything but a safe integer above zero is ignored.
    */
   unreadableRefunds?: number;
+  /**
+   * Length of `useStoreRefundsInRange().unscoped`, added to the report period only, never to `comparison`
+   * and never to a figure. Anything but a safe integer above zero is ignored.
+   */
+  unscopedRefunds?: number;
+  /**
+   * Length of `useStoreRefundsInRange().unreadableOrders`, added to the report period only, never to `comparison`
+   * and never to a figure. Anything but a safe integer above zero is ignored.
+   */
+  unreadableRefundOrders?: number;
   range: DayRange;
   compare?: DayRange;
   /**
@@ -248,6 +261,10 @@ export function salesFigures(input: SalesFiguresInput): SalesFigures {
   const { orders, refunds, totals, series, hourly } = periodFigures(input, input.range);
   const unreadable = input.unreadableRefunds ?? 0;
   if (Number.isSafeInteger(unreadable) && unreadable > 0) totals.uncountedRefunds = (totals.uncountedRefunds ?? 0) + unreadable;
+  const unscoped = input.unscopedRefunds ?? 0;
+  if (Number.isSafeInteger(unscoped) && unscoped > 0) totals.unscopedRefunds = unscoped;
+  const unreadableOrders = input.unreadableRefundOrders ?? 0;
+  if (Number.isSafeInteger(unreadableOrders) && unreadableOrders > 0) totals.unreadableRefundOrders = unreadableOrders;
   const payments = new Map<string, PaymentRow>();
   const products = new Map<string, { name: string; lines: ReportLine[] }>();
   const categories = new Map<string, { name: string; lines: ReportLine[] }>();

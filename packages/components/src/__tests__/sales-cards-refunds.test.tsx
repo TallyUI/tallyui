@@ -120,3 +120,30 @@ it('C1 a refund the read could not place takes None in this period away and chan
   expect(card.getByTestId('card-refunds-figure').textContent).toBe(money(0));
   expect(card.getByTestId('card-refunds-uncounted').textContent).toBe('1 refund could not be read and is not counted');
 });
+
+const UNSCOPED = 'card-refunds-unscoped';
+const ORDERS = 'card-refunds-orders-unreadable';
+it.each([
+  ['LO7 one refund that matches no report', { unscopedRefunds: 1 }, '1 refund could not be matched to this report and is not counted', undefined],
+  ['LO8 two refunds that match no report', { unscopedRefunds: 2 }, '2 refunds could not be matched to this report and are not counted', undefined],
+  ['LO9 one order that could not be read', { unreadableRefundOrders: 1 }, undefined, '1 order with a refund could not be read'],
+  ['LO10 two orders that could not be read', { unreadableRefundOrders: 2 }, undefined, '2 orders with refunds could not be read'],
+  ['LO11 both', { unscopedRefunds: 1, unreadableRefundOrders: 2 }, '1 refund could not be matched to this report and is not counted', '2 orders with refunds could not be read'],
+] as const)('%s: the card says so, never None in this period, and the figure stays', (_, counts, unscoped, orders) => {
+  const figures = salesFigures({ orders: [order], range: day, timezone: 'UTC', refunds: [], ...counts });
+  render(<SalesCards figures={figures} currency="EUR" />);
+  const card = within(screen.getByTestId('card-refunds'));
+  expect(card.queryByTestId('card-refunds-none')).toBeNull();
+  expect(card.getByTestId('card-refunds-figure').textContent).toBe(money(0));
+  expect(card.queryByTestId(UNSCOPED)?.textContent).toBe(unscoped);
+  expect(card.queryByTestId(ORDERS)?.textContent).toBe(orders);
+  if (unscoped && orders) expect(card.getByTestId(UNSCOPED).nextElementSibling).toBe(card.getByTestId(ORDERS));
+});
+
+it('LO12 with neither count the card has neither line', () => {
+  render(<SalesCards figures={salesFigures({ orders: [order], range: day, timezone: 'UTC', refunds: [refund], unreadableRefunds: 1 })} currency="EUR" />);
+  const card = within(screen.getByTestId('card-refunds'));
+  expect(card.getByTestId('card-refunds-uncounted')).toBeTruthy();
+  expect(card.queryByTestId(UNSCOPED)).toBeNull();
+  expect(card.queryByTestId(ORDERS)).toBeNull();
+});
