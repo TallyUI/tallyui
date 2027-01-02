@@ -415,7 +415,7 @@ export function createRegisterOutbox(options: RegisterOutboxOptions): RegisterOu
         if (!commands.length) continue;
         const reports = commands.flatMap((command) => isClosure(command) && typeof command.payload.sessionId === 'string'
           ? [markReported(command.payload.sessionId)] : []);
-        if (reports.length && paymentSessions?.isDeclared()) {
+        if (reports.length && paymentSessions) {
           // A sale under way with a payment of this session goes first: at the store the report must come after it.
           await Promise.all(reports);
           if (stopped) { stoppedDuringRun = true; return; }
