@@ -6616,7 +6616,8 @@ another sale without any of these.
          order still missing, or one that carries no scope field (for example, an order TallyUI rang, which has no
          register: ADR-090 decision 6), makes the refund `unscoped`: shown with a count, never summed. An order with
          a different value in any set field puts the refund outside the report, even when another set field is
-         missing. With no scope, nothing extra is fetched.
+         missing. With no scope the orders are fetched only for their numbers: a lookup that fails in any way, or
+         takes longer than 15 seconds, leaves the numbers out and every refund is still counted (#2142).
          An order the connector could not read counts as missing here, and its id is in `unreadableOrders`.
        - **Currency.** A refund counts only in the report's currency. One in another currency goes to
          `otherCurrency`, shown with its own count and amount per currency, never summed into the report's figures.
