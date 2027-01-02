@@ -9574,7 +9574,7 @@ finished with register sessions switched off; S1 now has its 1.00 there too.
 - **The field.** The order stores `otherSessionTakenAt`, the time of the latest till payment that names another session than the order does, or
   that names one when the order has none. It is an index only: it finds the sales, and each payment's own session decides. It is never sent.
   Order schema 40 stores it, and its migration sets it on stored sales whose payments name their session. It does not go back. No
-  stored report is changed.
+  stored report is changed. A stored order whose payments cannot be read gets no mark, and the till still opens.
 - **Not counted:** a payment marked `sentWithoutSession`. It has no session, and the rule above for it stays.
 
 ## ADR-108 A closing report waits for its sales, on a store that counts them itself
