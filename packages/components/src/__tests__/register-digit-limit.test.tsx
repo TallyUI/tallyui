@@ -23,6 +23,7 @@ type Actions = Register['actions'];
 const TOO_LARGE = 'That number is too large. Clear it to type an amount.';
 const PLACES = 'Enter an amount with at most 2 decimal places.';
 const WHOLE = 'Enter a whole amount.';
+const INVALID = 'Enter a valid amount.';
 const EAN = '4006381333931';
 const UPC = '036000291452';
 const GTIN = '14006381333938';
@@ -50,7 +51,7 @@ const type = (id: string, value: string) => fireEvent.change(input(id), { target
 const press = (id: string) => fireEvent.click(screen.getByTestId(id));
 const isOff = (id: string) => screen.getByTestId<HTMLButtonElement>(id).disabled;
 const shown = (id: string) => screen.queryByTestId(id) !== null;
-const messages = () => [TOO_LARGE, PLACES, WHOLE].flatMap((text) => screen.queryAllByText(text)).length;
+const messages = () => [TOO_LARGE, PLACES, WHOLE, INVALID].flatMap((text) => screen.queryAllByText(text)).length;
 
 /** The message once, at `message`; `button` is off and calls nothing; the digits stay in the field. */
 async function expectRefused(row: { field: string; typed: string; message: string; button: string; action: ReturnType<typeof vi.fn>; text?: string }) {
@@ -66,13 +67,13 @@ function withFormat(format: MoneyFormat | undefined, children: ReactNode) {
   return <MoneyFormatProvider format={format}>{children}</MoneyFormatProvider>;
 }
 
-interface OpeningOptions { currency?: string; configured?: number; last?: number; format?: MoneyFormat }
-async function mountOpening({ currency = 'USD', configured, last, format }: OpeningOptions = {}) {
+interface OpeningOptions { currency?: string; configured?: number; last?: number; format?: MoneyFormat; keypad?: boolean }
+async function mountOpening({ currency = 'USD', configured, last, format, keypad }: OpeningOptions = {}) {
   const action = vi.fn<Actions['openSession']>(async () => ({}) as never);
   render(withFormat(format,
     <RegisterHarness db={db}>
       {(register) => (
-        <OpenRegisterCard currency={currency} configuredFloatMinor={configured} register={{
+        <OpenRegisterCard currency={currency} configuredFloatMinor={configured} keypad={keypad} register={{
           ...register, actions: { ...register.actions, openSession: action },
           ...(last !== undefined && { lastClosure: { number: 1, counted: { cash: last } } as unknown as Register['lastClosure'] }),
         }} />
@@ -131,13 +132,13 @@ function mountRecount({ currency = 'USD', stripe = false, format }: { currency?:
 }
 const recount = { field: 'recount-tender-cash', message: 'recount-tender-cash-invalid', button: 'recount-save' };
 
-async function mountMovement(first: MovementType, { reason = 'Float', format }: { reason?: string; format?: MoneyFormat } = {}) {
+async function mountMovement(first: MovementType, { reason = 'Float', format, keypad }: { reason?: string; format?: MoneyFormat; keypad?: boolean } = {}) {
   await seedSession(db, 10000);
   const action = vi.fn<Actions['recordMovement']>(async () => ({ id: 'm-1' }) as never);
   const tree = (movement: MovementType) => withFormat(format,
     <RegisterHarness db={db}>
       {(register) => register.session && (
-        <MovementSheet type={movement} currency="USD" onOpenChange={vi.fn()}
+        <MovementSheet type={movement} currency="USD" keypad={keypad} onOpenChange={vi.fn()}
           register={{ ...register, actions: { ...register.actions, recordMovement: action } }} />
       )}
     </RegisterHarness>);
@@ -386,12 +387,12 @@ describe('a barcode behind an amount that has its decimals', () => {
     await expectRefused({ ...count, typed: `${EAN}.12345`, action });
   });
 
-  it.each([{ text: '200.', off: false }, { text: '-1', off: true }])('P5: $text has no message', async ({ text, off }) => {
+  it('P5: a point with nothing behind it yet has no message', async () => {
     await mountOpening();
-    type(opening.field, text);
+    type(opening.field, '200.');
     expect(shown(opening.message)).toBe(false);
     expect(messages()).toBe(0);
-    expect(isOff(opening.button)).toBe(off);
+    expect(isOff(opening.button)).toBe(false);
   });
 
   it('P6: with comma decimals', async () => {
@@ -513,5 +514,147 @@ describe('a store format with comma decimals and dot thousands', () => {
     expect(messages()).toBe(0);
     await act(async () => { press(row.button); });
     expect(action).toHaveBeenCalledWith(expect.objectContaining(sent));
+  });
+});
+
+// #3690: without a store format a comma with one or two digits behind it is a decimal comma, as in Paid in. Any other
+// text the field cannot read is refused with a reason, and never guessed.
+describe('an amount typed with a comma', () => {
+  const DOT: MoneyFormat = { decimalSeparator: '.', thousandSeparator: ',' };
+  const formats = { 'no format': undefined, 'a comma format': COMMA, 'a point format': DOT };
+  const texts = ['100,00', '100.00', '1.234,50', '1,234.50', '1,234'];
+  /** What each of `texts` is: minor units, or the reason it is refused with. */
+  const table: [keyof typeof formats, string, (number | string)[]][] = [
+    ['no format', 'USD', [10000, 10000, INVALID, INVALID, INVALID]],
+    ['no format', 'JPY', [WHOLE, WHOLE, INVALID, INVALID, INVALID]],
+    ['no format', 'KWD', [100000, 100000, INVALID, INVALID, INVALID]],
+    ['a comma format', 'USD', [10000, 10000, 123450, INVALID, PLACES]],
+    ['a comma format', 'JPY', [WHOLE, WHOLE, WHOLE, INVALID, WHOLE]],
+    ['a comma format', 'KWD', [100000, 100000, 1234500, INVALID, 1234]],
+    ['a point format', 'USD', [10000, 10000, INVALID, 123450, 123400]],
+    ['a point format', 'JPY', [WHOLE, WHOLE, INVALID, WHOLE, 1234]],
+    ['a point format', 'KWD', [100000, 100000, INVALID, 1234500, 1234000]],
+  ];
+  const withCard = async (currency: string, format?: MoneyFormat) => {
+    const action = await mountCount({ currency, format, others: { external: 500 } });
+    type(count.field, '0');
+    press('count-other-tenders');
+    return action;
+  };
+  const stripe = { field: 'recount-tender-stripe', message: 'recount-tender-stripe-invalid', button: 'recount-save' };
+  const places = {
+    'opening count': { row: opening, mount: (currency: string, format?: MoneyFormat) => mountOpening({ currency, format }), sent: (minor: number): object => ({ countedFloatMinor: minor }) },
+    'closing count': { row: count, mount: (currency: string, format?: MoneyFormat) => mountCount({ currency, format }), sent: (minor: number): object => ({ counted: { cash: minor } }) },
+    'closing count, other tender': { row: card, mount: withCard, sent: (minor: number): object => ({ counted: { cash: 0, external: minor } }) },
+    recount: { row: recount, mount: async (currency: string, format?: MoneyFormat) => mountRecount({ currency, format }), sent: (minor: number): object => ({ counted: { cash: minor } }) },
+    'recount, other tender': {
+      row: stripe,
+      mount: async (currency: string, format?: MoneyFormat) => {
+        const action = mountRecount({ currency, format, stripe: true });
+        type(recount.field, '0');
+        return action;
+      },
+      sent: (minor: number): object => ({ counted: { cash: 0, stripe: minor } }),
+    },
+  };
+  const names = Object.keys(places) as (keyof typeof places)[];
+  const rows = names.flatMap((place) => table.flatMap(([format, currency, wanted]) =>
+    texts.map((typed, i) => ({ place, format, currency, typed, wanted: wanted[i]! }))));
+
+  it.each(rows.filter((row) => typeof row.wanted === 'number'))('CMA1: $place, $format, $currency: $typed is $wanted', async ({ place, format, currency, typed, wanted }) => {
+    const { row, mount, sent } = places[place];
+    const action = await mount(currency, formats[format]);
+    type(row.field, typed);
+    expect(messages()).toBe(0);
+    expect(isOff(row.button)).toBe(false);
+    await act(async () => { press(row.button); });
+    expect(action).toHaveBeenCalledTimes(1);
+    expect(action).toHaveBeenCalledWith(expect.objectContaining(sent(wanted as number)));
+  });
+
+  it.each(rows.filter((row) => typeof row.wanted === 'string'))('CMA2: $place, $format, $currency: $typed is refused, "$wanted"', async ({ place, format, currency, typed, wanted }) => {
+    const { row, mount } = places[place];
+    const action = await mount(currency, formats[format]);
+    type(row.field, typed);
+    await expectRefused({ ...row, typed, action, text: wanted as string });
+  });
+
+  it.each(names.flatMap((place) => ['-1', '.', ',', '100,', ',5', '1 2', 'abc'].map((typed) => ({ place, typed }))))('CMA3: $place: $typed is refused with a reason', async ({ place, typed }) => {
+    const { row, mount } = places[place];
+    const action = await mount('USD');
+    type(row.field, typed);
+    await expectRefused({ ...row, typed, action, text: INVALID });
+  });
+
+  it.each(names)('CMA4: %s: an empty field has no reason, before and after typing', async (place) => {
+    const { row, mount } = places[place];
+    await mount('USD');
+    expect(messages()).toBe(0);
+    for (const text of ['abc', '', 'abc', ' ']) {
+      type(row.field, text);
+      expect(messages()).toBe(text === 'abc' ? 1 : 0);
+    }
+  });
+
+  it.each(names)('CMA5: %s: a format that names no separators reads the comma as no format does', async (place) => {
+    const { row, mount, sent } = places[place];
+    const action = await mount('USD', { symbol: '$' });
+    type(row.field, '100,5');
+    await act(async () => { press(row.button); });
+    expect(action).toHaveBeenCalledWith(expect.objectContaining(sent(10050)));
+  });
+
+  it('CMA6: folded, the reason for another tender is under the section button', async () => {
+    await withCard('USD');
+    type(card.field, '1,234');
+    press('count-other-tenders');
+    expect(shown(card.field)).toBe(false);
+    expect(screen.queryByTestId('count-other-tenders-invalid')?.textContent).toBe(INVALID);
+    expect(messages()).toBe(1);
+  });
+
+  const keyed = [
+    { typed: '100,5', keys: ['0'], currency: 'USD', left: '100.50', minor: 10050 },
+    { typed: '100,50', keys: ['5'], currency: 'USD', left: '100.50', minor: 10050 },
+    { typed: '100,50', keys: ['decimal'], currency: 'USD', left: '100.50', minor: 10050 },
+    { typed: '100,50', keys: ['backspace'], currency: 'USD', left: '100.5', minor: 10050 },
+    { typed: '100,', keys: ['5', '0'], currency: 'USD', left: '100.50', minor: 10050 },
+    { typed: '1,23', keys: ['4'], currency: 'KWD', left: '1.234', minor: 1234 },
+    { typed: '5,00', keys: ['1'], currency: 'JPY', left: '5.00', minor: WHOLE },
+  ];
+  it.each([
+    ...keyed.map((row) => ({ place: 'opening count' as const, pad: 'open-register-keypad-key', ...row })),
+    ...keyed.map((row) => ({ place: 'closing count' as const, pad: 'count-key', ...row })),
+    { place: 'closing count' as const, pad: 'count-key', typed: '0,00', keys: ['5'], currency: 'USD', left: '5', minor: 500 },
+    { place: 'closing count' as const, pad: 'count-key', typed: '1,234', keys: ['5'], currency: 'USD', left: '1,2345', minor: INVALID },
+  ])('CMA7: $place, $currency: $typed then the keys $keys is $left', async ({ place, pad, typed, keys, currency, left, minor }) => {
+    const { row, sent } = places[place];
+    const action = place === 'opening count' ? await mountOpening({ currency, keypad: true }) : await mountCount({ currency });
+    type(row.field, typed);
+    for (const key of keys) press(`${pad}-${key}`);
+    expect(input(row.field).value).toBe(left);
+    if (typeof minor === 'string') {
+      await expectRefused({ ...row, typed: left, action, text: minor });
+    } else {
+      await act(async () => { press(row.button); });
+      expect(action).toHaveBeenCalledWith(expect.objectContaining(sent(minor)));
+    }
+  });
+
+  it('CMA8: paid in: the keypad continues a typed comma amount', async () => {
+    const { action } = await mountMovement('paid_in', { keypad: true });
+    type(movement.field, '100,50');
+    press('movement-keypad-key-5');
+    expect(input(movement.field).value).toBe('100.50');
+    await act(async () => { press(movement.button); });
+    expect(action).toHaveBeenCalledWith({ type: 'paid_in', amountMinor: 10050, reason: 'Float' });
+  });
+
+  it('CMA9: another tender holding only spaces is not counted, and Close stays on', async () => {
+    const action = await withCard('USD');
+    type(card.field, ' ');
+    expect(isOff(card.button)).toBe(false);
+    await act(async () => { press(card.button); });
+    expect(action).toHaveBeenCalledWith(expect.objectContaining({ counted: { cash: 0 } }));
   });
 });
