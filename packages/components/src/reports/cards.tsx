@@ -145,6 +145,7 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
   const refundAmount = onSales ? totals.embeddedRefundsMinor : refunds.amountMinor;
   const refundOrders = onSales ? refunds.embedded?.orders : refunds.orders;
   const noRefunds = refundAmount === 0 && !totals.uncountedRefunds
+    && !totals.unscopedRefunds && !totals.unreadableRefundOrders
     && (onSales ? !refunds.embedded?.rows.length : refunds.count === 0 && !refunds.rows?.length);
   const { margin } = totals;
   const productNet = products.reduce((sum, row) => sum + row.netMinor, 0);
@@ -278,6 +279,16 @@ export function SalesCards({ figures, currency, onOpenCard, cashierName, hide, a
         {!!totals.uncountedRefunds && (
           <Text testID="card-refunds-uncounted" className="text-xs text-muted-foreground">
             {t('sales_cards.refunds_uncounted', { count: totals.uncountedRefunds })}
+          </Text>
+        )}
+        {!!totals.unscopedRefunds && (
+          <Text testID="card-refunds-unscoped" className="text-xs text-muted-foreground">
+            {t('sales_cards.refunds_unscoped', { count: totals.unscopedRefunds })}
+          </Text>
+        )}
+        {!!totals.unreadableRefundOrders && (
+          <Text testID="card-refunds-orders-unreadable" className="text-xs text-muted-foreground">
+            {t('sales_cards.refund_orders_unreadable', { count: totals.unreadableRefundOrders })}
           </Text>
         )}
       </ReportCard>),

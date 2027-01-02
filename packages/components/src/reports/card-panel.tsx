@@ -316,6 +316,14 @@ export function SalesCardPanel(props: SalesCardPanelProps): JSX.Element {
             {t('sales_cards.refunds_on_sales')}</Text>}
           {uncounted > 0 && <Text testID="refunds-panel-uncounted" className="text-sm text-muted-foreground">
             {t('sales_cards.refunds_uncounted', { count: uncounted })}</Text>}
+          {card === 'refunds' && !waiting && !!totals.unscopedRefunds && (
+            <Text testID="refunds-panel-unscoped" className="text-sm text-muted-foreground">
+              {t('sales_cards.refunds_unscoped', { count: totals.unscopedRefunds })}</Text>
+          )}
+          {card === 'refunds' && !waiting && !!totals.unreadableRefundOrders && (
+            <Text testID="refunds-panel-orders-unreadable" className="text-sm text-muted-foreground">
+              {t('sales_cards.refund_orders_unreadable', { count: totals.unreadableRefundOrders })}</Text>
+          )}
           {owedMinor > 0 && <Text testID="refunds-panel-owed" className="text-sm text-muted-foreground">
             {t('orders.refund_owed_amount', { amount: money(owedMinor) })}</Text>}
           {unconfirmedMinor > 0 && <Text testID="refunds-panel-unconfirmed" className="text-sm text-muted-foreground">
