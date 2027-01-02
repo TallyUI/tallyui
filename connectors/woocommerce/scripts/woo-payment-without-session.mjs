@@ -5,8 +5,8 @@
 //
 // Makes orders, sessions and closures on that store, so only a local proof store is accepted.
 // Rows 9 and 10 check the closing report's expected cash, sales total and running total, on the report with the payment and on
-// the next one. The `measured:` line is this version's entry for payment-without-session.measured.json: `store` is row 9's result,
-// `next` is row 10's. A row that differs exactly as that file records for this version is accepted and printed as KNOWN.
+// the next one. The `measured:` line is this version's entry for payment-without-session.measured.json: `store` and `findings` are
+// row 9's figures and findings, `next` is row 10's result. A row that differs exactly as that file records for this version is accepted and printed as KNOWN.
 // Exit 0: no new difference. 1: a row differs in a way that is not recorded for this version.
 // 3: the store refused a request the table needs, or gave no running total.
 // WOO_PAYMENT_WITHOUT_SESSION_VERSIONS may name a version only when the last line is `all rows as expected`; exit 0 is not enough.
@@ -142,12 +142,13 @@ const report = async (what, payments, till, rise) => {
     sales: decimal(cents(body.period_sales_total)), runningRise: decimal(cents(body.perpetual_sales_total) - cents(total)) } };
 };
 const till = { expectedCash: '107.00', sales: '12.00', runningRise: '12.00' };
-const { figures: store } = await report('closure 9', (session) => [['5.00', cash], ['7.00', cash, session]], till.expectedCash, 1200);
-check('9 report, 5.00 unnamed', store, till, accepted?.store);
+const ninth = await report('closure 9', (session) => [['5.00', cash], ['7.00', cash, session]], till.expectedCash, 1200);
+check('9 report, 5.00 unnamed', ninth, { findings: [], figures: till },
+  accepted && { findings: accepted.findings, figures: accepted.store });
 const next = await report('closure 10', (session) => [['12.00', cash, session]], '112.00', 2400);
 check('10 the next report, all named', next,
   { findings: [], figures: { expectedCash: '112.00', sales: '12.00', runningRise: '24.00' } }, accepted?.next);
-console.log(`measured: ${JSON.stringify({ version: site.wcpos_version, measured: now().slice(0, 10), till, store, next })}`);
+console.log(`measured: ${JSON.stringify({ version: site.wcpos_version, measured: now().slice(0, 10), till, store: ninth.figures, findings: ninth.findings, next })}`);
 console.log(wrong ? `${wrong} row(s) differ`
   : known ? `no new difference; ${known} row(s) differ as accepted, so this version must not be in WOO_PAYMENT_WITHOUT_SESSION_VERSIONS`
     : 'all rows as expected');
