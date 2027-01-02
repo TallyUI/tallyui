@@ -19,6 +19,7 @@ import { Input } from '../ui/input';
 import { Label } from '../ui/label';
 import { Notice } from '../ui/notice';
 import { Text } from '../ui/text';
+import { keypadText } from './read-amount';
 
 const LABEL_KEYS: Record<MovementType, string> = {
   paid_in: 'register.paid_in',
@@ -252,7 +253,7 @@ export function MovementSheet({ register, type, currency, registerName, onDone, 
             </Input>
             {keypad && (
               <Keypad testID="movement-keypad" fit="shrink" rows={decimalRows(t, digits, separator)}
-                onPress={(key) => editAmount((a) => typeDecimal(a, key, digits, separator, format))} />
+                onPress={(key) => editAmount((a) => typeDecimal(keypadText(a, format), key, digits, separator, format))} />
             )}
           </>
         )}

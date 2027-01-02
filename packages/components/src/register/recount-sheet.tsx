@@ -6,7 +6,7 @@ import { denominationTotal, RECOUNT_REASON_LIMIT, recountApproval, recountCounte
 import type { ApproverCredentials, Cashier, StoreClosure } from '@tallyui/core';
 import { minorUnitDigits, useCurrencySymbol, useMoneyFormat } from '@tallyui/core';
 import { useT } from '../i18n';
-import { moneyInputText, readMoneyText } from '../lib/money-input';
+import { moneyInputText } from '../lib/money-input';
 import { Button } from '../ui/button';
 import { Dialog, DialogContent, DialogTitle } from '../ui/dialog';
 import { ChevronDownIcon } from '../ui/icon/chevron-down-icon';
@@ -16,6 +16,7 @@ import { Label } from '../ui/label';
 import { Text } from '../ui/text';
 import { amountRefusal, amountRefusalText } from './amount-refusal';
 import { DenominationGrid, TenderAmountField } from './count-fields';
+import { readAmount } from './read-amount';
 import { tenderText } from './register-count';
 
 type Refusal = Extract<RecountResult, { refused: string }>['refused'];
@@ -82,9 +83,9 @@ export function RecountSheet({ closure, currency, online, cashier, onRecount, on
   const usingTiles = Object.keys(pieces).length > 0;
   const cashText = usingTiles ? moneyInputText(denominationTotal(pieces), currency, format) : texts.cash ?? '';
   const textOf = (method: string) => (method === 'cash' ? cashText : texts[method] ?? '');
-  const canonical = Object.fromEntries(tenders.map((method) => [method, readMoneyText(textOf(method), format) ?? '']));
-  const refusalOf = (method: string) => (method === 'cash' && usingTiles ? undefined : amountRefusal(canonical[method], digits));
-  const amounts = recountCounted(tenders, canonical, digits);
+  const canonical = Object.fromEntries(tenders.map((method) => [method, readAmount(textOf(method), format)]));
+  const refusalOf = (method: string) => (method === 'cash' && usingTiles ? undefined : amountRefusal(textOf(method), canonical[method], digits));
+  const amounts = recountCounted(tenders, Object.fromEntries(tenders.map((method) => [method, canonical[method] ?? ''])), digits);
   const sentReason = recountReason(reason);
   const reasonTooLong = [...reason.trim()].length > RECOUNT_REASON_LIMIT;
   const mode = recountApproval(cashier, approvalRequired);
