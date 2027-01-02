@@ -1,6 +1,8 @@
 import { describe, it, expect, vi } from 'vitest';
-import { render, screen, fireEvent } from '@testing-library/react';
-import { MoneyFormatProvider } from '@tallyui/core';
+import { useState } from 'react';
+import { Text } from 'react-native';
+import { cleanup, render, screen, fireEvent } from '@testing-library/react';
+import { MoneyFormatProvider, type MoneyFormat } from '@tallyui/core';
 import { CashTendered } from '../checkout/cash-tendered';
 
 const total = { amount: 3451, currency: 'EUR' };
@@ -118,7 +120,7 @@ describe('CashTendered', () => {
 });
 
 describe('CashTendered with the store separators (#672)', () => {
-  it('CT1: keeps a comma amount inside a COMMA provider, and not without one', () => {
+  it('CT1: keeps a comma amount inside a COMMA provider, and without one', () => {
     const onChange = vi.fn();
     const { unmount } = render(<MoneyFormatProvider format={{ decimalSeparator: ',', thousandSeparator: '.' }}>
       <CashTendered total={total} locale="en" onChangeAmount={onChange} />
@@ -130,8 +132,8 @@ describe('CashTendered with the store separators (#672)', () => {
     const bare = vi.fn();
     render(<CashTendered total={total} locale="en" onChangeAmount={bare} />);
     fireEvent.change(screen.getByRole('textbox'), { target: { value: '12,5' } });
-    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('34.51');
-    expect(bare).not.toHaveBeenCalled();
+    expect((screen.getByRole('textbox') as HTMLInputElement).value).toBe('12,5');
+    expect(bare).toHaveBeenLastCalledWith({ amount: 1250, currency: 'EUR' });
   });
 });
 
@@ -190,5 +192,87 @@ describe('CashTendered prefills in the store decimal separator (#1086)', () => {
 
   it('CT4: without a provider the field reads the canonical text', () => {
     expect(mount(undefined, { amount: 1250, currency: 'USD' }).field().value).toBe('12.50');
+  });
+});
+
+describe('CashTendered reads a typed comma when no separator is named (#3695)', () => {
+  const REASON = 'Enter a valid amount.';
+  const field = () => screen.getByRole('textbox') as HTMLInputElement;
+  /** Types key by key: each key goes behind what the field shows, as on a till. */
+  const type = (keys: string) => {
+    fireEvent.change(field(), { target: { value: '' } });
+    for (const key of keys) fireEvent.change(field(), { target: { value: field().value + key } });
+  };
+  const mount = (format?: MoneyFormat, currency = 'EUR') => {
+    const onChange = vi.fn();
+    const sheet = <CashTendered total={{ amount: 3451, currency }} locale="en" onChangeAmount={onChange} />;
+    render(format ? <MoneyFormatProvider format={format}>{sheet}</MoneyFormatProvider> : sheet);
+    return onChange;
+  };
+  const none = [['no format', undefined], ['a symbol only', { symbol: '€' }]] as const;
+
+  it.each(none.flatMap(([name, format]) => ['100,50', '100.50'].map((keys) => [name, keys, format] as const)))(
+    'CT5: with %s, %s typed key by key is 100.50', (_, keys, format) => {
+      const onChange = mount(format);
+      type(keys);
+      expect(field().value).toBe(keys);
+      expect(onChange).toHaveBeenLastCalledWith({ amount: 10050, currency: 'EUR' });
+      expect(screen.queryByText(REASON)).toBeNull();
+    });
+  it('CT6: a comma format reads 100,50 and a point format still refuses the comma key', () => {
+    const comma = mount({ decimalSeparator: ',', thousandSeparator: '.' });
+    type('100,50');
+    expect(comma).toHaveBeenLastCalledWith({ amount: 10050, currency: 'EUR' });
+    cleanup();
+    mount({ decimalSeparator: '.' });
+    type('100,');
+    expect([field().value, screen.queryByText(REASON)]).toEqual(['100', null]);
+  });
+  it('CT7: a comma just typed stays in the field and keeps the amount', () => {
+    const onChange = mount();
+    type('100,');
+    expect(field().value).toBe('100,');
+    expect(onChange).toHaveBeenLastCalledWith({ amount: 10000, currency: 'EUR' });
+    expect(screen.queryByText(REASON)).toBeNull();
+  });
+  it.each([['EUR', '1,000'], ['EUR', '1,000.50'], ['EUR', '1,2,3'], ['JPY', '100,5'], ['KWD', '1,250']])(
+    'CT8: in %s, %s is shown with the reason and nothing is tendered', (currency, keys) => {
+      const onChange = mount(undefined, currency);
+      type(keys);
+      expect(field().value).toBe(keys);
+      expect(onChange).toHaveBeenLastCalledWith({ amount: 0, currency });
+      expect(onChange.mock.calls.filter(([value]) => value.amount === 0)).toHaveLength(1);
+      expect(screen.getByText(REASON)).toBeTruthy();
+    });
+  it('CT9: in KWD 1,25 is 1.250', () => {
+    const onChange = mount(undefined, 'KWD');
+    type('1,25');
+    expect(onChange).toHaveBeenLastCalledWith({ amount: 1250, currency: 'KWD' });
+  });
+  it('CT10: a corrected text and a quick amount each take the reason away', () => {
+    const onChange = mount();
+    type('1,000');
+    fireEvent.change(field(), { target: { value: '1000' } });
+    expect(onChange).toHaveBeenLastCalledWith({ amount: 100000, currency: 'EUR' });
+    expect(screen.queryByText(REASON)).toBeNull();
+    type('1,000');
+    fireEvent.click(screen.getByText('€35.00'));
+    expect([field().value, screen.queryByText(REASON)]).toEqual(['35.00', null]);
+  });
+  it('CT11: the text stays when the host holds the amount', () => {
+    function Host() {
+      const [amount, setAmount] = useState({ amount: 3451, currency: 'EUR' });
+      return <><CashTendered total={total} locale="en" amount={amount} onChangeAmount={setAmount} /><Text>{`held ${amount.amount}`}</Text></>;
+    }
+    render(<Host />);
+    type('1,000');
+    expect(field().value).toBe('1,000');
+    expect(screen.getByText('held 0')).toBeTruthy();
+  });
+  it.each([',', '.', 'a,5'])('CT12: %s is refused as before', (text) => {
+    const onChange = mount();
+    fireEvent.change(field(), { target: { value: text } });
+    expect(field().value).toBe('34.51');
+    expect(onChange).not.toHaveBeenCalled();
   });
 });
