@@ -92,3 +92,24 @@ it('migration 40 marks an order with a payment of another session, and changes n
     expect(found.map(({ id }) => id).sort()).toStrictEqual(Object.keys(marks).sort());
   } finally { await db.remove(); }
 });
+
+it.each<[string, unknown]>([['an object', {}], ['a text', 'cash'], ['a number', 1], ['null', null], ['a list with an empty entry', [null]]])(
+  'MK9 an order whose payments are %s does not stop the till from opening', async (_name, payments) => {
+    const builder = createOrderBuilder({ currency: 'EUR', taxContext: { getTaxRatePpm: () => 0, pricesIncludeTax: false } });
+    builder.addLine({ productId: 'p1', name: 'Item', unitPrice: { amount: 100, currency: 'EUR' } });
+    builder.addPayment({ method: 'cash', amountMinor: 100 });
+    const order = finalizeOrder(builder.getSnapshot(), { registerId: 'r', cashierRef: 'c', capabilities: { orderCreate: 3 } });
+    const broken = { ...order, id: 'broken', payments } as PosOrder;
+    const storage = getRxStorageMemory(), name = `mark${crypto.randomUUID().replaceAll('-', '')}`; // No validator: a production database has none.
+    const { 40: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
+    const before = await createRxDatabase({ name, storage, multiInstance: false });
+    const { pos_orders } = await before.addCollections({ pos_orders: { schema: versionThirtyNine(), migrationStrategies } });
+    await pos_orders.bulkInsert([order, broken]);
+    await before.close();
+    const db = await createRxDatabase({ name, storage, multiInstance: false });
+    try {
+      const orders = await addPosOrderCollection(db);
+      expect((await orders.findOne(order.id).exec(true)).toJSON()).toStrictEqual(order);
+      expect((await orders.findOne('broken').exec(true)).toJSON()).toStrictEqual(broken);
+    } finally { await db.remove(); }
+  });
