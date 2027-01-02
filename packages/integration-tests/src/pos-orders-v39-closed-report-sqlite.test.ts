@@ -13,7 +13,8 @@ import { addPosOrderCollection } from '@tallyui/pos/pos-order/open';
 import { versionThirtyNine } from '@tallyui/pos/pos-order/open.test-helper';
 import { posOrderCollection } from '@tallyui/pos/pos-order/schema';
 import type { PosOrder } from '@tallyui/pos/pos-order/types';
-import { posRefundCollection, type PosRefund } from '@tallyui/pos/refund/pos-refund';
+import { addPosRefundCollection } from '@tallyui/pos/refund/open';
+import type { PosRefund } from '@tallyui/pos/refund/pos-refund';
 import { ensureRegister } from '@tallyui/pos/register/register-document';
 import { cashMovementSchema, closureSchema, registerSessionCreator } from '@tallyui/pos/register/schemas';
 import { closeSession, openSession, writeClosure } from '@tallyui/pos/register/session-store';
@@ -44,7 +45,6 @@ function otherRows(file: string) {
 
 const collections = () => ({
   register_sessions: registerSessionCreator(), closures: { schema: closureSchema }, cash_movements: { schema: cashMovementSchema },
-  pos_refunds: posRefundCollection(),
 });
 
 /** A sale of 4.00 finished in `sessionId`, its first 1.00 taken in `first`. */
@@ -63,9 +63,10 @@ function sale(sessionId: string, first = sessionId): PosOrder {
     let orders: PosOrder[] = [], marked = '';
     await withDatabase(file, async (db) => {
       const { 40: _current, ...migrationStrategies } = posOrderCollection().migrationStrategies;
-      const { register_sessions: sessions, closures, pos_refunds: refunds, pos_orders } = await db.addCollections({
+      const { register_sessions: sessions, closures, pos_orders } = await db.addCollections({
         ...collections(), pos_orders: { schema: versionThirtyNine(), migrationStrategies },
       });
+      const refunds = await addPosRefundCollection(db);
       await ensureRegister(sessions, 'web');
       const open = () => openSession(sessions, { registerId: 'r1', storeKey: 'store', openedBy: '7', expectedFloatMinor: 10000,
         countedFloatMinor: 10000, businessDay: { year: 2027, month: 1, day: 1 } });
@@ -89,6 +90,7 @@ function sale(sessionId: string, first = sessionId): PosOrder {
     ]));
     await withDatabase(file, async (db) => {
       await db.addCollections(collections());
+      await addPosRefundCollection(db);
       const opened = await addPosOrderCollection(db);
       expect(opened.schema.version).toBe(40);
       for (const { otherSessionTakenAt: _mark, ...order } of orders) {
