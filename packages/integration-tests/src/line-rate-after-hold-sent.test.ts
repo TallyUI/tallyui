@@ -18,7 +18,9 @@ describe.each(['Medusa', 'Vendure'] as const)('%s', (store) => {
     parked.addPayment({ method: 'cash', amountMinor: 500 });
     const builder = restoreOrderDraft(parked.getSnapshot(), { currency: 'EUR', taxContext: at(300000), keepTaxRates: true });
     expect(builder.getSnapshot().totalMinor).toBe(3750);
-    builder.setPaymentStatus(builder.getSnapshot().payments[0]!.id, 'voided');
+    const voided = builder.getSnapshot().payments[0]!.id;
+    builder.setPaymentStatus(voided, 'voided');
+    builder.removePayment(voided); // As the till does before it takes the next payment: a finished sale holds no voided one.
     builder.addPayment({ method: 'cash', amountMinor: builder.getSnapshot().totalMinor });
     const order = finalizeOrder(builder.getSnapshot(), { registerId: 'r', cashierRef: 'c', capabilities: { orderCreate: 17 } });
 
